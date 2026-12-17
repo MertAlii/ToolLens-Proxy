@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from toollens.ai.copilot_prompt import render_copilot_system_prompt
 from toollens.ai.providers import StreamEvent, StreamTagParser, discover_providers, invoke_provider
 from toollens.analyzers.orchestrator import scan_target as run_scan_target
 from toollens.analyzers.skills_plugins import scan_skills_and_plugins
@@ -64,6 +65,60 @@ class AssistantTurnResult:
     provider_used: str = ""
 
 
+_SEVERITY_ORDER: dict[str, int] = {
+    "critical": 0,
+    "high": 1,
+    "medium": 2,
+    "low": 3,
+    "info": 4,
+}
+
+
+def _compact_finding_for_ai(f: Any) -> dict[str, Any]:
+    return {
+        "rule_id": f.rule_id,
+        "owasp_mcp": f.owasp_mcp,
+        "severity": f.severity.value,
+        "title": f.title,
+        "location": getattr(f, "location", "") or getattr(f, "skill_path", ""),
+        "line": getattr(f, "line", None),
+        "evidence": (f.evidence or "")[:180],
+        "remediation": (f.remediation or "")[:180],
+    }
+
+
+def _compact_report_for_ai(rep: Any) -> dict[str, Any]:
+    """Return a concise, high-signal report summary (<4 KB) without truncating critical findings."""
+    all_findings = list(rep.findings) + list(rep.skill_findings)
+    sev_counts = {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0}
+    owasp_counts: dict[str, int] = {}
+    for f in all_findings:
+        sv = f.severity.value
+        sev_counts[sv] = sev_counts.get(sv, 0) + 1
+        code = (f.owasp_mcp or "").strip()
+        if code:
+            owasp_counts[code] = owasp_counts.get(code, 0) + 1
+    sorted_findings = sorted(
+        all_findings,
+        key=lambda f: (_SEVERITY_ORDER.get(f.severity.value, 9), f.rule_id),
+    )
+    tier = rep.metadata.get("evidence_tier") if isinstance(rep.metadata, dict) else None
+    return {
+        "scan_id": rep.scan_id,
+        "target": rep.target,
+        "verdict": rep.verdict.value,
+        "score": rep.score,
+        "evidence_tier": tier or "static",
+        "files_scanned": rep.files_scanned,
+        "tools_inspected": rep.tools_inspected,
+        "total_findings": len(all_findings),
+        "severity_counts": sev_counts,
+        "owasp_counts": owasp_counts,
+        "top_findings": [_compact_finding_for_ai(f) for f in sorted_findings[:15]],
+        "tools": [t.name for t in rep.tools[:15]],
+    }
+
+
 def _build_system_prompt(lang: str, policy: AiPolicy) -> str:
     tool_docs = (
         "Tools (emit as <tool_call>{\"name\":\"...\",\"arguments\":{...}}</tool_call>):\n"
@@ -76,11 +131,8 @@ def _build_system_prompt(lang: str, policy: AiPolicy) -> str:
         "- restore_client(client, workspace?): restore client MCP config [mutating]\n"
         "- reset_pin(server_name): remove contract pin [mutating]"
     )
-    lang_hint = "Respond concisely in Turkish." if lang == "tr" else "Respond concisely in English."
-    return (
-        f"You are ToolLens AI Security Assistant (policy={policy}). "
-        f"Wrap reasoning in <thought>...</thought>. {lang_hint}\n{tool_docs}"
-    )
+    base = render_copilot_system_prompt(lang, policy)
+    return f"{base}\n\n{tool_docs}"
 
 
 class AiAssistant:
@@ -124,17 +176,7 @@ class AiAssistant:
         if name == "scan_target":
             target = str(args.get("target") or self.workspace or ".")
             report = await run_scan_target(target, persist=False)
-            return {
-                "target": report.target,
-                "verdict": report.verdict.value,
-                "score": report.score,
-                "files_scanned": report.files_scanned,
-                "tools_inspected": report.tools_inspected,
-                "findings": [
-                    {"rule_id": f.rule_id, "severity": f.severity.value, "location": f.location}
-                    for f in report.findings[:15]
-                ],
-            }
+            return _compact_report_for_ai(report)
         if name == "list_local_mcps":
             ws = Path(args["workspace"]) if args.get("workspace") else self.workspace
             disc = discover_all_client_mcps(workspace=ws)
@@ -158,10 +200,21 @@ class AiAssistant:
                 sid = args.get("scan_id")
                 if sid:
                     rep = store.get_scan(str(sid))
-                    return rep.model_dump(mode="json") if rep else {"error": "scan_not_found"}
+                    return _compact_report_for_ai(rep) if rep else {"error": "scan_not_found"}
                 tgt = str(args["target"]) if args.get("target") else None
-                items = store.list_scans(target=tgt, limit=5)
-                return {"scans": [{"scan_id": s.scan_id, "target": s.target, "verdict": s.verdict.value} for s in items]}
+                items = store.list_scans(target=tgt, limit=8)
+                return {
+                    "scans": [
+                        {
+                            "scan_id": s.scan_id,
+                            "target": s.target,
+                            "verdict": s.verdict.value,
+                            "score": s.score,
+                            "findings_count": len(s.findings) + len(s.skill_findings),
+                        }
+                        for s in items
+                    ]
+                }
         if name == "search_docs":
             url = str(args.get("target_url") or "")
             try:

@@ -1,5 +1,8 @@
-import { Check, ChevronDown, ShieldAlert, X } from "lucide-react";
+import { useState } from "react";
+import { Check, ChevronDown, ShieldAlert, Terminal, X } from "lucide-react";
+import type { ToolCallItem } from "../../lib/types";
 import { useApp } from "../../lib/theme";
+import { CopilotMarkdown } from "./CopilotMarkdown";
 
 export interface PendingApproval {
   approval_id: string;
@@ -15,16 +18,67 @@ export interface ChatMessage {
   text: string;
   thought?: string;
   contextChip?: string;
+  toolCalls?: ToolCallItem[];
   approvals?: PendingApproval[];
+}
+
+function ToolCallPill({ item }: { item: ToolCallItem }) {
+  const [open, setOpen] = useState(false);
+  const hasOutput = item.output !== undefined && item.output !== null;
+  return (
+    <div
+      className="rounded-[9px] overflow-hidden"
+      style={{ background: "var(--bg-subtle)", border: "1px solid var(--border)" }}
+      data-testid="copilot-tool-pill"
+    >
+      <button
+        type="button"
+        onClick={() => hasOutput && setOpen((v) => !v)}
+        className="w-full px-2.5 py-1.5 flex items-center justify-between gap-2 text-left border-0 bg-transparent cursor-pointer"
+      >
+        <div className="flex items-center gap-1.5 min-w-0">
+          <Terminal className="w-3 h-3 shrink-0" style={{ color: "var(--safe)" }} />
+          <span className="mono-num text-[11px] shrink-0" style={{ color: "var(--ink-strong)", fontWeight: 600 }}>
+            {item.tool_name}
+          </span>
+          {item.summary && (
+            <span className="text-[11px] truncate" style={{ color: "var(--ink-secondary)" }}>
+              · {item.summary}
+            </span>
+          )}
+        </div>
+        {hasOutput && (
+          <ChevronDown
+            className="w-3 h-3 shrink-0"
+            style={{
+              color: "var(--ink-muted)",
+              transform: open ? "rotate(180deg)" : "rotate(0deg)",
+              transition: "transform 150ms var(--ease-enter)",
+            }}
+          />
+        )}
+      </button>
+      {open && hasOutput && (
+        <pre
+          className="m-0 px-2.5 py-2 text-[10.5px] overflow-x-auto max-h-40 mono-num"
+          style={{ borderTop: "1px solid var(--border)", color: "var(--ink-secondary)" }}
+        >
+          {typeof item.output === "string" ? item.output : JSON.stringify(item.output, null, 2)}
+        </pre>
+      )}
+    </div>
+  );
 }
 
 export function CopilotMessages({
   messages,
+  streaming,
   openThoughts,
   onToggleThought,
   onConfirm,
 }: {
   messages: ChatMessage[];
+  streaming?: boolean;
   openThoughts: Record<string, boolean>;
   onToggleThought: (id: string) => void;
   onConfirm: (msgId: string, approvalId: string, approved: boolean) => void;
@@ -107,12 +161,19 @@ export function CopilotMessages({
                 </div>
               )}
 
-              <div
-                className="text-[13px] leading-relaxed whitespace-pre-wrap break-words"
-                style={{ color: "var(--ink-primary)" }}
-              >
-                {m.text || "..."}
-              </div>
+              {m.toolCalls && m.toolCalls.length > 0 && (
+                <div className="space-y-1">
+                  {m.toolCalls.map((tc, idx) => (
+                    <ToolCallPill key={`${m.id}-tc-${idx}`} item={tc} />
+                  ))}
+                </div>
+              )}
+
+              <CopilotMarkdown
+                msgId={m.id}
+                content={m.text}
+                streaming={Boolean(streaming && m.id === messages[messages.length - 1]?.id)}
+              />
 
               {m.approvals?.map((app) => (
                 <div

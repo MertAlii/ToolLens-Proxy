@@ -504,3 +504,112 @@ def test_cli_banner_cp1254_non_utf_console_safe() -> None:
     assert "Local-First MCP Security Scanner" in rendered
 
 
+async def test_copilot_generative_prompt_compact_get_report_and_tool_summary(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from toollens.ai.assistant import _build_system_prompt
+    from toollens.ai.copilot_prompt import EMBEDDED_COPILOT_SYSTEM_PROMPT, load_prompt_from_doc
+    from toollens.core.models import EvidenceTier, Finding, ScanReport, Severity, Verdict
+    from toollens.core.store import ToolLensStore
+    from toollens.web.app import create_app
+
+    monkeypatch.setenv("TOOLLENS_HOME", str(tmp_path / ".toollens"))
+
+    # 1) Embedded prompt stays in sync with docs/copilot-generative-ui-prompt.md and interpolates cleanly
+    doc_prompt = load_prompt_from_doc()
+    assert doc_prompt is not None
+    assert doc_prompt == EMBEDDED_COPILOT_SYSTEM_PROMPT
+    sys_tr = _build_system_prompt("tr", "balanced")
+    assert "{lang}" not in sys_tr and "{policy}" not in sys_tr
+    assert "Language: tr." in sys_tr
+    assert "Action policy: balanced." in sys_tr
+    assert "```toollens-widget" in sys_tr
+    assert "--critical-bg" in sys_tr
+
+    # 2) Save a bulky 40-finding report -> get_report must return compact <6KB sorted top_findings
+    findings = [
+        Finding(
+            rule_id=f"MCP04-LOW-{i}",
+            owasp_mcp="MCP04",
+            title=f"Low finding {i}",
+            severity=Severity.LOW,
+            evidence_tier=EvidenceTier.AST,
+            location=f"mod_{i}.py",
+            line=i + 1,
+            evidence="x" * 400,
+            remediation="Pin dependency " + ("y" * 300),
+        )
+        for i in range(38)
+    ] + [
+        Finding(
+            rule_id="MCP05-CMD-EXEC",
+            owasp_mcp="MCP05",
+            title="Shell injection",
+            severity=Severity.CRITICAL,
+            evidence_tier=EvidenceTier.AST,
+            location="server.py",
+            line=12,
+            evidence="os.system(cmd)",
+            remediation="Use subprocess without shell=True",
+        )
+    ]
+    report = ScanReport(
+        scan_id="bulky-scan-1",
+        target="https://github.com/example/mcp",
+        target_type="github",
+        score=92.0,
+        verdict=Verdict.CRITICAL_RISK,
+        files_scanned=40,
+        tools_inspected=5,
+        findings=findings,
+    )
+    with ToolLensStore() as store:
+        store.save_scan(report)
+
+    assistant = AiAssistant(provider="mock", lang="tr", policy="balanced")
+    compact = await assistant._execute_tool("get_report", {"scan_id": "bulky-scan-1"})
+    assert compact["scan_id"] == "bulky-scan-1"
+    assert compact["total_findings"] == 39
+    assert compact["severity_counts"]["critical"] == 1
+    assert compact["owasp_counts"]["MCP05"] == 1
+    assert len(compact["top_findings"]) == 15
+    assert compact["top_findings"][0]["rule_id"] == "MCP05-CMD-EXEC"
+    assert len(json.dumps(compact)) < 8000
+
+    # 3) SSE and JSON /api/ai/chat responses emit human tool summary (no [object Object])
+    calls = {"n": 0}
+
+    async def _fake_ask(self: Any, *_a: Any, **_k: Any) -> Any:
+        from toollens.ai.assistant import AssistantTurnResult, ToolExecutionRecord
+
+        calls["n"] += 1
+        return AssistantTurnResult(
+            provider_used="agy",
+            thoughts=["Checking report..."],
+            reply_text="Kritik risk tespit edildi.\n\n```toollens-widget title=\"Risk\"\n<div class=\"tlw\">92</div>\n```",
+            tool_records=[
+                ToolExecutionRecord(
+                    tool_name="get_report",
+                    arguments={"scan_id": "bulky-scan-1"},
+                    status="executed",
+                    output=compact,
+                )
+            ],
+        )
+
+    monkeypatch.setattr("toollens.web.routes.ai.AiAssistant.ask", _fake_ask)
+    web_app = create_app(static_dir=tmp_path / "no_static")
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=web_app), base_url="http://127.0.0.1:8765") as client:
+        r_sse = await client.post("/api/ai/chat", json={"prompt": "ozetle", "stream": True})
+        assert r_sse.status_code == 200
+        assert "event: tool_result" in r_sse.text
+        assert "critical_risk · score 92.0 · 39 findings" in r_sse.text
+
+        r_json = await client.post("/api/ai/chat", json={"prompt": "ozetle", "stream": False})
+        assert r_json.status_code == 200
+        data = r_json.json()
+        assert data["tool_records"][0]["summary"] == "critical_risk · score 92.0 · 39 findings"
+
+
+

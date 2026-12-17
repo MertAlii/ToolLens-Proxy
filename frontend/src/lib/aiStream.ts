@@ -31,6 +31,15 @@ export async function streamAiChat(
   if (ctype.includes("application/json")) {
     const data = await res.json();
     for (const th of data.thoughts ?? []) onEvent({ type: "thought", text: String(th) });
+    for (const rec of data.tool_records ?? []) {
+      onEvent({
+        type: "tool_result",
+        tool_name: rec.tool_name,
+        status: rec.status,
+        summary: rec.summary,
+        output: rec.output,
+      });
+    }
     if (data.reply) onEvent({ type: "text", text: String(data.reply) });
     if (data.pending_approval) onEvent({ type: "approval_required", ...data.pending_approval });
     onEvent({ type: "done" });

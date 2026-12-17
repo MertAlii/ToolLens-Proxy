@@ -8,6 +8,24 @@ import { ClientIcon } from "../ui/GlassPrimitives";
 import { RiveSlot } from "../ui/RiveSlot";
 import { CopilotMessages, type ChatMessage } from "./CopilotMessages";
 
+function summarizeToolFallback(output: unknown, status?: string): string {
+  if (typeof output === "string") return output.slice(0, 120);
+  if (output && typeof output === "object") {
+    const rec = output as Record<string, unknown>;
+    if (typeof rec.error === "string") return rec.error.slice(0, 120);
+    if (typeof rec.verdict === "string") {
+      const total = typeof rec.total_findings === "number" ? rec.total_findings : undefined;
+      return total !== undefined ? `${rec.verdict} · ${total} findings` : rec.verdict;
+    }
+    if (Array.isArray(rec.servers)) {
+      const fc = typeof rec.findings_count === "number" ? rec.findings_count : 0;
+      return `${rec.servers.length} servers · ${fc} findings`;
+    }
+    if (Array.isArray(rec.scans)) return `${rec.scans.length} scans`;
+  }
+  return status || "executed";
+}
+
 export function AiAssistantDrawer() {
   const {
     aiOpen,
@@ -101,7 +119,7 @@ export function AiAssistantDrawer() {
     setMessages((prev) => [
       ...prev,
       userMsg,
-      { id: assistantId, role: "assistant", text: "", thought: "", approvals: [] },
+      { id: assistantId, role: "assistant", text: "", thought: "", toolCalls: [], approvals: [] },
     ]);
     setStreaming(true);
 
@@ -142,8 +160,19 @@ export function AiAssistantDrawer() {
                 };
               }
               if (ev.type === "tool_result") {
-                const summary = ev.output || ev.status || "";
-                return { ...m, text: m.text + (m.text ? "\n\n" : "") + `> ${ev.tool_name || "tool"}: ${summary}` };
+                const summary = ev.summary || summarizeToolFallback(ev.output, ev.status);
+                return {
+                  ...m,
+                  toolCalls: [
+                    ...(m.toolCalls || []),
+                    {
+                      tool_name: ev.tool_name || "tool",
+                      status: ev.status || "executed",
+                      summary,
+                      output: ev.output,
+                    },
+                  ],
+                };
               }
               if (ev.type === "error") {
                 return { ...m, text: m.text + `\n[${t("common.error")}] ${ev.reason || ev.text || "Error"}` };
@@ -275,6 +304,7 @@ export function AiAssistantDrawer() {
       <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3.5">
         <CopilotMessages
           messages={messages}
+          streaming={streaming}
           openThoughts={openThoughts}
           onToggleThought={(id) => setOpenThoughts((prev) => ({ ...prev, [id]: !prev[id] }))}
           onConfirm={(mId, aId, ok) => void handleConfirm(mId, aId, ok)}

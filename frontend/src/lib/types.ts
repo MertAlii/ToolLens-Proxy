@@ -358,13 +358,21 @@ export interface AiTestResult {
   models?: string[];
 }
 
+export interface ToolCallItem {
+  tool_name: string;
+  status: string;
+  summary: string;
+  output?: unknown;
+}
+
 export interface AiChatEvent {
   type: "thought" | "text" | "tool_result" | "approval_required" | "done" | "error";
   text?: string;
   approval_id?: string;
   tool_name?: string;
   arguments?: Record<string, unknown>;
-  output?: string;
+  output?: unknown;
+  summary?: string;
   status?: string;
   reply?: string;
   reason?: string;

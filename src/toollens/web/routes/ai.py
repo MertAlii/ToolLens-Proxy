@@ -53,6 +53,44 @@ def _format_sse(event_name: str, payload: dict[str, Any]) -> str:
     return f"event: {event_name}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
 
+def _summarize_tool_output(tool_name: str, status: str, output: Any) -> str:
+    """Build a concise single-line human summary for tool_result SSE/JSON payloads."""
+    if not isinstance(output, dict):
+        return str(output)[:120] if output else status
+    if output.get("error"):
+        return str(output["error"])[:120]
+    if tool_name == "list_local_mcps":
+        servers = output.get("servers") or []
+        fcount = output.get("findings_count", 0)
+        return f"{len(servers)} servers · {fcount} findings"
+    if tool_name in {"get_report", "scan_target"}:
+        if "verdict" in output:
+            score = output.get("score")
+            total = output.get("total_findings", len(output.get("findings", [])))
+            score_part = f"score {score}" if score is not None else "no score"
+            return f"{output['verdict']} · {score_part} · {total} findings"
+        if isinstance(output.get("scans"), list):
+            return f"{len(output['scans'])} scans"
+    if tool_name == "scan_skills":
+        files = output.get("files_scanned", 0)
+        total = len(output.get("skill_findings") or []) + len(output.get("script_findings") or [])
+        return f"{files} files · {total} findings"
+    if tool_name == "search_docs":
+        if output.get("blocked"):
+            return "blocked"
+        return str(output.get("title") or output.get("source_url") or "ok")[:100]
+    if tool_name == "wrap_client":
+        wrapped = output.get("wrapped") or []
+        return f"wrapped {len(wrapped)} client(s)"
+    if tool_name == "restore_client":
+        restored = output.get("restored") or []
+        return f"restored {len(restored)} client(s)"
+    if tool_name == "reset_pin":
+        srv = output.get("server_name") or ""
+        return f"pin removed: {srv}" if output.get("removed") else f"pin not found: {srv}"
+    return status
+
+
 def _serialize_turn(res: AssistantTurnResult) -> dict[str, Any]:
     pending = (
         {
@@ -73,6 +111,7 @@ def _serialize_turn(res: AssistantTurnResult) -> dict[str, Any]:
                 "tool_name": r.tool_name,
                 "arguments": r.arguments,
                 "status": r.status,
+                "summary": _summarize_tool_output(r.tool_name, r.status, r.output),
                 "output": r.output,
             }
             for r in res.tool_records
@@ -142,7 +181,12 @@ async def ai_chat(req: AiChatRequest, request: Request) -> Any:
         for rec in res.tool_records:
             yield _format_sse(
                 "tool_result",
-                {"tool_name": rec.tool_name, "status": rec.status, "output": rec.output},
+                {
+                    "tool_name": rec.tool_name,
+                    "status": rec.status,
+                    "summary": _summarize_tool_output(rec.tool_name, rec.status, rec.output),
+                    "output": rec.output,
+                },
             )
         if res.reply_text:
             yield _format_sse("text", {"text": res.reply_text})
