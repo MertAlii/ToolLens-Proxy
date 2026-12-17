@@ -66,8 +66,8 @@ export function SplashWelcome() {
             name="toollens-splash-lens"
             stateMachine="State Machine 1"
             inputs={{ ready: false }}
-            width={96}
-            height={96}
+            width={84}
+            height={84}
           />
           <div>
             <h1 className="text-2xl tracking-tight m-0" style={{ fontWeight: 600 }}>
@@ -89,8 +89,8 @@ export function SplashWelcome() {
               name="toollens-splash-lens"
               stateMachine="State Machine 1"
               inputs={{ ready: true }}
-              width={44}
-              height={44}
+              width={56}
+              height={56}
             />
             <div className="min-w-0">
               <div className="flex items-center gap-2">

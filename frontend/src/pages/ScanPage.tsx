@@ -133,8 +133,8 @@ export function ScanPage() {
             name="scan-radar"
             stateMachine="State Machine 1"
             inputs={{ scanning }}
-            width={28}
-            height={28}
+            width={30}
+            height={30}
           />
           <div>
             <h1 className="text-[22px] leading-tight m-0" style={{ fontWeight: 600 }}>

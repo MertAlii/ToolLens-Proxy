@@ -117,8 +117,8 @@ export function GuardPage() {
                 inputs={{
                   state: guardEvents.some((e) => e.action === "blocked" || e.action === "block") ? 2 : 1,
                 }}
-                width={26}
-                height={26}
+                width={34}
+                height={34}
               />
               <h2 className="text-lg m-0" style={{ fontWeight: 600 }}>
                 {t("guard.title")}

@@ -200,8 +200,8 @@ export function AiAssistantDrawer() {
             name="copilot-orb"
             stateMachine="State Machine 1"
             inputs={{ mode: streaming ? 1 : 0 }}
-            width={22}
-            height={22}
+            width={26}
+            height={26}
           />
           <span className="text-[13.5px] truncate" style={{ fontWeight: 600, color: "var(--ink-strong)" }}>
             Copilot
