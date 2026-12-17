@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import re
 import secrets
 import shutil
@@ -87,6 +88,19 @@ def clear_docker_status_cache() -> None:
     _docker_cache = None
 
 
+async def _kill_process_safely(proc: asyncio.subprocess.Process) -> tuple[bytes, bytes]:
+    """Kill a timed-out subprocess without raising ProcessLookupError if it already exited."""
+    if proc.returncode is None:
+        with contextlib.suppress(ProcessLookupError, OSError):
+            proc.kill()
+    try:
+        return await asyncio.wait_for(proc.communicate(), timeout=1.0)
+    except (ProcessLookupError, OSError, asyncio.TimeoutError):
+        with contextlib.suppress(ProcessLookupError, OSError):
+            await asyncio.wait_for(proc.wait(), timeout=0.5)
+        return b"", b""
+
+
 async def check_docker_status(
     *,
     refresh: bool = False,
@@ -137,8 +151,7 @@ async def check_docker_status(
     try:
         stdout_b, stderr_b = await asyncio.wait_for(proc.communicate(), timeout=timeout)
     except asyncio.TimeoutError:
-        proc.kill()
-        await proc.wait()
+        await _kill_process_safely(proc)
         status = DockerStatus(
             available=False,
             daemon_running=False,
@@ -370,8 +383,7 @@ async def run_honeypot_scan(
             stdout_b, stderr_b = await asyncio.wait_for(proc.communicate(), timeout=timeout)
         except asyncio.TimeoutError:
             timed_out = True
-            proc.kill()
-            stdout_b, stderr_b = await proc.communicate()
+            stdout_b, stderr_b = await _kill_process_safely(proc)
 
         stdout_txt = stdout_b.decode("utf-8", errors="replace")
         stderr_txt = stderr_b.decode("utf-8", errors="replace")

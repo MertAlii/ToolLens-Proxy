@@ -1,0 +1,238 @@
+"""Live Proxy Guard status, policy, 7-client wrap/restore, pins, live-test, and SSE."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+
+from toollens.core.config import ProxyPolicy
+from toollens.core.store import ToolLensStore
+from toollens.proxy.client_config import (
+    SUPPORTED_CLIENTS,
+    discover_all_client_mcps,
+    get_client_config_targets,
+    unwrap_client_config,
+    wrap_client_config,
+)
+from toollens.proxy.guardrails import VALID_POLICIES
+from toollens.proxy.live_test import run_live_proxy_attack_test
+from toollens.proxy.pins import PinStore
+from toollens.web.state import WebSettingsPatch, load_web_settings, save_web_settings
+
+router = APIRouter(prefix="/api/guard", tags=["guard"])
+
+
+class PolicyUpdateRequest(BaseModel):
+    """Payload for PUT /api/guard/policy."""
+
+    policy: ProxyPolicy
+
+
+class ClientActionRequest(BaseModel):
+    """Optional workspace/policy override for client diff/wrap/restore."""
+
+    policy: ProxyPolicy | None = None
+    workspace: str | None = None
+
+
+def _resolve_target(client_id: str, workspace: str | None = None) -> Any:
+    if client_id not in SUPPORTED_CLIENTS:
+        raise HTTPException(status_code=404, detail=f"Unknown client '{client_id}'")
+    ws = Path(workspace) if workspace else None
+    for t in get_client_config_targets(workspace=ws):
+        if t.client_name == client_id:
+            return t
+    raise HTTPException(status_code=404, detail=f"Client target '{client_id}' not found")
+
+
+@router.get("/status")
+async def guard_status() -> dict[str, Any]:
+    """Return active proxy policy, pin count, and recent proxy events."""
+    settings = load_web_settings()
+    pins = PinStore().list_pins()
+    with ToolLensStore() as store:
+        events = store.list_proxy_events(limit=50)
+    blocked = sum(1 for e in events if e.action == "block")
+    return {
+        "policy": settings.proxy_policy,
+        "pins_count": len(pins),
+        "events_count": len(events),
+        "blocked_count": blocked,
+        "recent_events": [e.model_dump(mode="json") for e in events],
+    }
+
+
+@router.put("/policy")
+async def update_guard_policy(req: PolicyUpdateRequest) -> dict[str, Any]:
+    """Persist updated proxy policy (enforce|audit|strict)."""
+    if req.policy not in VALID_POLICIES:
+        raise HTTPException(status_code=400, detail=f"Unsupported policy: {req.policy}")
+    updated = save_web_settings(WebSettingsPatch(proxy_policy=req.policy))
+    return {"policy": updated.proxy_policy}
+
+
+@router.get("/clients")
+async def guard_clients(workspace: str | None = None) -> dict[str, Any]:
+    """List all 7 supported clients with config presence, wrapped status, and findings."""
+    ws = Path(workspace) if workspace else None
+    targets = get_client_config_targets(workspace=ws)
+    disc = discover_all_client_mcps(workspace=ws)
+    by_client: dict[str, list[dict[str, Any]]] = {c: [] for c in SUPPORTED_CLIENTS}
+    for srv in disc.configs:
+        by_client.setdefault(srv.client_name, []).append(
+            {
+                "server_name": srv.server_name,
+                "command": srv.command,
+                "args": list(srv.args),
+                "url": srv.url,
+                "wrapped": Path(srv.command).name.lower() in ("toollens", "toollens.exe")
+                and bool(srv.args and srv.args[0] == "proxy"),
+            }
+        )
+
+    items = []
+    for t in targets:
+        servers = by_client.get(t.client_name, [])
+        items.append(
+            {
+                "client_id": t.client_name,
+                "path": str(t.path),
+                "format": t.fmt,
+                "exists": t.path.is_file(),
+                "servers": servers,
+                "server_count": len(servers),
+                "wrapped_count": sum(1 for s in servers if s["wrapped"]),
+            }
+        )
+    return {
+        "clients": items,
+        "findings": [f.model_dump(mode="json") for f in disc.findings],
+    }
+
+
+@router.post("/clients/{client_id}/diff")
+async def diff_client(client_id: str, req: ClientActionRequest | None = None) -> dict[str, Any]:
+    """Preview unified diff for wrapping a client's MCP config."""
+    ws = Path(req.workspace) if (req and req.workspace) else None
+    policy = req.policy if (req and req.policy) else load_web_settings().proxy_policy
+    target = _resolve_target(client_id, req.workspace if req else None)
+    if not target.path.is_file():
+        raise HTTPException(status_code=404, detail=f"Config file does not exist: {target.path}")
+    res = wrap_client_config(target, policy=policy, apply=False, workspace=ws)
+    return {
+        "client_id": res.client_name,
+        "path": str(res.path),
+        "changed": res.changed,
+        "diff": res.diff,
+        "wrapped_servers": res.wrapped_servers,
+    }
+
+
+@router.post("/clients/{client_id}/wrap")
+async def wrap_client(client_id: str, req: ClientActionRequest | None = None) -> dict[str, Any]:
+    """Atomically backup and wrap a client's stdio MCP entries with ToolLens proxy."""
+    ws = Path(req.workspace) if (req and req.workspace) else None
+    policy = req.policy if (req and req.policy) else load_web_settings().proxy_policy
+    target = _resolve_target(client_id, req.workspace if req else None)
+    if not target.path.is_file():
+        raise HTTPException(status_code=404, detail=f"Config file does not exist: {target.path}")
+    res = wrap_client_config(target, policy=policy, apply=True, workspace=ws)
+    return {
+        "client_id": res.client_name,
+        "path": str(res.path),
+        "changed": res.changed,
+        "applied": res.applied,
+        "diff": res.diff,
+        "backup_path": str(res.backup_path) if res.backup_path else None,
+        "wrapped_servers": res.wrapped_servers,
+    }
+
+
+@router.post("/clients/{client_id}/restore")
+async def restore_client(client_id: str, req: ClientActionRequest | None = None) -> dict[str, Any]:
+    """1-click restore a client's MCP config from backup or unwrap proxy entries."""
+    ws = Path(req.workspace) if (req and req.workspace) else None
+    target = _resolve_target(client_id, req.workspace if req else None)
+    if not target.path.is_file():
+        raise HTTPException(status_code=404, detail=f"Config file does not exist: {target.path}")
+    res = unwrap_client_config(target, apply=True, workspace=ws)
+    return {
+        "client_id": res.client_name,
+        "path": str(res.path),
+        "changed": res.changed,
+        "applied": res.applied,
+        "restored_from_backup": res.restored_from_backup,
+        "diff": res.diff,
+    }
+
+
+@router.get("/pins")
+async def list_pins() -> dict[str, Any]:
+    """List all pinned MCP server contracts."""
+    entries = PinStore().list_pins()
+    return {"pins": [e.model_dump(mode="json") for e in entries], "count": len(entries)}
+
+
+@router.delete("/pins/{server_name}")
+async def delete_pin(server_name: str) -> dict[str, Any]:
+    """Remove a pinned contract by server_name."""
+    removed = PinStore().remove_pin(server_name)
+    if not removed:
+        raise HTTPException(status_code=404, detail=f"Pin not found: {server_name}")
+    return {"removed": True, "server_name": server_name}
+
+
+@router.post("/live-test")
+async def trigger_live_test(request: Request) -> dict[str, Any]:
+    """Execute isolated live proxy attack test (-32099/-32098) and publish events to SSE."""
+    res = await run_live_proxy_attack_test()
+    broker = request.app.state.web.broker
+    with ToolLensStore() as store:
+        for ev in reversed(res.events):
+            store.record_proxy_event(ev)
+            broker.publish(ev)
+    return {
+        "passed": res.passed,
+        "rug_pull_code": res.rug_pull_code,
+        "injection_code": res.injection_code,
+        "dlp_code": res.dlp_code,
+        "events_persisted": res.events_persisted,
+        "sse_events_received": res.sse_events_received,
+        "details": res.details,
+        "events": [e.model_dump(mode="json") for e in res.events],
+    }
+
+
+@router.get("/events/stream")
+async def stream_guard_events(
+    request: Request,
+    limit: int | None = None,
+    replay: int = 5,
+) -> StreamingResponse:
+    """Stream real ProxyEvent JSON records over Server-Sent Events (SSE)."""
+    broker = request.app.state.web.broker
+    safe_replay = max(0, min(replay, 50))
+
+    async def _event_gen() -> AsyncIterator[str]:
+        yield ": connected\n\n"
+        sent = 0
+        if safe_replay > 0:
+            with ToolLensStore() as store:
+                recent = list(reversed(store.list_proxy_events(limit=safe_replay)))
+            for ev in recent:
+                yield f"event: proxy_event\ndata: {ev.model_dump_json()}\n\n"
+                sent += 1
+                if limit is not None and sent >= limit:
+                    return
+        remaining = (limit - sent) if limit is not None else None
+        async for chunk in broker.stream_sse(limit=remaining):
+            if await request.is_disconnected():
+                break
+            yield chunk
+
+    return StreamingResponse(_event_gen(), media_type="text/event-stream")

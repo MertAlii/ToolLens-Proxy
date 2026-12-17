@@ -251,8 +251,7 @@ def test_cli_ai_chat_and_bench_commands(tmp_path: Path, monkeypatch: pytest.Monk
     payload = json.loads(r_ai.stdout)
     assert "reply" in payload
 
-    # Placeholders should now ONLY be serve & ui
-    for p_cmd in ("serve", "ui"):
-        r_p = runner.invoke(app, [p_cmd, "--json"])
+    # Phase 5 implemented serve & ui commands
+    for web_cmd in ("serve", "ui"):
+        r_p = runner.invoke(app, [web_cmd, "--help"])
         assert r_p.exit_code == 0
-        assert json.loads(r_p.stdout)["status"] == "placeholder"

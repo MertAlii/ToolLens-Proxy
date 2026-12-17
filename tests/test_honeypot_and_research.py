@@ -85,6 +85,28 @@ async def test_docker_off_graceful_fallback_and_timeout_under_2s(
     assert status.available is False
     assert "timed out" in status.error.lower()
 
+    # Case 3: HangingProc.kill() raises ProcessLookupError (exited right at timeout)
+    class RaceExitedProc:
+        returncode = None
+
+        async def communicate(self) -> tuple[bytes, bytes]:
+            await asyncio.sleep(10)
+            return b"", b""
+
+        def kill(self) -> None:
+            raise ProcessLookupError("process already exited")
+
+        async def wait(self) -> int:
+            return 1
+
+    async def fake_race_exec(*_args: object, **_kwargs: object) -> RaceExitedProc:
+        return RaceExitedProc()
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_race_exec)
+    race_status = await check_docker_status(refresh=True, timeout=0.1)
+    assert race_status.available is False
+    assert "timed out" in race_status.error.lower()
+
 
 async def test_docker_status_8s_ttl_cache_and_refresh(
     monkeypatch: pytest.MonkeyPatch,

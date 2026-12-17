@@ -1,0 +1,162 @@
+/* ==========================================================================
+   ToolLens v5 — Apple Liquid Glass + True AMOLED & Paper White Design Tokens
+   Weights strictly 400, 450, 550, 600 (never 700/800/bold).
+   ========================================================================== */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* --- Canvas & Glass Surfaces (Paper White) --- */
+  --bg-canvas: #ffffff;
+  --bg-subtle: #f5f6f8;
+  --bg-elevated: rgba(255, 255, 255, 0.86);
+  --glass-bg: rgba(255, 255, 255, 0.78);
+  --glass-bg-strong: rgba(255, 255, 255, 0.90);
+  --glass-bg-hover: rgba(255, 255, 255, 0.94);
+  --glass-blur: blur(24px) saturate(180%);
+  --glass-border: rgba(22, 22, 24, 0.08);
+  --glass-border-strong: rgba(22, 22, 24, 0.14);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --glass-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 7px 20px -8px rgba(22, 22, 24, 0.05),
+    0 0 0 1px rgba(22, 22, 24, 0.07);
+  --glass-shadow-hover:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 12px 28px -10px rgba(22, 22, 24, 0.09),
+    0 0 0 1px rgba(22, 22, 24, 0.10);
+  --modal-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 24px 60px -16px rgba(22, 22, 24, 0.16),
+    0 0 0 1px rgba(22, 22, 24, 0.08);
+
+  /* --- Ink & Typography --- */
+  --ink-strong: #000000;
+  --ink-primary: #161618;
+  --ink-secondary: #3f3f46;
+  --ink-muted: #6a6a6b;
+  --ink-quiet: #8e8e93;
+
+  /* --- Interactive & Accent --- */
+  --accent: #0d44e8;
+  --accent-hover: #0a38c4;
+  --accent-soft: rgba(13, 68, 232, 0.10);
+  --accent-ring: rgba(13, 68, 232, 0.24);
+  --accent-ink: #0a38c4;
+
+  /* --- Controls & Pills --- */
+  --chip-bg: #f1f2f5;
+  --chip-hover: #e7e9ee;
+  --tabs-track: rgba(22, 22, 24, 0.05);
+  --tabs-pill: #ffffff;
+  --tabs-pill-shadow: 0 2px 8px -2px rgba(22, 22, 24, 0.10), 0 0 0 1px rgba(22, 22, 24, 0.06);
+  --switch-off: rgba(22, 22, 24, 0.16);
+  --switch-on: #0d44e8;
+  --input-bg: rgba(245, 246, 248, 0.85);
+  --code-bg: #f5f6f8;
+  --backdrop: rgba(16, 18, 24, 0.28);
+
+  /* --- Semantic Risk Palette (High Contrast) --- */
+  --safe: #0f766e;
+  --safe-bg: rgba(15, 118, 110, 0.10);
+  --caution: #b45309;
+  --caution-bg: rgba(180, 83, 9, 0.11);
+  --high: #c2410c;
+  --high-bg: rgba(194, 65, 12, 0.11);
+  --critical: #be123c;
+  --critical-bg: rgba(190, 18, 60, 0.10);
+  --info: #0d44e8;
+  --info-bg: rgba(13, 68, 232, 0.09);
+
+  /* --- Subtle Monochrome Ambient Aura (zero purple/pink slop) --- */
+  --mono-icon-filter: none;
+  --aura-top: radial-gradient(ellipse 68% 42% at 50% -8%, rgba(13, 68, 232, 0.055), transparent 72%);
+  --aura-lens: radial-gradient(circle at 50% 50%, rgba(13, 68, 232, 0.12), rgba(22, 22, 24, 0.02) 55%, transparent 72%);
+
+  /* --- Typography & Radii --- */
+  --font-sans: "Google Sans Flex", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --radius-card: 20px;
+  --radius-control: 14px;
+  --radius-pill: 9999px;
+
+  /* --- Motion Scale (GPU-only) --- */
+  --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-spring: cubic-bezier(0.34, 1.35, 0.64, 1);
+  --dur-enter: 240ms;
+  --dur-exit: 140ms;
+  --dur-stagger: 40ms;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* --- Canvas & Frosted Obsidian Glass (True AMOLED #000000) --- */
+  --bg-canvas: #000000;
+  --bg-subtle: #09090b;
+  --bg-elevated: rgba(16, 16, 20, 0.88);
+  --glass-bg: rgba(14, 14, 18, 0.76);
+  --glass-bg-strong: rgba(18, 18, 23, 0.90);
+  --glass-bg-hover: rgba(24, 24, 30, 0.86);
+  --glass-blur: blur(24px) saturate(160%);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --glass-border-strong: rgba(255, 255, 255, 0.14);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --glass-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.07),
+    0 12px 32px -12px rgba(0, 0, 0, 0.75);
+  --glass-shadow-hover:
+    inset 0 1px 0 rgba(255, 255, 255, 0.17),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.11),
+    0 16px 36px -12px rgba(0, 0, 0, 0.85);
+  --modal-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.09),
+    0 28px 70px -14px rgba(0, 0, 0, 0.92);
+
+  /* --- Ink & Typography --- */
+  --ink-strong: #ffffff;
+  --ink-primary: #f4f4f6;
+  --ink-secondary: #d4d4dc;
+  --ink-muted: #9e9ea6;
+  --ink-quiet: #71717a;
+
+  /* --- Interactive & Accent --- */
+  --accent: #3b82f6;
+  --accent-hover: #60a5fa;
+  --accent-soft: rgba(59, 130, 246, 0.16);
+  --accent-ring: rgba(59, 130, 246, 0.34);
+  --accent-ink: #93c5fd;
+
+  /* --- Controls & Pills --- */
+  --chip-bg: rgba(255, 255, 255, 0.065);
+  --chip-hover: rgba(255, 255, 255, 0.11);
+  --tabs-track: rgba(255, 255, 255, 0.06);
+  --tabs-pill: rgba(255, 255, 255, 0.13);
+  --tabs-pill-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 2px 10px rgba(0, 0, 0, 0.45);
+  --switch-off: rgba(255, 255, 255, 0.16);
+  --switch-on: #3b82f6;
+  --input-bg: rgba(9, 9, 11, 0.85);
+  --code-bg: #09090b;
+  --backdrop: rgba(0, 0, 0, 0.72);
+
+  /* --- Semantic Risk Palette (AMOLED High Contrast) --- */
+  --safe: #34d399;
+  --safe-bg: rgba(52, 211, 153, 0.14);
+  --caution: #fbbf24;
+  --caution-bg: rgba(251, 191, 36, 0.14);
+  --high: #fb923c;
+  --high-bg: rgba(251, 146, 60, 0.15);
+  --critical: #fb7185;
+  --critical-bg: rgba(251, 113, 133, 0.15);
+  --info: #60a5fa;
+  --info-bg: rgba(59, 130, 246, 0.16);
+
+  --mono-icon-filter: invert(1) brightness(1.15);
+  --aura-top: radial-gradient(ellipse 68% 40% at 50% -10%, rgba(59, 130, 246, 0.11), transparent 72%);
+  --aura-lens: radial-gradient(circle at 50% 50%, rgba(59, 130, 246, 0.18), rgba(255, 255, 255, 0.03) 52%, transparent 72%);
+}

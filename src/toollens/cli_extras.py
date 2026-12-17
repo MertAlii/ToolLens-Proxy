@@ -262,29 +262,46 @@ def register_phase4_commands(
             console.print(f"[cyan]assistant[/cyan]: {res.reply_text}")
 
 
-def register_phase4_placeholders(
+def register_phase5_commands(
     app: typer.Typer,
     *,
-    is_json_fn: Callable[[typer.Context, bool], bool],
-    emit_fn: Callable[[str], None],
     console: Console,
 ) -> None:
-    """Register Phase 5 CLI placeholder hooks (`serve`, `ui`) on the root Typer app."""
-    hooks = (
-        ("serve", "Start ToolLens local API server"),
-        ("ui", "Open ToolLens local dashboard UI"),
-    )
-    for name, summary in hooks:
-        def _make_hook(cmd_name: str, cmd_summary: str) -> None:
-            @app.command(name=cmd_name, help=f"{cmd_summary} (Phase 5 hook).")
-            def _hook(
-                ctx: typer.Context,
-                json_flag: Annotated[bool, typer.Option("--json", help="Emit JSON status.")] = False,
-            ) -> None:
-                info = {"command": cmd_name, "status": "placeholder", "message": cmd_summary}
-                if is_json_fn(ctx, json_flag):
-                    emit_fn(json.dumps(info, indent=2))
-                else:
-                    console.print(f"[yellow]{cmd_name}[/yellow]: {cmd_summary}")
+    """Register Phase 5 `serve` and `ui` commands on the root Typer app."""
 
-        _make_hook(name, summary)
+    @app.command()
+    def serve(
+        host: Annotated[str, typer.Option("--host", help="Bind host for ToolLens web API.")] = "127.0.0.1",
+        port: Annotated[int, typer.Option("--port", help="Bind port for ToolLens web API.")] = 8765,
+        ipc_token: Annotated[Optional[str], typer.Option("--ipc-token", help="Optional X-ToolLens-Token secret.")] = None,
+    ) -> None:
+        """Start the local ToolLens FastAPI server."""
+        import uvicorn
+
+        from toollens.web.app import create_app
+
+        console.print(f"[green]ToolLens API listening on[/green] http://{host}:{port}")
+        uvicorn.run(create_app(ipc_token=ipc_token), host=host, port=port, log_level="info")
+
+    @app.command()
+    def ui(
+        host: Annotated[str, typer.Option("--host", help="Bind host for ToolLens web UI.")] = "127.0.0.1",
+        port: Annotated[int, typer.Option("--port", help="Bind port for ToolLens web UI.")] = 8765,
+        ipc_token: Annotated[Optional[str], typer.Option("--ipc-token", help="Optional X-ToolLens-Token secret.")] = None,
+        no_browser: Annotated[bool, typer.Option("--no-browser", help="Do not automatically open a browser tab.")] = False,
+    ) -> None:
+        """Start the ToolLens local server and open the web UI in the default browser."""
+        import threading
+        import webbrowser
+
+        import uvicorn
+
+        from toollens.web.app import create_app
+
+        url = f"http://{host}:{port}"
+        if not no_browser:
+            timer = threading.Timer(0.6, lambda: webbrowser.open(url))
+            timer.daemon = True
+            timer.start()
+        console.print(f"[green]ToolLens UI starting at[/green] {url}")
+        uvicorn.run(create_app(ipc_token=ipc_token), host=host, port=port, log_level="info")
