@@ -250,7 +250,7 @@ export function SkillsPage() {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={tr ? "Ara…" : "Search…"}
+            placeholder={tr ? "Ad, yol veya uygulama ara…" : "Filter by name, path, or app…"}
             className="field !h-8 !pl-8"
           />
         </div>
@@ -264,7 +264,7 @@ export function SkillsPage() {
           ariaLabel={tr ? "Risk filtresi" : "Risk filter"}
           options={[
             { value: "all", label: t("skills.all") },
-            { value: "risky", label: tr ? "Dikkat İsteyen" : "Needs Attention" },
+            { value: "risky", label: tr ? "Kontrol Gereken" : "To Review" },
             { value: "safe", label: t("verdict.safe") },
           ]}
         />
@@ -308,8 +308,8 @@ export function SkillsPage() {
           <p className="m-0" style={{ color: "var(--muted)", fontSize: "var(--text-body)" }}>
             {riskFilter === "risky" && counts.safe > 0
               ? tr
-                ? `Dikkat isteyen öğe yok. ${counts.safe} öğe güvenli görünüyor.`
-                : `No items need attention. All ${counts.safe} discovered items are safe.`
+                ? `İncelenmesi gereken bir sorun yok. Bulunan ${counts.safe} öğenin tamamı güvenli.`
+                : `Nothing flagged. All ${counts.safe} discovered items passed checks.`
               : t("skills.empty")}
           </p>
           {riskFilter === "risky" && counts.safe > 0 && (

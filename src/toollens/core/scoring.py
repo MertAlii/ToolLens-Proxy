@@ -1,7 +1,8 @@
-"""Strictly monotonic deduplicated Noisy-OR risk scoring (0-100)."""
+"""Strictly monotonic deduplicated Noisy-OR risk scoring (0-100) with per-rule diminishing returns."""
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Iterable
 
 from toollens.core.models import EvidenceTier, Finding, Severity, SkillFinding, Verdict
@@ -19,6 +20,21 @@ EVIDENCE_TIER_WEIGHTS: dict[EvidenceTier, float] = {
     EvidenceTier.AST: 0.85,
     EvidenceTier.SIGNATURE: 0.70,
     EvidenceTier.HEURISTIC: 0.45,
+}
+
+# Per-rule geometric decay factors prevent repeated lower-impact findings (e.g., 19x unpinned npx)
+# from inflating benign developer MCP servers to 100/100 CRITICAL_RISK while preserving strict monotonicity.
+_SEVERITY_DIMINISHING_FACTOR: dict[Severity, float] = {
+    Severity.CRITICAL: 0.60,
+    Severity.HIGH: 0.45,
+    Severity.MEDIUM: 0.20,
+    Severity.LOW: 0.15,
+    Severity.INFO: 0.10,
+}
+
+_RULE_DIMINISHING_OVERRIDE: dict[str, float] = {
+    "MCP04-UNPINNED-RUNNER": 0.15,
+    "MCP04-UNPINNED-DEP": 0.15,
 }
 
 AnyFinding = Finding | SkillFinding
@@ -69,7 +85,7 @@ def compute_risk_score(
     files_scanned: int = 0,
     tools_inspected: int = 0,
 ) -> tuple[float | None, Verdict]:
-    """Compute deduplicated Noisy-OR score (0-100) and Verdict.
+    """Compute deduplicated Noisy-OR score (0-100) with per-rule geometric diminishing returns.
 
     Returns (None, Verdict.INSUFFICIENT_EVIDENCE) when 0 files, 0 tools,
     and 0 findings were observed.
@@ -81,9 +97,20 @@ def compute_risk_score(
     if not unique:
         return 0.0, Verdict.SAFE
 
-    survival_prob = 1.0
+    grouped: dict[str, list[AnyFinding]] = defaultdict(list)
     for item in unique:
-        survival_prob *= 1.0 - finding_weight(item)
+        grouped[item.rule_id].append(item)
+
+    survival_prob = 1.0
+    for rule_id, items in grouped.items():
+        items.sort(key=finding_weight, reverse=True)
+        group_factor = max(
+            _RULE_DIMINISHING_OVERRIDE.get(rule_id, _SEVERITY_DIMINISHING_FACTOR[it.severity])
+            for it in items
+        )
+        for idx, item in enumerate(items):
+            eff_weight = max(finding_weight(item) * (group_factor**idx), 1e-6)
+            survival_prob *= 1.0 - eff_weight
 
     score = min(100.0, max(0.0, (1.0 - survival_prob) * 100.0))
     return score, score_to_verdict(score)

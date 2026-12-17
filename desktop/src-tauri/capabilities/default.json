@@ -4,7 +4,12 @@
   "description": "Default desktop capabilities for ToolLens main window",
   "windows": ["main"],
   "remote": {
-    "urls": ["http://127.0.0.1:*/*", "http://localhost:*/*"]
+    "urls": [
+      "http://127.0.0.1:*",
+      "http://localhost:*",
+      "http://127.0.0.1:*/*",
+      "http://localhost:*/*"
+    ]
   },
   "permissions": [
     "core:default",
@@ -15,6 +20,8 @@
     "core:window:allow-unmaximize",
     "core:window:allow-maximize",
     "core:window:allow-close",
+    "core:window:allow-hide",
+    "core:window:allow-show",
     "core:window:allow-is-maximized",
     "core:window:allow-set-theme",
     "notification:default",

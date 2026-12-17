@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Pin, ShieldAlert, ShieldCheck } from "lucide-react";
+import { Pin, ShieldAlert, ShieldCheck, Trash2 } from "lucide-react";
 import { useApp } from "../../lib/theme";
 import type { LiveTestResponse, ProxyEvent } from "../../lib/types";
 import { SpotlightCard } from "../reactbits/SpotlightCard";
@@ -10,6 +10,10 @@ import { MacSquircleIcon, StatusPill } from "../ui/Primitives";
 function isBlockedEvent(ev: ProxyEvent): boolean {
   const a = (ev.action || "").toLowerCase();
   return a === "block" || a === "blocked" || a === "deny";
+}
+
+function isSyntheticEvent(ev: ProxyEvent): boolean {
+  return Boolean(ev.metadata?.synthetic) || ev.server_name === "live-test-server";
 }
 
 function humanizeReason(reason: string | undefined, tr: boolean): { text: string; code?: string } {
@@ -35,14 +39,17 @@ function humanizeReason(reason: string | undefined, tr: boolean): { text: string
 export function GuardEventFeed({
   events,
   testResult,
+  onClearSynthetic,
 }: {
   events: ProxyEvent[];
   testResult?: LiveTestResponse | null;
+  onClearSynthetic?: () => void;
 }) {
   const { resolvedLang, openAiWithContext, t } = useApp();
   const [filter, setFilter] = useState<"all" | "blocked" | "allowed">("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const tr = resolvedLang === "tr";
+  const hasSynthetic = useMemo(() => events.some(isSyntheticEvent) || Boolean(testResult), [events, testResult]);
 
   const filtered = useMemo(() => {
     if (filter === "all") return events;
@@ -78,9 +85,22 @@ export function GuardEventFeed({
             { value: "allowed", label: t("guard.filter.allowed") },
           ]}
         />
-        <span className="tabular-num" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
-          {filtered.length} {t("guard.eventsTitle").toLowerCase()}
-        </span>
+        <div className="flex items-center gap-2.5">
+          {hasSynthetic && onClearSynthetic && (
+            <button
+              type="button"
+              onClick={onClearSynthetic}
+              className="btn-secondary !h-7 !px-2.5 text-[11.5px]"
+              data-testid="guard-clear-synthetic-btn"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>{t("guard.clearSynthetic")}</span>
+            </button>
+          )}
+          <span className="tabular-num" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
+            {filtered.length} {t("guard.eventsTitle").toLowerCase()}
+          </span>
+        </div>
       </div>
 
       {testResult && (
@@ -146,6 +166,7 @@ export function GuardEventFeed({
                       <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
                         {ev.server_name || "proxy"}
                       </span>
+                      {isSyntheticEvent(ev) && <StatusPill tone="caution" label={t("guard.syntheticBadge")} />}
                       <span style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-meta)", color: "var(--muted)" }}>
                         {ev.method}{ev.tool_name ? ` · ${ev.tool_name}` : ""}
                       </span>

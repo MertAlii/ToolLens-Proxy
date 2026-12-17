@@ -7,10 +7,12 @@
   color-scheme: light;
 
   /* --- Core Surface & Ink Tokens (shared with Copilot widget contract) --- */
-  --bg: #eef2f8;
-  --surface: rgba(255, 255, 255, 0.78);
+  --bg: #fafafa;
+  --surface: rgba(255, 255, 255, 0.84);
+  --card: #ffffff;
+  --elevated: #ffffff;
   --surface-solid: #ffffff;
-  --subtle: rgba(15, 23, 42, 0.055);
+  --subtle: rgba(15, 23, 42, 0.05);
   --border: rgba(15, 23, 42, 0.09);
   --border-strong: rgba(15, 23, 42, 0.16);
   --fg: #0f172a;
@@ -126,15 +128,17 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  /* --- Midnight Glass Obsidian Surfaces --- */
-  --bg: #080a10;
-  --surface: rgba(20, 22, 32, 0.76);
-  --surface-solid: #141620;
-  --subtle: rgba(255, 255, 255, 0.065);
-  --border: rgba(255, 255, 255, 0.095);
-  --border-strong: rgba(255, 255, 255, 0.17);
-  --fg: #f3f5fa;
-  --muted: #939bb0;
+  /* --- True Pure Pitch-Black AMOLED Surfaces (ZERO navy/blue canvas tint) --- */
+  --bg: #000000;
+  --surface: #0a0a0c;
+  --card: #0e0e11;
+  --elevated: #141418;
+  --surface-solid: #0e0e11;
+  --subtle: #16161a;
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --fg: #f4f4f6;
+  --muted: #8e8e98;
 
   /* --- macOS Dark System Colors --- */
   --mac-blue: #0a84ff;
@@ -164,19 +168,19 @@
   --info: #0a84ff;
   --info-bg: #0d213d;
 
-  /* --- Midnight Frosted Glass --- */
-  --glass-bg: rgba(16, 18, 28, 0.74);
-  --glass-elevated: rgba(26, 29, 42, 0.88);
-  --glass-bevel: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  --glass-shadow: 0 14px 36px -14px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.06);
-  --popover-shadow: 0 20px 52px -14px rgba(0, 0, 0, 0.82), 0 0 0 1px var(--border-strong);
-  --modal-shadow: 0 28px 80px -16px rgba(0, 0, 0, 0.88), 0 0 0 1px var(--border-strong);
+  /* --- Pure AMOLED Surfaces (zero blue tint) --- */
+  --glass-bg: #0a0a0c;
+  --glass-elevated: #141418;
+  --glass-bevel: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --glass-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --popover-shadow: 0 20px 52px -14px rgba(0, 0, 0, 0.92), 0 0 0 1px var(--border-strong);
+  --modal-shadow: 0 28px 80px -16px rgba(0, 0, 0, 0.95), 0 0 0 1px var(--border-strong);
 
-  --input-bg: rgba(12, 14, 22, 0.72);
-  --code-bg: rgba(10, 12, 18, 0.86);
+  --input-bg: #0e0e11;
+  --code-bg: #050507;
   --switch-off: rgba(255, 255, 255, 0.18);
   --switch-on: #0a84ff;
-  --backdrop: rgba(4, 6, 12, 0.68);
+  --backdrop: rgba(0, 0, 0, 0.78);
   --card-shadow: var(--glass-shadow);
   --mono-icon-filter: invert(1) brightness(1.15);
 }

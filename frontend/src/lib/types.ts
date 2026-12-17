@@ -1,3 +1,5 @@
+import type { ToolCallItem } from "./typesExtra";
+
 export type ThemeOption = "light" | "dark" | "system";
 export type LangOption = "tr" | "en" | "system";
 export type ResolvedLang = "tr" | "en";
@@ -23,6 +25,54 @@ export interface SystemSettings {
   has_api_key?: boolean;
   playwright_enabled?: boolean;
   tray_background?: boolean;
+  terms_accepted: boolean;
+  default_honeypot: boolean;
+  default_research: boolean;
+  auto_update_check: boolean;
+}
+
+export type WebSettings = SystemSettings;
+
+export interface ProjectLastScan {
+  scan_id: string;
+  score: number | null;
+  verdict: Verdict;
+  verdict_label?: string;
+  timestamp: string;
+  findings_count: number;
+  tools_inspected: number;
+}
+
+export interface ProjectItem {
+  id: string;
+  name: string;
+  kind: "directory" | "github" | "http" | "stdio" | "client" | string;
+  target: string;
+  client_name?: string;
+  created_at: string;
+  updated_at: string;
+  last_scan_id?: string | null;
+  last_scan?: ProjectLastScan | null;
+  chat_count?: number;
+}
+
+export interface ChatSession {
+  id: string;
+  project_id?: string | null;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  message_count?: number;
+}
+
+export interface ChatMessageRecord {
+  id: string;
+  session_id: string;
+  role: "user" | "assistant" | string;
+  content: string;
+  thought?: string;
+  tool_calls?: ToolCallItem[];
+  created_at: string;
 }
 
 export interface DockerStatus {
@@ -280,6 +330,9 @@ export interface BenchmarkDatasetMeta {
   synced_at?: string;
   case_count?: number;
   error?: string | null;
+  description_en?: string;
+  description_tr?: string;
+  source_url?: string;
 }
 
 export interface BenchmarkMetrics {
@@ -316,6 +369,9 @@ export interface BenchmarkCaseRecord {
   duration_ms: number;
   rule_ids: string[];
   commit_sha?: string;
+  description_en?: string;
+  description_tr?: string;
+  source_url?: string;
 }
 
 export interface BenchmarkRunPayload {
@@ -336,55 +392,7 @@ export interface BenchmarkStatusResponse {
   latest_result?: BenchmarkRunPayload | null;
 }
 
-export interface AiProviderInfo {
-  name: string;
-  label?: string;
-  kind: "cli" | "http" | string;
-  category?: "cli" | "ollama" | "api" | string;
-  available: boolean;
-  target?: string;
-  binary_path?: string;
-  daemon_running?: boolean;
-  models?: string[];
-  model?: string;
-  details?: string;
-}
-
-export interface AiTestResult {
-  ok: boolean;
-  provider: string;
-  latency_ms: number;
-  message: string;
-  models?: string[];
-}
-
-export interface ToolCallItem {
-  tool_name: string;
-  status: string;
-  summary: string;
-  output?: unknown;
-}
-
-export interface AiChatEvent {
-  type: "thought" | "text" | "tool_result" | "approval_required" | "done" | "error";
-  text?: string;
-  approval_id?: string;
-  tool_name?: string;
-  arguments?: Record<string, unknown>;
-  output?: unknown;
-  summary?: string;
-  status?: string;
-  reply?: string;
-  reason?: string;
-}
-
-export interface AiContextPayload {
-  page: string;
-  title?: string;
-  summary?: string;
-  target?: string;
-  data?: unknown;
-}
+export * from "./typesExtra";
 
 export function extractScoreDelta(delta?: number | ScanDeltaObj | null): number | null {
   if (typeof delta === "number") return delta;
@@ -392,14 +400,4 @@ export function extractScoreDelta(delta?: number | ScanDeltaObj | null): number 
     return delta.score_delta;
   }
   return null;
-}
-
-declare global {
-  interface Window {
-    __TOLLENS_TOKEN__?: string;
-    __TOLLENS_DESKTOP__?: boolean;
-    __TAURI_INTERNALS__?: {
-      invoke?: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
-    };
-  }
 }

@@ -16,6 +16,7 @@ from toollens.ai.discovery import check_provider
 from toollens.ai.providers import discover_providers
 from toollens.core.config import AiPolicy
 from toollens.core.i18n import resolve_lang
+from toollens.core.store import ToolLensStore
 from toollens.web.state import load_web_settings
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
@@ -30,7 +31,16 @@ class AiChatRequest(BaseModel):
     lang: str | None = None
     target: str | None = None
     page_context: str | None = None
+    project_id: str | None = None
+    session_id: str | None = None
     stream: bool = True
+
+
+class AiSessionCreateRequest(BaseModel):
+    """Payload for POST /api/ai/sessions."""
+
+    project_id: str | None = None
+    title: str = Field(default="New chat", max_length=120)
 
 
 class AiTestRequest(BaseModel):
@@ -91,7 +101,20 @@ def _summarize_tool_output(tool_name: str, status: str, output: Any) -> str:
     return status
 
 
-def _serialize_turn(res: AssistantTurnResult) -> dict[str, Any]:
+def _serialize_tool_records(res: AssistantTurnResult) -> list[dict[str, Any]]:
+    return [
+        {
+            "tool_name": r.tool_name,
+            "arguments": r.arguments,
+            "status": r.status,
+            "summary": _summarize_tool_output(r.tool_name, r.status, r.output),
+            "output": r.output,
+        }
+        for r in res.tool_records
+    ]
+
+
+def _serialize_turn(res: AssistantTurnResult, *, session_id: str | None = None) -> dict[str, Any]:
     pending = (
         {
             "approval_id": res.pending_approval.approval_id,
@@ -102,22 +125,89 @@ def _serialize_turn(res: AssistantTurnResult) -> dict[str, Any]:
         if res.pending_approval is not None
         else None
     )
-    return {
+    payload: dict[str, Any] = {
         "provider": res.provider_used,
         "thoughts": res.thoughts,
         "reply": res.reply_text,
-        "tool_records": [
-            {
-                "tool_name": r.tool_name,
-                "arguments": r.arguments,
-                "status": r.status,
-                "summary": _summarize_tool_output(r.tool_name, r.status, r.output),
-                "output": r.output,
-            }
-            for r in res.tool_records
-        ],
+        "tool_records": _serialize_tool_records(res),
         "pending_approval": pending,
     }
+    if session_id is not None:
+        payload["session_id"] = session_id
+    return payload
+
+
+def _ensure_session_and_hydrate(
+    assistant: AiAssistant,
+    *,
+    session_id: str | None,
+    project_id: str | None,
+    prompt: str,
+) -> str:
+    """Resolve or create a chat session, hydrate prior turns, and store the user message."""
+    with ToolLensStore() as store:
+        if session_id and store.get_chat_session(session_id) is not None:
+            sid = session_id
+            for msg in store.get_chat_messages(sid, limit=40):
+                role = str(msg.get("role") or "user")
+                if role in ("user", "assistant"):
+                    assistant.history.append({"role": role, "content": str(msg.get("content") or "")})
+        else:
+            title = " ".join(prompt.strip().split())[:60] or "New chat"
+            created = store.create_chat_session(project_id=project_id, title=title, session_id=session_id)
+            sid = str(created["id"])
+        store.append_chat_message(session_id=sid, role="user", content=prompt.strip())
+    return sid
+
+
+def _persist_assistant_turn(session_id: str, res: AssistantTurnResult) -> None:
+    thought_text = "\n\n".join(t.strip() for t in res.thoughts if t and t.strip())
+    with ToolLensStore() as store:
+        store.append_chat_message(
+            session_id=session_id,
+            role="assistant",
+            content=res.reply_text,
+            thought=thought_text,
+            tool_calls=_serialize_tool_records(res),
+        )
+
+
+@router.get("/sessions")
+async def list_ai_sessions(project_id: str | None = None, limit: int = 50) -> dict[str, Any]:
+    """List persisted Copilot chat sessions, optionally filtered by project_id."""
+    safe_limit = max(1, min(limit, 200))
+    with ToolLensStore() as store:
+        sessions = store.list_chat_sessions(project_id=project_id, limit=safe_limit)
+    return {"sessions": sessions, "count": len(sessions)}
+
+
+@router.post("/sessions")
+async def create_ai_session(req: AiSessionCreateRequest) -> dict[str, Any]:
+    """Create a new persisted Copilot chat session."""
+    with ToolLensStore() as store:
+        return store.create_chat_session(project_id=req.project_id, title=req.title)
+
+
+@router.get("/sessions/{session_id}/messages")
+async def get_ai_session_messages(session_id: str, limit: int = 200) -> dict[str, Any]:
+    """Return ordered messages for a persisted Copilot chat session."""
+    safe_limit = max(1, min(limit, 500))
+    with ToolLensStore() as store:
+        session = store.get_chat_session(session_id)
+        if session is None:
+            raise HTTPException(status_code=404, detail="Chat session not found")
+        messages = store.get_chat_messages(session_id, limit=safe_limit)
+    return {"session": session, "messages": messages, "count": len(messages)}
+
+
+@router.delete("/sessions/{session_id}")
+async def delete_ai_session(session_id: str) -> dict[str, Any]:
+    """Delete a persisted Copilot chat session and its messages."""
+    with ToolLensStore() as store:
+        removed = store.delete_chat_session(session_id)
+    if not removed:
+        raise HTTPException(status_code=404, detail="Chat session not found")
+    return {"deleted": True, "session_id": session_id}
 
 
 @router.get("/providers")
@@ -155,26 +245,33 @@ async def ai_chat(req: AiChatRequest, request: Request) -> Any:
     eff_provider = req.provider or settings.ai_provider or None
     assistant = AiAssistant(provider=eff_provider, policy=eff_policy, lang=eff_lang, settings=settings)
 
-    prompt_text = req.prompt.strip()
-    if req.page_context:
-        prompt_text = f"[Context: {req.page_context}]\n{prompt_text}"
+    raw_prompt = req.prompt.strip()
+    session_id = _ensure_session_and_hydrate(
+        assistant,
+        session_id=req.session_id,
+        project_id=req.project_id,
+        prompt=raw_prompt,
+    )
+    prompt_text = f"[Context: {req.page_context}]\n{raw_prompt}" if req.page_context else raw_prompt
 
     if not req.stream:
         res = await assistant.ask(prompt_text, target=req.target)
+        _persist_assistant_turn(session_id, res)
         if res.pending_approval is not None:
             request.app.state.web.pending_approvals[res.pending_approval.approval_id] = (
                 assistant,
                 res.pending_approval,
             )
-        return _serialize_turn(res)
+        return _serialize_turn(res, session_id=session_id)
 
     async def _sse_gen() -> AsyncIterator[str]:
         try:
             res = await assistant.ask(prompt_text, target=req.target)
         except Exception as exc:
-            yield _format_sse("error", {"reason": str(exc)})
-            yield _format_sse("done", {"provider": eff_provider or "", "reply": ""})
+            yield _format_sse("error", {"reason": str(exc), "session_id": session_id})
+            yield _format_sse("done", {"provider": eff_provider or "", "reply": "", "session_id": session_id})
             return
+        _persist_assistant_turn(session_id, res)
         for th in res.thoughts:
             if th.strip():
                 yield _format_sse("thought", {"text": th})
@@ -204,7 +301,10 @@ async def ai_chat(req: AiChatRequest, request: Request) -> Any:
                     "reason": res.pending_approval.reason,
                 },
             )
-        yield _format_sse("done", {"provider": res.provider_used, "reply": res.reply_text})
+        yield _format_sse(
+            "done",
+            {"provider": res.provider_used, "reply": res.reply_text, "session_id": session_id},
+        )
 
     return StreamingResponse(_sse_gen(), media_type="text/event-stream")
 

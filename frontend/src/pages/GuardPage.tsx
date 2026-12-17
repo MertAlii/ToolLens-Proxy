@@ -5,6 +5,7 @@ import { useApp } from "../lib/theme";
 import { useDataCache } from "../lib/dataCache";
 import type { LiveTestResponse, ProxyPolicy } from "../lib/types";
 import { PageHeader } from "../components/ui/PageHeader";
+import { InfoTip } from "../components/ui/InfoTip";
 import { MacSegmented } from "../components/ui/MacSegmented";
 import { StatusPill } from "../components/ui/Primitives";
 import { SpotlightCard } from "../components/reactbits/SpotlightCard";
@@ -57,6 +58,18 @@ export function GuardPage() {
     }
   };
 
+  const handleClearSynthetic = async () => {
+    setError(null);
+    try {
+      await api.clearSyntheticGuardEvents();
+      setTestResult(null);
+      setGuardEvents((prev) => prev.filter((e) => !e.metadata?.synthetic && e.server_name !== "live-test-server"));
+      void refreshGuard();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const handleRevokePin = async (serverName: string) => {
     await api.deletePin(serverName);
     setGuardPins((prev) => prev.filter((p) => p.server_name !== serverName));
@@ -100,16 +113,19 @@ export function GuardPage() {
         subtitle={t("guard.subtitle")}
         action={
           <>
-            <MacSegmented
-              value={activePolicy}
-              onChange={(p) => void handlePolicyChange(p)}
-              ariaLabel={t("guard.policy")}
-              options={[
-                { value: "enforce", label: t("guard.policy.enforce") },
-                { value: "audit", label: t("guard.policy.audit") },
-                { value: "strict", label: t("guard.policy.strict") },
-              ]}
-            />
+            <div className="flex items-center gap-1.5">
+              <MacSegmented
+                value={activePolicy}
+                onChange={(p) => void handlePolicyChange(p)}
+                ariaLabel={t("guard.policy")}
+                options={[
+                  { value: "enforce", label: t("guard.policy.enforce") },
+                  { value: "audit", label: t("guard.policy.audit") },
+                  { value: "strict", label: t("guard.policy.strict") },
+                ]}
+              />
+              <InfoTip text={t("tip.guardMode")} />
+            </div>
             <button type="button" onClick={() => void handleLiveTest()} disabled={testing} className="btn-primary" data-testid="guard-live-test-btn">
               {testing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
               <span>{testing ? t("guard.testing") : t("guard.liveTest")}</span>
@@ -205,6 +221,7 @@ export function GuardPage() {
         pins={guardPins}
         events={guardEvents}
         testResult={testResult}
+        onClearSynthetic={() => void handleClearSynthetic()}
         trifecta={trifecta}
         shadowing={shadowing}
         onDiff={async (id) => (await api.guardClientDiff(id)).diff || ""}

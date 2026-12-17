@@ -4,6 +4,8 @@ import type {
   BackendLogEntry,
   BenchmarkRunPayload,
   BenchmarkStatusResponse,
+  ChatMessageRecord,
+  ChatSession,
   DockerStatus,
   Finding,
   GuardStatus,
@@ -11,6 +13,7 @@ import type {
   LocalClientInfo,
   LocalClientsResponse,
   PinEntry,
+  ProjectItem,
   ProxyPolicy,
   ScanHistoryItem,
   ScanReport,
@@ -312,6 +315,52 @@ export const api = {
       method: "DELETE",
     }),
   runLiveTest: () => requestJson<LiveTestResponse>("/api/guard/live-test", { method: "POST" }),
+  clearSyntheticGuardEvents: () =>
+    requestJson<{ deleted: number }>("/api/guard/events/synthetic", { method: "DELETE" }),
+
+  getProjects: async (): Promise<ProjectItem[]> => {
+    const res = await requestJson<{ projects?: ProjectItem[] }>("/api/projects");
+    return res.projects ?? [];
+  },
+  createProject: (payload: {
+    name: string;
+    kind: string;
+    target: string;
+    client_name?: string;
+    last_scan_id?: string;
+    id?: string;
+  }) =>
+    requestJson<ProjectItem>("/api/projects", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  deleteProject: (projectId: string) =>
+    requestJson<{ deleted: boolean; project_id: string }>(
+      `/api/projects/${encodeURIComponent(projectId)}`,
+      { method: "DELETE" },
+    ),
+
+  listAiSessions: async (projectId?: string): Promise<ChatSession[]> => {
+    const qs = projectId ? `?project_id=${encodeURIComponent(projectId)}` : "";
+    const res = await requestJson<{ sessions?: ChatSession[] }>(`/api/ai/sessions${qs}`);
+    return res.sessions ?? [];
+  },
+  createAiSession: (payload: { project_id?: string; title?: string }) =>
+    requestJson<ChatSession>("/api/ai/sessions", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getAiSessionMessages: async (sessionId: string): Promise<ChatMessageRecord[]> => {
+    const res = await requestJson<{ messages?: ChatMessageRecord[] }>(
+      `/api/ai/sessions/${encodeURIComponent(sessionId)}/messages`,
+    );
+    return res.messages ?? [];
+  },
+  deleteAiSession: (sessionId: string) =>
+    requestJson<{ deleted: boolean; session_id: string }>(
+      `/api/ai/sessions/${encodeURIComponent(sessionId)}`,
+      { method: "DELETE" },
+    ),
 
   discoverSkills: async (opts?: { refresh?: boolean; force?: boolean }): Promise<SkillDiscoverResponse> => {
     const qs = new URLSearchParams();

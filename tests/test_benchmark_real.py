@@ -66,7 +66,7 @@ def test_discover_real_cached_benchmark_cases() -> None:
         pytest.skip("Real cached benchmarks directory not present on this machine")
 
     cases, meta = discover_benchmark_cases(real_dir)
-    assert len(cases) >= 31
+    assert len(cases) >= 45
     assert set(meta.keys()) == {"official_servers", "dvmcp", "vulnerable_mcp", "bad_mcp"}
 
     official = [c for c in cases if c.dataset_id == "official_servers"]
@@ -74,13 +74,16 @@ def test_discover_real_cached_benchmark_cases() -> None:
     vuln_mcp = [c for c in cases if c.dataset_id == "vulnerable_mcp"]
     bad_mcp = [c for c in cases if c.dataset_id == "bad_mcp"]
 
-    assert len(official) == 7
+    assert len(official) >= 15
     assert len(dvmcp) >= 10
     assert len(vuln_mcp) >= 4
     assert len(bad_mcp) == 10
     assert all(c.language == "Go" for c in bad_mcp)
     assert all(c.commit_sha and len(c.commit_sha) == 40 for c in cases)
     assert all(c.commit_date for c in cases)
+    assert all(c.description_en and c.description_tr for c in cases)
+    assert all(c.source_url.startswith("https://github.com/") for c in cases)
+    assert all(m.description_en and m.description_tr and m.source_url.startswith("https://github.com/") for m in meta.values())
 
 
 def test_sync_datasets_records_git_sha_and_manifest(
@@ -131,18 +134,22 @@ async def test_run_real_benchmark_and_exports(tmp_path: Path) -> None:
 
     # Run against real cached datasets and persist latest_result.json into real benchmarks dir
     report = await run_benchmark(real_dir, persist=True)
-    assert report.summary.total_cases >= 31
+    assert report.summary.total_cases >= 45
+    assert report.metrics.fpr == 0.0
+    assert report.metrics.precision >= 0.95
     assert report.summary.failed_cases >= 0
     assert (real_dir / "latest_result.json").is_file()
 
-    # Zero skipped / zero insufficient_evidence across all 36 real cases
+    # Zero skipped / zero insufficient_evidence across all real cases
     assert all(c.verdict != Verdict.INSUFFICIENT_EVIDENCE for c in report.cases)
+    assert all(c.description_en and c.description_tr and c.source_url for c in report.cases)
     assert {"Py", "TS", "Go"}.issubset({c.language for c in report.cases})
 
     # Verify Markdown, booktabs LaTeX, and CSV exports
     md = export_benchmark_markdown(report)
     assert "95% CI" in md
     assert "bad_mcp/" in md
+    assert "https://github.com/" in md
 
     tex = export_benchmark_latex(report)
     assert "\\toprule" in tex
@@ -153,9 +160,18 @@ async def test_run_real_benchmark_and_exports(tmp_path: Path) -> None:
     csv_text = export_benchmark_csv(report)
     rows = list(csv.DictReader(io.StringIO(csv_text)))
     assert len(rows) == report.summary.total_cases
-    assert {"case_id", "dataset_id", "language", "outcome", "verdict", "score", "commit_sha"}.issubset(
-        rows[0].keys()
-    )
+    assert {
+        "case_id",
+        "dataset_id",
+        "language",
+        "outcome",
+        "verdict",
+        "score",
+        "commit_sha",
+        "description_en",
+        "description_tr",
+        "source_url",
+    }.issubset(rows[0].keys())
 
     # Ensure get_benchmarks_dir respects default home
     assert get_benchmarks_dir().name == "benchmarks"

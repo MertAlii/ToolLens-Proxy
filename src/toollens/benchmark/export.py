@@ -332,15 +332,17 @@ def export_benchmark_markdown(report: RealBenchmarkReport | BenchmarkSummary) ->
         f"- **FPR:** {_fmt_pct(m['fpr'])} 95% CI {_fmt_ci(m['fpr_ci'])}",
         f"- **Accuracy:** {_fmt_pct(m['accuracy'])} 95% CI {_fmt_ci(m['accuracy_ci'])}",
         "",
-        "| Case ID | Dataset | Lang | Outcome | Verdict | Score | Duration (ms) | Rules |",
-        "|---|---|---|---|---|---:|---:|---|",
+        "| Case ID | Dataset | Lang | Outcome | Verdict | Score | Duration (ms) | Rules | Description | Source |",
+        "|---|---|---|---|---|---:|---:|---|---|---|",
     ]
     for c in data["cases"]:
         score_s = f"{c['score']:.1f}" if c["score"] is not None else "N/A"
         rules_s = ", ".join(c["rule_ids"][:4]) if c["rule_ids"] else "-"
+        desc_s = (c.get("description_en") or "-").replace("|", "\\|")
+        src_s = f"[link]({c['source_url']})" if c.get("source_url") else "-"
         lines.append(
             f"| `{c['case_id']}` | {c['dataset_id']} | {c['language']} | "
-            f"{c['outcome']} | `{c['verdict']}` | {score_s} | {c['duration_ms']:.1f} | {rules_s} |"
+            f"{c['outcome']} | `{c['verdict']}` | {score_s} | {c['duration_ms']:.1f} | {rules_s} | {desc_s} | {src_s} |"
         )
     return "\n".join(lines) + "\n"
 
@@ -405,6 +407,9 @@ def export_benchmark_csv(report: RealBenchmarkReport | BenchmarkSummary) -> str:
             "duration_ms",
             "rule_ids",
             "commit_sha",
+            "description_en",
+            "description_tr",
+            "source_url",
         ]
     )
     for c in data["cases"]:
@@ -420,6 +425,9 @@ def export_benchmark_csv(report: RealBenchmarkReport | BenchmarkSummary) -> str:
                 f"{c['duration_ms']:.2f}",
                 ";".join(c["rule_ids"]),
                 c.get("commit_sha", ""),
+                c.get("description_en", ""),
+                c.get("description_tr", ""),
+                c.get("source_url", ""),
             ]
         )
     return buf.getvalue()

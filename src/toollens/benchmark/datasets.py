@@ -10,6 +10,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
+from toollens.benchmark._descriptions import (
+    DATASET_DESCRIPTIONS,
+    build_source_url,
+    describe_benchmark_case,
+)
 from toollens.core.config import get_toollens_dir, read_text_utf8_sig
 from toollens.core.ssrf import ResolverFn, validate_url
 from toollens.core.subprocess_util import no_window_kwargs
@@ -39,6 +44,8 @@ class DatasetSpec:
     label: str
     repo_url: str
     role: DatasetRole
+    description_en: str = ""
+    description_tr: str = ""
 
 
 DATASET_SPECS: tuple[DatasetSpec, ...] = (
@@ -47,24 +54,32 @@ DATASET_SPECS: tuple[DatasetSpec, ...] = (
         label="Official MCP Reference Servers",
         repo_url="https://github.com/modelcontextprotocol/servers.git",
         role="benign",
+        description_en=DATASET_DESCRIPTIONS["official_servers"][0],
+        description_tr=DATASET_DESCRIPTIONS["official_servers"][1],
     ),
     DatasetSpec(
         id="dvmcp",
         label="Damn Vulnerable MCP Server (DVMCP)",
         repo_url="https://github.com/harishsg993010/damn-vulnerable-MCP-server.git",
         role="vulnerable",
+        description_en=DATASET_DESCRIPTIONS["dvmcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["dvmcp"][1],
     ),
     DatasetSpec(
         id="vulnerable_mcp",
         label="VulnerableMCP",
         repo_url="https://github.com/integsec/VulnerableMCP.git",
         role="vulnerable",
+        description_en=DATASET_DESCRIPTIONS["vulnerable_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["vulnerable_mcp"][1],
     ),
     DatasetSpec(
         id="bad_mcp",
         label="bad-mcp",
         repo_url="https://github.com/canack/bad-mcp.git",
         role="vulnerable",
+        description_en=DATASET_DESCRIPTIONS["bad_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["bad_mcp"][1],
     ),
 )
 
@@ -83,6 +98,9 @@ class BenchmarkDatasetMeta:
     commit_date: str
     synced_at: str
     case_count: int
+    description_en: str = ""
+    description_tr: str = ""
+    source_url: str = ""
     error: str | None = None
 
 
@@ -99,6 +117,9 @@ class BenchmarkCaseSpec:
     language: CaseLanguage
     commit_sha: str
     commit_date: str
+    description_en: str = ""
+    description_tr: str = ""
+    source_url: str = ""
 
 
 def get_benchmarks_dir(benchmarks_dir: Path | None = None) -> Path:
@@ -189,7 +210,18 @@ def _discover_repo_subdirs(
         src_dir = repo_dir / "src"
         if src_dir.is_dir():
             for d in sorted((p for p in src_dir.iterdir() if p.is_dir()), key=lambda p: p.name.lower()):
-                targets.append((f"official/{d.name}", d.name, d))
+                if d.name == "everything" and (d / "tools").is_dir():
+                    for sub_name in ("prompts", "resources", "server", "transports"):
+                        sub_dir = d / sub_name
+                        if sub_dir.is_dir():
+                            targets.append((f"official/everything/{sub_name}", f"everything/{sub_name}", sub_dir))
+                    for tool_file in sorted((d / "tools").glob("*.ts"), key=lambda p: p.name.lower()):
+                        if tool_file.name != "index.ts":
+                            targets.append(
+                                (f"official/everything/tools/{tool_file.stem}", f"everything/tools/{tool_file.name}", tool_file)
+                            )
+                else:
+                    targets.append((f"official/{d.name}", d.name, d))
     elif spec.id == "dvmcp":
         chal_root = repo_dir / "challenges"
         if chal_root.is_dir():
@@ -214,20 +246,30 @@ def _discover_repo_subdirs(
                 targets.append((f"bad_mcp/{d.name}", d.name, d))
 
     expected_vuln = spec.role == "vulnerable"
-    return [
-        BenchmarkCaseSpec(
-            case_id=case_id,
-            dataset_id=spec.id,
-            label=label,
-            path=path,
-            role=spec.role,
-            expected_vulnerable=expected_vuln,
-            language=detect_case_language(path),
-            commit_sha=commit_sha,
-            commit_date=commit_date,
+    specs: list[BenchmarkCaseSpec] = []
+    for case_id, label, path in targets:
+        desc_en, desc_tr = describe_benchmark_case(case_id, label, spec.id, expected_vuln)
+        try:
+            rel_str = path.relative_to(repo_dir).as_posix()
+        except ValueError:
+            rel_str = ""
+        specs.append(
+            BenchmarkCaseSpec(
+                case_id=case_id,
+                dataset_id=spec.id,
+                label=label,
+                path=path,
+                role=spec.role,
+                expected_vulnerable=expected_vuln,
+                language=detect_case_language(path),
+                commit_sha=commit_sha,
+                commit_date=commit_date,
+                description_en=desc_en,
+                description_tr=desc_tr,
+                source_url=build_source_url(spec.id, rel_str, commit_sha, path.is_file()),
+            )
         )
-        for case_id, label, path in targets
-    ]
+    return specs
 
 
 def discover_benchmark_cases(
@@ -261,6 +303,9 @@ def discover_benchmark_cases(
             commit_date=cdate,
             synced_at=str(cached_meta.get("synced_at") or ""),
             case_count=len(cases),
+            description_en=spec.description_en,
+            description_tr=spec.description_tr,
+            source_url=build_source_url(spec.id, "", sha, False),
             error=None if repo_dir.is_dir() else f"Missing directory: {repo_dir}",
         )
 
@@ -335,6 +380,9 @@ def sync_datasets(
             commit_date=cdate,
             synced_at=now_iso,
             case_count=len(cases),
+            description_en=spec.description_en,
+            description_tr=spec.description_tr,
+            source_url=build_source_url(spec.id, "", sha, False),
             error=err,
         )
 

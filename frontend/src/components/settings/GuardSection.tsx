@@ -1,5 +1,6 @@
 import { useApp } from "../../lib/theme";
 import type { ProxyPolicy } from "../../lib/types";
+import { InfoTip } from "../ui/InfoTip";
 import { MacSegmented } from "../ui/MacSegmented";
 import { SettingRow, ToggleSwitch } from "../ui/Primitives";
 
@@ -21,10 +22,19 @@ export function GuardSection() {
 
   return (
     <div className="list-group overflow-hidden">
-      <SettingRow
-        title={t("guard.policy")}
-        description={policyDesc[settings.proxy_policy]}
-        control={
+      <div className="setting-row flex-wrap gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
+              {t("guard.policy")}
+            </span>
+            <InfoTip text={t("tip.guardMode")} />
+          </div>
+          <div className="mt-0.5" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
+            {policyDesc[settings.proxy_policy]}
+          </div>
+        </div>
+        <div className="shrink-0">
           <MacSegmented<ProxyPolicy>
             value={settings.proxy_policy}
             onChange={(proxy_policy) => void updateSettings({ proxy_policy })}
@@ -35,8 +45,8 @@ export function GuardSection() {
               { value: "audit", label: t("guard.policy.audit") },
             ]}
           />
-        }
-      />
+        </div>
+      </div>
 
       <SettingRow
         title={t("settings.trayMode")}

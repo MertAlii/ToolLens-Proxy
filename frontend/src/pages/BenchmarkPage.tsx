@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
-import { Award, BarChart3, Check, Copy, Download, Loader2, Play, RefreshCw } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { Award, BarChart3, Check, Copy, Download, Loader2, Play, RefreshCw, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useApp } from "../lib/theme";
 import { useDataCache } from "../lib/dataCache";
+import { saveExportFile } from "../lib/windowBridge";
 import type { BenchmarkDatasetMeta } from "../lib/types";
 import { MacBorderBeam } from "../components/libraries/MacBorderBeam";
 import { MetalSeal } from "../components/libraries/MetalSeal";
@@ -12,6 +13,11 @@ import { CountUp } from "../components/reactbits/CountUp";
 import { ShinyText } from "../components/reactbits/ShinyText";
 import { MacSquircleIcon } from "../components/ui/Primitives";
 import { BenchmarkBreakdown } from "../components/benchmark/BenchmarkBreakdown";
+import type {
+  EnrichedCaseRecord,
+  EnrichedDatasetMeta,
+  OutcomeFilter,
+} from "../components/benchmark/BenchmarkCasesTable";
 
 export function BenchmarkPage() {
   const { resolvedLang, t } = useApp();
@@ -21,8 +27,17 @@ export function BenchmarkPage() {
   const [syncing, setSyncing] = useState(false);
   const [running, setRunning] = useState(false);
   const [copiedFmt, setCopiedFmt] = useState<string | null>(null);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
   const [datasetFilter, setDatasetFilter] = useState("all");
+  const [outcomeFilter, setOutcomeFilter] = useState<OutcomeFilter>("all");
   const [error, setError] = useState<string | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
+
+  const flashNotice = (msg: string) => {
+    setExportNotice(msg);
+    if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = window.setTimeout(() => setExportNotice(null), 5000);
+  };
 
   const handleSync = async () => {
     setSyncing(true);
@@ -58,39 +73,47 @@ export function BenchmarkPage() {
   };
 
   const handleExport = async (format: "latex" | "markdown" | "csv", mode: "copy" | "download") => {
+    setError(null);
     try {
       const text = await api.benchmarkExport(format);
+      const label = format === "latex" ? "LaTeX" : format === "markdown" ? "Markdown" : "CSV";
       if (mode === "copy") {
         await navigator.clipboard.writeText(text);
         setCopiedFmt(format);
         window.setTimeout(() => setCopiedFmt(null), 1600);
+        flashNotice(tr ? `${label} tablosu panoya kopyalandı.` : `${label} table copied to clipboard.`);
       } else {
         const ext = format === "latex" ? "tex" : format === "markdown" ? "md" : "csv";
-        const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `toollens-benchmark.${ext}`;
-        a.click();
-        URL.revokeObjectURL(url);
+        const mime = format === "csv" ? "text/csv;charset=utf-8" : "text/plain;charset=utf-8";
+        const filename = `toollens-benchmark.${ext}`;
+        const res = await saveExportFile(filename, text, mime);
+        const target = res.path || filename;
+        flashNotice(
+          res.method === "tauri"
+            ? tr
+              ? `Kaydedildi: ${target}`
+              : `Saved to ${target}`
+            : tr
+              ? `İndirildi: ${target}`
+              : `Downloaded ${target}`,
+        );
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
   };
 
-  const datasets = useMemo<BenchmarkDatasetMeta[]>(() => {
+  const datasets = useMemo<EnrichedDatasetMeta[]>(() => {
     if (!data?.datasets) return [];
-    return Array.isArray(data.datasets) ? data.datasets : Object.values(data.datasets);
+    const list: BenchmarkDatasetMeta[] = Array.isArray(data.datasets)
+      ? data.datasets
+      : Object.values(data.datasets);
+    return list as EnrichedDatasetMeta[];
   }, [data]);
 
   const latest = data?.latest_result;
   const metrics = latest?.metrics;
-  const allCases = latest?.cases ?? [];
-  const filteredCases = useMemo(() => {
-    if (datasetFilter === "all") return allCases;
-    return allCases.filter((c) => c.dataset_id === datasetFilter);
-  }, [allCases, datasetFilter]);
+  const allCases = (latest?.cases ?? []) as EnrichedCaseRecord[];
 
   const totalSamples = metrics?.total ?? allCases.length;
   const precisionPct = metrics ? metrics.precision * 100 : 0;
@@ -113,8 +136,8 @@ export function BenchmarkPage() {
             <p className="m-0 mt-0.5" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
               {totalSamples > 0
                 ? tr
-                  ? `ToolLens tespit doğruluğu, etiketli ${totalSamples} gerçek MCP sunucusu üzerinde ölçüldü.`
-                  : `Detection accuracy evaluated across ${totalSamples} real labeled MCP servers.`
+                  ? `ToolLens, etiketli ${totalSamples} gerçek MCP sunucusu üzerinde test edildi.`
+                  : `Tested on ${totalSamples} real labeled MCP servers across 4 public repositories.`
                 : t("bench.subtitle")}
             </p>
           </div>
@@ -142,6 +165,34 @@ export function BenchmarkPage() {
         </div>
       </header>
 
+      {exportNotice && (
+        <div
+          className="py-2.5 px-3.5 flex items-center justify-between gap-3"
+          style={{
+            borderRadius: "var(--r-md)",
+            background: "var(--safe-bg)",
+            border: "1px solid var(--border)",
+            color: "var(--safe)",
+            fontSize: "var(--text-meta)",
+          }}
+          role="status"
+          data-testid="benchmark-export-toast"
+        >
+          <span className="inline-flex items-center gap-2 min-w-0 break-all">
+            <Check className="w-4 h-4 shrink-0" />
+            {exportNotice}
+          </span>
+          <button
+            type="button"
+            onClick={() => setExportNotice(null)}
+            className="btn-ghost !h-6 !w-6 !px-0 shrink-0"
+            aria-label={tr ? "Bildirimi kapat" : "Dismiss notice"}
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {error && (
         <div
           className="py-2.5 px-3.5"
@@ -158,11 +209,11 @@ export function BenchmarkPage() {
 
       {metrics ? (
         <>
-          {/* Hero SpotlightCard wrapped in MacBorderBeam + MetalSeal + Giant CountUp + ShinyText */}
+          {/* Hero SpotlightCard wrapped in MacBorderBeam + MetalSeal + CountUp + ShinyText */}
           <MacBorderBeam
             variant={fprPct === 0 ? "ocean" : "colorful"}
             borderRadius={20}
-            active={!running || true}
+            active={true}
           >
             <SpotlightCard className="p-5 sm:p-6 space-y-5">
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
@@ -171,7 +222,7 @@ export function BenchmarkPage() {
                     <div className="flex flex-col items-center justify-center gap-0.5 px-2 py-2">
                       <Award className="w-6 h-6" style={{ color: "var(--accent)" }} />
                       <span className="mono-num text-[10px]" style={{ fontWeight: 600, color: "var(--fg)" }}>
-                        v2.0
+                        v2.1
                       </span>
                     </div>
                   </MetalSeal>
@@ -196,7 +247,7 @@ export function BenchmarkPage() {
                   </div>
                 </div>
 
-                {/* Quick Export Glass Pills */}
+                {/* Thesis Export Pills (LaTeX / Markdown / CSV) */}
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   {(["latex", "markdown", "csv"] as const).map((fmt) => (
                     <div
@@ -211,18 +262,19 @@ export function BenchmarkPage() {
                       <button
                         type="button"
                         onClick={() => void handleExport(fmt, "copy")}
-                        className="btn-ghost !h-7 !px-2.5 uppercase"
+                        className="btn-ghost !h-7 !px-2.5"
                         style={{ fontSize: "var(--text-caption)", borderRadius: "var(--r-full)" }}
                       >
                         {copiedFmt === fmt ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                        {fmt === "markdown" ? "Markdown" : fmt}
+                        {fmt === "latex" ? "LaTeX" : fmt === "markdown" ? "Markdown" : "CSV"}
                       </button>
                       <button
                         type="button"
                         onClick={() => void handleExport(fmt, "download")}
                         className="btn-ghost !h-7 !w-7 !px-0"
                         style={{ borderRadius: "var(--r-full)" }}
-                        aria-label={`Download ${fmt}`}
+                        aria-label={tr ? `${fmt} dosyasını indir` : `Download ${fmt}`}
+                        title={tr ? "Dosya olarak kaydet" : "Save as file"}
                       >
                         <Download className="w-3 h-3" />
                       </button>
@@ -233,30 +285,53 @@ export function BenchmarkPage() {
 
               {/* 4 Crisp CountUp Stat Tiles */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <div className="p-3.5" style={{ borderRadius: "var(--r-md)", background: "var(--subtle)", border: "1px solid var(--border)" }}>
+                <div
+                  className="p-3.5"
+                  style={{ borderRadius: "var(--r-md)", background: "var(--subtle)", border: "1px solid var(--border)" }}
+                >
                   <div style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>{t("bench.recall")}</div>
                   <div style={{ fontSize: "1.4rem", fontWeight: 600, color: "var(--accent)", lineHeight: 1.2 }} className="mt-1">
                     <CountUp to={recallPct} decimals={1} suffix="%" />
                   </div>
                 </div>
 
-                <div className="p-3.5" style={{ borderRadius: "var(--r-md)", background: "var(--subtle)", border: "1px solid var(--border)" }}>
+                <div
+                  className="p-3.5"
+                  style={{ borderRadius: "var(--r-md)", background: "var(--subtle)", border: "1px solid var(--border)" }}
+                >
                   <div style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>{t("bench.f1")}</div>
                   <div style={{ fontSize: "1.4rem", fontWeight: 600, color: "var(--fg)", lineHeight: 1.2 }} className="mt-1">
                     <CountUp to={f1Pct} decimals={1} suffix="%" />
                   </div>
                 </div>
 
-                <div className="p-3.5" style={{ borderRadius: "var(--r-md)", background: "var(--subtle)", border: "1px solid var(--border)" }}>
+                <div
+                  className="p-3.5"
+                  style={{ borderRadius: "var(--r-md)", background: "var(--subtle)", border: "1px solid var(--border)" }}
+                >
                   <div style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>{t("bench.fpr")}</div>
-                  <div style={{ fontSize: "1.4rem", fontWeight: 600, color: fprPct === 0 ? "var(--safe)" : "var(--caution)", lineHeight: 1.2 }} className="mt-1">
+                  <div
+                    style={{
+                      fontSize: "1.4rem",
+                      fontWeight: 600,
+                      color: fprPct === 0 ? "var(--safe)" : "var(--caution)",
+                      lineHeight: 1.2,
+                    }}
+                    className="mt-1"
+                  >
                     <CountUp to={fprPct} decimals={1} suffix="%" />
                   </div>
                 </div>
 
-                <div className="p-3.5" style={{ borderRadius: "var(--r-md)", background: "var(--subtle)", border: "1px solid var(--border)" }}>
+                <div
+                  className="p-3.5"
+                  style={{ borderRadius: "var(--r-md)", background: "var(--subtle)", border: "1px solid var(--border)" }}
+                >
                   <div style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>95% CI</div>
-                  <div className="mt-1 tabular-num" style={{ fontSize: "1.05rem", fontWeight: 600, color: "var(--fg)", lineHeight: 1.45 }}>
+                  <div
+                    className="mt-1 tabular-num"
+                    style={{ fontSize: "1.05rem", fontWeight: 600, color: "var(--fg)", lineHeight: 1.45 }}
+                  >
                     [<CountUp to={ciLow} decimals={1} suffix="%" />, <CountUp to={ciHigh} decimals={1} suffix="%" />]
                   </div>
                 </div>
@@ -268,9 +343,11 @@ export function BenchmarkPage() {
             datasets={datasets}
             byDataset={latest?.by_dataset ?? {}}
             metrics={metrics}
-            cases={filteredCases}
+            cases={allCases}
             datasetFilter={datasetFilter}
             onFilterDataset={setDatasetFilter}
+            outcomeFilter={outcomeFilter}
+            onFilterOutcome={setOutcomeFilter}
           />
         </>
       ) : (

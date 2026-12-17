@@ -1,6 +1,7 @@
 mod backend;
 mod tray_sse;
 
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -8,6 +9,7 @@ use std::time::Duration;
 use serde::Serialize;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::window::Color;
 use tauri::{AppHandle, Manager, RunEvent, Theme, Url, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tauri_runtime::ResizeDirection;
 
@@ -104,21 +106,79 @@ fn win_set_theme(window: WebviewWindow, theme: String) {
     apply_native_vibrancy(&window, dark_hint);
 }
 
+#[tauri::command]
+fn save_export_file(app: AppHandle, filename: String, content: String) -> Result<String, String> {
+    let safe_name = sanitize_export_filename(&filename);
+    let base_downloads = app
+        .path()
+        .download_dir()
+        .ok()
+        .or_else(fallback_downloads_dir)
+        .ok_or_else(|| "Unable to resolve user Downloads directory".to_string())?;
+
+    let export_dir = base_downloads.join("ToolLens");
+    std::fs::create_dir_all(&export_dir)
+        .map_err(|e| format!("Failed to create export directory '{}': {e}", export_dir.display()))?;
+
+    let target_path = export_dir.join(&safe_name);
+    std::fs::write(&target_path, content.as_bytes())
+        .map_err(|e| format!("Failed to write export file '{}': {e}", target_path.display()))?;
+
+    Ok(target_path.to_string_lossy().into_owned())
+}
+
+fn sanitize_export_filename(raw: &str) -> String {
+    let normalized = raw.replace('\\', "/");
+    let leaf = Path::new(&normalized)
+        .components()
+        .filter_map(|c| match c {
+            Component::Normal(seg) => Some(seg.to_string_lossy().into_owned()),
+            _ => None,
+        })
+        .next_back()
+        .unwrap_or_default();
+
+    let cleaned: String = leaf
+        .chars()
+        .filter(|ch| !matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') && !ch.is_control())
+        .collect();
+    let trimmed = cleaned.trim().trim_matches('.');
+    if trimmed.is_empty() || trimmed == "." || trimmed == ".." {
+        "toollens-export.txt".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+fn fallback_downloads_dir() -> Option<PathBuf> {
+    std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(|home| PathBuf::from(home).join("Downloads"))
+}
+
 fn apply_native_vibrancy(window: &WebviewWindow, dark: Option<bool>) {
+    let is_light = dark == Some(false);
+    if is_light {
+        let _ = window.set_background_color(Some(Color(250, 250, 250, 255)));
+    } else {
+        // Keep AMOLED dark mode pure pitch-black without navy/blue vibrancy wash
+        let _ = window.set_background_color(Some(Color(0, 0, 0, 255)));
+    }
+
     #[cfg(target_os = "windows")]
     {
-        if window_vibrancy::apply_mica(window, dark).is_err() {
-            let tint = match dark {
-                Some(false) => (238, 242, 248, 210),
-                _ => (10, 12, 20, 205),
-            };
-            let _ = window_vibrancy::apply_acrylic(window, Some(tint));
+        if is_light {
+            if window_vibrancy::apply_mica(window, Some(false)).is_err() {
+                let _ = window_vibrancy::apply_acrylic(window, Some((245, 245, 247, 225)));
+            }
+        } else {
+            let _ = window_vibrancy::clear_mica(window);
+            let _ = window_vibrancy::clear_acrylic(window);
         }
     }
 
     #[cfg(target_os = "macos")]
     {
-        let _ = dark;
         use window_vibrancy::{
             apply_liquid_glass, apply_vibrancy, NSGlassEffectViewStyle, NSVisualEffectMaterial,
         };
@@ -251,7 +311,8 @@ pub fn run() {
             win_close,
             win_start_dragging,
             win_start_resize,
-            win_set_theme
+            win_set_theme,
+            save_export_file
         ])
         .setup(|app| {
             let backend = Arc::new(

@@ -8,6 +8,8 @@ export async function streamAiChat(
     page_context?: string;
     target?: string;
     lang?: string;
+    project_id?: string;
+    session_id?: string;
   },
   onEvent: (event: AiChatEvent) => void,
   signal?: AbortSignal,
@@ -42,7 +44,7 @@ export async function streamAiChat(
     }
     if (data.reply) onEvent({ type: "text", text: String(data.reply) });
     if (data.pending_approval) onEvent({ type: "approval_required", ...data.pending_approval });
-    onEvent({ type: "done" });
+    onEvent({ type: "done", session_id: data.session_id });
     return;
   }
 

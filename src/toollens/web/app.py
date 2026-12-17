@@ -13,7 +13,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 from toollens import __version__
-from toollens.web.routes import ai, benchmark, guard, scans, skills, system
+from toollens.web.routes import ai, benchmark, guard, projects, scans, settings, skills, system
 from toollens.web.state import WebAppState, attach_log_buffer
 
 _ALLOWED_HOSTS = ["127.0.0.1", "localhost", "[::1]", "testserver"]
@@ -93,6 +93,8 @@ def create_app(
         return await call_next(request)  # type: ignore[operator]
 
     app.include_router(system.router)
+    app.include_router(settings.router)
+    app.include_router(projects.router)
     app.include_router(scans.router)
     app.include_router(guard.router)
     app.include_router(skills.router)

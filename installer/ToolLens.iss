@@ -14,7 +14,7 @@
 #endif
 
 #define MyAppName "ToolLens"
-#define MyAppVersion "2.0.0"
+#define MyAppVersion "2.1.0"
 #define MyAppPublisher "Mert Ali Alkan"
 #define MyAppURL "https://github.com/MertAlii/ToolLens-Proxy"
 #define MyAppExeName "ToolLens.exe"
@@ -35,7 +35,7 @@ PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 WizardStyle=modern
 SetupIconFile=..\desktop\src-tauri\icons\icon.ico
-UninstallDisplayIcon={app}\{#MyAppExeName}
+UninstallDisplayIcon={app}\ToolLens.ico
 UninstallDisplayName={#MyAppName} {#MyAppVersion}
 ChangesEnvironment=yes
 UsePreviousAppDir=yes
@@ -49,7 +49,7 @@ SolidCompression=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
-OutputBaseFilename=ToolLens-Setup-2.0.0-x64
+OutputBaseFilename=ToolLens-Setup-2.1.0-x64
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -61,6 +61,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#DesktopExe}"; DestDir: "{app}"; DestName: "ToolLens.exe"; Flags: ignoreversion
+Source: "..\desktop\src-tauri\icons\icon.ico"; DestDir: "{app}"; DestName: "ToolLens.ico"; Flags: ignoreversion
 Source: "{#WebView2Dll}"; DestDir: "{app}"; DestName: "WebView2Loader.dll"; Flags: ignoreversion
 Source: "{#SidecarExe}"; DestDir: "{app}"; DestName: "toollens-backend.exe"; Flags: ignoreversion
 Source: "{#SidecarExe}"; DestDir: "{app}\bin"; DestName: "toollens.exe"; Flags: ignoreversion
@@ -68,8 +69,8 @@ Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\ToolLens.ico"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\ToolLens.ico"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent

@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Folder, Github, Globe, Loader2, Plus, Radar, Settings2, Terminal, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useApp } from "../../lib/theme";
+import { InfoTip } from "../ui/InfoTip";
 import { MacSquircleIcon, ToggleSwitch, type SquircleTone } from "../ui/Primitives";
 import { MacBorderBeam } from "../libraries/MacBorderBeam";
 
@@ -129,21 +130,27 @@ export function CommandField({
             data-testid="scan-options-popover"
           >
             <div className="flex items-center justify-between gap-3">
-              <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
-                {t("scan.honeypot")}
-                {!docker?.available && (
-                  <span className="ml-1.5" style={{ fontSize: "var(--text-meta)", color: "var(--muted)", fontWeight: 400 }}>
-                    (Docker)
-                  </span>
-                )}
-              </span>
+              <div className="flex items-center gap-1.5">
+                <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
+                  {t("scan.honeypot")}
+                  {!docker?.available && (
+                    <span className="ml-1.5" style={{ fontSize: "var(--text-meta)", color: "var(--muted)", fontWeight: 400 }}>
+                      (Docker)
+                    </span>
+                  )}
+                </span>
+                <InfoTip text={t("tip.honeypot")} />
+              </div>
               <ToggleSwitch checked={honeypot} onChange={onHoneypotChange} label={t("scan.honeypot")} />
             </div>
 
             <div className="flex items-center justify-between gap-3 pt-2.5" style={{ borderTop: "1px solid var(--border)" }}>
-              <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
-                {t("scan.research")}
-              </span>
+              <div className="flex items-center gap-1.5">
+                <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
+                  {t("scan.research")}
+                </span>
+                <InfoTip text={t("tip.research")} />
+              </div>
               <ToggleSwitch checked={research} onChange={onResearchChange} label={t("scan.research")} />
             </div>
 

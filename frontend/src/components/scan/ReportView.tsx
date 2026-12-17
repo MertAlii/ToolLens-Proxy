@@ -1,35 +1,45 @@
 import { useState } from "react";
+import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { api } from "../../lib/api";
 import { useApp } from "../../lib/theme";
+import { saveExportFile } from "../../lib/windowBridge";
 import type { Finding, ScanReport } from "../../lib/types";
 import { VerdictReadout } from "./VerdictReadout";
 import { FindingsTable } from "./FindingsTable";
 
-function downloadText(filename: string, content: string, mime = "text/plain") {
-  const blob = new Blob([content], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
 export function ReportView({ report }: { report: ScanReport }) {
   const { resolvedLang, openAiWithContext, t } = useApp();
   const [exporting, setExporting] = useState<string | null>(null);
+  const [exportNote, setExportNote] = useState<{ ok: boolean; text: string } | null>(null);
   const tr = resolvedLang === "tr";
 
   const handleExport = async (format: "sarif" | "json" | "html") => {
     setExporting(format);
+    setExportNote(null);
+    const ext = format === "sarif" ? "sarif.json" : format;
+    const filename = `toollens-${report.scan_id.slice(0, 8)}.${ext}`;
+    const mime = format === "html" ? "text/html" : "application/json";
+
     try {
-      const content = await api.exportScanText(report.scan_id, format, resolvedLang);
-      const ext = format === "sarif" ? "sarif.json" : format;
-      downloadText(`toollens-${report.scan_id.slice(0, 8)}.${ext}`, content, format === "html" ? "text/html" : "application/json");
-    } catch {
-      if (format === "json") {
-        downloadText(`toollens-${report.scan_id.slice(0, 8)}.json`, JSON.stringify(report, null, 2), "application/json");
+      let content: string;
+      try {
+        content = await api.exportScanText(report.scan_id, format, resolvedLang);
+      } catch {
+        if (format === "json") {
+          content = JSON.stringify(report, null, 2);
+        } else {
+          throw new Error(tr ? "Dışa aktarma başarısız." : "Export failed.");
+        }
       }
+      const res = await saveExportFile(filename, content, mime);
+      if (res.saved) {
+        setExportNote({
+          ok: true,
+          text: res.path ? `${t("report.savedTo")} ${res.path}` : `${t("report.savedTo")} ${filename}`,
+        });
+      }
+    } catch (err) {
+      setExportNote({ ok: false, text: err instanceof Error ? err.message : String(err) });
     } finally {
       setExporting(null);
     }
@@ -81,18 +91,32 @@ export function ReportView({ report }: { report: ScanReport }) {
                 type="button"
                 disabled={exporting !== null}
                 onClick={() => void handleExport(fmt)}
-                className="btn-secondary !h-7 !px-2.5"
-                style={{ fontSize: "var(--text-meta)" }}
+                className="btn-secondary !h-7 !px-2.5 text-[12px]"
+                data-testid={`export-${fmt}-btn`}
               >
                 {t(`report.export${fmt.charAt(0).toUpperCase() + fmt.slice(1)}` as Parameters<typeof t>[0])}
               </button>
             ))}
-            <button type="button" onClick={askAiAboutReport} className="btn-primary !h-7 !px-3" style={{ fontSize: "var(--text-meta)" }}>
+            <button type="button" onClick={askAiAboutReport} className="btn-primary !h-7 !px-3 text-[12px]">
               {t("report.askAi")}
             </button>
           </div>
         }
       />
+
+      {exportNote && (
+        <div
+          className="px-3.5 py-2 rounded-xl flex items-center gap-2 text-[12.5px]"
+          style={{
+            background: exportNote.ok ? "var(--safe-bg)" : "var(--critical-bg)",
+            color: exportNote.ok ? "var(--safe)" : "var(--critical)",
+          }}
+          data-testid="export-status-banner"
+        >
+          {exportNote.ok ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
+          <span className="break-all">{exportNote.text}</span>
+        </div>
+      )}
 
       <FindingsTable findings={report.findings} tools={report.tools ?? []} onAskAi={askAiAboutFinding} />
     </div>

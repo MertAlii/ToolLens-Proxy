@@ -1,8 +1,9 @@
 import { useApp } from "../../lib/theme";
 import type { LangOption } from "../../lib/types";
 import { FlagIcon, SUPPORTED_LANGUAGES } from "../ui/FlagIcons";
+import { InfoTip } from "../ui/InfoTip";
 import { MacSelect } from "../ui/MacSelect";
-import { SettingRow } from "../ui/Primitives";
+import { SettingRow, ToggleSwitch } from "../ui/Primitives";
 import { UpdateRow } from "./UpdateRow";
 
 export function GeneralSection({ onReplayIntro }: { onReplayIntro: () => void }) {
@@ -28,6 +29,27 @@ export function GeneralSection({ onReplayIntro }: { onReplayIntro: () => void })
             />
           }
         />
+
+        <div className="setting-row">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
+                {t("onboard.autoUpdate")}
+              </span>
+              <InfoTip text={t("tip.autoUpdate")} />
+            </div>
+            <div className="mt-0.5" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
+              {tr ? "Açılışta yeni sürüm kontrolü yapar." : "Checks GitHub Releases at startup."}
+            </div>
+          </div>
+          <div className="shrink-0">
+            <ToggleSwitch
+              checked={settings.auto_update_check ?? true}
+              onChange={(auto_update_check) => void updateSettings({ auto_update_check })}
+              label={t("onboard.autoUpdate")}
+            />
+          </div>
+        </div>
 
         <SettingRow
           title={t("settings.replayIntro")}

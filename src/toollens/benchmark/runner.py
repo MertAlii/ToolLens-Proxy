@@ -50,6 +50,9 @@ class BenchmarkCaseRecord:
     rule_ids: list[str]
     commit_sha: str
     commit_date: str
+    description_en: str = ""
+    description_tr: str = ""
+    source_url: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,6 +173,9 @@ async def run_benchmark(
                 rule_ids=rule_ids,
                 commit_sha=case.commit_sha,
                 commit_date=case.commit_date,
+                description_en=case.description_en,
+                description_tr=case.description_tr,
+                source_url=case.source_url,
             )
         )
         case_results.append(

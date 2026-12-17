@@ -1,13 +1,12 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { Trash2 } from "lucide-react";
-import { api } from "../../lib/api";
 import { useApp } from "../../lib/theme";
-import { useDataCache } from "../../lib/dataCache";
-import type { LocalClientInfo, ScanHistoryItem } from "../../lib/types";
+import type { LocalClientInfo, ProjectItem, ScanHistoryItem } from "../../lib/types";
 import { SpotlightCard } from "../reactbits/SpotlightCard";
 import { AnimatedList } from "../reactbits/AnimatedList";
-import { ClientIcon, StatusPill, type StatusTone } from "../ui/Primitives";
+import { StatusPill, type StatusTone } from "../ui/Primitives";
+import { LocalClientsCard } from "./LocalClientsCard";
+import { ProjectsCard } from "./ProjectsCard";
 
 const VERDICT_TONE: Record<string, StatusTone> = {
   safe: "safe",
@@ -29,53 +28,44 @@ function formatRelTime(ts: string, tr: boolean): string {
 export function OverviewLists({
   history,
   clients,
+  highlightLocalMcps = false,
   onQuickScan,
+  onScanProject,
   onSelectScan,
   onDeleteScan,
 }: {
   history: ScanHistoryItem[];
   clients: LocalClientInfo[];
-  onQuickScan: (target: string) => void;
-  onSelectScan: (scanId: string) => void;
+  highlightLocalMcps?: boolean;
+  onQuickScan: (target: string, clientName?: string) => void;
+  onScanProject: (project: ProjectItem) => void;
+  onSelectScan: (scanId: string, projectId?: string) => void;
   onDeleteScan: (scanId: string) => void;
 }) {
   const { resolvedLang, t } = useApp();
-  const { refreshGuard } = useDataCache();
-  const navigate = useNavigate();
   const [showAllScans, setShowAllScans] = useState(false);
-  const [wrappingId, setWrappingId] = useState<string | null>(null);
   const tr = resolvedLang === "tr";
-
   const visibleScans = showAllScans ? history.slice(0, 12) : history.slice(0, 5);
-  const detected = clients.filter((c) => c.exists || (c.server_count ?? 0) > 0);
-  const visibleClients = (detected.length > 0 ? detected : clients).slice(0, 6);
-
-  const handleWrap = async (clientId: string) => {
-    setWrappingId(clientId);
-    try {
-      await api.guardClientWrap(clientId);
-      await refreshGuard();
-    } finally {
-      setWrappingId(null);
-    }
-  };
 
   return (
-    <div className="tl-overview-cols">
+    <div className="space-y-4">
+      <div className="tl-overview-cols">
+        <LocalClientsCard clients={clients} highlighted={highlightLocalMcps} onScanTarget={onQuickScan} />
+        <ProjectsCard onSelectScan={onSelectScan} onScanProject={onScanProject} />
+      </div>
+
       <SpotlightCard className="p-4 space-y-2" style={{ borderRadius: 16 }}>
-        <div className="flex items-center justify-between gap-2 pb-2" style={{ borderBottom: "1px solid var(--border)" }}>
-          <h2 className="m-0" style={{ fontSize: "var(--text-title)", fontWeight: 600 }}>{t("scan.history")}</h2>
+        <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
+          <h2 className="m-0 text-[15px] font-semibold text-[var(--fg)]">{t("scan.history")}</h2>
           {history.length > 5 && (
-            <button type="button" onClick={() => setShowAllScans((v) => !v)} className="btn-ghost !h-6 !px-1" style={{ fontSize: "var(--text-meta)" }}>
+            <button type="button" onClick={() => setShowAllScans((v) => !v)} className="btn-ghost !h-6 !px-1 text-[12px]">
               {showAllScans ? (tr ? "Daralt" : "Less") : t("scan.all")}
             </button>
           )}
         </div>
 
         {history.length === 0 ? (
-          <p className="m-0 py-6 text-center" style={{ fontSize: "var(--text-body)", color: "var(--muted)" }}>
-            {t("scan.noHistory")}
-          </p>
+          <p className="m-0 py-5 text-center text-[13px] text-[var(--muted)]">{t("scan.noHistory")}</p>
         ) : (
           <AnimatedList className="divide-y divide-[var(--border)]">
             {visibleScans.map((item) => {
@@ -87,21 +77,27 @@ export function OverviewLists({
                   role="button"
                   tabIndex={0}
                   onClick={() => onSelectScan(item.scan_id)}
-                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelectScan(item.scan_id); } }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onSelectScan(item.scan_id);
+                    }
+                  }}
                   className="row row-interactive cursor-pointer group !border-b-0"
                 >
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     <StatusPill tone={VERDICT_TONE[v] ?? "neutral"} label={label} />
-                    <span className="truncate" style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
-                      {item.target}
-                    </span>
+                    <span className="truncate text-[13px] font-medium text-[var(--fg)]">{item.target}</span>
                   </div>
-                  <div className="flex items-center gap-2.5 shrink-0 tabular-num" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
-                    <span style={{ color: "var(--fg)", fontWeight: 600 }}>{item.score === null ? "—" : Math.round(item.score)}</span>
+                  <div className="flex items-center gap-2.5 shrink-0 tabular-num text-[12px] text-[var(--muted)]">
+                    <span className="font-semibold text-[var(--fg)]">{item.score === null ? "—" : Math.round(item.score)}</span>
                     <span>{formatRelTime(item.timestamp, tr)}</span>
                     <button
                       type="button"
-                      onClick={(e) => { e.stopPropagation(); onDeleteScan(item.scan_id); }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDeleteScan(item.scan_id);
+                      }}
                       className="btn-ghost !h-6 !w-6 !p-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                       aria-label="Delete scan"
                     >
@@ -113,64 +109,6 @@ export function OverviewLists({
             })}
           </AnimatedList>
         )}
-      </SpotlightCard>
-
-      <SpotlightCard className="p-4 space-y-2" style={{ borderRadius: 16 }}>
-        <div className="flex items-center justify-between gap-2 pb-2" style={{ borderBottom: "1px solid var(--border)" }}>
-          <h2 className="m-0" style={{ fontSize: "var(--text-title)", fontWeight: 600 }}>{t("scan.bento.projects")}</h2>
-          <button type="button" onClick={() => navigate("/guard")} className="btn-ghost !h-6 !px-1" style={{ fontSize: "var(--text-meta)" }}>
-            {t("scan.manage")}
-          </button>
-        </div>
-
-        <AnimatedList className="divide-y divide-[var(--border)]">
-          {visibleClients.map((c) => {
-            const id = c.id || c.client_id || c.name;
-            const count = c.server_count ?? c.servers?.length ?? 0;
-            const targetPath = c.config_path || c.path || "";
-            const exists = Boolean(c.exists || count > 0);
-            return (
-              <div key={id} className="row !border-b-0">
-                <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                  <ClientIcon name={id} size={15} />
-                  <span className="truncate" style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
-                    {c.label || c.name}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 shrink-0 tabular-num" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
-                  <span>{count} {t("scan.servers")}</span>
-                  {exists && (
-                    <StatusPill
-                      tone={c.wrapped ? "safe" : "caution"}
-                      label={c.wrapped ? t("scan.wrappedBadge") : t("scan.unprotected")}
-                    />
-                  )}
-                  {exists && !c.wrapped && (
-                    <button
-                      type="button"
-                      disabled={wrappingId === id}
-                      onClick={() => void handleWrap(id)}
-                      className="btn-secondary !h-6 !px-2"
-                      style={{ fontSize: "var(--text-caption)" }}
-                    >
-                      {t("scan.bento.guardNow")}
-                    </button>
-                  )}
-                  {exists && targetPath && (
-                    <button
-                      type="button"
-                      onClick={() => onQuickScan(targetPath)}
-                      className="btn-ghost !h-6 !px-1.5"
-                      style={{ color: "var(--accent)", fontSize: "var(--text-caption)" }}
-                    >
-                      {t("scan.bento.scanNow")}
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </AnimatedList>
       </SpotlightCard>
     </div>
   );

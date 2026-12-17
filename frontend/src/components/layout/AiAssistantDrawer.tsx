@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { ArrowUp, Maximize2, Minimize2, X } from "lucide-react";
+import { ArrowUp, Maximize2, Minimize2, Plus, Trash2, X } from "lucide-react";
 import { api, streamAiChat } from "../../lib/api";
 import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
+import type { ChatSession } from "../../lib/types";
 import { MacSelect } from "../ui/MacSelect";
 import { AgentThinkingOrb } from "../libraries/AgentThinkingOrb";
 import { CopilotVoiceGlow } from "../libraries/CopilotVoiceGlow";
@@ -26,12 +27,14 @@ function summarizeToolFallback(output: unknown, status?: string): string {
 
 export function AiAssistantDrawer() {
   const { aiOpen, setAiOpen, aiContext, aiInitialPrompt, clearAiInitialPrompt, resolvedLang, settings, t } = useApp();
-  const { aiProviders, refreshAiProviders } = useDataCache();
+  const { aiProviders, refreshAiProviders, activeProjectId, projects, refreshProjects } = useDataCache();
   const location = useLocation();
 
   const [expanded, setExpanded] = useState(false);
   const [followUpsOpen, setFollowUpsOpen] = useState(true);
   const [selectedProvider, setSelectedProvider] = useState(settings.ai_provider || "");
+  const [sessions, setSessions] = useState<ChatSession[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState<string>("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
@@ -40,9 +43,65 @@ export function AiAssistantDrawer() {
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
+  const effectiveProjectId = aiContext?.project_id ?? activeProjectId ?? undefined;
+  const activeProject = useMemo(
+    () => projects.find((p) => p.id === effectiveProjectId) ?? null,
+    [projects, effectiveProjectId],
+  );
+
+  const loadSessions = useCallback(async (projectId?: string) => {
+    try {
+      const list = await api.listAiSessions(projectId);
+      setSessions(list);
+      return list;
+    } catch {
+      return [];
+    }
+  }, []);
+
+  const loadSessionMessages = useCallback(async (sessionId: string) => {
+    if (!sessionId) {
+      setMessages([]);
+      return;
+    }
+    try {
+      const rows = await api.getAiSessionMessages(sessionId);
+      setMessages(
+        rows.map((r) => ({
+          id: r.id,
+          role: r.role === "user" ? "user" : "assistant",
+          text: r.content,
+          thought: r.thought || undefined,
+          toolCalls: r.tool_calls,
+        })),
+      );
+    } catch {
+      setMessages([]);
+    }
+  }, []);
+
   useEffect(() => {
     if (aiOpen && aiProviders.length === 0) void refreshAiProviders();
   }, [aiOpen, aiProviders.length, refreshAiProviders]);
+
+  useEffect(() => {
+    if (!aiOpen) return;
+    let cancelled = false;
+    void loadSessions(effectiveProjectId).then((list) => {
+      if (cancelled) return;
+      if (list.length > 0) {
+        const firstId = list[0].id;
+        setActiveSessionId(firstId);
+        void loadSessionMessages(firstId);
+      } else {
+        setActiveSessionId("");
+        setMessages([]);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [aiOpen, effectiveProjectId, loadSessions, loadSessionMessages]);
 
   useEffect(() => {
     if (!selectedProvider && aiProviders.length > 0) {
@@ -93,6 +152,42 @@ export function AiAssistantDrawer() {
 
   if (!aiOpen) return null;
 
+  const handleNewChat = async () => {
+    if (streaming) return;
+    try {
+      const created = await api.createAiSession({
+        project_id: effectiveProjectId,
+        title: activeProject?.name || aiContext?.title || undefined,
+      });
+      await loadSessions(effectiveProjectId);
+      setActiveSessionId(created.id);
+      setMessages([]);
+    } catch {
+      setActiveSessionId("");
+      setMessages([]);
+    }
+  };
+
+  const handleSelectSession = (sessionId: string) => {
+    setActiveSessionId(sessionId);
+    void loadSessionMessages(sessionId);
+  };
+
+  const handleDeleteSession = async () => {
+    if (!activeSessionId || streaming) return;
+    const targetId = activeSessionId;
+    await api.deleteAiSession(targetId);
+    const remaining = await loadSessions(effectiveProjectId);
+    if (remaining.length > 0) {
+      setActiveSessionId(remaining[0].id);
+      void loadSessionMessages(remaining[0].id);
+    } else {
+      setActiveSessionId("");
+      setMessages([]);
+    }
+    void refreshProjects();
+  };
+
   const sendPrompt = async (rawPrompt: string) => {
     const prompt = rawPrompt.trim();
     if (!prompt || streaming) return;
@@ -112,8 +207,21 @@ export function AiAssistantDrawer() {
         ? `${aiContext.page}${aiContext.title ? ` | ${aiContext.title}` : ""}${aiContext.summary ? ` | ${aiContext.summary}` : ""}`
         : location.pathname;
       await streamAiChat(
-        { prompt, provider: selectedProvider || undefined, page_context: pageCtxStr, target: aiContext?.target, lang: resolvedLang },
+        {
+          prompt,
+          provider: selectedProvider || undefined,
+          page_context: pageCtxStr,
+          target: aiContext?.target,
+          lang: resolvedLang,
+          project_id: effectiveProjectId,
+          session_id: activeSessionId || undefined,
+        },
         (ev) => {
+          if (ev.type === "done" && ev.session_id) {
+            setActiveSessionId(ev.session_id);
+            void loadSessions(effectiveProjectId);
+            void refreshProjects();
+          }
           setMessages((prev) =>
             prev.map((m) => {
               if (m.id !== assistantId) return m;
@@ -166,7 +274,9 @@ export function AiAssistantDrawer() {
               },
         ),
       );
-    } catch { /* ignore */ }
+    } catch {
+      // ignore
+    }
   };
 
   const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant");
@@ -175,19 +285,25 @@ export function AiAssistantDrawer() {
     ? [{ value: "", label: "Auto" }]
     : aiProviders.map((p) => ({ value: p.name, label: `${p.label || p.name}${p.model ? ` (${p.model})` : ""}` }));
 
+  const sessionOptions = [
+    ...(activeSessionId ? [] : [{ value: "", label: t("ai.newChat") }]),
+    ...sessions.map((s) => ({
+      value: s.id,
+      label: `${s.title}${typeof s.message_count === "number" ? ` (${s.message_count})` : ""}`,
+    })),
+  ];
+
   const panelBody = (
     <div
       className="h-full flex flex-col"
       style={{ background: "var(--surface)", borderLeft: "1px solid var(--border)" }}
       data-testid="copilot-pane"
     >
-      <div className="px-4 py-2.5 shrink-0 space-y-1" style={{ borderBottom: "1px solid var(--border)" }}>
+      <div className="px-4 py-2.5 shrink-0 space-y-2 border-b border-[var(--border)]">
         <div className="h-7 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <AgentThinkingOrb mode={orbMode} size={20} />
-            <span style={{ fontSize: "var(--text-body)", fontWeight: 600, color: "var(--fg)" }}>
-              {t("ai.title")}
-            </span>
+            <span className="text-[13px] font-semibold text-[var(--fg)]">{t("ai.title")}</span>
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
@@ -207,8 +323,40 @@ export function AiAssistantDrawer() {
           </div>
         </div>
 
-        <div className="truncate" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
-          {routeLabel}{aiContext?.title ? ` › ${aiContext.title}` : ""}
+        <div className="flex items-center gap-1.5">
+          <MacSelect
+            value={activeSessionId}
+            onChange={handleSelectSession}
+            ariaLabel={t("ai.chatHistory")}
+            options={sessionOptions}
+            className="flex-1 min-w-0"
+          />
+          <button
+            type="button"
+            onClick={() => void handleNewChat()}
+            disabled={streaming}
+            className="btn-secondary !h-7 !px-2 text-[11px] shrink-0"
+            data-testid="copilot-new-chat-btn"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>{t("ai.newChat")}</span>
+          </button>
+          {activeSessionId && (
+            <button
+              type="button"
+              onClick={() => void handleDeleteSession()}
+              disabled={streaming}
+              className="btn-ghost !h-7 !w-7 !p-0 text-[var(--muted)] shrink-0"
+              aria-label={t("ai.deleteChat")}
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
+        <div className="truncate text-[12px] text-[var(--muted)]">
+          {activeProject ? activeProject.name : routeLabel}
+          {aiContext?.title && aiContext.title !== activeProject?.name ? ` › ${aiContext.title}` : ""}
         </div>
       </div>
 
@@ -225,9 +373,9 @@ export function AiAssistantDrawer() {
 
       <div className="px-4 pb-3.5 pt-2 space-y-2.5 shrink-0">
         {followUpsOpen && (
-          <div className="p-2.5 space-y-1" style={{ border: "1px solid var(--border)", borderRadius: "var(--r-lg)" }}>
+          <div className="p-2.5 space-y-1 border border-[var(--border)] rounded-[var(--r-lg)]">
             <div className="flex items-center justify-between px-1">
-              <span style={{ fontSize: "var(--text-caption)", color: "var(--muted)", fontWeight: 500 }}>{t("ai.followUps")}</span>
+              <span className="text-[11px] font-medium text-[var(--muted)]">{t("ai.followUps")}</span>
               <button type="button" onClick={() => setFollowUpsOpen(false)} className="btn-ghost !h-5 !w-5 !p-0" aria-label={t("common.close")}>
                 <X className="w-3 h-3" />
               </button>
@@ -238,8 +386,7 @@ export function AiAssistantDrawer() {
                 type="button"
                 disabled={streaming}
                 onClick={() => void sendPrompt(q)}
-                className="w-full px-1.5 py-1 text-left border-0 bg-transparent cursor-pointer row-interactive rounded-[6px]"
-                style={{ fontSize: "var(--text-meta)", color: "var(--fg)" }}
+                className="w-full px-1.5 py-1 text-left border-0 bg-transparent cursor-pointer row-interactive rounded-[6px] text-[12px] text-[var(--fg)]"
               >
                 {q}
               </button>
@@ -249,23 +396,23 @@ export function AiAssistantDrawer() {
 
         <CopilotVoiceGlow active={streaming} level={streaming ? 0.65 : 0} borderRadius={20}>
           <form
-            onSubmit={(e) => { e.preventDefault(); void sendPrompt(input); }}
-            className="flex items-center gap-2 pl-3.5 pr-1.5 py-1.5"
-            style={{ background: "var(--input-bg)", border: "1px solid var(--border)", borderRadius: "var(--r-xl)" }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void sendPrompt(input);
+            }}
+            className="flex items-center gap-2 pl-3.5 pr-1.5 py-1.5 bg-[var(--input-bg)] border border-[var(--border)] rounded-[var(--r-xl)]"
           >
             <input
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder={t("ai.placeholder")}
-              className="flex-1 min-w-0 border-0 bg-transparent focus:outline-none"
-              style={{ fontSize: "var(--text-body)", color: "var(--fg)" }}
+              className="flex-1 min-w-0 border-0 bg-transparent focus:outline-none text-[13px] text-[var(--fg)]"
             />
             <button
               type="submit"
               disabled={streaming || !input.trim()}
-              className="w-7 h-7 rounded-full border-0 flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-40"
-              style={{ background: "var(--accent)", color: "#ffffff" }}
+              className="w-7 h-7 rounded-full border-0 flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-40 bg-[var(--accent)] text-white"
               aria-label={t("ai.send")}
             >
               <ArrowUp className="w-3.5 h-3.5" />
@@ -288,7 +435,9 @@ export function AiAssistantDrawer() {
       <div
         className="fixed inset-0 z-40 flex justify-end min-[1180px]:hidden"
         style={{ background: "var(--backdrop)" }}
-        onClick={(e) => { if (e.target === e.currentTarget) setAiOpen(false); }}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setAiOpen(false);
+        }}
       >
         <aside className="w-[min(380px,94vw)] h-full modal-enter" aria-label="Copilot">
           {panelBody}

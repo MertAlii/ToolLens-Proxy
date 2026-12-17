@@ -520,6 +520,8 @@ async def test_copilot_generative_prompt_compact_get_report_and_tool_summary(
     doc_prompt = load_prompt_from_doc()
     assert doc_prompt is not None
     assert doc_prompt == EMBEDDED_COPILOT_SYSTEM_PROMPT
+    assert "execute_blender_code" in doc_prompt
+    assert "pragmatic senior security engineer" in doc_prompt
     sys_tr = _build_system_prompt("tr", "balanced")
     assert "{lang}" not in sys_tr and "{policy}" not in sys_tr
     assert "Language: tr." in sys_tr

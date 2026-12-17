@@ -4,13 +4,13 @@ import { useApp } from "../../lib/theme";
 function MiniMacWindow({ mode }: { mode: "light" | "dark" }) {
   const isDark = mode === "dark";
   const wall = isDark
-    ? "radial-gradient(circle at 20% 25%, #1d4ed8 0%, #312e81 45%, #090d16 100%)"
+    ? "linear-gradient(180deg, #000000 0%, #09090b 100%)"
     : "radial-gradient(circle at 20% 20%, #bae6fd 0%, #e0e7ff 50%, #fce7f3 100%)";
-  const winBg = isDark ? "rgba(20, 22, 32, 0.88)" : "rgba(255, 255, 255, 0.90)";
-  const sidebarBg = isDark ? "rgba(255, 255, 255, 0.06)" : "rgba(15, 23, 42, 0.05)";
+  const winBg = isDark ? "#0e0e11" : "rgba(255, 255, 255, 0.90)";
+  const sidebarBg = isDark ? "#070709" : "rgba(15, 23, 42, 0.05)";
   const barBg = isDark ? "#0a84ff" : "#007aff";
   const lineBg = isDark ? "rgba(255,255,255,0.22)" : "rgba(15,23,42,0.16)";
-  const lineSoft = isDark ? "rgba(255,255,255,0.09)" : "rgba(15,23,42,0.07)";
+  const lineSoft = isDark ? "rgba(255,255,255,0.08)" : "rgba(15,23,42,0.07)";
 
   return (
     <div className="relative w-full h-full overflow-hidden" style={{ background: wall }}>

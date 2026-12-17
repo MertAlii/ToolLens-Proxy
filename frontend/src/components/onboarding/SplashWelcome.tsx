@@ -1,140 +1,161 @@
-import { useState } from "react";
-import { ArrowRight, RefreshCw } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowLeft, ArrowRight, Sparkles } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useApp } from "../../lib/theme";
-import type { LangOption } from "../../lib/types";
-import { GlassSurface } from "../reactbits/GlassSurface";
-import { Orb } from "../reactbits/Orb";
-import { BlurText } from "../reactbits/BlurText";
-import { MetalSeal } from "../libraries/MetalSeal";
-import { MacSegmented } from "../ui/MacSegmented";
-import { StatusPill } from "../ui/Primitives";
+import { useDataCache } from "../../lib/dataCache";
+import { WindowChrome } from "../layout/WindowChrome";
+import {
+  StepAiSetup,
+  StepGuardDefaults,
+  StepLanguageTheme,
+  StepSummary,
+  StepWelcomeTerms,
+  type OnboardingDraft,
+} from "./OnboardingSteps";
 
-export function SplashWelcome() {
-  const {
-    settings,
-    resolvedLang,
-    t,
-    setLangPreview,
-    updateSettings,
-    docker,
-    dockerChecking,
-    refreshDocker,
-    setShowSplash,
-  } = useApp();
+export function OnboardingScreen() {
+  const { settings, updateSettings, setShowSplash, resolvedReducedMotion, t } = useApp();
+  const { refreshAiProviders, refreshGuard, refreshProjects } = useDataCache();
+  const [step, setStep] = useState(0);
+  const [saving, setSaving] = useState(false);
 
-  const [dockerCheckedOnce, setDockerCheckedOnce] = useState(false);
-  const [launching, setLaunching] = useState(false);
-  const tr = resolvedLang === "tr";
+  const [draft, setDraft] = useState<OnboardingDraft>({
+    termsAccepted: Boolean(settings.terms_accepted),
+    lang: settings.lang,
+    theme: settings.theme,
+    proxyPolicy: settings.proxy_policy,
+    defaultHoneypot: Boolean(settings.default_honeypot),
+    defaultResearch: settings.default_research ?? true,
+    playwrightEnabled: settings.playwright_enabled ?? true,
+    autoUpdateCheck: settings.auto_update_check ?? true,
+    aiProvider: settings.ai_provider || "auto",
+    aiPolicy: settings.ai_policy || "balanced",
+  });
 
-  const handleCheckDocker = async () => {
-    setDockerCheckedOnce(true);
-    await refreshDocker(true);
-  };
+  useEffect(() => {
+    if (step === 3) {
+      void refreshAiProviders();
+    }
+  }, [step, refreshAiProviders]);
 
-  const handleLaunch = async () => {
-    setLaunching(true);
-    await updateSettings({
-      lang: settings.lang,
-      onboarding_completed: true,
-    });
-    setShowSplash(false);
-    setLaunching(false);
+  const patchDraft = (patch: Partial<OnboardingDraft>) => setDraft((prev) => ({ ...prev, ...patch }));
+  const totalSteps = 5;
+  const canNext = step > 0 || draft.termsAccepted;
+
+  const handleFinish = async () => {
+    if (!draft.termsAccepted || saving) return;
+    setSaving(true);
+    try {
+      await updateSettings({
+        terms_accepted: true,
+        onboarding_completed: true,
+        lang: draft.lang,
+        theme: draft.theme,
+        proxy_policy: draft.proxyPolicy,
+        default_honeypot: draft.defaultHoneypot,
+        default_research: draft.defaultResearch,
+        playwright_enabled: draft.playwrightEnabled,
+        auto_update_check: draft.autoUpdateCheck,
+        ai_provider: draft.aiProvider,
+        ai_policy: draft.aiPolicy,
+      });
+      try {
+        window.localStorage.setItem("toollens_focus_local_mcps", "1");
+      } catch {
+        // ignore storage errors
+      }
+      await Promise.allSettled([refreshGuard(), refreshProjects()]);
+      setShowSplash(false);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto"
-      style={{ background: "var(--backdrop)" }}
-      role="dialog"
-      aria-modal="true"
-      aria-label="ToolLens Welcome"
-    >
-      <GlassSurface
-        radius={22}
-        className="tl-modal modal-enter w-full max-w-[460px] p-6 space-y-5"
-        data-testid="splash-setup-card"
-      >
-        <div className="flex flex-col items-center text-center gap-3">
-          <Orb size={180} hue={215} hoverIntensity={0.3} />
+    <div className="h-screen flex flex-col bg-[var(--bg)] text-[var(--fg)] overflow-hidden">
+      <WindowChrome minimal />
 
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-center gap-2.5">
-              <h1 className="m-0" style={{ fontSize: "var(--text-page)", fontWeight: 600 }}>
-                <BlurText text="ToolLens" />
-              </h1>
-              <MetalSeal variant="button" preset="silver" borderRadius={12}>
-                <span className="px-2.5 py-0.5" style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-caption)", fontWeight: 600 }}>
-                  v2.0.0
-                </span>
-              </MetalSeal>
-            </div>
-            <p className="m-0" style={{ fontSize: "var(--text-body)", color: "var(--muted)" }}>
-              {t("splash.tagline")}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between gap-3">
-          <span style={{ fontSize: "var(--text-meta)", color: "var(--muted)", fontWeight: 500 }}>
-            {t("splash.langLabel")}
-          </span>
-          <MacSegmented<LangOption>
-            value={settings.lang}
-            onChange={setLangPreview}
-            ariaLabel={t("splash.langLabel")}
-            options={[
-              { value: "system", label: tr ? "Sistem" : "System" },
-              { value: "tr", label: "Türkçe" },
-              { value: "en", label: "English" },
-            ]}
-          />
-        </div>
-
-        <div className="list-group p-3.5 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <img src="/providers/docker.svg" alt="Docker" className="w-4 h-4 shrink-0" />
-              <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
-                {t("splash.dockerLabel")}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => void handleCheckDocker()}
-              disabled={dockerChecking}
-              className="btn-secondary !h-7 !px-2.5"
-              style={{ fontSize: "var(--text-meta)" }}
-            >
-              <RefreshCw className={`w-3 h-3 ${dockerChecking ? "animate-spin" : ""}`} />
-              <span>{dockerChecking ? t("splash.checking") : t("splash.checkDocker")}</span>
-            </button>
-          </div>
-          <p className="m-0" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
-            {t("splash.dockerOptional")}
-          </p>
-          {(dockerCheckedOnce || docker) && (
-            <StatusPill
-              tone={docker?.available ? "safe" : "caution"}
-              label={
-                docker?.available
-                  ? `${t("splash.dockerVerified")}${docker.version ? ` (${docker.version})` : ""}`
-                  : t("splash.dockerMissing")
-              }
-            />
-          )}
-        </div>
-
-        <button
-          type="button"
-          onClick={() => void handleLaunch()}
-          disabled={launching}
-          className="btn-primary w-full !h-10"
-          data-testid="splash-launch-btn"
+      <div className="flex-1 overflow-y-auto mac-scroll flex items-center justify-center p-4 sm:p-8">
+        <div
+          className="w-full max-w-[600px] surface-card p-6 sm:p-8 space-y-6"
+          data-testid="splash-setup-card"
         >
-          <span>{t("splash.launch")}</span>
-          <ArrowRight className="w-4 h-4" />
-        </button>
-      </GlassSurface>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[11.5px] font-mono text-[var(--muted)]">
+              {t("common.stepOf")} {step + 1} / {totalSteps}
+            </span>
+            <div className="flex items-center gap-1.5">
+              {Array.from({ length: totalSteps }).map((_, idx) => (
+                <span
+                  key={idx}
+                  className="h-1.5 rounded-full transition-[width,background-color] duration-200"
+                  style={{
+                    width: idx === step ? 24 : 8,
+                    background: idx <= step ? "var(--accent)" : "var(--border-strong)",
+                  }}
+                />
+              ))}
+            </div>
+          </div>
+
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={step}
+              initial={resolvedReducedMotion ? false : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={resolvedReducedMotion ? undefined : { opacity: 0, y: -4 }}
+              transition={{ duration: 0.16 }}
+            >
+              {step === 0 && <StepWelcomeTerms draft={draft} onChange={patchDraft} />}
+              {step === 1 && <StepLanguageTheme draft={draft} onChange={patchDraft} />}
+              {step === 2 && <StepGuardDefaults draft={draft} onChange={patchDraft} />}
+              {step === 3 && <StepAiSetup draft={draft} onChange={patchDraft} />}
+              {step === 4 && <StepSummary draft={draft} />}
+            </motion.div>
+          </AnimatePresence>
+
+          <div className="flex items-center justify-between gap-3 pt-2 border-t border-[var(--border)]">
+            <div>
+              {step > 0 ? (
+                <button type="button" onClick={() => setStep((s) => Math.max(0, s - 1))} className="btn-secondary !h-9 !px-3.5">
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>{t("common.back")}</span>
+                </button>
+              ) : (
+                !draft.termsAccepted && (
+                  <span className="text-[11.5px] text-[var(--caution)]">{t("onboard.termsRequired")}</span>
+                )
+              )}
+            </div>
+
+            {step < totalSteps - 1 ? (
+              <button
+                type="button"
+                disabled={!canNext}
+                onClick={() => setStep((s) => Math.min(totalSteps - 1, s + 1))}
+                className="btn-primary !h-9 !px-4 disabled:opacity-45"
+                data-testid="onboarding-next-btn"
+              >
+                <span>{t("common.next")}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={saving || !draft.termsAccepted}
+                onClick={() => void handleFinish()}
+                className="btn-primary !h-9 !px-4"
+                data-testid="splash-launch-btn"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{t("onboard.finishCta")}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
+
+export const SplashWelcome = OnboardingScreen;

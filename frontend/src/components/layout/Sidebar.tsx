@@ -40,9 +40,12 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
       <div className="space-y-3">
         {onClose && (
           <div className="flex items-center justify-between px-2 pt-1">
-            <span style={{ fontSize: "var(--text-title)", fontWeight: 600, color: "var(--fg)" }}>
-              ToolLens
-            </span>
+            <div className="flex items-center gap-2">
+              <img src="/toollens-logo.png" alt="ToolLens" className="w-5 h-5 rounded-[5px] object-contain" />
+              <span style={{ fontSize: "var(--text-title)", fontWeight: 600, color: "var(--fg)" }}>
+                ToolLens
+              </span>
+            </div>
             <button
               type="button"
               onClick={onClose}

@@ -187,24 +187,35 @@ async def delete_pin(server_name: str) -> dict[str, Any]:
     return {"removed": True, "server_name": server_name}
 
 
+@router.delete("/events/synthetic")
+async def clear_synthetic_events() -> dict[str, int]:
+    """Delete synthetic live-test rows from SQLite proxy_events."""
+    with ToolLensStore() as store:
+        deleted = store.delete_synthetic_proxy_events()
+    return {"deleted": deleted}
+
+
 @router.post("/live-test")
 async def trigger_live_test(request: Request) -> dict[str, Any]:
-    """Execute isolated live proxy attack test (-32099/-32098) and publish events to SSE."""
+    """Execute isolated live proxy attack test (-32099/-32098) and publish synthetic events to SSE only."""
     res = await run_live_proxy_attack_test()
     broker = request.app.state.web.broker
-    with ToolLensStore() as store:
-        for ev in reversed(res.events):
-            store.record_proxy_event(ev)
-            broker.publish(ev)
+    synthetic_events = [
+        ev.model_copy(update={"metadata": {**ev.metadata, "synthetic": True}})
+        for ev in res.events
+    ]
+    for ev in reversed(synthetic_events):
+        broker.publish(ev)
     return {
         "passed": res.passed,
         "rug_pull_code": res.rug_pull_code,
         "injection_code": res.injection_code,
         "dlp_code": res.dlp_code,
-        "events_persisted": res.events_persisted,
+        "events_persisted": 0,
         "sse_events_received": res.sse_events_received,
         "details": res.details,
-        "events": [e.model_dump(mode="json") for e in res.events],
+        "synthetic": True,
+        "events": [{**e.model_dump(mode="json"), "synthetic": True} for e in synthetic_events],
     }
 
 

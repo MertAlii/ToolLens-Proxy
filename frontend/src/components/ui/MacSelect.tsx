@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Check, ChevronDown } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
 
 export interface MacSelectOption<T extends string = string> {
   value: T;
@@ -22,28 +22,60 @@ export function MacSelect<T extends string = string>({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const hostRef = useRef<HTMLDivElement | null>(null);
+  const [rect, setRect] = useState<{ top: number; left: number; width: number; above: boolean }>({
+    top: 0,
+    left: 0,
+    width: 180,
+    above: false,
+  });
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
   const active = options.find((o) => o.value === value) ?? options[0];
+
+  const updatePos = () => {
+    const el = btnRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - r.bottom;
+    const above = spaceBelow < 220 && r.top > spaceBelow;
+    const width = Math.max(r.width, 160);
+    const left = Math.max(8, Math.min(window.innerWidth - width - 8, r.right - width));
+    setRect({
+      top: above ? r.top - 6 : r.bottom + 6,
+      left,
+      width,
+      above,
+    });
+  };
 
   useEffect(() => {
     if (!open) return;
+    updatePos();
     const onDoc = (e: MouseEvent) => {
-      if (hostRef.current && !hostRef.current.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (btnRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(false);
     };
+    const onRelocate = () => updatePos();
     document.addEventListener("mousedown", onDoc);
     window.addEventListener("keydown", onKey);
+    window.addEventListener("resize", onRelocate);
+    window.addEventListener("scroll", onRelocate, true);
     return () => {
       document.removeEventListener("mousedown", onDoc);
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", onRelocate);
+      window.removeEventListener("scroll", onRelocate, true);
     };
   }, [open]);
 
   return (
-    <div ref={hostRef} className={`relative inline-block ${className}`}>
+    <div className={`relative inline-block ${className}`}>
       <button
+        ref={btnRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="listbox"
@@ -58,16 +90,23 @@ export function MacSelect<T extends string = string>({
         <ChevronDown className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--muted)" }} />
       </button>
 
-      <AnimatePresence>
-        {open && (
-          <motion.div
+      {open &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={menuRef}
             role="listbox"
             aria-label={ariaLabel}
-            initial={{ opacity: 0, scale: 0.96, y: -4 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: -4 }}
-            transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-            className="tl-popover absolute right-0 mt-1.5 min-w-full w-max max-w-[260px] p-1 z-50"
+            className="tl-popover p-1 max-h-[260px] overflow-y-auto mac-scroll"
+            style={{
+              position: "fixed",
+              top: rect.top,
+              left: rect.left,
+              minWidth: rect.width,
+              maxWidth: 280,
+              zIndex: 9999,
+              transform: rect.above ? "translateY(-100%)" : undefined,
+            }}
           >
             {options.map((opt) => {
               const selected = opt.value === value;
@@ -97,9 +136,9 @@ export function MacSelect<T extends string = string>({
                 </button>
               );
             })}
-          </motion.div>
+          </div>,
+          document.body,
         )}
-      </AnimatePresence>
     </div>
   );
 }

@@ -65,6 +65,10 @@ const DEFAULT_SETTINGS: SystemSettings = {
   has_api_key: false,
   playwright_enabled: false,
   tray_background: false,
+  terms_accepted: false,
+  default_honeypot: false,
+  default_research: false,
+  auto_update_check: true,
 };
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -94,6 +98,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         theme: (localStorage.getItem("toollens.theme") as ThemeOption) || "system",
         lang: (localStorage.getItem("toollens.lang") as LangOption) || "system",
         onboarding_completed: localStorage.getItem("toollens.onboarding_completed") === "true",
+        terms_accepted: localStorage.getItem("toollens.terms_accepted") === "true",
       };
     } catch { return DEFAULT_SETTINGS; }
   });
@@ -193,10 +198,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!active) return;
       const merged: SystemSettings = { ...DEFAULT_SETTINGS, ...remote };
       setSettings(merged);
-      setShowSplash(!merged.onboarding_completed);
-      try { localStorage.setItem("toollens.onboarding_completed", merged.onboarding_completed ? "true" : "false"); } catch { /* ignore */ }
+      setShowSplash(!merged.onboarding_completed || !merged.terms_accepted);
+      try {
+        localStorage.setItem("toollens.onboarding_completed", merged.onboarding_completed ? "true" : "false");
+        localStorage.setItem("toollens.terms_accepted", merged.terms_accepted ? "true" : "false");
+      } catch { /* ignore */ }
     }).catch(() => {
-      if (active) setShowSplash(!settings.onboarding_completed);
+      if (active) setShowSplash(!settings.onboarding_completed || !settings.terms_accepted);
     }).finally(() => {
       if (active) setSettingsLoaded(true);
     });
@@ -208,6 +216,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setSettings((prev) => ({ ...prev, ...patch }));
     if (typeof patch.onboarding_completed === "boolean") {
       try { localStorage.setItem("toollens.onboarding_completed", patch.onboarding_completed ? "true" : "false"); } catch { /* ignore */ }
+    }
+    if (typeof patch.terms_accepted === "boolean") {
+      try { localStorage.setItem("toollens.terms_accepted", patch.terms_accepted ? "true" : "false"); } catch { /* ignore */ }
     }
     try {
       const saved = await api.updateSettings(patch);

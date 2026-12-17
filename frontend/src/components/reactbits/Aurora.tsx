@@ -38,8 +38,9 @@ export function Aurora({ className = "" }: { className?: string }) {
   const isDark = resolvedTheme === "dark";
 
   useEffect(() => {
+    if (isDark) return undefined;
     const host = hostRef.current;
-    if (!host) return;
+    if (!host) return undefined;
     let raf = 0;
     try {
       const renderer = new Renderer({ alpha: true, premultipliedAlpha: true, dpr: 1 });
@@ -50,9 +51,9 @@ export function Aurora({ className = "" }: { className?: string }) {
       gl.canvas.style.height = "100%";
       gl.canvas.style.display = "block";
 
-      const c1 = new Color(isDark ? "#0a2a5e" : "#dbeafe");
-      const c2 = new Color(isDark ? "#281956" : "#ede9fe");
-      const c3 = new Color(isDark ? "#0c3b4a" : "#cffafe");
+      const c1 = new Color("#e8f1ff");
+      const c2 = new Color("#f3eeff");
+      const c3 = new Color("#e6f9fc");
 
       const geometry = new Triangle(gl);
       const program = new Program(gl, {
@@ -65,7 +66,7 @@ export function Aurora({ className = "" }: { className?: string }) {
           uColor1: { value: c1 },
           uColor2: { value: c2 },
           uColor3: { value: c3 },
-          uAlpha: { value: isDark ? 0.34 : 0.42 },
+          uAlpha: { value: 0.32 },
         },
       });
       const mesh = new Mesh(gl, { geometry, program });
@@ -98,14 +99,15 @@ export function Aurora({ className = "" }: { className?: string }) {
     }
   }, [isDark, resolvedReducedMotion]);
 
+  if (isDark) return null;
+
   if (fallback) {
     return (
       <div
         className={`pointer-events-none ${className}`}
         style={{
-          background: isDark
-            ? "radial-gradient(ellipse at 18% 10%, rgba(10,132,255,0.18), transparent 55%), radial-gradient(ellipse at 84% 12%, rgba(94,92,230,0.16), transparent 50%)"
-            : "radial-gradient(ellipse at 18% 10%, rgba(0,122,255,0.12), transparent 55%), radial-gradient(ellipse at 84% 12%, rgba(175,82,222,0.10), transparent 50%)",
+          background:
+            "radial-gradient(ellipse at 18% 10%, rgba(0,122,255,0.08), transparent 55%), radial-gradient(ellipse at 84% 12%, rgba(175,82,222,0.06), transparent 50%)",
         }}
         aria-hidden="true"
       />

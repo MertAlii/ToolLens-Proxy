@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
@@ -48,10 +50,33 @@ def _serialize_delta(delta: ScanDelta | None) -> dict[str, Any] | None:
     }
 
 
-def _serialize_report(report: ScanReport, delta: ScanDelta | None, lang: str) -> dict[str, Any]:
+def _derive_project_name(target: str, target_type: str) -> str:
+    raw = target.strip()
+    if target_type in ("github_url", "http_url"):
+        parsed = urlparse(raw)
+        parts = [p for p in parsed.path.strip("/").split("/") if p]
+        if target_type == "github_url" and len(parts) >= 2:
+            repo = parts[1][:-4] if parts[1].endswith(".git") else parts[1]
+            return f"{parts[0]}/{repo}"
+        return parsed.hostname or raw[:60]
+    if target_type == "directory":
+        name = Path(raw).name
+        return name or raw[:60]
+    return raw.split()[0][:60] if raw else "MCP Project"
+
+
+def _serialize_report(
+    report: ScanReport,
+    delta: ScanDelta | None,
+    lang: str,
+    *,
+    project_id: str | None = None,
+) -> dict[str, Any]:
     payload = report.model_dump(mode="json", by_alias=True)
     payload["verdict_label"] = verdict_label(report.verdict, lang=lang)
     payload["delta"] = _serialize_delta(delta)
+    if project_id is not None:
+        payload["project_id"] = project_id
     return payload
 
 
@@ -75,11 +100,17 @@ async def create_scan(req: ScanCreateRequest) -> dict[str, Any]:
                 use_browser=use_browser,
             )
             delta = store.get_scan_delta(report.target, current_report=report)
+            project = store.upsert_project(
+                name=_derive_project_name(report.target, report.target_type),
+                kind=report.target_type,
+                target=report.target,
+                last_scan_id=report.scan_id,
+            )
     except SSRFError as exc:
         raise HTTPException(status_code=400, detail=f"Blocked by SSRF policy: {exc}") from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return _serialize_report(report, delta, lang)
+    return _serialize_report(report, delta, lang, project_id=str(project["id"]))
 
 
 @router.get("/api/scans")

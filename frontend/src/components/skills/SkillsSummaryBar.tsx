@@ -26,6 +26,19 @@ export function SkillsSummaryBar({
   const cautionPct = (caution / denom) * 100;
   const criticalPct = (critical / denom) * 100;
 
+  const headline =
+    total === 0
+      ? tr
+        ? "Henüz yerel eklenti veya skill bulunmadı"
+        : "No local skills or plugins found yet"
+      : risky === 0
+        ? tr
+          ? `Tüm öğeler temiz · ${safe} güvenli`
+          : `Everything looks clean · ${safe} safe`
+        : tr
+          ? `${risky} öğe kontrol gerektiriyor · ${safe} güvenli`
+          : `${risky} items to review · ${safe} safe`;
+
   return (
     <SpotlightCard className="p-5 space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -34,14 +47,12 @@ export function SkillsSummaryBar({
             className="m-0 tabular-num"
             style={{ fontSize: "var(--text-title)", color: "var(--fg)", fontWeight: 600 }}
           >
-            {tr
-              ? `${risky} öğe dikkat istiyor · ${safe} öğe güvenli`
-              : `${risky} items need attention · ${safe} items safe`}
+            {headline}
           </p>
           <p className="m-0 mt-0.5" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
             {tr
-              ? `Toplam ${total} yerel skill, hook, eklenti ve kural analiz edildi.`
-              : `${total} local skills, hooks, plugins, and rules audited.`}
+              ? `Bu bilgisayardaki ${total} yerel skill, hook, eklenti ve kural tarandı.`
+              : `Checked ${total} local skills, hooks, plugins, and rules on this machine.`}
           </p>
         </div>
 
@@ -115,10 +126,10 @@ export function SkillsSummaryBar({
         </div>
       </div>
 
-      {/* Glowing multi-segment rounded distribution bar */}
+      {/* Multi-segment rounded distribution bar using pure semantic theme tokens */}
       <div className="space-y-2">
         <div
-          className="w-full h-2.5 flex overflow-hidden p-[1px] gap-[2px]"
+          className="w-full h-2 flex overflow-hidden p-[1px] gap-[2px]"
           style={{
             borderRadius: "var(--r-full)",
             background: "var(--subtle)",
@@ -131,8 +142,7 @@ export function SkillsSummaryBar({
               style={{
                 width: `${safePct}%`,
                 borderRadius: "var(--r-full)",
-                background: "linear-gradient(90deg, #34d399, #10b981)",
-                boxShadow: "0 0 10px rgba(16, 185, 129, 0.45)",
+                background: "var(--safe)",
               }}
             />
           )}
@@ -141,8 +151,7 @@ export function SkillsSummaryBar({
               style={{
                 width: `${cautionPct}%`,
                 borderRadius: "var(--r-full)",
-                background: "linear-gradient(90deg, #fbbf24, #f59e0b)",
-                boxShadow: "0 0 10px rgba(245, 158, 11, 0.45)",
+                background: "var(--caution)",
               }}
             />
           )}
@@ -151,8 +160,7 @@ export function SkillsSummaryBar({
               style={{
                 width: `${criticalPct}%`,
                 borderRadius: "var(--r-full)",
-                background: "linear-gradient(90deg, #fb7185, #ef4444)",
-                boxShadow: "0 0 10px rgba(239, 68, 68, 0.45)",
+                background: "var(--critical)",
               }}
             />
           )}

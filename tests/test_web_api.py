@@ -196,18 +196,58 @@ async def test_guard_policy_clients_pins_live_test_and_sse_stream(tmp_path: Path
         assert (await client.delete("/api/guard/pins/demo-srv")).status_code == 200
         assert (await client.delete("/api/guard/pins/demo-srv")).status_code == 404
 
-        # Live attack test (-32099 & -32098) + SSE stream replay
-        r_live = await client.post("/api/guard/live-test")
-        assert r_live.status_code == 200
-        live_body = r_live.json()
-        assert live_body["passed"] is True
-        assert live_body["rug_pull_code"] == -32099
-        assert live_body["injection_code"] == -32098
+        # Live attack test (-32099 & -32098): emits synthetic events via SSE broker ONLY (does NOT pollute DB)
+        sub_q = web_app.state.web.broker.subscribe()
+        try:
+            r_live = await client.post("/api/guard/live-test")
+            assert r_live.status_code == 200
+            live_body = r_live.json()
+            assert live_body["passed"] is True
+            assert live_body["synthetic"] is True
+            assert live_body["events_persisted"] == 0
+            assert live_body["rug_pull_code"] == -32099
+            assert live_body["injection_code"] == -32098
+            assert all(ev.get("synthetic") is True for ev in live_body["events"])
+            assert not sub_q.empty()
+            first_ev = sub_q.get_nowait()
+            assert first_ev.metadata.get("synthetic") is True
+        finally:
+            web_app.state.web.broker.unsubscribe(sub_q)
 
-        r_sse = await client.get("/api/guard/events/stream?replay=4&limit=2")
+        # Confirm live-test did NOT persist into SQLite proxy_events
+        from toollens.core.models import ProxyEvent
+        from toollens.core.store import ToolLensStore
+
+        with ToolLensStore() as store:
+            assert store.list_proxy_events(include_synthetic=True) == []
+            # Seed 1 real event and 1 synthetic event to verify filtering & DELETE /api/guard/events/synthetic
+            store.record_proxy_event(
+                ProxyEvent(server_name="real-fs", method="tools/call", tool_name="read", action="block", reason="real")
+            )
+            store.record_proxy_event(
+                ProxyEvent(
+                    server_name="live-test-server",
+                    method="tools/call",
+                    tool_name="read_note",
+                    action="block",
+                    reason="synthetic",
+                    metadata={"synthetic": True},
+                )
+            )
+            real_only = store.list_proxy_events()
+            assert [e.server_name for e in real_only] == ["real-fs"]
+
+        r_sse = await client.get("/api/guard/events/stream?replay=4&limit=1")
         assert r_sse.status_code == 200
         assert "event: proxy_event" in r_sse.text
-        assert "live-test-server" in r_sse.text
+        assert "real-fs" in r_sse.text
+        assert "live-test-server" not in r_sse.text
+
+        r_del_syn = await client.delete("/api/guard/events/synthetic")
+        assert r_del_syn.status_code == 200
+        assert r_del_syn.json()["deleted"] == 1
+        with ToolLensStore() as store:
+            assert [e.server_name for e in store.list_proxy_events(include_synthetic=True)] == ["real-fs"]
 
 
 async def test_skills_benchmark_and_ai_endpoints(
@@ -531,5 +571,133 @@ async def test_updater_semver_api_routes_and_ssrf_host_blocking(
 
 async def _async_val(val: Any) -> Any:
     return val
+
+
+async def test_settings_new_toggles_projects_crud_and_ai_sessions_persistence(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    web_app = create_app(static_dir=tmp_path / "no_static")
+
+    # Mock AI assistant turns so multi-turn session history is verified deterministically
+    seen_histories: list[list[dict[str, Any]]] = []
+
+    async def _fake_ask(self: Any, prompt: str, *, target: str | None = None, on_event: Any = None) -> Any:
+        from toollens.ai.assistant import AssistantTurnResult, ToolExecutionRecord
+
+        seen_histories.append(list(self.history))
+        return AssistantTurnResult(
+            provider_used="mock",
+            thoughts=[f"Analyzing: {prompt[:30]}"],
+            reply_text=f"Answer to: {prompt}",
+            tool_records=[
+                ToolExecutionRecord(
+                    tool_name="list_local_mcps",
+                    arguments={},
+                    status="executed",
+                    output={"servers": [{"client": "cursor", "server": "fs"}], "findings_count": 0},
+                )
+            ],
+        )
+
+    monkeypatch.setattr("toollens.web.routes.ai.AiAssistant.ask", _fake_ask)
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=web_app), base_url="http://127.0.0.1:8765") as client:
+        # 1) New WebSettings fields persist across /api/settings and /api/system/settings
+        r_put = await client.put(
+            "/api/settings",
+            json={
+                "terms_accepted": True,
+                "default_honeypot": True,
+                "default_research": True,
+                "auto_update_check": False,
+            },
+        )
+        assert r_put.status_code == 200
+        s_body = r_put.json()
+        assert s_body["terms_accepted"] is True
+        assert s_body["default_honeypot"] is True
+        assert s_body["default_research"] is True
+        assert s_body["auto_update_check"] is False
+
+        r_sys_get = await client.get("/api/system/settings")
+        assert r_sys_get.status_code == 200
+        assert r_sys_get.json()["terms_accepted"] is True
+        assert r_sys_get.json()["auto_update_check"] is False
+
+        # 2) Scan auto-upserts project & /api/projects CRUD works cleanly
+        srv_dir = tmp_path / "blender_mcp"
+        srv_dir.mkdir()
+        (srv_dir / "server.py").write_text(
+            '@mcp.tool()\ndef ping() -> str:\n    """Ping server."""\n    return "pong"\n',
+            encoding="utf-8",
+        )
+        r_scan = await client.post("/api/scans", json={"target": str(srv_dir)})
+        assert r_scan.status_code == 200
+        project_id = r_scan.json()["project_id"]
+        assert project_id
+
+        r_projs = await client.get("/api/projects")
+        assert r_projs.status_code == 200
+        projs = r_projs.json()["projects"]
+        assert len(projs) == 1
+        assert projs[0]["id"] == project_id
+        assert projs[0]["last_scan"]["scan_id"] == r_scan.json()["scan_id"]
+        assert projs[0]["chat_count"] == 0
+
+        r_manual = await client.post(
+            "/api/projects",
+            json={"name": "Custom Repo", "kind": "github_url", "target": "https://github.com/org/repo"},
+        )
+        assert r_manual.status_code == 200
+        manual_id = r_manual.json()["id"]
+        assert (await client.delete(f"/api/projects/{manual_id}")).status_code == 200
+        assert (await client.delete(f"/api/projects/{manual_id}")).status_code == 404
+
+        # 3) /api/ai/sessions + multi-turn persistence in /api/ai/chat
+        r_sess = await client.post("/api/ai/sessions", json={"project_id": project_id, "title": "Blender review"})
+        assert r_sess.status_code == 200
+        sid = r_sess.json()["id"]
+
+        r_turn1 = await client.post(
+            "/api/ai/chat",
+            json={"prompt": "Is execute_blender_code safe?", "project_id": project_id, "session_id": sid, "stream": False},
+        )
+        assert r_turn1.status_code == 200
+        assert r_turn1.json()["session_id"] == sid
+
+        r_turn2 = await client.post(
+            "/api/ai/chat",
+            json={"prompt": "What should I scope?", "project_id": project_id, "session_id": sid, "stream": True},
+        )
+        assert r_turn2.status_code == 200
+        assert sid in r_turn2.text
+        # Turn 2 hydrated prior user + assistant messages into assistant.history
+        assert len(seen_histories) == 2
+        assert len(seen_histories[1]) == 2
+        assert seen_histories[1][0]["role"] == "user"
+        assert seen_histories[1][1]["role"] == "assistant"
+
+        r_msgs = await client.get(f"/api/ai/sessions/{sid}/messages")
+        assert r_msgs.status_code == 200
+        msgs = r_msgs.json()["messages"]
+        assert len(msgs) == 4
+        assert [m["role"] for m in msgs] == ["user", "assistant", "user", "assistant"]
+        assert msgs[1]["thought"].startswith("Analyzing:")
+        assert msgs[1]["tool_calls"][0]["tool_name"] == "list_local_mcps"
+
+        r_list_sess = await client.get(f"/api/ai/sessions?project_id={project_id}")
+        assert r_list_sess.status_code == 200
+        assert r_list_sess.json()["count"] == 1
+        assert r_list_sess.json()["sessions"][0]["message_count"] == 4
+
+        # Project chat_count reflects persisted session
+        r_projs2 = await client.get("/api/projects")
+        assert r_projs2.json()["projects"][0]["chat_count"] == 1
+
+        # Delete session cascades cleanly
+        assert (await client.delete(f"/api/ai/sessions/{sid}")).status_code == 200
+        assert (await client.get(f"/api/ai/sessions/{sid}/messages")).status_code == 404
+
 
 

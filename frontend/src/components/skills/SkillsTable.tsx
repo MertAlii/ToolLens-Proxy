@@ -95,10 +95,10 @@ export function SkillsTable({
           fontWeight: 600,
         }}
       >
-        <span className="col-span-6 sm:col-span-5">{tr ? "Öğe" : "Artifact"}</span>
-        <span className="col-span-3 hidden sm:block">{tr ? "Kaynak & Tür" : "Source & Kind"}</span>
-        <span className="col-span-4 sm:col-span-2">{tr ? "Karar" : "Verdict"}</span>
-        <span className="col-span-2 text-right">{tr ? "Tarama" : "Scanned"}</span>
+        <span className="col-span-6 sm:col-span-5">{tr ? "Öğe" : "Item"}</span>
+        <span className="col-span-3 hidden sm:block">{tr ? "Uygulama ve Tür" : "App & Kind"}</span>
+        <span className="col-span-4 sm:col-span-2">{tr ? "Durum" : "Status"}</span>
+        <span className="col-span-2 text-right">{tr ? "Tarama" : "Checked"}</span>
       </div>
 
       <AnimatedList className="divide-y divide-[var(--border)]">
@@ -109,12 +109,6 @@ export function SkillsTable({
           const tone = verdictTone(verdict);
           const km = kindMeta(item.kind, tr);
           const first = item.findings[0];
-          const explanation = first
-            ? (tr && first.description_tr ? first.description_tr : first.description) ||
-              (tr && first.title_tr ? first.title_tr : first.title)
-            : tr
-              ? "Bu dosyada güvenlik bulgusu tespit edilmedi."
-              : "No security findings detected in this artifact.";
           const remediation = first
             ? (tr && first.remediation_tr ? first.remediation_tr : first.remediation) || ""
             : "";
@@ -161,8 +155,16 @@ export function SkillsTable({
                   </span>
                 </div>
 
-                <div className="col-span-4 sm:col-span-2 flex items-center">
+                <div className="col-span-4 sm:col-span-2 flex items-center gap-1.5">
                   <StatusPill tone={tone} label={verdictLabel(verdict)} />
+                  {item.findings.length > 1 && (
+                    <span
+                      className="mono-num"
+                      style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}
+                    >
+                      ×{item.findings.length}
+                    </span>
+                  )}
                 </div>
 
                 <div
@@ -183,37 +185,56 @@ export function SkillsTable({
                     className="overflow-hidden"
                   >
                     <div
-                      className="px-4 pb-3.5 pt-2.5 ml-6 mr-4 mb-3 space-y-2.5"
+                      className="px-4 pb-3.5 pt-2.5 ml-4 sm:ml-6 mr-4 mb-3 space-y-2.5"
                       style={{
                         borderRadius: "var(--r-md)",
                         background: "var(--subtle)",
                         border: "1px solid var(--border)",
                       }}
                     >
-                      <div className="flex flex-wrap items-baseline gap-2">
-                        <span style={{ fontSize: "var(--text-body)", color: "var(--fg)" }}>
-                          {explanation}
-                        </span>
-                        {first?.rule_id && (
-                          <span
-                            className="mono-num px-1.5 py-0.5"
-                            style={{
-                              borderRadius: "var(--r-xs)",
-                              background: "var(--surface)",
-                              border: "1px solid var(--border)",
-                              fontSize: "var(--text-caption)",
-                              color: "var(--muted)",
-                            }}
-                          >
-                            {first.rule_id}
-                          </span>
-                        )}
-                      </div>
+                      {item.findings.length === 0 ? (
+                        <p className="m-0" style={{ fontSize: "var(--text-body)", color: "var(--fg)" }}>
+                          {tr
+                            ? "Bu dosyada şüpheli bir kalıp bulunmadı."
+                            : "No suspicious patterns found in this file."}
+                        </p>
+                      ) : (
+                        <div className="space-y-2">
+                          {item.findings.map((f, fIdx) => {
+                            const fText =
+                              (tr && f.description_tr ? f.description_tr : f.description) ||
+                              (tr && f.title_tr ? f.title_tr : f.title);
+                            return (
+                              <div key={`${f.rule_id}-${fIdx}`} className="flex flex-wrap items-baseline gap-2">
+                                <span
+                                  className="leading-snug break-words"
+                                  style={{ fontSize: "var(--text-body)", color: "var(--fg)" }}
+                                >
+                                  {fText}
+                                </span>
+                                {f.rule_id && (
+                                  <span
+                                    className="mono-num px-1.5 py-0.5 shrink-0"
+                                    style={{
+                                      borderRadius: "var(--r-xs)",
+                                      background: "var(--surface)",
+                                      border: "1px solid var(--border)",
+                                      fontSize: "var(--text-caption)",
+                                      color: "var(--muted)",
+                                    }}
+                                  >
+                                    {f.rule_id}
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
 
                       <div
-                        className="mono-num truncate"
+                        className="mono-num break-all"
                         style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}
-                        title={item.path}
                       >
                         {item.path}
                       </div>
@@ -236,15 +257,15 @@ export function SkillsTable({
                             style={{ fontSize: "var(--text-meta)" }}
                           >
                             {isFixOpen
-                              ? tr ? "Düzeltmeyi gizle" : "Hide fix"
-                              : tr ? "Düzeltmeyi göster" : "Show fix"}
+                              ? tr ? "Öneriyi gizle" : "Hide fix"
+                              : tr ? "Nasıl düzeltilir?" : "How to fix"}
                           </button>
                         )}
                       </div>
 
                       {isFixOpen && remediation && (
                         <div
-                          className="p-2.5"
+                          className="p-2.5 leading-snug"
                           style={{
                             borderRadius: "var(--r-sm)",
                             background: "var(--safe-bg)",

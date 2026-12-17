@@ -12,7 +12,6 @@ import {
   winToggleMaximize,
   type ResizeDirection,
 } from "../../lib/windowBridge";
-import { Orb } from "../reactbits/Orb";
 import { AgentThinkingOrb } from "../libraries/AgentThinkingOrb";
 
 const RESIZE_GRIPS: Array<{ dir: ResizeDirection; className: string; cursor: string }> = [
@@ -29,9 +28,11 @@ const RESIZE_GRIPS: Array<{ dir: ResizeDirection; className: string; cursor: str
 export function WindowChrome({
   onToggleSidebar,
   onOpenMobileNav,
+  minimal = false,
 }: {
-  onToggleSidebar: () => void;
-  onOpenMobileNav: () => void;
+  onToggleSidebar?: () => void;
+  onOpenMobileNav?: () => void;
+  minimal?: boolean;
 }) {
   const { aiOpen, setAiOpen, openSettings, t } = useApp();
   const location = useLocation();
@@ -51,9 +52,11 @@ export function WindowChrome({
         ? t("nav.benchmark")
         : t("nav.scanShort");
 
-  const handleDrag = (e: React.PointerEvent) => {
+  const handleMouseDown = (e: React.MouseEvent) => {
     if (!desktop || e.button !== 0) return;
-    if ((e.target as HTMLElement).closest("button, a, input, [role='button']")) return;
+    if ((e.target as HTMLElement).closest("button, a, input, [role='button'], [data-tauri-drag-region='false']")) {
+      return;
+    }
     void winStartDragging();
   };
 
@@ -72,32 +75,47 @@ export function WindowChrome({
 
       <header
         data-testid="app-titlebar"
-        onPointerDown={handleDrag}
-        onDoubleClick={() => {
-          if (desktop) void winToggleMaximize().then(setMaximized);
+        data-tauri-drag-region
+        onMouseDown={handleMouseDown}
+        onDoubleClick={(e) => {
+          if (!desktop) return;
+          if ((e.target as HTMLElement).closest("button, a, input, [role='button']")) return;
+          void winToggleMaximize().then(setMaximized);
         }}
         className="relative z-30 h-[42px] px-3 flex items-center justify-between gap-3 shrink-0 select-none"
       >
-        <div className="flex items-center gap-2 min-w-0">
-          <button
-            type="button"
-            onClick={onOpenMobileNav}
-            className="btn-ghost !h-7 !w-7 !p-0 min-[900px]:hidden"
-            aria-label="Open navigation"
-          >
-            <Menu className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={onToggleSidebar}
-            className="btn-ghost !h-7 !w-7 !p-0 hidden min-[900px]:inline-flex"
-            aria-label="Toggle sidebar"
-          >
-            <PanelLeft className="w-4 h-4" />
-          </button>
+        <div className="flex items-center gap-2 min-w-0" data-tauri-drag-region>
+          {!minimal && onOpenMobileNav && (
+            <button
+              type="button"
+              data-tauri-drag-region="false"
+              onClick={onOpenMobileNav}
+              className="btn-ghost !h-7 !w-7 !p-0 min-[900px]:hidden"
+              aria-label="Open navigation"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+          )}
+          {!minimal && onToggleSidebar && (
+            <button
+              type="button"
+              data-tauri-drag-region="false"
+              onClick={onToggleSidebar}
+              className="btn-ghost !h-7 !w-7 !p-0 hidden min-[900px]:inline-flex"
+              aria-label="Toggle sidebar"
+            >
+              <PanelLeft className="w-4 h-4" />
+            </button>
+          )}
 
-          <div className="flex items-center gap-2 min-w-0 pl-0.5">
-            <Orb size={22} hoverIntensity={0.22} />
+          <div className="flex items-center gap-2 min-w-0 pl-0.5" data-tauri-drag-region>
+            <img
+              src="/toollens-logo.png"
+              alt="ToolLens"
+              width={22}
+              height={22}
+              className="w-[22px] h-[22px] rounded-[6px] object-contain shrink-0 pointer-events-none"
+            />
             <span style={{ fontSize: "var(--text-body)", fontWeight: 600, color: "var(--fg)" }}>
               ToolLens
             </span>
@@ -111,51 +129,58 @@ export function WindowChrome({
                 color: "var(--muted)",
               }}
             >
-              v2.0
+              v2.1
             </span>
-            <span className="hidden sm:inline" style={{ color: "var(--muted)", fontSize: "var(--text-meta)" }}>
-              / {pageLabel}
-            </span>
+            {!minimal && (
+              <span className="hidden sm:inline" style={{ color: "var(--muted)", fontSize: "var(--text-meta)" }}>
+                / {pageLabel}
+              </span>
+            )}
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => setAiOpen(!aiOpen)}
-            className="h-7 px-2.5 inline-flex items-center gap-1.5 cursor-pointer border"
-            style={{
-              borderRadius: "var(--r-full)",
-              background: aiOpen ? "var(--accent-soft)" : "var(--glass-bg)",
-              borderColor: aiOpen ? "var(--accent-border)" : "var(--border)",
-              color: aiOpen ? "var(--accent-ink)" : "var(--fg)",
-              fontSize: "var(--text-meta)",
-              fontWeight: 500,
-              WebkitBackdropFilter: "blur(16px)",
-              backdropFilter: "blur(16px)",
-            }}
-            data-testid="titlebar-copilot-btn"
-          >
-            <AgentThinkingOrb mode={aiOpen ? "thinking" : "idle"} size={20} />
-            <span>{t("topbar.ai")}</span>
-          </button>
+        <div className="flex-1 h-full" data-tauri-drag-region />
 
-          <button
-            type="button"
-            onClick={() => openSettings()}
-            className="btn-ghost !h-7 !w-7 !p-0"
-            aria-label={t("topbar.settings")}
-          >
-            <Settings className="w-3.5 h-3.5" />
-          </button>
+        <div className="flex items-center gap-1.5 shrink-0" data-tauri-drag-region="false">
+          {!minimal && (
+            <>
+              <button
+                type="button"
+                onClick={() => setAiOpen(!aiOpen)}
+                className="h-7 px-2.5 inline-flex items-center gap-1.5 cursor-pointer border"
+                style={{
+                  borderRadius: "var(--r-full)",
+                  background: aiOpen ? "var(--accent-soft)" : "var(--glass-bg)",
+                  borderColor: aiOpen ? "var(--accent-border)" : "var(--border)",
+                  color: aiOpen ? "var(--accent-ink)" : "var(--fg)",
+                  fontSize: "var(--text-meta)",
+                  fontWeight: 500,
+                }}
+                data-testid="titlebar-copilot-btn"
+              >
+                <AgentThinkingOrb mode={aiOpen ? "thinking" : "idle"} size={20} />
+                <span>{t("topbar.ai")}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => openSettings()}
+                className="btn-ghost !h-7 !w-7 !p-0"
+                aria-label={t("topbar.settings")}
+              >
+                <Settings className="w-3.5 h-3.5" />
+              </button>
+            </>
+          )}
 
           {desktop && (
-            <div className="flex items-center gap-0.5 pl-1 ml-1" style={{ borderLeft: "1px solid var(--border)" }}>
+            <div className="flex items-center gap-0.5 pl-1 ml-1" style={{ borderLeft: minimal ? "0" : "1px solid var(--border)" }}>
               <button
                 type="button"
                 onClick={() => void winMinimize()}
                 className="btn-ghost !h-7 !w-8 !p-0"
                 aria-label="Minimize"
+                data-testid="win-minimize-btn"
               >
                 <Minus className="w-3.5 h-3.5" />
               </button>
@@ -164,6 +189,7 @@ export function WindowChrome({
                 onClick={() => void winToggleMaximize().then(setMaximized)}
                 className="btn-ghost !h-7 !w-8 !p-0"
                 aria-label={maximized ? "Restore" : "Maximize"}
+                data-testid="win-maximize-btn"
               >
                 {maximized ? <Copy className="w-3 h-3" /> : <Square className="w-3 h-3" />}
               </button>
@@ -172,6 +198,7 @@ export function WindowChrome({
                 onClick={() => void winClose()}
                 className="btn-ghost !h-7 !w-8 !p-0 hover:!bg-[var(--critical)] hover:!text-white"
                 aria-label={t("common.close")}
+                data-testid="win-close-btn"
               >
                 <X className="w-3.5 h-3.5" />
               </button>

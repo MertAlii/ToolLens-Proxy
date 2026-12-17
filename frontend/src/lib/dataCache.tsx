@@ -8,6 +8,7 @@ import type {
   GuardStatus,
   LocalClientInfo,
   PinEntry,
+  ProjectItem,
   ProxyEvent,
   ScanHistoryItem,
   SkillDiscoverResponse,
@@ -17,6 +18,12 @@ interface DataCacheValue {
   scans: ScanHistoryItem[];
   setScans: React.Dispatch<React.SetStateAction<ScanHistoryItem[]>>;
   refreshScans: () => Promise<void>;
+
+  projects: ProjectItem[];
+  setProjects: React.Dispatch<React.SetStateAction<ProjectItem[]>>;
+  refreshProjects: () => Promise<void>;
+  activeProjectId: string | null;
+  setActiveProjectId: React.Dispatch<React.SetStateAction<string | null>>;
 
   guardStatus: GuardStatus | null;
   setGuardStatus: React.Dispatch<React.SetStateAction<GuardStatus | null>>;
@@ -55,6 +62,8 @@ const DataCacheContext = createContext<DataCacheValue | null>(null);
 
 export function DataCacheProvider({ children }: { children: React.ReactNode }) {
   const [scans, setScans] = useState<ScanHistoryItem[]>([]);
+  const [projects, setProjects] = useState<ProjectItem[]>([]);
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [guardStatus, setGuardStatus] = useState<GuardStatus | null>(null);
   const [guardClients, setGuardClients] = useState<LocalClientInfo[]>([]);
   const [guardPins, setGuardPins] = useState<PinEntry[]>([]);
@@ -76,6 +85,15 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
     try {
       const list = await api.listScans();
       setScans(list);
+    } catch {
+      // keep cache
+    }
+  }, []);
+
+  const refreshProjects = useCallback(async () => {
+    try {
+      const list = await api.getProjects();
+      setProjects(list);
     } catch {
       // keep cache
     }
@@ -140,6 +158,7 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
   // Preload everything once on boot so route switches NEVER flash loading
   useEffect(() => {
     void refreshScans();
+    void refreshProjects();
     void refreshGuard();
     void refreshSkills(false);
     void refreshBenchmark();
@@ -233,6 +252,11 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
       scans,
       setScans,
       refreshScans,
+      projects,
+      setProjects,
+      refreshProjects,
+      activeProjectId,
+      setActiveProjectId,
       guardStatus,
       setGuardStatus,
       guardClients,
@@ -263,6 +287,9 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
     [
       scans,
       refreshScans,
+      projects,
+      refreshProjects,
+      activeProjectId,
       guardStatus,
       guardClients,
       guardPins,

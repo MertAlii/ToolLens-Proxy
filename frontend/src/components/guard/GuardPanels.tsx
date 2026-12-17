@@ -15,6 +15,7 @@ export function GuardPanels({
   pins,
   events,
   testResult,
+  onClearSynthetic,
   trifecta,
   shadowing,
   onDiff,
@@ -27,6 +28,7 @@ export function GuardPanels({
   pins: PinEntry[];
   events: ProxyEvent[];
   testResult?: LiveTestResponse | null;
+  onClearSynthetic?: () => void;
   trifecta: Finding[];
   shadowing: Finding[];
   onDiff: (clientId: string) => Promise<string>;
@@ -63,7 +65,9 @@ export function GuardPanels({
 
   return (
     <>
-      {activeTab === "stream" && <GuardEventFeed events={events} testResult={testResult} />}
+      {activeTab === "stream" && (
+        <GuardEventFeed events={events} testResult={testResult} onClearSynthetic={onClearSynthetic} />
+      )}
 
       {activeTab === "clients" && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

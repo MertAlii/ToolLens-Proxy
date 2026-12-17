@@ -79,7 +79,7 @@ def _make_finding(
 
 
 def test_version_and_models_construction() -> None:
-    assert __version__ == "2.0.0"
+    assert __version__ == "2.1.0"
     assert Verdict.INSUFFICIENT_EVIDENCE == "insufficient_evidence"
 
     tool = ToolContract(
@@ -344,6 +344,29 @@ def test_scoring_insufficient_evidence_dedup_and_strict_monotonicity() -> None:
         assert 0.0 <= curr_score <= 100.0
         assert curr_score > prev_score
         prev_score = curr_score
+
+
+def test_scoring_diminishing_returns_prevents_unpinned_inflation() -> None:
+    # 19x MCP04-UNPINNED-RUNNER in a benign developer MCP should stay CAUTION (<45),
+    # while remaining strictly monotonic across each added occurrence.
+    runners: list[Finding] = []
+    prev = 0.0
+    for idx in range(1, 20):
+        runners.append(_make_finding("MCP04-UNPINNED-RUNNER", Severity.MEDIUM, EvidenceTier.SIGNATURE, f"cfg_{idx}.json", idx))
+        s, v = compute_risk_score(runners, files_scanned=5)
+        assert s is not None
+        assert s > prev
+        prev = s
+
+    assert prev < 35.0
+    assert v == Verdict.CAUTION
+
+    # Adding a genuine critical confirmed/signature finding still triggers HIGH/CRITICAL_RISK
+    with_crit = [*runners, _make_finding("MCP03-HIDDEN-INSTRUCTION", Severity.CRITICAL, EvidenceTier.CONFIRMED, "tool.py", 5)]
+    crit_score, crit_verdict = compute_risk_score(with_crit, files_scanned=5)
+    assert crit_score is not None
+    assert crit_score >= 80.0
+    assert crit_verdict == Verdict.CRITICAL_RISK
 
 
 def test_ssrf_validate_url_blocks_private_metadata_and_ipv6_mapped() -> None:

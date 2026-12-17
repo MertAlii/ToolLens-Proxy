@@ -43,6 +43,10 @@ class WebSettings(BaseModel):
     ai_api_key: str = ""
     playwright_enabled: bool = False
     tray_background: bool = False
+    terms_accepted: bool = False
+    default_honeypot: bool = False
+    default_research: bool = False
+    auto_update_check: bool = True
 
     def public_dict(self) -> dict[str, Any]:
         """Return settings payload without echoing raw ai_api_key."""
@@ -65,6 +69,10 @@ class WebSettingsPatch(BaseModel):
     ai_api_key: str | None = None
     playwright_enabled: bool | None = None
     tray_background: bool | None = None
+    terms_accepted: bool | None = None
+    default_honeypot: bool | None = None
+    default_research: bool | None = None
+    auto_update_check: bool | None = None
 
 
 def get_web_settings_path() -> Path:

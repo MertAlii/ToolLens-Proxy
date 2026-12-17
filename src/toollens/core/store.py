@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
+from uuid import uuid4
 
 from toollens.core.config import get_db_path
 from toollens.core.models import Finding, ProxyEvent, ScanReport
@@ -46,7 +50,65 @@ CREATE INDEX IF NOT EXISTS idx_proxy_events_ts
 
 CREATE INDEX IF NOT EXISTS idx_proxy_events_server_ts
     ON proxy_events(server_name, timestamp DESC);
+
+CREATE TABLE IF NOT EXISTS projects (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    target TEXT NOT NULL,
+    client_name TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    last_scan_id TEXT
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_target_kind
+    ON projects(target, kind);
+
+CREATE INDEX IF NOT EXISTS idx_projects_updated
+    ON projects(updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS chat_sessions (
+    id TEXT PRIMARY KEY,
+    project_id TEXT,
+    title TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_chat_sessions_project_updated
+    ON chat_sessions(project_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    role TEXT NOT NULL,
+    content TEXT NOT NULL,
+    thought TEXT NOT NULL DEFAULT '',
+    tool_calls_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    FOREIGN KEY(session_id) REFERENCES chat_sessions(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_chat_messages_session_created
+    ON chat_messages(session_id, created_at ASC);
 """
+
+_SYNTHETIC_SERVER = "live-test-server"
+_SYNTHETIC_WHERE = (
+    "server_name = 'live-test-server' "
+    "OR event_json LIKE '%\"synthetic\":true%' "
+    "OR event_json LIKE '%\"synthetic\": true%'"
+)
+_REAL_ONLY_WHERE = (
+    "server_name != 'live-test-server' "
+    "AND event_json NOT LIKE '%\"synthetic\":true%' "
+    "AND event_json NOT LIKE '%\"synthetic\": true%'"
+)
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,61 +162,31 @@ class ToolLensStore:
     def save_scan(self, report: ScanReport) -> None:
         """Insert or replace a ScanReport in scan history."""
         self._conn.execute(
-            """
-            INSERT OR REPLACE INTO scans (
-                scan_id, target, target_type, timestamp, score, verdict,
-                files_scanned, tools_inspected, contract_hash, report_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
+            "INSERT OR REPLACE INTO scans (scan_id, target, target_type, timestamp, score, verdict, "
+            "files_scanned, tools_inspected, contract_hash, report_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
-                report.scan_id,
-                report.target,
-                report.target_type,
-                report.timestamp.isoformat(),
-                report.score,
-                report.verdict.value,
-                report.files_scanned,
-                report.tools_inspected,
-                report.contract_hash,
-                report.model_dump_json(),
+                report.scan_id, report.target, report.target_type, report.timestamp.isoformat(),
+                report.score, report.verdict.value, report.files_scanned, report.tools_inspected,
+                report.contract_hash, report.model_dump_json(),
             ),
         )
         self._conn.commit()
 
     def get_scan(self, scan_id: str) -> ScanReport | None:
         """Fetch a single ScanReport by scan_id."""
-        row = self._conn.execute(
-            "SELECT report_json FROM scans WHERE scan_id = ?",
-            (scan_id,),
-        ).fetchone()
-        if row is None:
-            return None
-        return ScanReport.model_validate_json(row["report_json"])
+        row = self._conn.execute("SELECT report_json FROM scans WHERE scan_id = ?", (scan_id,)).fetchone()
+        return ScanReport.model_validate_json(row["report_json"]) if row is not None else None
 
-    def list_scans(
-        self,
-        *,
-        target: str | None = None,
-        limit: int = 50,
-    ) -> list[ScanReport]:
+    def list_scans(self, *, target: str | None = None, limit: int = 50) -> list[ScanReport]:
         """List scans ordered newest-first, optionally filtered by target."""
         if target is not None:
             rows = self._conn.execute(
-                """
-                SELECT report_json FROM scans
-                WHERE target = ?
-                ORDER BY timestamp DESC, rowid DESC
-                LIMIT ?
-                """,
+                "SELECT report_json FROM scans WHERE target = ? ORDER BY timestamp DESC, rowid DESC LIMIT ?",
                 (target, limit),
             ).fetchall()
         else:
             rows = self._conn.execute(
-                """
-                SELECT report_json FROM scans
-                ORDER BY timestamp DESC, rowid DESC
-                LIMIT ?
-                """,
+                "SELECT report_json FROM scans ORDER BY timestamp DESC, rowid DESC LIMIT ?",
                 (limit,),
             ).fetchall()
         return [ScanReport.model_validate_json(r["report_json"]) for r in rows]
@@ -212,52 +244,197 @@ class ToolLensStore:
     def record_proxy_event(self, event: ProxyEvent) -> None:
         """Persist a ProxyEvent record."""
         self._conn.execute(
-            """
-            INSERT OR REPLACE INTO proxy_events (
-                event_id, timestamp, server_name, method, tool_name,
-                action, policy, reason, risk_score, contract_hash, event_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
+            "INSERT OR REPLACE INTO proxy_events (event_id, timestamp, server_name, method, tool_name, "
+            "action, policy, reason, risk_score, contract_hash, event_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
-                event.event_id,
-                event.timestamp.isoformat(),
-                event.server_name,
-                event.method,
-                event.tool_name,
-                event.action,
-                event.policy,
-                event.reason,
-                event.risk_score,
-                event.contract_hash,
-                event.model_dump_json(),
+                event.event_id, event.timestamp.isoformat(), event.server_name, event.method,
+                event.tool_name, event.action, event.policy, event.reason,
+                event.risk_score, event.contract_hash, event.model_dump_json(),
             ),
         )
         self._conn.commit()
+
+    def delete_synthetic_proxy_events(self) -> int:
+        """Delete synthetic live-test proxy events and return the number of rows removed."""
+        cur = self._conn.execute(f"DELETE FROM proxy_events WHERE {_SYNTHETIC_WHERE}")
+        self._conn.commit()
+        return int(cur.rowcount)
 
     def list_proxy_events(
         self,
         *,
         server_name: str | None = None,
         limit: int = 100,
+        include_synthetic: bool = False,
     ) -> list[ProxyEvent]:
-        """List proxy events newest-first, optionally filtered by server_name."""
+        """List proxy events newest-first, excluding synthetic rows by default."""
         if server_name is not None:
+            if include_synthetic or server_name == _SYNTHETIC_SERVER:
+                rows = self._conn.execute(
+                    "SELECT event_json FROM proxy_events WHERE server_name = ? ORDER BY timestamp DESC, rowid DESC LIMIT ?",
+                    (server_name, limit),
+                ).fetchall()
+            else:
+                rows = self._conn.execute(
+                    f"SELECT event_json FROM proxy_events WHERE server_name = ? AND ({_REAL_ONLY_WHERE}) ORDER BY timestamp DESC, rowid DESC LIMIT ?",
+                    (server_name, limit),
+                ).fetchall()
+        elif include_synthetic:
             rows = self._conn.execute(
-                """
-                SELECT event_json FROM proxy_events
-                WHERE server_name = ?
-                ORDER BY timestamp DESC, rowid DESC
-                LIMIT ?
-                """,
-                (server_name, limit),
+                "SELECT event_json FROM proxy_events ORDER BY timestamp DESC, rowid DESC LIMIT ?",
+                (limit,),
             ).fetchall()
         else:
             rows = self._conn.execute(
-                """
-                SELECT event_json FROM proxy_events
-                ORDER BY timestamp DESC, rowid DESC
-                LIMIT ?
-                """,
+                f"SELECT event_json FROM proxy_events WHERE {_REAL_ONLY_WHERE} ORDER BY timestamp DESC, rowid DESC LIMIT ?",
                 (limit,),
             ).fetchall()
         return [ProxyEvent.model_validate_json(r["event_json"]) for r in rows]
+
+    # --- Projects CRUD ---
+
+    def list_projects(self, *, limit: int = 100) -> list[dict[str, Any]]:
+        """List tracked projects ordered by most recently updated."""
+        rows = self._conn.execute(
+            "SELECT * FROM projects ORDER BY updated_at DESC, rowid DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    def get_project(self, project_id: str) -> dict[str, Any] | None:
+        """Fetch a single project row by id."""
+        row = self._conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
+        return dict(row) if row is not None else None
+
+    def upsert_project(
+        self,
+        *,
+        name: str,
+        kind: str,
+        target: str,
+        client_name: str = "",
+        last_scan_id: str | None = None,
+        project_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Insert or update a project keyed by id or (target, kind)."""
+        now = _now_iso()
+        existing = (
+            self._conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
+            if project_id
+            else self._conn.execute(
+                "SELECT * FROM projects WHERE target = ? AND kind = ?",
+                (target, kind),
+            ).fetchone()
+        )
+        if existing is not None:
+            pid = str(existing["id"])
+            next_name = name.strip() or str(existing["name"])
+            next_client = client_name if client_name != "" else str(existing["client_name"])
+            next_scan = last_scan_id if last_scan_id is not None else existing["last_scan_id"]
+            self._conn.execute(
+                "UPDATE projects SET name = ?, kind = ?, target = ?, client_name = ?, updated_at = ?, last_scan_id = ? WHERE id = ?",
+                (next_name, kind, target, next_client, now, next_scan, pid),
+            )
+        else:
+            pid = project_id or uuid4().hex[:16]
+            self._conn.execute(
+                "INSERT INTO projects (id, name, kind, target, client_name, created_at, updated_at, last_scan_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (pid, name.strip() or target, kind, target, client_name, now, now, last_scan_id),
+            )
+        self._conn.commit()
+        row = self._conn.execute("SELECT * FROM projects WHERE id = ?", (pid,)).fetchone()
+        return dict(row)
+
+    def delete_project(self, project_id: str) -> bool:
+        """Delete a project by id and detach any referencing chat sessions."""
+        self._conn.execute("UPDATE chat_sessions SET project_id = NULL WHERE project_id = ?", (project_id,))
+        cur = self._conn.execute("DELETE FROM projects WHERE id = ?", (project_id,))
+        self._conn.commit()
+        return cur.rowcount > 0
+
+    # --- Chat Sessions & Messages CRUD ---
+
+    def list_chat_sessions(
+        self,
+        *,
+        project_id: str | None = None,
+        limit: int = 50,
+    ) -> list[dict[str, Any]]:
+        """List Copilot chat sessions newest-first with message counts."""
+        base = (
+            "SELECT s.*, (SELECT COUNT(*) FROM chat_messages m WHERE m.session_id = s.id) AS message_count "
+            "FROM chat_sessions s"
+        )
+        if project_id is not None:
+            rows = self._conn.execute(
+                f"{base} WHERE s.project_id = ? ORDER BY s.updated_at DESC, s.rowid DESC LIMIT ?",
+                (project_id, limit),
+            ).fetchall()
+        else:
+            rows = self._conn.execute(
+                f"{base} ORDER BY s.updated_at DESC, s.rowid DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def get_chat_session(self, session_id: str) -> dict[str, Any] | None:
+        """Fetch a single chat session by id."""
+        row = self._conn.execute(
+            "SELECT s.*, (SELECT COUNT(*) FROM chat_messages m WHERE m.session_id = s.id) AS message_count "
+            "FROM chat_sessions s WHERE s.id = ?",
+            (session_id,),
+        ).fetchone()
+        return dict(row) if row is not None else None
+
+    def create_chat_session(
+        self, *, project_id: str | None = None, title: str = "New chat", session_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Create and persist a new Copilot chat session."""
+        sid, now = session_id or uuid4().hex[:16], _now_iso()
+        clean_title = (title or "New chat").strip()[:120] or "New chat"
+        self._conn.execute(
+            "INSERT INTO chat_sessions (id, project_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+            (sid, project_id, clean_title, now, now),
+        )
+        self._conn.commit()
+        return {"id": sid, "project_id": project_id, "title": clean_title, "created_at": now, "updated_at": now, "message_count": 0}
+
+    def get_chat_messages(self, session_id: str, *, limit: int = 200) -> list[dict[str, Any]]:
+        """Return ordered messages for a chat session."""
+        rows = self._conn.execute(
+            "SELECT * FROM chat_messages WHERE session_id = ? ORDER BY created_at ASC, rowid ASC LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
+        out: list[dict[str, Any]] = []
+        for r in rows:
+            item = dict(r)
+            try:
+                item["tool_calls"] = json.loads(item["tool_calls_json"] or "[]")
+            except json.JSONDecodeError:
+                item["tool_calls"] = []
+            out.append(item)
+        return out
+
+    def append_chat_message(
+        self, *, session_id: str, role: str, content: str, thought: str = "",
+        tool_calls: list[dict[str, Any]] | None = None, tool_calls_json: str | None = None, message_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Append a message to a chat session and bump its updated_at timestamp."""
+        mid, now = message_id or uuid4().hex[:16], _now_iso()
+        tc_json = tool_calls_json if tool_calls_json is not None else json.dumps(tool_calls or [], ensure_ascii=False)
+        self._conn.execute(
+            "INSERT INTO chat_messages (id, session_id, role, content, thought, tool_calls_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (mid, session_id, role, content, thought or "", tc_json, now),
+        )
+        self._conn.execute("UPDATE chat_sessions SET updated_at = ? WHERE id = ?", (now, session_id))
+        self._conn.commit()
+        return {
+            "id": mid, "session_id": session_id, "role": role, "content": content,
+            "thought": thought or "", "tool_calls_json": tc_json, "tool_calls": json.loads(tc_json), "created_at": now,
+        }
+
+    def delete_chat_session(self, session_id: str) -> bool:
+        """Delete a chat session and its cascaded messages."""
+        cur = self._conn.execute("DELETE FROM chat_sessions WHERE id = ?", (session_id,))
+        self._conn.commit()
+        return cur.rowcount > 0
