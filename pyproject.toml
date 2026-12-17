@@ -1,0 +1,44 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "toollens"
+version = "1.0.0"
+description = "Local-first MCP security scanner, AST analyzer, and runtime proxy"
+license = { text = "MIT" }
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "httpx",
+    "pydantic>=2.7",
+    "pyyaml",
+    "typer",
+    "rich",
+    "tree-sitter",
+    "tree-sitter-python",
+    "tree-sitter-javascript",
+    "tree-sitter-typescript",
+    "tree-sitter-go",
+]
+
+[project.optional-dependencies]
+browser = [
+    "playwright>=1.49",
+]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+]
+
+[project.scripts]
+toollens = "toollens.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/toollens"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

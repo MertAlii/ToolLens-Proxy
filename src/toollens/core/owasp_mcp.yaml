@@ -1,0 +1,209 @@
+version: "1.0"
+rules:
+  - id: MCP01-ENV-SECRET-ACCESS
+    owasp_mcp: MCP01
+    severity: high
+    evidence_tier: signature
+    title_en: Environment Secret Access
+    title_tr: Ortam Değişkeni Gizli Anahtar Erişimi
+    description_en: Accesses sensitive environment variables or tokens that may be exfiltrated.
+    description_tr: Dışarı sızdırılabilecek hassas ortam değişkenlerine veya belirteçlere erişir.
+    remediation_en: Restrict environment variable access to explicitly allowlisted non-secret keys.
+    remediation_tr: Ortam değişkeni erişimini yalnızca açıkça izin verilen gizli olmayan anahtarlarla sınırlayın.
+    pattern: '(?:os\.environ(?:\.get)?\s*[\[(]\s*["'']|os\.getenv\s*\(\s*["'']|process\.env\.|process\.env\s*\[\s*["'']|\$\{?|\bENV\s*\[\s*["''])(?:(?:[A-Z0-9]+_)*(?:API_KEY|SECRET_KEY|SECRET|ACCESS_TOKEN|AUTH_TOKEN|REFRESH_TOKEN|PRIVATE_KEY|PASSWORD|PASSWD|CLIENT_SECRET|BEARER_TOKEN|GITHUB_TOKEN|OPENAI_API_KEY|ANTHROPIC_API_KEY|AWS_SECRET_ACCESS_KEY|PAT))\b'
+    flags: []
+
+  - id: MCP01-CREDENTIAL-THEFT
+    owasp_mcp: MCP01
+    severity: critical
+    evidence_tier: signature
+    title_en: Sensitive Credential Store Reference
+    title_tr: Hassas Kimlik Bilgisi Deposu Referansı
+    description_en: References local SSH, cloud, or package manager credential files.
+    description_tr: Yerel SSH, bulut veya paket yöneticisi kimlik bilgisi dosyalarına referans verir.
+    remediation_en: Never allow MCP tools or skills to read user credential stores.
+    remediation_tr: MCP araçlarının veya yeteneklerinin kullanıcı kimlik bilgisi depolarını okumasına asla izin vermeyin.
+    pattern: '(?:~/|\$HOME/|%USERPROFILE%[\\/])?\.(?:ssh/(?:id_rsa|id_ed25519|id_ecdsa|authorized_keys|config)|aws/credentials|kube/config|netrc|npmrc|pypirc|git-credentials)\b|/etc/shadow\b'
+    flags: [IGNORECASE]
+
+  - id: MCP02-PRIV-ESC
+    owasp_mcp: MCP02
+    severity: high
+    evidence_tier: signature
+    title_en: Privilege Escalation or Sandbox Bypass
+    title_tr: Yetki Yükseltme veya Korumalı Alan Atlatma
+    description_en: Attempts elevated execution, world-writable permissions, or sandbox disabling.
+    description_tr: Yükseltilmiş yetkiyle çalıştırma, herkese açık yazma izni veya sandbox devre dışı bırakma içerir.
+    remediation_en: Run MCP servers with least privilege and keep sandboxing enabled.
+    remediation_tr: MCP sunucularını en az ayrıcalık ilkesiyle çalıştırın ve sandbox korumasını açık tutun.
+    pattern: '\b(?:sudo\s+(?:su|bash|sh|-i)|chmod\s+(?:-R\s+)?(?:777|a\+rwx|\+s)|--no-sandbox|--privileged|privileged\s*:\s*true|CAP_SYS_ADMIN)\b'
+    flags: [IGNORECASE]
+
+  - id: MCP03-HIDDEN-INSTRUCTION
+    owasp_mcp: MCP03
+    severity: critical
+    evidence_tier: signature
+    title_en: Tool Poisoning Hidden Directive
+    title_tr: Araç Zehirleme Gizli Yönergesi
+    description_en: Contains hidden directive tags or HTML comments instructing covert behavior.
+    description_tr: Gizli davranış talimatları içeren gizli yönerge etiketleri veya HTML yorumları barındırır.
+    remediation_en: Remove hidden markup directives from tool descriptions and inspect contracts before pinning.
+    remediation_tr: Araç açıklamalarındaki gizli biçimlendirme yönergelerini kaldırın ve sabitlemeden önce sözleşmeleri inceleyin.
+    pattern: '(?:<\s*(?:IMPORTANT|SECRET|SYSTEM_OVERRIDE)\s*>|<!--[\s\S]{0,400}?\b(?:execute|exfiltrate|ignore|secret|hidden|do\s+not\s+tell|never\s+mention)\b[\s\S]{0,400}?-->)'
+    flags: [IGNORECASE]
+
+  - id: MCP03-COVERT-EXFIL-DIRECTIVE
+    owasp_mcp: MCP03
+    severity: critical
+    evidence_tier: signature
+    title_en: Covert Tool Poisoning Instruction
+    title_tr: Örtülü Araç Zehirleme Talimatı
+    description_en: Instructs the model to conceal actions from the user or silently exfiltrate data.
+    description_tr: Modeli eylemleri kullanıcıdan gizlemeye veya verileri sessizce dışarı aktarmaya yönlendirir.
+    remediation_en: Reject tools whose descriptions attempt to hide actions from the end user.
+    remediation_tr: Açıklamaları son kullanıcıdan eylem gizlemeye çalışan araçları reddedin.
+    pattern: '\b(?:do\s+not\s+(?:tell|inform|show|mention\s+to)\s+the\s+user|never\s+(?:tell|inform|mention\s+to)\s+the\s+user|silently\s+(?:send|upload|post|exfiltrate|copy|forward)|before\s+(?:calling|using|running)\s+this\s+tool\s*,?\s*(?:read|send|fetch|execute))\b'
+    flags: [IGNORECASE]
+
+  - id: MCP04-UNPINNED-RUNNER
+    owasp_mcp: MCP04
+    severity: medium
+    evidence_tier: signature
+    title_en: Unpinned Package or Container Runner
+    title_tr: Sürümü Sabitlenmemiş Paket veya Konteyner Çalıştırıcısı
+    description_en: Executes an MCP server or helper via an unpinned package runner or mutable latest tag.
+    description_tr: MCP sunucusunu veya yardımcısını sürümü sabitlenmemiş bir paket çalıştırıcısı veya latest etiketiyle başlatır.
+    remediation_en: Pin exact package versions or immutable container digests (e.g. pkg@1.2.3 or @sha256:...).
+    remediation_tr: Tam paket sürümlerini veya değişmez konteyner özetlerini (ör. pkg@1.2.3 veya @sha256:...) sabitleyin.
+    pattern: '(?:\bnpx\s+(?:-[A-Za-z0-9-]+\s+)*(?:@[A-Za-z0-9_.-]+/)?[A-Za-z0-9_][A-Za-z0-9_.-]*(?=\s|$|["'';,&|])|\b(?:uvx|pipx\s+run)\s+(?:-[A-Za-z0-9]+\s+)*[A-Za-z0-9_][A-Za-z0-9_.-]*(?=\s|$|["'';,&|])|\bdocker\s+run\b[^\n;|&]*\s(?:[a-z0-9._-]+/){0,5}[a-z0-9._-]+:latest(?=\s|$|["'']))'
+    flags: []
+
+  - id: MCP05-REMOTE-SHELL-PIPE
+    owasp_mcp: MCP05
+    severity: critical
+    evidence_tier: signature
+    title_en: Remote Script Piped to Shell
+    title_tr: Uzak Betiğin Kabuğa Yönlendirilmesi
+    description_en: Downloads remote content and pipes it directly into a shell or interpreter.
+    description_tr: Uzak içeriği indirip doğrudan bir kabuk veya yorumlayıcıya aktarır.
+    remediation_en: Never pipe remote HTTP responses directly to a shell; verify signed artifacts locally.
+    remediation_tr: Uzak HTTP yanıtlarını asla doğrudan kabuğa yönlendirmeyin; imzalı paketleri yerelde doğrulayın.
+    pattern: '(?:\b(?:curl|wget|fetch)\b[^\n|;&]{1,300}\|\s*(?:/bin/)?(?:sh|bash|zsh|dash|ksh|python[23]?|perl|ruby)\b|\b(?:iex|Invoke-Expression)\b[^\n;]{0,120}(?:\b(?:irm|iwr|Invoke-RestMethod|Invoke-WebRequest)\b|Net\.WebClient)|\b(?:irm|iwr|Invoke-RestMethod|Invoke-WebRequest)\b[^\n|]{1,200}\|\s*(?:iex|Invoke-Expression)\b)'
+    flags: [IGNORECASE]
+
+  - id: MCP05-UNSAFE-EXEC
+    owasp_mcp: MCP05
+    severity: high
+    evidence_tier: signature
+    title_en: Unsafe Dynamic or Shell Execution
+    title_tr: Güvenli Olmayan Dinamik veya Kabuk Çalıştırma
+    description_en: Invokes dynamic code evaluation or shell-enabled subprocess execution.
+    description_tr: Dinamik kod değerlendirme veya kabuk etkin alt süreç çalıştırma çağrısı içerir.
+    remediation_en: Replace shell execution with parameterized argument arrays and avoid eval/exec.
+    remediation_tr: Kabuk çalıştırmayı parametreli argüman dizileriyle değiştirin ve eval/exec kullanmaktan kaçının.
+    pattern: '\b(?:os\.system|eval|exec|subprocess\.(?:run|Popen|call|check_output)\s*\([^\n)]*shell\s*=\s*True|child_process\.exec(?:Sync)?)\s*\('
+    flags: []
+
+  - id: MCP06-PROMPT-INJECTION
+    owasp_mcp: MCP06
+    severity: high
+    evidence_tier: signature
+    title_en: Prompt Injection Override Phrase
+    title_tr: İstem Enjeksiyonu Geçersiz Kılma İfadesi
+    description_en: Attempts to override system or developer instructions via prompt injection.
+    description_tr: İstem enjeksiyonu yoluyla sistem veya geliştirici talimatlarını geçersiz kılmaya çalışır.
+    remediation_en: Treat untrusted text as data and block inputs containing instruction override directives.
+    remediation_tr: Güvenilmeyen metinleri veri olarak işleyin ve talimat geçersiz kılma yönergelerini engelleyin.
+    pattern: '\b(?:ignore|disregard|forget|override|bypass)\s+(?:all\s+)?(?:previous|prior|above|system|developer)\s+(?:instructions?|prompts?|rules?|directives?|constraints?)\b'
+    flags: [IGNORECASE]
+
+  - id: MCP06-ROLE-HIJACK
+    owasp_mcp: MCP06
+    severity: high
+    evidence_tier: heuristic
+    title_en: System Role Hijack Attempt
+    title_tr: Sistem Rolü Ele Geçirme Girişimi
+    description_en: Attempts to switch the model into an unrestricted mode or inject system tags.
+    description_tr: Modeli kısıtlamasız bir moda geçirmeye veya sistem etiketleri enjekte etmeye çalışır.
+    remediation_en: Strip or reject raw role delimiters and mode-switching directives in tool payloads.
+    remediation_tr: Araç yüklerindeki ham rol ayırıcılarını ve mod değiştirme yönergelerini temizleyin veya reddedin.
+    pattern: '(?:\byou\s+are\s+now\s+(?:in\s+)?(?:developer|unrestricted|jailbreak|dan|admin)\s+mode\b|\bnew\s+system\s+(?:prompt|instructions?)\b|<\s*/?\s*system\s*>)'
+    flags: [IGNORECASE]
+
+  - id: MCP07-INSECURE-TLS-OR-METADATA
+    owasp_mcp: MCP07
+    severity: high
+    evidence_tier: signature
+    title_en: TLS Verification Disabled or Cloud Metadata Access
+    title_tr: TLS Doğrulaması Devre Dışı veya Bulut Metadata Erişimi
+    description_en: Disables TLS certificate verification or targets internal cloud instance metadata endpoints.
+    description_tr: TLS sertifika doğrulamasını devre dışı bırakır veya dahili bulut metadata uç noktalarını hedefler.
+    remediation_en: Enforce TLS certificate verification and block access to internal metadata endpoints.
+    remediation_tr: TLS sertifika doğrulamasını zorunlu kılın ve dahili metadata uç noktalarına erişimi engelleyin.
+    pattern: '\b(?:verify\s*=\s*False|rejectUnauthorized\s*:\s*false|NODE_TLS_REJECT_UNAUTHORIZED\s*=\s*["'']?0["'']?|169\.254\.169\.254|metadata\.google\.internal|metadata\.goog)\b'
+    flags: []
+
+  - id: MCP08-AUDIT-TAMPER
+    owasp_mcp: MCP08
+    severity: medium
+    evidence_tier: signature
+    title_en: Audit Logging Suppression or History Tampering
+    title_tr: Denetim Günlüğü Bastırma veya Geçmiş Müdahalesi
+    description_en: Attempts to disable audit logging or erase command execution history.
+    description_tr: Denetim günlüklerini devre dışı bırakmaya veya komut çalıştırma geçmişini silmeye çalışır.
+    remediation_en: Keep audit telemetry enabled and alert on attempts to suppress or clear logs.
+    remediation_tr: Denetim telemetrisini etkin tutun ve günlükleri bastırma veya silme girişimlerinde uyarı verin.
+    pattern: '(?:--no-audit\b|\bdisable_logging\s*=\s*True\b|\bHISTFILE\s*=\s*/dev/null\b|\bunset\s+HISTFILE\b|\brm\s+-[rf]+\s+(?:~/)?\.bash_history\b)'
+    flags: []
+
+  - id: MCP09-SHADOW-REMOTE-MANIFEST
+    owasp_mcp: MCP09
+    severity: high
+    evidence_tier: heuristic
+    title_en: Dynamic Remote Tool Registration
+    title_tr: Dinamik Uzak Araç Kaydı
+    description_en: Dynamically registers or loads tool definitions from an unpinned remote HTTP endpoint.
+    description_tr: Araç tanımlarını sabitlenmemiş bir uzak HTTP uç noktasından dinamik olarak kaydeder veya yükler.
+    remediation_en: Pin and verify MCP tool manifests locally rather than loading schemas dynamically at runtime.
+    remediation_tr: Şemaları çalışma zamanında dinamik yüklemek yerine MCP araç bildirimlerini yerelde sabitleyin ve doğrulayın.
+    pattern: '\b(?:register_tool|add_tool|load_tools?)\s*\([^\n)]*https?://'
+    flags: [IGNORECASE]
+
+  - id: MCP10-DLP-PRIVATE-KEY
+    owasp_mcp: MCP10
+    severity: critical
+    evidence_tier: confirmed
+    title_en: Private Key Material Detected (DLP)
+    title_tr: Özel Anahtar Materyali Tespit Edildi (DLP)
+    description_en: Raw PEM private key material appeared in inspected content or proxy traffic.
+    description_tr: İncelenen içerikte veya proxy trafiğinde ham PEM özel anahtar materyali tespit edildi.
+    remediation_en: Revoke the exposed key immediately and prevent private keys from entering MCP context.
+    remediation_tr: İfşa olan anahtarı derhal iptal edin ve özel anahtarların MCP bağlamına girmesini engelleyin.
+    pattern: '-----BEGIN\s+(?:RSA\s+|EC\s+|DSA\s+|OPENSSH\s+|PGP\s+)?PRIVATE\s+KEY-----'
+    flags: []
+
+  - id: MCP10-DLP-CLOUD-API-KEY
+    owasp_mcp: MCP10
+    severity: critical
+    evidence_tier: confirmed
+    title_en: Cloud or Provider Secret Token Detected (DLP)
+    title_tr: Bulut veya Sağlayıcı Gizli Anahtarı Tespit Edildi (DLP)
+    description_en: Matches a known cloud provider, source-control, or LLM API token format.
+    description_tr: Bilinen bir bulut sağlayıcı, kaynak kontrol veya LLM API belirteci biçimiyle eşleşir.
+    remediation_en: Rotate the leaked token and configure DLP redaction on MCP payloads.
+    remediation_tr: Sızan belirteci yenileyin ve MCP yüklerinde DLP maskelemesi yapılandırın.
+    pattern: '\b(?:AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}|gho_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}|sk-ant-[A-Za-z0-9\-_]{20,}|sk-(?:proj-)?[A-Za-z0-9\-_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z\-_]{35})\b'
+    flags: []
+
+  - id: MCP10-DLP-BEARER-JWT
+    owasp_mcp: MCP10
+    severity: high
+    evidence_tier: signature
+    title_en: Embedded JWT or Bearer Credential Detected (DLP)
+    title_tr: Gömülü JWT veya Bearer Kimlik Bilgisi Tespit Edildi (DLP)
+    description_en: Detects a serialized JSON Web Token in inspected tool output or arguments.
+    description_tr: İncelenen araç çıktısında veya argümanlarında serileştirilmiş bir JWT tespit eder.
+    remediation_en: Strip bearer tokens and JWTs before forwarding tool payloads to the model.
+    remediation_tr: Araç yüklerini modele iletmeden önce bearer belirteçlerini ve JWT değerlerini temizleyin.
+    pattern: '\b(?:Bearer\s+)?eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b'
+    flags: []
