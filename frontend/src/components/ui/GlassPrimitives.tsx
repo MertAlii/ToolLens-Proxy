@@ -199,42 +199,62 @@ const PROVIDER_ICON_MAP: Record<string, string> = {
   codex: "/providers/codex.svg",
   cursor: "/providers/cursor.svg",
   docker: "/providers/docker.svg",
-  gemini: "/providers/gemini.svg",
+  gemini: "/providers/gemini-color.svg",
+  gemini_api: "/providers/gemini-color.svg",
   groq: "/providers/groq.svg",
   ollama: "/providers/ollama.svg",
   openai: "/providers/openai.svg",
+  custom_openai: "/providers/openai.svg",
   openrouter: "/providers/openrouter.svg",
 };
+
+const MONO_DARK_INVERT_KEYS = [
+  "openai",
+  "codex",
+  "anthropic",
+  "ollama",
+  "cursor",
+  "groq",
+  "openrouter",
+];
 
 export function ClientIcon({ name, size = 18 }: { name: string; size?: number }) {
   const key = (name || "").toLowerCase().replace(/[^a-z0-9_]/g, "");
   const src =
     PROVIDER_ICON_MAP[key] ||
     Object.entries(PROVIDER_ICON_MAP).find(([k]) => key.includes(k))?.[1];
+  const isMono = MONO_DARK_INVERT_KEYS.some((k) => key.includes(k));
+  const box = size + 8;
 
-  if (!src) {
-    return (
-      <Terminal
-        style={{ width: size, height: size, color: "var(--ink-muted)" }}
-        aria-hidden="true"
-      />
-    );
-  }
   return (
-    <img
-      src={src}
-      alt={name}
-      width={size}
-      height={size}
-      className="shrink-0 object-contain"
+    <span
+      className="inline-flex items-center justify-center rounded-[7px] shrink-0"
       style={{
-        width: size,
-        height: size,
-        filter:
-          key.includes("codex") || key.includes("openai") || key.includes("cursor") || key.includes("ollama")
-            ? "var(--mono-icon-filter, none)"
-            : undefined,
+        width: box,
+        height: box,
+        background: "var(--bg-surface)",
+        border: "1px solid var(--border)",
       }}
-    />
+    >
+      {src ? (
+        <img
+          src={src}
+          alt={name}
+          width={size}
+          height={size}
+          className="object-contain"
+          style={{
+            width: size,
+            height: size,
+            filter: isMono ? "var(--mono-icon-filter, none)" : undefined,
+          }}
+        />
+      ) : (
+        <Terminal
+          style={{ width: size, height: size, color: "var(--ink-secondary)" }}
+          aria-hidden="true"
+        />
+      )}
+    </span>
   );
 }

@@ -382,3 +382,125 @@ async def test_assistant_passes_saved_settings_key_model_and_base_url(monkeypatc
     res = await assistant.ask("selam")
     assert res.reply_text == "Merhaba"
     assert seen["provider"] == "openai" and seen["api_key"] == "sk-saved-key" and seen["model"] == "gpt-saved"
+
+
+async def test_cli_invocation_flags_agy_claude_codex_gemini_and_truncation(monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio
+    from toollens.ai.providers import _build_cli_invocation, _truncate_agy_prompt
+
+    # Invocation argv + stdin policy per CLI
+    agy_args, agy_stdin = _build_cli_invocation("agy", "Reply OK")
+    assert agy_stdin is False
+    assert agy_args == ["--disable-slash-commands", "--output-format", "text", "-p=Reply OK"]
+
+    long_prompt = "A" * 2000 + "B" * 6000
+    truncated = _truncate_agy_prompt(long_prompt)
+    assert len(truncated) <= 6500
+    assert "[truncated" in truncated
+
+    cl_args, cl_stdin = _build_cli_invocation("claude", "hi")
+    assert cl_args == ["-p", "--output-format", "text"] and cl_stdin is True
+
+    cx_args, cx_stdin = _build_cli_invocation("codex", "hi")
+    assert cx_args == ["exec", "-"] and cx_stdin is True
+
+    gm_args, gm_stdin = _build_cli_invocation("gemini", "hi")
+    assert gm_args == ["-p", "hi"] and gm_stdin is False
+
+    ol_args, ol_stdin = _build_cli_invocation("ollama", "hi", model="qwen2.5")
+    assert ol_args == ["run", "qwen2.5"] and ol_stdin is True
+
+    # Verify run_cli_provider passes DEVNULL and agy flags cleanly without hanging on stdin
+    captured: dict[str, Any] = {}
+
+    class _FakeProc:
+        stdin = None
+
+        class _Out:
+            async def read(self) -> bytes:
+                return b"OK\n"
+
+        class _Err:
+            async def read(self, _n: int = 4096) -> bytes:
+                return b""
+
+        stdout = _Out()
+        stderr = _Err()
+
+        async def wait(self) -> int:
+            return 0
+
+    async def _fake_exec(*cmd: str, **kwargs: Any) -> Any:
+        captured["cmd"] = list(cmd)
+        captured["stdin"] = kwargs.get("stdin")
+        return _FakeProc()
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", _fake_exec)
+    out = await run_cli_provider("agy", "Reply OK", executable="agy.EXE")
+    assert out.strip() == "OK"
+    assert captured["cmd"] == ["agy.EXE", "--disable-slash-commands", "--output-format", "text", "-p=Reply OK"]
+    assert captured["stdin"] == asyncio.subprocess.DEVNULL
+
+
+async def test_ai_chat_sse_emits_graceful_error_event_on_exception(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from toollens.web.app import create_app
+
+    monkeypatch.setenv("TOOLLENS_HOME", str(tmp_path / ".toollens"))
+
+    async def _boom(self: Any, *_a: Any, **_k: Any) -> Any:
+        raise RuntimeError("CLI provider 'agy' timed out after 90s")
+
+    monkeypatch.setattr("toollens.web.routes.ai.AiAssistant.ask", _boom)
+    web_app = create_app(static_dir=tmp_path / "no_static")
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=web_app), base_url="http://127.0.0.1:8765") as client:
+        resp = await client.post("/api/ai/chat", json={"prompt": "hi", "provider": "agy", "stream": True})
+        assert resp.status_code == 200
+        assert "event: error" in resp.text
+        assert "timed out after 90s" in resp.text
+        assert "event: done" in resp.text
+
+
+def test_cli_no_args_renders_toollens_banner_and_json_stays_clean(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("TOOLLENS_HOME", str(tmp_path / ".toollens"))
+    runner = CliRunner()
+
+    r_bare = runner.invoke(app, [])
+    assert r_bare.exit_code == 0, r_bare.stdout
+    assert "TOOLLENS" in r_bare.stdout
+    assert "toollens app" in r_bare.stdout
+    assert "Local-First MCP Security Scanner" in r_bare.stdout
+
+    r_app_help = runner.invoke(app, ["app", "--help"])
+    assert r_app_help.exit_code == 0, r_app_help.stdout
+
+    r_ver = runner.invoke(app, ["--version"])
+    assert r_ver.exit_code == 0
+    assert "Local-First MCP Security Scanner" not in r_ver.stdout
+
+    r_doc_json = runner.invoke(app, ["doctor", "--json"])
+    assert r_doc_json.exit_code == 0, r_doc_json.stdout
+    assert json.loads(r_doc_json.stdout)["status"] == "ok"
+
+
+def test_cli_banner_cp1254_non_utf_console_safe() -> None:
+    import io
+    from rich.console import Console
+    from toollens.cli_banner import render_banner
+
+    raw = io.BytesIO()
+    cp1254_stream = io.TextIOWrapper(raw, encoding="cp1254", errors="strict")
+    console = Console(file=cp1254_stream, force_terminal=False, color_system=None)
+    render_banner(console)
+    cp1254_stream.flush()
+    rendered = raw.getvalue().decode("cp1254")
+    assert "TOOLLENS" in rendered
+    assert "toollens app" in rendered
+    assert "Local-First MCP Security Scanner" in rendered
+
+

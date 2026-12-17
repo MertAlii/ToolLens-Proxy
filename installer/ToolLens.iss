@@ -10,7 +10,7 @@
 #endif
 
 #define MyAppName "ToolLens"
-#define MyAppVersion "1.2.0"
+#define MyAppVersion "1.2.1"
 #define MyAppPublisher "Mert Ali Alkan"
 #define MyAppURL "https://github.com/MertAlii/ToolLens-Proxy"
 #define MyAppExeName "ToolLens.exe"
@@ -39,7 +39,7 @@ SolidCompression=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
-OutputBaseFilename=ToolLens-Setup-1.2.0-x64
+OutputBaseFilename=ToolLens-Setup-1.2.1-x64
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -52,7 +52,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "{#DesktopExe}"; DestDir: "{app}"; DestName: "ToolLens.exe"; Flags: ignoreversion
 Source: "{#SidecarExe}"; DestDir: "{app}"; DestName: "toollens-backend.exe"; Flags: ignoreversion
-Source: "{#SidecarExe}"; DestDir: "{app}"; DestName: "toollens.exe"; Flags: ignoreversion
+Source: "{#SidecarExe}"; DestDir: "{app}\bin"; DestName: "toollens.exe"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
@@ -149,7 +149,8 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if (CurStep = ssPostInstall) and WizardIsTaskSelected('addtopath') then
   begin
-    AddDirToUserPath(ExpandConstant('{app}'));
+    RemoveDirFromUserPath(ExpandConstant('{app}'));
+    AddDirToUserPath(ExpandConstant('{app}\bin'));
   end;
 end;
 
@@ -157,6 +158,7 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then
   begin
+    RemoveDirFromUserPath(ExpandConstant('{app}\bin'));
     RemoveDirFromUserPath(ExpandConstant('{app}'));
   end;
 end;

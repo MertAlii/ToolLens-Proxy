@@ -220,37 +220,73 @@ async def _drain_stream(stream: asyncio.StreamReader | None, sink: list[bytes]) 
         pass
 
 
+_AGY_MAX_PROMPT_CHARS = 6500
+
+
+def _truncate_agy_prompt(prompt: str, max_chars: int = _AGY_MAX_PROMPT_CHARS) -> str:
+    """Truncate very long prompts for agy CLI `-p=...` keeping head summary + tail context."""
+    if len(prompt) <= max_chars:
+        return prompt
+    head_len = min(1400, max_chars // 4)
+    tail_len = max_chars - head_len - 40
+    return f"{prompt[:head_len]}\n...[truncated {len(prompt) - max_chars} chars]...\n{prompt[-tail_len:]}"
+
+
+def _build_cli_invocation(
+    cli_name: str,
+    prompt: str,
+    *,
+    extra_args: Sequence[str] = (),
+    model: str | None = None,
+) -> tuple[list[str], bool]:
+    """Return (argv_args, use_stdin) for each supported local AI CLI."""
+    if extra_args:
+        return list(extra_args), True
+    if cli_name == "agy":
+        safe_prompt = _truncate_agy_prompt(prompt)
+        return ["--disable-slash-commands", "--output-format", "text", f"-p={safe_prompt}"], False
+    if cli_name == "claude":
+        return ["-p", "--output-format", "text"], True
+    if cli_name == "codex":
+        return ["exec", "-"], True
+    if cli_name == "gemini":
+        return ["-p", prompt], False
+    if cli_name == "ollama":
+        return ["run", model or os.environ.get("TOOLLENS_OLLAMA_MODEL", "llama3.2")], True
+    return [], True
+
+
 async def run_cli_provider(
     cli_name: str,
     prompt: str,
     *,
     executable: str | None = None,
     extra_args: Sequence[str] = (),
-    timeout: float = 45.0,
+    model: str | None = None,
+    timeout: float = 90.0,
 ) -> str:
-    """Invoke a local CLI provider passing prompt strictly via stdin (BatBadBut-safe)."""
-    exe = executable or shutil.which(cli_name) or cli_name
-    args = list(extra_args)
-    if cli_name == "ollama" and not args:
-        args = ["run", os.environ.get("TOOLLENS_OLLAMA_MODEL", "llama3.2")]
+    """Invoke a local CLI provider using non-interactive flags and safe timeout handling."""
+    from toollens.ai.discovery import find_cli_binary
+
+    exe = executable or find_cli_binary(cli_name) or shutil.which(cli_name) or cli_name
+    args, use_stdin = _build_cli_invocation(cli_name, prompt, extra_args=extra_args, model=model)
 
     proc_env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
     proc = await asyncio.create_subprocess_exec(
-        exe,
-        *args,
-        stdin=asyncio.subprocess.PIPE,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-        **no_window_kwargs(),
-        env=proc_env,
+        exe, *args,
+        stdin=asyncio.subprocess.PIPE if use_stdin else asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        **no_window_kwargs(), env=proc_env,
     )
     stderr_chunks: list[bytes] = []
     stderr_task = asyncio.create_task(_drain_stream(proc.stderr, stderr_chunks))
     try:
-        assert proc.stdin is not None and proc.stdout is not None
-        proc.stdin.write(prompt.encode("utf-8"))
-        await proc.stdin.drain()
-        proc.stdin.close()
+        assert proc.stdout is not None
+        if use_stdin:
+            assert proc.stdin is not None
+            proc.stdin.write(prompt.encode("utf-8"))
+            await proc.stdin.drain()
+            proc.stdin.close()
         stdout_bytes = await asyncio.wait_for(proc.stdout.read(), timeout=timeout)
         rc = await asyncio.wait_for(proc.wait(), timeout=5.0)
         await stderr_task
@@ -259,8 +295,14 @@ async def run_cli_provider(
             raise RuntimeError(f"CLI provider '{cli_name}' exited with {rc}: {err}")
         return stdout_bytes.decode("utf-8", errors="replace")
     except asyncio.TimeoutError as exc:
-        proc.kill()
-        await proc.wait()
+        try:
+            proc.kill()
+        except (ProcessLookupError, OSError):
+            pass
+        try:
+            await asyncio.wait_for(proc.wait(), timeout=5.0)
+        except (asyncio.TimeoutError, ProcessLookupError, OSError):
+            pass
         raise RuntimeError(f"CLI provider '{cli_name}' timed out after {timeout}s") from exc
     finally:
         stderr_task.cancel()
@@ -358,16 +400,9 @@ async def call_http_provider(
 ) -> str:
     """Async wrapper over SSRF-validated HTTP provider invocation."""
     return await asyncio.to_thread(
-        _call_http_sync,
-        provider,
-        messages,
-        system_prompt=system_prompt,
-        base_url=base_url,
-        api_key=api_key,
-        model=model,
-        timeout=timeout,
-        resolver=resolver,
-        transport=transport,
+        _call_http_sync, provider, messages,
+        system_prompt=system_prompt, base_url=base_url, api_key=api_key,
+        model=model, timeout=timeout, resolver=resolver, transport=transport,
     )
 
 
@@ -381,9 +416,9 @@ async def invoke_provider(
     model: str | None = None,
     resolver: ResolverFn | None = None,
     transport: httpx.BaseTransport | None = None,
-    timeout: float = 45.0,
+    timeout: float = 90.0,
 ) -> str:
-    """Invoke a local CLI (stdin), Ollama (/api/chat), or an SSRF-safe HTTP provider."""
+    """Invoke a local CLI (stdin/flag), Ollama (/api/chat), or an SSRF-safe HTTP provider."""
     if provider == "ollama":
         from toollens.ai.discovery import call_ollama
 
@@ -392,17 +427,10 @@ async def invoke_provider(
         )
     if provider in LOCAL_CLI_NAMES:
         lines = [f"[SYSTEM]\n{system_prompt}"] if system_prompt else []
-        for m in messages:
-            lines.append(f"[{str(m.get('role', 'user')).upper()}]\n{m.get('content', '')}")
-        return await run_cli_provider(provider, "\n\n".join(lines), timeout=timeout)
+        lines += [f"[{str(m.get('role', 'user')).upper()}]\n{m.get('content', '')}" for m in messages]
+        return await run_cli_provider(provider, "\n\n".join(lines), model=model, timeout=timeout)
     return await call_http_provider(
-        provider,
-        messages,
-        system_prompt=system_prompt,
-        base_url=base_url,
-        api_key=api_key,
-        model=model,
-        resolver=resolver,
-        transport=transport,
-        timeout=timeout,
+        provider, messages,
+        system_prompt=system_prompt, base_url=base_url, api_key=api_key,
+        model=model, resolver=resolver, transport=transport, timeout=timeout,
     )

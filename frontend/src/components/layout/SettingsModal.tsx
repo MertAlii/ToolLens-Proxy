@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Bot,
   Check,
@@ -15,9 +15,9 @@ import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
 import type { AiPolicy, LangOption, ProxyPolicy, ThemeOption } from "../../lib/types";
 import { ToggleSwitch } from "../ui/GlassPrimitives";
-import { ThemePickerCards } from "../ui/ThemePickerCards";
 import { FlagIcon, SUPPORTED_LANGUAGES } from "../ui/FlagIcons";
 import { AiProviderSection } from "../settings/AiProviderSection";
+import { AppearanceSection } from "../settings/AppearanceSection";
 
 type SettingsTab = "general" | "appearance" | "ai" | "guard" | "environment";
 
@@ -59,6 +59,7 @@ export function SettingsModal() {
     t,
   } = useApp();
   const { refreshAiProviders, refreshSkills, skillsBusy } = useDataCache();
+  const wasOpenRef = useRef(false);
 
   const [activeTab, setActiveTab] = useState<SettingsTab>("general");
   const [search, setSearch] = useState("");
@@ -75,7 +76,10 @@ export function SettingsModal() {
   const [savedNotice, setSavedNotice] = useState(false);
 
   useEffect(() => {
-    if (!settingsOpen) return;
+    if (!settingsOpen) {
+      wasOpenRef.current = false;
+      return;
+    }
     setTheme(settings.theme);
     setLang(settings.lang);
     setProxyPolicy(settings.proxy_policy);
@@ -87,8 +91,11 @@ export function SettingsModal() {
     setPlaywrightEnabled(Boolean(settings.playwright_enabled));
     setTrayBackground(Boolean(settings.tray_background));
     setSavedNotice(false);
-    setSearch("");
-    void refreshAiProviders();
+    if (!wasOpenRef.current) {
+      wasOpenRef.current = true;
+      setSearch("");
+      void refreshAiProviders();
+    }
   }, [settingsOpen, settings, refreshAiProviders]);
 
   const filteredCategories = useMemo(() => {
@@ -271,22 +278,15 @@ export function SettingsModal() {
               </div>
             )}
 
-            {/* Category 2: Appearance */}
+            {/* Category 2: Appearance (3 visual desktop cards + Text Size scale) */}
             {activeTab === "appearance" && (
-              <div className="space-y-4">
-                <ThemePickerCards value={theme} onChange={(next) => { setTheme(next); setThemePreview(next); }} />
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {([
-                    ["light" as const, tr ? "Açık (Seline Beyaz)" : "Light (Crisp Paper)", "#FAFAFA canvas, #FFFFFF cards, 1px hairlines"],
-                    ["dark" as const, tr ? "Koyu (AMOLED Siyah)" : "Dark (AMOLED Black)", "#000000 canvas, #111114 panels, high contrast"],
-                  ] as const).map(([mode, title, desc]) => (
-                    <button key={mode} type="button" onClick={() => { setTheme(mode); setThemePreview(mode); }} className={`option-card ${theme === mode ? "is-selected" : ""}`}>
-                      <span className="text-[13px]" style={{ fontWeight: 600, color: "var(--ink-strong)" }}>{title}</span>
-                      <span className="text-xs" style={{ color: "var(--ink-secondary)" }}>{desc}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <AppearanceSection
+                theme={theme}
+                onThemeChange={(next) => {
+                  setTheme(next);
+                  setThemePreview(next);
+                }}
+              />
             )}
 
             {/* Category 3: AI & Models */}

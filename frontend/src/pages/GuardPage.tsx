@@ -5,6 +5,7 @@ import { useApp } from "../lib/theme";
 import { useDataCache } from "../lib/dataCache";
 import type { LiveTestResponse, ProxyPolicy } from "../lib/types";
 import { GuardPanels, type GuardTab } from "../components/guard/GuardPanels";
+import { RiveSlot } from "../components/ui/RiveSlot";
 
 const POLICIES: ProxyPolicy[] = ["enforce", "audit", "strict"];
 const SUB_TABS: Array<{ id: GuardTab; key: "guard.tab.stream" | "guard.tab.clients" | "guard.tab.pins" | "guard.tab.toxic" }> = [
@@ -110,7 +111,14 @@ export function GuardPage() {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <Shield className="w-5 h-5" style={{ color: "var(--system-blue)" }} />
+              <RiveSlot
+                name="guard-shield"
+                stateMachine="GuardShield"
+                inputs={{ active: sseConnected, blockedCount, policy: activePolicy }}
+                width={22}
+                height={22}
+                fallback={<Shield className="w-5 h-5" style={{ color: "var(--system-blue)" }} />}
+              />
               <h2 className="text-lg m-0" style={{ fontWeight: 600 }}>
                 {t("guard.title")}
               </h2>

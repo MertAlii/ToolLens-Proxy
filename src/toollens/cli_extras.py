@@ -312,3 +312,44 @@ def register_phase5_commands(
             timer.start()
         console.print(f"[green]ToolLens UI starting at[/green] {url}")
         uvicorn.run(create_app(ipc_token=ipc_token), host=host, port=port, log_level="info")
+
+    @app.command(name="app")
+    def launch_desktop_app(
+        host: Annotated[str, typer.Option("--host", help="Fallback web UI host if desktop binary is absent.")] = "127.0.0.1",
+        port: Annotated[int, typer.Option("--port", help="Fallback web UI port if desktop binary is absent.")] = 8765,
+    ) -> None:
+        """Launch the native ToolLens Desktop app (falls back to `toollens ui` if not installed)."""
+        import os
+        import subprocess
+        import sys
+
+        from toollens.core.subprocess_util import no_window_kwargs
+
+        candidates: list[Path] = []
+        exe_path = Path(sys.executable).resolve()
+        candidates.append(exe_path.parent.parent / "ToolLens.exe")
+        candidates.append(exe_path.parent / "ToolLens.exe")
+        local_app = os.environ.get("LOCALAPPDATA", "").strip()
+        if local_app:
+            candidates.append(Path(local_app) / "Programs" / "ToolLens" / "ToolLens.exe")
+        repo_root = Path(__file__).resolve().parents[2]
+        candidates.append(repo_root / "desktop" / "src-tauri" / "target" / "release" / "toollens-desktop.exe")
+
+        desktop_bin = next((c for c in candidates if c.is_file()), None)
+        if desktop_bin is not None:
+            kw = no_window_kwargs()
+            if sys.platform == "win32":
+                kw["creationflags"] = kw.get("creationflags", 0) | getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
+            subprocess.Popen(
+                [str(desktop_bin)],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                close_fds=True,
+                **kw,
+            )
+            console.print(f"[green]Launched ToolLens Desktop:[/green] {desktop_bin}")
+            return
+
+        console.print("[yellow]ToolLens Desktop binary not found — falling back to `toollens ui`...[/yellow]")
+        ui(host=host, port=port)

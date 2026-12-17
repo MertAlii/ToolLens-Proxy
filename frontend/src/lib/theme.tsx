@@ -10,11 +10,16 @@ import type {
   ThemeOption,
 } from "./types";
 
+export const FONT_SCALE_OPTIONS = [92, 100, 108, 116] as const;
+export type FontScale = (typeof FONT_SCALE_OPTIONS)[number];
+
 interface AppContextValue {
   settings: SystemSettings;
   settingsLoaded: boolean;
   resolvedTheme: "light" | "dark";
   resolvedLang: ResolvedLang;
+  fontScale: FontScale;
+  setFontScale: (next: FontScale) => void;
   t: (key: I18nKey) => string;
   updateSettings: (patch: Partial<SystemSettings> & { ai_api_key?: string }) => Promise<void>;
   setThemePreview: (theme: ThemeOption) => void;
@@ -87,6 +92,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [aiInitialPrompt, setAiInitialPrompt] = useState("");
   const [docker, setDocker] = useState<DockerStatus | null>(null);
   const [dockerChecking, setDockerChecking] = useState(false);
+  const [fontScale, setFontScaleState] = useState<FontScale>(() => {
+    try {
+      const raw = Number(localStorage.getItem("toollens.fontScale"));
+      if ((FONT_SCALE_OPTIONS as readonly number[]).includes(raw)) {
+        return raw as FontScale;
+      }
+    } catch {
+      // ignore
+    }
+    return 100;
+  });
+
+  const setFontScale = useCallback((next: FontScale) => {
+    setFontScaleState(next);
+    document.documentElement.style.fontSize = `${next}%`;
+    try {
+      localStorage.setItem("toollens.fontScale", String(next));
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.style.fontSize = `${fontScale}%`;
+  }, [fontScale]);
 
   const resolvedTheme: "light" | "dark" =
     settings.theme === "system" ? (systemDark ? "dark" : "light") : settings.theme;
@@ -204,6 +234,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       settingsLoaded,
       resolvedTheme,
       resolvedLang,
+      fontScale,
+      setFontScale,
       t,
       updateSettings,
       setThemePreview,
@@ -227,6 +259,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       settingsLoaded,
       resolvedTheme,
       resolvedLang,
+      fontScale,
+      setFontScale,
       t,
       updateSettings,
       setThemePreview,

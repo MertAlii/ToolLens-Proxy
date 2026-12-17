@@ -130,7 +130,12 @@ async def ai_chat(req: AiChatRequest, request: Request) -> Any:
         return _serialize_turn(res)
 
     async def _sse_gen() -> AsyncIterator[str]:
-        res = await assistant.ask(prompt_text, target=req.target)
+        try:
+            res = await assistant.ask(prompt_text, target=req.target)
+        except Exception as exc:
+            yield _format_sse("error", {"reason": str(exc)})
+            yield _format_sse("done", {"provider": eff_provider or "", "reply": ""})
+            return
         for th in res.thoughts:
             if th.strip():
                 yield _format_sse("thought", {"text": th})

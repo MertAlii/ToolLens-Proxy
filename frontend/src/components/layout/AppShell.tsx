@@ -81,10 +81,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <NavLink
             to="/"
             onClick={onClose}
-            className="flex items-center gap-2 no-underline"
+            className="flex items-center gap-2.5 no-underline"
             style={{ color: "var(--ink-strong)" }}
           >
-            <img src="/toollens-logo.png" alt="ToolLens" className="w-[22px] h-[22px] object-contain" />
+            <span
+              className="inline-flex items-center justify-center rounded-[8px] shrink-0"
+              style={{
+                width: 28,
+                height: 28,
+                padding: 3,
+                background: "#ffffff",
+                boxShadow: "0 1px 3px rgba(0,0,0,0.16), 0 0 0 1px rgba(0,0,0,0.08)",
+              }}
+            >
+              <img src="/toollens-logo.png" alt="ToolLens" className="w-full h-full object-contain" />
+            </span>
             <span className="text-[14.5px] tracking-tight" style={{ fontWeight: 600 }}>
               ToolLens
             </span>
@@ -129,9 +140,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </span>
         </button>
 
-        {/* Primary Nav with Seline Shortcut Keycaps */}
+        {/* Primary Nav (clean icons + labels, shortcuts active quietly in background) */}
         <nav aria-label="Primary" className="space-y-0.5">
-          {NAV_ITEMS.map(({ to, key, shortcut, icon: Icon }) => {
+          {NAV_ITEMS.map(({ to, key, icon: Icon }) => {
             const active = to === "/" ? location.pathname === "/" : location.pathname.startsWith(to);
             return (
               <NavLink
@@ -147,14 +158,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     {to === "/" ? (resolvedLang === "tr" ? "Genel Bakış" : "Dashboard") : t(key)}
                   </span>
                 </span>
-                <kbd className="keycap shrink-0">{shortcut}</kbd>
               </NavLink>
             );
           })}
         </nav>
       </div>
 
-      {/* Clean Seline Bottom Footer */}
+      {/* Clean Bottom Footer */}
       <div className="space-y-0.5 pt-3" style={{ borderTop: "1px solid var(--border)" }}>
         <button
           type="button"
@@ -169,7 +179,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Terminal className="w-4 h-4 shrink-0" />
             <span className="truncate">Terminal</span>
           </span>
-          <kbd className="keycap shrink-0">^J</kbd>
         </button>
 
         <button
@@ -185,7 +194,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Settings className="w-4 h-4 shrink-0" />
             <span className="truncate">{t("topbar.settings")}</span>
           </span>
-          <kbd className="keycap shrink-0">,</kbd>
         </button>
 
         {/* Quiet Status Line */}

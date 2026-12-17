@@ -22,6 +22,10 @@
                 : "light"
               : saved;
           document.documentElement.setAttribute("data-theme", resolved);
+          var fs = Number(localStorage.getItem("toollens.fontScale"));
+          if (fs === 92 || fs === 100 || fs === 108 || fs === 116) {
+            document.documentElement.style.fontSize = fs + "%";
+          }
         } catch (e) {}
       })();
     </script>

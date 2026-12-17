@@ -22,11 +22,15 @@
                 : "light"
               : saved;
           document.documentElement.setAttribute("data-theme", resolved);
+          var fs = Number(localStorage.getItem("toollens.fontScale"));
+          if (fs === 92 || fs === 100 || fs === 108 || fs === 116) {
+            document.documentElement.style.fontSize = fs + "%";
+          }
         } catch (e) {}
       })();
     </script>
-    <script type="module" crossorigin src="/assets/index-D8D4UcLH.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-Cqe91UmU.css">
+    <script type="module" crossorigin src="/assets/index-q8HpMkbu.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-Bkm086AD.css">
   </head>
   <body>
     <div id="root"></div>

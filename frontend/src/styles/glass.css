@@ -1,6 +1,7 @@
 /* ==========================================================================
-   ToolLens v1.2 — Seline / Intercom Fin Copilot / Antigravity Crisp Craft
-   Zero transition: all; GPU-only animations; wrapped in @layer so utilities win.
+   ToolLens v1.2.1 — Emil Kowalski / Apple Precision Motion & Crisp Craft
+   Zero ease-in on UI enters, zero transition: all, asymmetric 220ms/150ms,
+   tactile press scale(0.975), fine-pointer hover guard, reduced-motion fade.
    ========================================================================== */
 
 @layer base {
@@ -20,6 +21,7 @@
     font-weight: 400;
     font-size: 13.5px;
     line-height: 1.5;
+    letter-spacing: 0;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
@@ -28,11 +30,13 @@
   h1, h2, h3, h4, strong, b {
     font-weight: 600;
     color: var(--ink-strong);
-    letter-spacing: -0.02em;
   }
 
-  h1, h2, h3 { text-wrap: balance; }
-  p, li { text-wrap: pretty; }
+  /* Apple Optical Tracking Scale */
+  h1 { letter-spacing: -0.024em; text-wrap: balance; }
+  h2, h3 { letter-spacing: -0.014em; text-wrap: balance; }
+  h4 { letter-spacing: -0.01em; }
+  p, li { letter-spacing: 0; text-wrap: pretty; }
 
   button, a, [role="switch"], [role="tab"] {
     touch-action: manipulation;
@@ -45,18 +49,24 @@
   }
 }
 
-@keyframes tl-block-enter {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+/* Modals enter from scale(0.96), never scale(0); exits are faster (150ms) */
+@keyframes tl-modal-enter {
+  from { opacity: 0; transform: scale(0.96) translateY(6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
 }
 
-@keyframes tl-modal-enter {
-  from { opacity: 0; transform: scale(0.985) translateY(6px); }
+@keyframes tl-modal-exit {
+  from { opacity: 1; transform: scale(1) translateY(0); }
+  to { opacity: 0; transform: scale(0.97) translateY(4px); }
+}
+
+@keyframes tl-popover-enter {
+  from { opacity: 0; transform: scale(0.96) translateY(-4px); }
   to { opacity: 1; transform: scale(1) translateY(0); }
 }
 
 @keyframes tl-lens-emerge {
-  0% { opacity: 0; transform: scale(0.90); filter: blur(6px); }
+  0% { opacity: 0; transform: scale(0.94); filter: blur(6px); }
   100% { opacity: 1; transform: scale(1); filter: blur(0px); }
 }
 
@@ -71,19 +81,16 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* --- Crisp Seline / Antigravity Cards & Modals --- */
+  /* Crisp Seline / Antigravity Cards & Modals */
   .glass-card {
     position: relative;
     background: var(--bg-panel);
     border: 1px solid var(--border);
     border-radius: var(--radius-card);
     box-shadow: var(--card-shadow);
-    transition: border-color 150ms var(--ease-enter), box-shadow 150ms var(--ease-enter), background-color 150ms var(--ease-enter);
-  }
-
-  .glass-card-interactive:hover {
-    border-color: var(--border-strong);
-    box-shadow: var(--card-shadow-hover);
+    transition: border-color 160ms var(--ease-out-quart),
+      box-shadow 160ms var(--ease-out-quart),
+      background-color 160ms var(--ease-out-quart);
   }
 
   .glass-modal {
@@ -91,9 +98,15 @@
     border: 1px solid var(--border-strong);
     border-radius: 16px;
     box-shadow: var(--modal-shadow);
+    transform-origin: center;
   }
 
-  /* --- Seline Sidebar & Keycap Rows --- */
+  .popover-anchor-top-right {
+    transform-origin: top right;
+    animation: tl-popover-enter 180ms var(--ease-out-expo) both;
+  }
+
+  /* Seline Sidebar & Nav Rows */
   .sidebar-shell {
     background: var(--bg-sidebar);
     border-right: 1px solid var(--border);
@@ -114,38 +127,18 @@
     font-weight: 500;
     text-decoration: none;
     cursor: pointer;
-    transition: background-color 130ms var(--ease-enter), color 130ms var(--ease-enter);
+    transition: background-color 140ms var(--ease-out-quart),
+      color 140ms var(--ease-out-quart),
+      transform var(--dur-press) var(--ease-out-quart);
   }
-
-  .sidebar-item:hover {
-    background: var(--bg-subtle);
-    color: var(--ink-strong);
-  }
-
+  .sidebar-item:active { transform: scale(0.975); }
   .sidebar-item.is-active {
     background: var(--bg-active-row);
     color: var(--ink-strong);
     font-weight: 600;
   }
 
-  .keycap {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 20px;
-    height: 20px;
-    padding: 0 5px;
-    border-radius: 5px;
-    background: var(--keycap-bg);
-    border: 1px solid var(--keycap-border);
-    color: var(--ink-muted);
-    font-family: var(--font-mono);
-    font-size: 10.5px;
-    font-weight: 500;
-    line-height: 1;
-  }
-
-  /* --- Antigravity Settings Selectable Cards & Stacked Rows --- */
+  /* Antigravity Settings Selectable Cards & Stacked Rows */
   .option-card {
     display: flex;
     flex-direction: column;
@@ -156,13 +149,11 @@
     border: 1px solid var(--border);
     text-align: left;
     cursor: pointer;
-    transition: border-color 140ms var(--ease-enter), background-color 140ms var(--ease-enter);
+    transition: border-color 150ms var(--ease-out-quart),
+      background-color 150ms var(--ease-out-quart),
+      transform var(--dur-press) var(--ease-out-quart);
   }
-
-  .option-card:hover {
-    border-color: var(--border-strong);
-  }
-
+  .option-card:active { transform: scale(0.975); }
   .option-card.is-selected {
     background: var(--accent-soft);
     border-color: var(--accent);
@@ -177,7 +168,7 @@
     background: var(--bg-panel);
   }
 
-  /* --- Seline Proportion Bar Row --- */
+  /* Seline Proportion Bar Row */
   .prop-row {
     position: relative;
     display: flex;
@@ -194,32 +185,35 @@
     inset: 0 auto 0 0;
     border-radius: 7px;
     pointer-events: none;
-    transition: width 260ms var(--ease-enter);
+    transition: width 220ms var(--ease-out-expo);
   }
 
-  /* --- Animations --- */
+  /* High-frequency route switches render instantly without sluggish entrance stagger */
   .bento-enter {
-    animation: tl-block-enter var(--dur-enter) var(--ease-enter) both;
-    animation-delay: calc(var(--stagger, 0) * var(--dur-stagger));
-    will-change: transform, opacity;
+    opacity: 1;
   }
 
   .modal-enter {
-    animation: tl-modal-enter 180ms var(--ease-enter) both;
+    animation: tl-modal-enter var(--dur-enter) var(--ease-out-expo) both;
+    will-change: transform, opacity;
+  }
+
+  .modal-exit {
+    animation: tl-modal-exit var(--dur-exit) var(--ease-out-quart) both;
     will-change: transform, opacity;
   }
 
   .splash-lens-enter {
-    animation: tl-lens-emerge 480ms var(--ease-enter) both;
+    animation: tl-lens-emerge 360ms var(--ease-out-expo) both;
     will-change: transform, opacity, filter;
   }
 
   .status-dot-live {
-    animation: tl-dot-pulse 2.2s ease-in-out infinite;
+    animation: tl-dot-pulse 2.2s var(--ease-out-quart) infinite;
     will-change: transform, opacity;
   }
 
-  /* --- Controls --- */
+  /* Tactile Controls (140ms-200ms, press scale(0.975)) */
   .btn-primary {
     display: inline-flex;
     align-items: center;
@@ -234,10 +228,11 @@
     font-weight: 500;
     font-size: 13px;
     cursor: pointer;
-    transition: background-color 140ms var(--ease-enter), transform 120ms var(--ease-enter), opacity 120ms var(--ease-enter);
+    transition: background-color 150ms var(--ease-out-quart),
+      transform var(--dur-press) var(--ease-out-quart),
+      opacity 140ms var(--ease-out-quart);
   }
-  .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
-  .btn-primary:active:not(:disabled) { transform: scale(0.985); }
+  .btn-primary:active:not(:disabled) { transform: scale(0.975); }
   .btn-primary:disabled { opacity: 0.48; cursor: not-allowed; }
 
   .btn-secondary {
@@ -254,9 +249,12 @@
     font-weight: 500;
     font-size: 12.5px;
     cursor: pointer;
-    transition: background-color 140ms var(--ease-enter), border-color 140ms var(--ease-enter), opacity 120ms var(--ease-enter);
+    transition: background-color 150ms var(--ease-out-quart),
+      border-color 150ms var(--ease-out-quart),
+      transform var(--dur-press) var(--ease-out-quart),
+      opacity 140ms var(--ease-out-quart);
   }
-  .btn-secondary:hover:not(:disabled) { background: var(--bg-subtle); border-color: var(--border-strong); }
+  .btn-secondary:active:not(:disabled) { transform: scale(0.975); }
   .btn-secondary:disabled { opacity: 0.45; cursor: not-allowed; }
 
   .btn-danger {
@@ -273,9 +271,10 @@
     font-weight: 500;
     font-size: 12.5px;
     cursor: pointer;
-    transition: opacity 140ms var(--ease-enter);
+    transition: opacity 140ms var(--ease-out-quart),
+      transform var(--dur-press) var(--ease-out-quart);
   }
-  .btn-danger:hover:not(:disabled) { opacity: 0.85; }
+  .btn-danger:active:not(:disabled) { transform: scale(0.975); }
 
   .glass-input {
     width: 100%;
@@ -288,7 +287,8 @@
     color: var(--ink-strong);
     font-family: inherit;
     font-size: 13px;
-    transition: border-color 140ms var(--ease-enter), box-shadow 140ms var(--ease-enter);
+    transition: border-color 150ms var(--ease-out-quart),
+      box-shadow 150ms var(--ease-out-quart);
   }
   .glass-input::placeholder { color: var(--ink-muted); }
   .glass-input:focus {
@@ -319,7 +319,7 @@
     background: var(--switch-off);
     padding: 0;
     cursor: pointer;
-    transition: background-color 180ms var(--ease-enter);
+    transition: background-color 180ms var(--ease-out-quart);
   }
   .t-toggle[aria-checked="true"] { background: var(--switch-on); }
 
@@ -333,7 +333,7 @@
     background: #ffffff;
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
     transform: translateX(0);
-    transition: transform 220ms var(--ease-spring);
+    transition: transform 200ms var(--ease-spring-snappy);
     will-change: transform;
   }
   .t-toggle[aria-checked="true"] .t-toggle-thumb { transform: translateX(16px); }
@@ -341,7 +341,7 @@
   .t-acc-panel {
     display: grid;
     grid-template-rows: 0fr;
-    transition: grid-template-rows 180ms var(--ease-enter);
+    transition: grid-template-rows 190ms var(--ease-out-expo);
   }
   .t-acc-panel.is-open { grid-template-rows: 1fr; }
   .t-acc-panel-inner { overflow: hidden; min-height: 0; }
@@ -369,8 +369,11 @@
     font-weight: 500;
     cursor: pointer;
     white-space: nowrap;
-    transition: background-color 140ms var(--ease-enter), color 140ms var(--ease-enter);
+    transition: background-color 150ms var(--ease-out-quart),
+      color 150ms var(--ease-out-quart),
+      transform var(--dur-press) var(--ease-out-quart);
   }
+  .seg-btn:active { transform: scale(0.975); }
   .seg-btn.is-active {
     background: var(--tabs-pill);
     color: var(--ink-strong);
@@ -379,16 +382,60 @@
   }
 }
 
+/* Fine-Pointer Hover Guard (prevents sticky hover on touch screens) */
+@media (hover: hover) and (pointer: fine) {
+  .glass-card-interactive:hover {
+    border-color: var(--border-strong);
+    box-shadow: var(--card-shadow-hover);
+  }
+  .sidebar-item:hover {
+    background: var(--bg-subtle);
+    color: var(--ink-strong);
+  }
+  .option-card:hover {
+    border-color: var(--border-strong);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+  }
+  .btn-secondary:hover:not(:disabled) {
+    background: var(--bg-subtle);
+    border-color: var(--border-strong);
+  }
+  .btn-danger:hover:not(:disabled) {
+    opacity: 0.85;
+  }
+}
+
+/* Reduced Motion: remove movement/scale/spring shifts, keep gentle 120ms opacity cross-fade */
+@keyframes tl-reduced-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .glass-card, .sidebar-item, .option-card, .prop-row-fill, .btn-primary,
   .btn-secondary, .btn-danger, .glass-input, .t-toggle, .t-toggle-thumb,
   .t-acc-panel, .seg-btn {
-    transition: none !important;
+    transition-property: opacity, background-color, border-color, color !important;
+    transition-duration: 120ms !important;
+    transition-timing-function: linear !important;
   }
-  .bento-enter, .modal-enter, .splash-lens-enter, .status-dot-live {
+
+  .btn-primary:active, .btn-secondary:active, .btn-danger:active,
+  .option-card:active, .seg-btn:active, .sidebar-item:active {
+    transform: none !important;
+  }
+
+  .modal-enter, .modal-exit, .popover-anchor-top-right, .splash-lens-enter {
+    animation: tl-reduced-fade 120ms linear both !important;
+    transform: none !important;
+    filter: none !important;
+  }
+
+  .status-dot-live {
     animation: none !important;
     opacity: 1 !important;
     transform: none !important;
-    filter: none !important;
   }
 }

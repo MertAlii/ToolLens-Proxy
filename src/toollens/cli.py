@@ -20,6 +20,7 @@ from toollens import __version__
 from toollens.analyzers.orchestrator import scan_target
 from toollens.analyzers.skills_plugins import scan_skills_and_plugins
 from toollens.benchmark.export import export_html, export_json, export_sarif_json
+from toollens.cli_banner import render_banner
 from toollens.cli_extras import (
     build_doctor_payload,
     execute_honeypot_cli,
@@ -47,7 +48,7 @@ from toollens.proxy.stdio import run_stdio_proxy
 app = typer.Typer(
     name="toollens",
     help="ToolLens — Local-first MCP security scanner, AST analyzer, and runtime proxy.",
-    no_args_is_help=True,
+    no_args_is_help=False,
 )
 pins_app = typer.Typer(help="Manage cryptographic MCP contract pins (pins.json).")
 app.add_typer(pins_app, name="pins")
@@ -92,7 +93,7 @@ def _emit(text: str, out: Path | None = None) -> None:
     sys.stdout.flush()
 
 
-@app.callback()
+@app.callback(invoke_without_command=True)
 def root_callback(
     ctx: typer.Context,
     lang: Annotated[Optional[str], typer.Option("--lang", help="Output language: tr or en.")] = None,
@@ -101,6 +102,10 @@ def root_callback(
 ) -> None:
     """Configure global CLI options (--lang, --json)."""
     ctx.obj = CliState(lang=lang, json_output=json_out)
+    if ctx.invoked_subcommand is None and not json_out:
+        render_banner(_console)
+        typer.echo(ctx.get_help())
+        raise typer.Exit()
 
 
 @app.command()
@@ -127,14 +132,9 @@ def scan(
     }
     report = _run_async(
         scan_target(
-            target,
-            headers=parsed_headers or None,
-            persist=not no_persist,
-            include_skills=not no_skills,
-            include_sca=not no_sca,
-            honeypot=honeypot,
-            research=research,
-            use_browser=browser,
+            target, headers=parsed_headers or None, persist=not no_persist,
+            include_skills=not no_skills, include_sca=not no_sca,
+            honeypot=honeypot, research=research, use_browser=browser,
         )
     )
     if sarif:
@@ -167,6 +167,27 @@ def scan(
     render_scan_extras(report, console=_console, lang=eff_lang)
 
 
+def _run_live_test(ctx: typer.Context, json_flag: bool) -> None:
+    res = _run_async(run_live_proxy_attack_test())
+    if _is_json(ctx, json_flag):
+        _emit(
+            json.dumps(
+                {
+                    "passed": res.passed, "rug_pull_code": res.rug_pull_code,
+                    "injection_code": res.injection_code, "dlp_code": res.dlp_code,
+                    "events_persisted": res.events_persisted,
+                    "sse_events_received": res.sse_events_received, "details": res.details,
+                },
+                indent=2,
+            )
+        )
+    else:
+        tag = "[green]PASS[/green]" if res.passed else "[red]FAIL[/red]"
+        _console.print(f"Live Test: {tag} | rug_pull={res.rug_pull_code} | inj={res.injection_code} | dlp={res.dlp_code}")
+    if not res.passed:
+        raise typer.Exit(code=1)
+
+
 @app.command()
 def proxy(
     ctx: typer.Context,
@@ -181,27 +202,7 @@ def proxy(
 ) -> None:
     """Run the ToolLens MCP runtime proxy (stdio MITM, HTTP/SSE, or --live-test)."""
     if live_test:
-        res = _run_async(run_live_proxy_attack_test())
-        if _is_json(ctx, json_flag):
-            _emit(
-                json.dumps(
-                    {
-                        "passed": res.passed,
-                        "rug_pull_code": res.rug_pull_code,
-                        "injection_code": res.injection_code,
-                        "dlp_code": res.dlp_code,
-                        "events_persisted": res.events_persisted,
-                        "sse_events_received": res.sse_events_received,
-                        "details": res.details,
-                    },
-                    indent=2,
-                )
-            )
-        else:
-            tag = "[green]PASS[/green]" if res.passed else "[red]FAIL[/red]"
-            _console.print(f"Live Test: {tag} | rug_pull={res.rug_pull_code} | inj={res.injection_code} | dlp={res.dlp_code}")
-        if not res.passed:
-            raise typer.Exit(code=1)
+        _run_live_test(ctx, json_flag)
         return
 
     if http_upstream:
@@ -371,8 +372,7 @@ def skills(
         _emit(
             json.dumps(
                 {
-                    "files_scanned": res.files_scanned,
-                    "discovered_paths": res.discovered_paths,
+                    "files_scanned": res.files_scanned, "discovered_paths": res.discovered_paths,
                     "skill_findings": [f.model_dump(mode="json") for f in res.skill_findings],
                     "findings": [f.model_dump(mode="json") for f in res.findings],
                 },
@@ -419,11 +419,8 @@ def honeypot(
     """Check Docker honeypot readiness or run target command inside a hardened sandbox."""
     payload = _run_async(
         execute_honeypot_cli(
-            command,
-            timeout=timeout,
-            image=image,
-            refresh_docker=refresh_docker,
-            lang=_lang(ctx, lang),
+            command, timeout=timeout, image=image,
+            refresh_docker=refresh_docker, lang=_lang(ctx, lang),
         )
     )
     if _is_json(ctx, json_flag):
@@ -438,6 +435,9 @@ register_phase5_commands(app, console=_console)
 
 def main() -> None:
     """Run the ToolLens CLI."""
+    argv = sys.argv[1:]
+    if argv and argv[0] in ("-h", "--help") and "--json" not in argv and "--version" not in argv:
+        render_banner(_console)
     app()
 
 
