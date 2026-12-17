@@ -1,0 +1,262 @@
+"""AI provider discovery (local CLIs, Ollama daemon, cloud APIs) and connectivity tests."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import shutil
+import time
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+import httpx
+
+from toollens.ai.providers import (
+    LOCAL_CLI_NAMES,
+    ProviderInfo,
+    call_http_provider,
+    run_cli_provider,
+)
+from toollens.core.ssrf import ResolverFn, safe_http_client, validate_url
+from toollens.core.subprocess_util import no_window_kwargs
+
+OLLAMA_DEFAULT_HOST = "http://127.0.0.1:11434"
+OLLAMA_PROBE_TIMEOUT = 1.2
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+_CLI_LABELS = {
+    "agy": "Antigravity CLI",
+    "claude": "Claude Code",
+    "codex": "Codex CLI",
+    "gemini": "Gemini CLI",
+    "ollama": "Ollama",
+}
+_API_LABELS = {
+    "openai": "OpenAI",
+    "anthropic": "Anthropic",
+    "gemini_api": "Google Gemini API",
+    "custom_openai": "Custom OpenAI-compatible",
+}
+_WIN_EXTS = (".cmd", ".exe", ".bat", "")
+
+
+def _setting(settings: Any, name: str) -> str:
+    return str(getattr(settings, name, "") or "").strip() if settings is not None else ""
+
+
+def find_cli_binary(name: str, env: Mapping[str, str] | None = None) -> str | None:
+    """Locate a CLI via PATH plus common Windows/Unix user install directories."""
+    active_env = env if env is not None else os.environ
+    found = shutil.which(name)
+    if found:
+        return found
+    home = Path(active_env.get("USERPROFILE") or active_env.get("HOME") or Path.home())
+    dirs: list[Path] = []
+    for key, sub in (("APPDATA", "npm"), ("LOCALAPPDATA", "Programs"), ("LOCALAPPDATA", "Microsoft/WinGet/Links")):
+        if active_env.get(key):
+            dirs.append(Path(active_env[key]) / sub)
+    local_programs = Path(active_env["LOCALAPPDATA"]) / "Programs" if active_env.get("LOCALAPPDATA") else None
+    if local_programs is not None and local_programs.is_dir():
+        try:
+            dirs.extend(p / "bin" for p in local_programs.iterdir() if p.is_dir() and p.name.lower().startswith(name.lower()))
+        except OSError:
+            pass
+    dirs.extend([home / ".local" / "bin", home / ".bun" / "bin", home / ".npm-global" / "bin", home / ".claude" / "local"])
+    exts = _WIN_EXTS if os.name == "nt" else ("",)
+    for d in dirs:
+        for ext in exts:
+            cand = d / f"{name}{ext}"
+            if cand.is_file():
+                return str(cand)
+    return None
+
+
+def _is_loopback(host_url: str) -> bool:
+    return (urlparse(host_url).hostname or "").lower() in _LOOPBACK_HOSTS
+
+
+def _ollama_client(host: str, timeout: float, resolver: ResolverFn | None) -> httpx.Client:
+    """Loopback Ollama daemons use a plain no-redirect client; any other host is SSRF-validated."""
+    if _is_loopback(host):
+        return httpx.Client(follow_redirects=False, timeout=timeout)
+    validate_url(host, resolver=resolver)
+    return safe_http_client(follow_redirects=False, timeout=timeout)
+
+
+def probe_ollama_daemon(
+    host: str | None = None,
+    *,
+    timeout: float = OLLAMA_PROBE_TIMEOUT,
+    resolver: ResolverFn | None = None,
+) -> tuple[bool, list[str]]:
+    """Return (daemon_running, installed model tags) from GET {host}/api/tags."""
+    base = (host or os.environ.get("OLLAMA_HOST") or OLLAMA_DEFAULT_HOST).strip().rstrip("/")
+    if not base.startswith("http"):
+        base = f"http://{base}"
+    try:
+        with _ollama_client(base, timeout, resolver) as client:
+            resp = client.get(f"{base}/api/tags")
+            if resp.status_code != 200:
+                return False, []
+            tags = [str(m.get("name")) for m in (resp.json().get("models") or []) if isinstance(m, dict) and m.get("name")]
+            return True, tags
+    except Exception:
+        return False, []
+
+
+def _ollama_chat_sync(
+    host: str,
+    model: str,
+    messages: Sequence[Mapping[str, Any]],
+    system_prompt: str,
+    timeout: float,
+    resolver: ResolverFn | None,
+) -> str:
+    msgs = ([{"role": "system", "content": system_prompt}] if system_prompt else []) + [
+        {"role": "user" if m.get("role") == "tool" else str(m.get("role", "user")), "content": str(m.get("content", ""))}
+        for m in messages
+    ]
+    with _ollama_client(host, timeout, resolver) as client:
+        resp = client.post(f"{host}/api/chat", json={"model": model, "messages": msgs, "stream": False})
+        resp.raise_for_status()
+        return str((resp.json().get("message") or {}).get("content", ""))
+
+
+async def call_ollama(
+    messages: Sequence[Mapping[str, Any]],
+    *,
+    model: str | None = None,
+    host: str | None = None,
+    system_prompt: str = "",
+    timeout: float = 120.0,
+    resolver: ResolverFn | None = None,
+) -> str:
+    """Chat via Ollama `/api/chat` when the daemon is up, else fall back to `ollama run`."""
+    base = (host or os.environ.get("OLLAMA_HOST") or OLLAMA_DEFAULT_HOST).strip().rstrip("/")
+    if not base.startswith("http"):
+        base = f"http://{base}"
+    running, tags = await asyncio.to_thread(probe_ollama_daemon, base, resolver=resolver)
+    chosen = model or os.environ.get("TOOLLENS_OLLAMA_MODEL") or (tags[0] if tags else "llama3.2")
+    if running:
+        return await asyncio.to_thread(_ollama_chat_sync, base, chosen, messages, system_prompt, timeout, resolver)
+    lines = [f"[SYSTEM]\n{system_prompt}"] if system_prompt else []
+    lines += [f"[{str(m.get('role', 'user')).upper()}]\n{m.get('content', '')}" for m in messages]
+    return await run_cli_provider("ollama", "\n\n".join(lines), extra_args=["run", chosen], timeout=min(timeout, 90.0))
+
+
+def discover_all_providers(
+    env: Mapping[str, str] | None = None,
+    settings: Any = None,
+    *,
+    probe_daemon: bool = True,
+) -> list[ProviderInfo]:
+    """Detect local CLIs, the Ollama daemon (with models), and API providers (env + saved settings)."""
+    active_env = env if env is not None else os.environ
+    saved_provider = _setting(settings, "ai_provider")
+    saved_key = _setting(settings, "ai_api_key")
+    saved_url = _setting(settings, "ai_base_url")
+    saved_model = _setting(settings, "ai_model")
+    out: list[ProviderInfo] = []
+
+    for cli in LOCAL_CLI_NAMES:
+        path = find_cli_binary(cli, active_env)
+        if cli == "ollama":
+            running, tags = probe_ollama_daemon(saved_url if saved_provider == "ollama" and saved_url else None) if probe_daemon else (False, [])
+            out.append(
+                ProviderInfo(
+                    name="ollama", kind="cli", available=bool(path) or running, target=path or OLLAMA_DEFAULT_HOST,
+                    model=saved_model if saved_provider == "ollama" and saved_model else (tags[0] if tags else active_env.get("TOOLLENS_OLLAMA_MODEL", "llama3.2")),
+                    details="daemon running" if running else ("installed, daemon stopped" if path else "not found"),
+                    category="ollama", label=_CLI_LABELS["ollama"], binary_path=path or "", daemon_running=running, models=tags,
+                )
+            )
+            continue
+        out.append(
+            ProviderInfo(
+                name=cli, kind="cli", available=bool(path), target=path or cli,
+                details="local CLI" if path else "not found on PATH",
+                category="cli", label=_CLI_LABELS[cli], binary_path=path or "",
+            )
+        )
+
+    def _api(name: str, env_ok: bool, target: str, model: str, saved_ok: bool) -> None:
+        out.append(
+            ProviderInfo(
+                name=name, kind="http", available=env_ok or saved_ok, target=target,
+                model=saved_model if saved_ok and saved_model else model,
+                details="API key configured" if (env_ok or saved_ok) else "no API key configured",
+                category="api", label=_API_LABELS[name],
+            )
+        )
+
+    gem_model = active_env.get("TOOLLENS_GEMINI_MODEL", "gemini-2.5-flash")
+    custom_env_url = (active_env.get("TOOLLENS_CUSTOM_OPENAI_URL") or active_env.get("OPENAI_BASE_URL") or "").strip()
+    _api("openai", bool((active_env.get("OPENAI_API_KEY") or "").strip()), "https://api.openai.com/v1/chat/completions",
+         active_env.get("TOOLLENS_OPENAI_MODEL", "gpt-4o-mini"), saved_provider == "openai" and bool(saved_key))
+    _api("anthropic", bool((active_env.get("ANTHROPIC_API_KEY") or "").strip()), "https://api.anthropic.com/v1/messages",
+         active_env.get("TOOLLENS_ANTHROPIC_MODEL", "claude-3-5-sonnet-latest"), saved_provider == "anthropic" and bool(saved_key))
+    _api("gemini_api", bool((active_env.get("GEMINI_API_KEY") or active_env.get("GOOGLE_API_KEY") or "").strip()),
+         f"https://generativelanguage.googleapis.com/v1beta/models/{gem_model}:generateContent", gem_model,
+         saved_provider == "gemini_api" and bool(saved_key))
+    custom_saved = saved_provider == "custom_openai" and bool(saved_url)
+    _api("custom_openai", bool(custom_env_url), (saved_url if custom_saved else custom_env_url),
+         active_env.get("TOOLLENS_CUSTOM_MODEL", "gpt-4o-mini"), custom_saved)
+    return out
+
+
+async def check_provider(
+    provider: str,
+    *,
+    model: str | None = None,
+    base_url: str | None = None,
+    api_key: str | None = None,
+    settings: Any = None,
+    resolver: ResolverFn | None = None,
+    transport: httpx.BaseTransport | None = None,
+) -> dict[str, Any]:
+    """Probe a provider's reachability and return {ok, provider, latency_ms, message, models}."""
+    started = time.perf_counter()
+
+    def _done(ok: bool, message: str, models: list[str] | None = None) -> dict[str, Any]:
+        return {"ok": ok, "provider": provider, "latency_ms": round((time.perf_counter() - started) * 1000.0, 2),
+                "message": message, "models": models or []}
+
+    if provider == "ollama":
+        running, tags = await asyncio.to_thread(probe_ollama_daemon, base_url or None, resolver=resolver)
+        if running:
+            return _done(True, f"Ollama daemon running with {len(tags)} model(s).", tags)
+        path = find_cli_binary("ollama")
+        return _done(False, "Ollama installed but daemon is stopped." if path else "Ollama not found.", [])
+
+    if provider in LOCAL_CLI_NAMES:
+        path = find_cli_binary(provider)
+        if not path:
+            return _done(False, f"{provider} CLI not found on PATH or common install dirs.")
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                path, "--version", stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE, **no_window_kwargs(),
+            )
+            out_b, _ = await asyncio.wait_for(proc.communicate(), timeout=6.0)
+            ver = out_b.decode("utf-8", errors="replace").strip().splitlines()
+            return _done(True, ver[0][:120] if ver else f"{provider} found at {path}")
+        except Exception:
+            return _done(True, f"{provider} found at {path}")
+
+    if provider in _API_LABELS:
+        key = api_key or (_setting(settings, "ai_api_key") if _setting(settings, "ai_provider") == provider else "")
+        url = base_url or (_setting(settings, "ai_base_url") if _setting(settings, "ai_provider") == provider else "") or None
+        try:
+            reply = await call_http_provider(
+                provider, [{"role": "user", "content": "Reply with the single word OK."}],
+                base_url=url, api_key=key or None, model=model or None, timeout=20.0, resolver=resolver, transport=transport,
+            )
+            return _done(True, f"Connected. Reply: {reply.strip()[:60]}")
+        except Exception as exc:
+            msg = str(exc)
+            if key:
+                msg = msg.replace(key, "***")
+            return _done(False, f"{type(exc).__name__}: {msg[:200]}")
+
+    return _done(False, f"Unknown provider: {provider!r}")

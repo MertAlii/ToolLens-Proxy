@@ -7,6 +7,8 @@ import shutil
 import subprocess
 import sys
 
+from toollens.core.subprocess_util import no_window_kwargs
+
 
 def os_notify_disabled() -> bool:
     """Return True if OS notifications are suppressed via TOLLENS_NO_OS_NOTIFY."""
@@ -48,6 +50,7 @@ def send_os_notification(
                 capture_output=True,
                 timeout=timeout_s,
                 check=False,
+                **no_window_kwargs(),
             )
             return res.returncode == 0
 
@@ -61,6 +64,7 @@ def send_os_notification(
                 capture_output=True,
                 timeout=timeout_s,
                 check=False,
+                **no_window_kwargs(),
             )
             return res.returncode == 0
 
@@ -72,6 +76,7 @@ def send_os_notification(
                 capture_output=True,
                 timeout=timeout_s,
                 check=False,
+                **no_window_kwargs(),
             )
             return res.returncode == 0
     except Exception:

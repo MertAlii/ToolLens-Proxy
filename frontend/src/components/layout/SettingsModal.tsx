@@ -1,21 +1,29 @@
 import { useEffect, useState } from "react";
 import { Check, RefreshCw, Sparkles, X } from "lucide-react";
 import { useApp } from "../../lib/theme";
+import { useDataCache } from "../../lib/dataCache";
 import type { AiPolicy, LangOption, ProxyPolicy, ThemeOption } from "../../lib/types";
 import { ToggleSwitch } from "../ui/GlassPrimitives";
+import { ThemePickerCards } from "../ui/ThemePickerCards";
+import { FlagIcon, SUPPORTED_LANGUAGES } from "../ui/FlagIcons";
+import { AiProviderSection } from "../settings/AiProviderSection";
 
 export function SettingsModal() {
   const {
     settings,
+    resolvedLang,
     settingsOpen,
     setSettingsOpen,
     updateSettings,
+    setThemePreview,
+    setLangPreview,
     setShowSplash,
     docker,
     dockerChecking,
     refreshDocker,
     t,
   } = useApp();
+  const { refreshAiProviders } = useDataCache();
 
   const [theme, setTheme] = useState<ThemeOption>(settings.theme);
   const [lang, setLang] = useState<LangOption>(settings.lang);
@@ -42,7 +50,8 @@ export function SettingsModal() {
     setPlaywrightEnabled(Boolean(settings.playwright_enabled));
     setTrayBackground(Boolean(settings.tray_background));
     setSavedNotice(false);
-  }, [settingsOpen, settings]);
+    void refreshAiProviders();
+  }, [settingsOpen, settings, refreshAiProviders]);
 
   if (!settingsOpen) return null;
 
@@ -60,6 +69,7 @@ export function SettingsModal() {
       tray_background: trayBackground,
     });
     setApiKey("");
+    void refreshAiProviders();
     setSavedNotice(true);
     window.setTimeout(() => setSavedNotice(false), 1800);
   };
@@ -80,18 +90,18 @@ export function SettingsModal() {
       aria-modal="true"
       aria-label={t("settings.title")}
     >
-      <div className="glass-modal modal-enter w-full max-w-[560px] max-h-[90vh] flex flex-col overflow-hidden">
+      <div className="glass-modal modal-enter w-full max-w-[620px] max-h-[90vh] flex flex-col overflow-hidden">
         <div
-          className="px-5 py-4 flex items-center justify-between shrink-0"
-          style={{ borderBottom: "1px solid var(--glass-border)" }}
+          className="px-5 py-3.5 flex items-center justify-between shrink-0"
+          style={{ borderBottom: "1px solid var(--hairline)" }}
         >
-          <h2 className="text-base m-0" style={{ fontWeight: 600 }}>
+          <h2 className="text-[15px] m-0" style={{ fontWeight: 600 }}>
             {t("settings.title")}
           </h2>
           <button
             type="button"
             onClick={() => setSettingsOpen(false)}
-            className="btn-secondary !h-8 !w-8 !p-0"
+            className="btn-secondary !h-7 !w-7 !p-0"
             aria-label={t("common.close")}
           >
             <X className="w-4 h-4" />
@@ -99,7 +109,7 @@ export function SettingsModal() {
         </div>
 
         <div className="p-5 overflow-y-auto space-y-5">
-          {/* Appearance & Replay Intro */}
+          {/* Appearance (macOS Visual Desktop Cards) & Flag Language */}
           <section className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs uppercase tracking-wider m-0" style={{ color: "var(--ink-muted)" }}>
@@ -114,147 +124,87 @@ export function SettingsModal() {
                 {t("settings.replayIntro")}
               </button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs mb-1.5" style={{ color: "var(--ink-muted)" }}>
-                  {t("splash.themeLabel")}
-                </label>
-                <select
-                  value={theme}
-                  onChange={(e) => setTheme(e.target.value as ThemeOption)}
-                  className="glass-input !h-9"
-                >
-                  <option value="light">{t("theme.light")}</option>
-                  <option value="dark">{t("theme.dark")}</option>
-                  <option value="system">{t("theme.system")}</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs mb-1.5" style={{ color: "var(--ink-muted)" }}>
-                  {t("splash.langLabel")}
-                </label>
-                <select
-                  value={lang}
-                  onChange={(e) => setLang(e.target.value as LangOption)}
-                  className="glass-input !h-9"
-                >
-                  <option value="tr">{t("lang.tr")}</option>
-                  <option value="en">{t("lang.en")}</option>
-                  <option value="system">{t("lang.system")}</option>
-                </select>
-              </div>
+
+            <ThemePickerCards
+              compact
+              value={theme}
+              onChange={(next) => {
+                setTheme(next);
+                setThemePreview(next);
+              }}
+            />
+
+            <div className="grid grid-cols-3 gap-2">
+              {SUPPORTED_LANGUAGES.map((entry) => {
+                const active = lang === entry.code;
+                return (
+                  <button
+                    key={entry.code}
+                    type="button"
+                    onClick={() => {
+                      setLang(entry.code);
+                      setLangPreview(entry.code);
+                    }}
+                    className="flex items-center justify-center gap-2 py-2 px-2.5 rounded-[10px] text-xs border-0 cursor-pointer"
+                    style={{
+                      background: active ? "var(--accent-soft)" : "var(--chip-bg)",
+                      color: active ? "var(--accent-ink)" : "var(--ink-primary)",
+                      boxShadow: active
+                        ? "inset 0 0 0 1.5px var(--system-blue)"
+                        : "inset 0 0 0 1px var(--hairline)",
+                      fontWeight: active ? 600 : 500,
+                    }}
+                  >
+                    <FlagIcon code={entry.code} size={15} />
+                    <span>{resolvedLang === "tr" ? entry.labelTr : entry.labelEn}</span>
+                  </button>
+                );
+              })}
             </div>
           </section>
 
-          {/* AI Section */}
-          <section
-            className="space-y-3 pt-4"
-            style={{ borderTop: "1px solid var(--glass-border)" }}
-          >
-            <h3 className="text-xs uppercase tracking-wider m-0" style={{ color: "var(--ink-muted)" }}>
-              {t("settings.aiSection")}
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs mb-1.5" style={{ color: "var(--ink-muted)" }}>
-                  AI Policy
-                </label>
-                <select
-                  value={aiPolicy}
-                  onChange={(e) => setAiPolicy(e.target.value as AiPolicy)}
-                  className="glass-input !h-9"
-                >
-                  <option value="balanced">Balanced (Approve Actions)</option>
-                  <option value="read_only">Read-Only</option>
-                  <option value="autonomous">Autonomous</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs mb-1.5" style={{ color: "var(--ink-muted)" }}>
-                  Provider
-                </label>
-                <input
-                  type="text"
-                  value={aiProvider}
-                  onChange={(e) => setAiProvider(e.target.value)}
-                  placeholder="claude / codex / openai / ollama"
-                  className="glass-input !h-9"
-                />
-              </div>
-              <div>
-                <label className="block text-xs mb-1.5" style={{ color: "var(--ink-muted)" }}>
-                  Model
-                </label>
-                <input
-                  type="text"
-                  value={aiModel}
-                  onChange={(e) => setAiModel(e.target.value)}
-                  placeholder="gpt-4.1-mini / claude-sonnet-4"
-                  className="glass-input !h-9"
-                />
-              </div>
-              <div>
-                <label className="block text-xs mb-1.5" style={{ color: "var(--ink-muted)" }}>
-                  Base URL
-                </label>
-                <input
-                  type="text"
-                  value={aiBaseUrl}
-                  onChange={(e) => setAiBaseUrl(e.target.value)}
-                  placeholder="https://api.openai.com/v1"
-                  className="glass-input !h-9"
-                />
-              </div>
-            </div>
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs" style={{ color: "var(--ink-muted)" }}>
-                  {t("settings.apiKey")}
-                </label>
-                {settings.has_api_key && (
-                  <span
-                    className="glass-pill text-[11px]"
-                    style={{ background: "var(--safe-bg)", color: "var(--safe)" }}
-                  >
-                    {t("settings.apiKeySet")}
-                  </span>
-                )}
-              </div>
-              <input
-                type="password"
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                placeholder="sk-..."
-                className="glass-input !h-9"
-                autoComplete="off"
-              />
-            </div>
-          </section>
+          {/* Rich AI Provider Selector (Local CLI | Ollama | API) */}
+          <AiProviderSection
+            aiPolicy={aiPolicy}
+            setAiPolicy={setAiPolicy}
+            aiProvider={aiProvider}
+            setAiProvider={setAiProvider}
+            aiModel={aiModel}
+            setAiModel={setAiModel}
+            aiBaseUrl={aiBaseUrl}
+            setAiBaseUrl={setAiBaseUrl}
+            apiKey={apiKey}
+            setApiKey={setApiKey}
+            hasApiKey={Boolean(settings.has_api_key)}
+          />
 
           {/* Guard, Docker, Playwright & Tray */}
           <section
             className="space-y-3 pt-4"
-            style={{ borderTop: "1px solid var(--glass-border)" }}
+            style={{ borderTop: "1px solid var(--hairline)" }}
           >
             <h3 className="text-xs uppercase tracking-wider m-0" style={{ color: "var(--ink-muted)" }}>
               {t("settings.guardSection")}
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
               <div>
-                <label className="block text-xs mb-1.5" style={{ color: "var(--ink-muted)" }}>
+                <label className="block text-[11px] mb-1" style={{ color: "var(--ink-muted)" }}>
                   {t("guard.policy")}
                 </label>
                 <select
                   value={proxyPolicy}
                   onChange={(e) => setProxyPolicy(e.target.value as ProxyPolicy)}
-                  className="glass-input !h-9"
+                  className="glass-input !h-8 !text-xs"
                 >
                   <option value="enforce">Enforce</option>
                   <option value="audit">Audit</option>
                   <option value="strict">Strict</option>
                 </select>
               </div>
-              <div className="flex items-center justify-between gap-2 rounded-[14px] px-3 h-9" style={{ background: "var(--bg-subtle)", boxShadow: "inset 0 0 0 1px var(--glass-border)" }}>
+              <div
+                className="flex items-center justify-between gap-2 rounded-[10px] px-3 h-8"
+                style={{ background: "var(--bg-subtle)", boxShadow: "inset 0 0 0 1px var(--hairline)" }}
+              >
                 <span className="text-xs truncate">
                   Docker: {docker?.available ? t("topbar.dockerReady") : t("topbar.dockerOff")}
                 </span>
@@ -270,10 +220,10 @@ export function SettingsModal() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between py-1.5">
+            <div className="flex items-center justify-between py-1">
               <div>
-                <div className="text-xs" style={{ fontWeight: 550 }}>Playwright Web Research</div>
-                <div className="text-[11.5px]" style={{ color: "var(--ink-muted)" }}>
+                <div className="text-xs" style={{ fontWeight: 500 }}>Playwright Web Research</div>
+                <div className="text-[11px]" style={{ color: "var(--ink-muted)" }}>
                   Headless browser fallback for JS-rendered MCP docs
                 </div>
               </div>
@@ -284,10 +234,10 @@ export function SettingsModal() {
               />
             </div>
 
-            <div className="flex items-center justify-between py-1.5">
+            <div className="flex items-center justify-between py-1">
               <div>
-                <div className="text-xs" style={{ fontWeight: 550 }}>System Tray Background Mode</div>
-                <div className="text-[11.5px]" style={{ color: "var(--ink-muted)" }}>
+                <div className="text-xs" style={{ fontWeight: 500 }}>System Tray Background Mode</div>
+                <div className="text-[11px]" style={{ color: "var(--ink-muted)" }}>
                   Keep Live Guard active when closing the desktop window
                 </div>
               </div>
@@ -301,8 +251,8 @@ export function SettingsModal() {
         </div>
 
         <div
-          className="px-5 py-3.5 flex items-center justify-between shrink-0"
-          style={{ borderTop: "1px solid var(--glass-border)" }}
+          className="px-5 py-3 flex items-center justify-between shrink-0"
+          style={{ borderTop: "1px solid var(--hairline)" }}
         >
           <span className="text-xs" style={{ color: "var(--safe)" }}>
             {savedNotice ? (
@@ -315,11 +265,7 @@ export function SettingsModal() {
             )}
           </span>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(false)}
-              className="btn-secondary"
-            >
+            <button type="button" onClick={() => setSettingsOpen(false)} className="btn-secondary">
               {t("common.close")}
             </button>
             <button type="button" onClick={() => void handleSave()} className="btn-primary">

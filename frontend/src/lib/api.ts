@@ -1,6 +1,7 @@
 import type {
-  AiChatEvent,
   AiProviderInfo,
+  AiTestResult,
+  BackendLogEntry,
   BenchmarkRunPayload,
   BenchmarkStatusResponse,
   DockerStatus,
@@ -17,6 +18,7 @@ import type {
   SkillDiscoverResponse,
   SkillFinding,
   SystemSettings,
+  TerminalRunResult,
   Verdict,
 } from "./types";
 
@@ -41,9 +43,7 @@ export function getIpcToken(): string | null {
 export function authHeaders(extra?: Record<string, string>): Record<string, string> {
   const headers: Record<string, string> = { ...(extra ?? {}) };
   const token = getIpcToken();
-  if (token) {
-    headers["X-ToolLens-Token"] = token;
-  }
+  if (token) headers["X-ToolLens-Token"] = token;
   return headers;
 }
 
@@ -71,6 +71,10 @@ async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> 
 
 interface RawSkillApiResponse {
   files_scanned?: number;
+  cached_count?: number;
+  rescanned_count?: number;
+  scanned_at?: string;
+  items?: Array<Partial<SkillArtifactItem>>;
   discovered_paths?: string[];
   grouped?: Record<string, Record<string, string[]>>;
   skill_findings?: SkillFinding[];
@@ -85,63 +89,93 @@ function verdictFromFindings(findings: SkillFinding[]): Verdict {
 }
 
 function normalizeSkillResponse(raw: RawSkillApiResponse): SkillDiscoverResponse {
-  const allFindings = [...(raw.skill_findings ?? []), ...(raw.findings ?? [])];
-  const byPath = new Map<string, SkillFinding[]>();
-  for (const f of allFindings) {
-    const key = (f.skill_path || f.location || "").toLowerCase();
-    if (!key) continue;
-    const arr = byPath.get(key) ?? [];
-    arr.push(f);
-    byPath.set(key, arr);
-  }
-
   const items: SkillArtifactItem[] = [];
-  const seen = new Set<string>();
-  const grouped = raw.grouped ?? {};
-  for (const [client, kinds] of Object.entries(grouped)) {
-    for (const [kind, paths] of Object.entries(kinds)) {
-      for (const p of paths) {
-        const key = p.toLowerCase();
-        if (seen.has(key)) continue;
-        seen.add(key);
-        const matched = byPath.get(key) ?? [];
-        const name = p.split(/[\\/]/).filter(Boolean).slice(-2).join("/") || p;
-        items.push({
-          id: `${client}:${kind}:${p}`,
-          client,
-          kind,
-          name,
-          path: p,
-          verdict: verdictFromFindings(matched),
-          findings: matched,
-        });
+  if (Array.isArray(raw.items) && raw.items.length > 0) {
+    for (const it of raw.items) {
+      const p = String(it.path || "");
+      const findings = Array.isArray(it.findings) ? it.findings : [];
+      const verdict = (it.verdict as Verdict) || verdictFromFindings(findings);
+      items.push({
+        id: it.id || `${it.client || "custom"}:${it.kind || "skill"}:${p}`,
+        client: it.client || "custom",
+        kind: it.kind || "skill",
+        name: it.name || p.split(/[\\/]/).filter(Boolean).slice(-2).join("/") || p,
+        path: p,
+        verdict,
+        risk_level: it.risk_level || (verdict === "safe" ? "safe" : verdict),
+        cached: Boolean(it.cached),
+        scanned_at: it.scanned_at || raw.scanned_at,
+        findings,
+      });
+    }
+  } else {
+    const allFindings = [...(raw.skill_findings ?? []), ...(raw.findings ?? [])];
+    const byPath = new Map<string, SkillFinding[]>();
+    for (const f of allFindings) {
+      const key = (f.skill_path || f.location || "").toLowerCase();
+      if (!key) continue;
+      const arr = byPath.get(key) ?? [];
+      arr.push(f);
+      byPath.set(key, arr);
+    }
+    const seen = new Set<string>();
+    for (const [client, kinds] of Object.entries(raw.grouped ?? {})) {
+      for (const [kind, paths] of Object.entries(kinds)) {
+        for (const p of paths) {
+          const key = p.toLowerCase();
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const matched = byPath.get(key) ?? [];
+          const verdict = verdictFromFindings(matched);
+          items.push({
+            id: `${client}:${kind}:${p}`,
+            client,
+            kind,
+            name: p.split(/[\\/]/).filter(Boolean).slice(-2).join("/") || p,
+            path: p,
+            verdict,
+            risk_level: verdict === "safe" ? "safe" : verdict,
+            cached: false,
+            scanned_at: raw.scanned_at,
+            findings: matched,
+          });
+        }
       }
+    }
+    for (const [key, list] of byPath.entries()) {
+      if (seen.has(key)) continue;
+      const first = list[0];
+      const p = first.skill_path || first.location || key;
+      const verdict = verdictFromFindings(list);
+      items.push({
+        id: `finding:${p}`,
+        client: first.client || "custom",
+        kind: first.kind || "skill",
+        name: p.split(/[\\/]/).filter(Boolean).slice(-2).join("/") || p,
+        path: p,
+        verdict,
+        risk_level: verdict,
+        cached: false,
+        scanned_at: raw.scanned_at,
+        findings: list,
+      });
     }
   }
 
-  for (const [key, list] of byPath.entries()) {
-    if (seen.has(key)) continue;
-    const first = list[0];
-    const p = first.skill_path || first.location || key;
-    items.push({
-      id: `finding:${p}`,
-      client: first.client || "custom",
-      kind: first.kind || "skill",
-      name: p.split(/[\\/]/).filter(Boolean).slice(-2).join("/") || p,
-      path: p,
-      verdict: verdictFromFindings(list),
-      findings: list,
-    });
-  }
-
-  const counts = {
-    total: items.length,
-    plugins: items.filter((i) => i.kind === "plugin").length,
-    skills: items.filter((i) => i.kind === "skill").length,
-    hooks: items.filter((i) => i.kind === "hook").length,
-    rules: items.filter((i) => i.kind === "rule").length,
+  return {
+    files_scanned: raw.files_scanned ?? items.length,
+    cached_count: raw.cached_count ?? items.filter((i) => i.cached).length,
+    rescanned_count: raw.rescanned_count ?? items.filter((i) => !i.cached).length,
+    scanned_at: raw.scanned_at || new Date().toISOString(),
+    items,
+    counts: {
+      total: items.length,
+      plugins: items.filter((i) => i.kind === "plugin").length,
+      skills: items.filter((i) => i.kind === "skill").length,
+      hooks: items.filter((i) => i.kind === "hook").length,
+      rules: items.filter((i) => i.kind === "rule").length,
+    },
   };
-  return { files_scanned: raw.files_scanned ?? items.length, items, counts };
 }
 
 function enrichGuardClients(raw: {
@@ -176,6 +210,14 @@ function enrichGuardClients(raw: {
   return { clients, findings };
 }
 
+function normalizeProvider(p: AiProviderInfo): AiProviderInfo {
+  const n = p.name.toLowerCase();
+  const category =
+    p.category ||
+    (n === "ollama" ? "ollama" : p.kind === "cli" ? "cli" : "api");
+  return { ...p, category };
+}
+
 export const api = {
   health: () => requestJson<{ status: string; version?: string }>("/api/system/health"),
   dockerStatus: (refresh = false) =>
@@ -185,6 +227,15 @@ export const api = {
     requestJson<SystemSettings>("/api/system/settings", {
       method: "PUT",
       body: JSON.stringify(patch),
+    }),
+  getSystemLogs: async (limit = 200): Promise<BackendLogEntry[]> => {
+    const res = await requestJson<{ logs?: BackendLogEntry[] }>(`/api/system/logs?limit=${limit}`);
+    return res.logs ?? [];
+  },
+  runTerminalCommand: (command: string) =>
+    requestJson<TerminalRunResult>("/api/system/terminal/run", {
+      method: "POST",
+      body: JSON.stringify({ command }),
     }),
 
   localClients: () => requestJson<LocalClientsResponse>("/api/clients/local"),
@@ -254,8 +305,12 @@ export const api = {
     }),
   runLiveTest: () => requestJson<LiveTestResponse>("/api/guard/live-test", { method: "POST" }),
 
-  discoverSkills: async (): Promise<SkillDiscoverResponse> => {
-    const raw = await requestJson<RawSkillApiResponse>("/api/skills/discover");
+  discoverSkills: async (opts?: { refresh?: boolean; force?: boolean }): Promise<SkillDiscoverResponse> => {
+    const qs = new URLSearchParams();
+    if (opts?.refresh) qs.set("refresh", "true");
+    if (opts?.force) qs.set("force", "true");
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    const raw = await requestJson<RawSkillApiResponse>(`/api/skills/discover${suffix}`);
     return normalizeSkillResponse(raw);
   },
   scanSkillPath: async (path: string): Promise<SkillDiscoverResponse> => {
@@ -285,8 +340,19 @@ export const api = {
     const raw = await requestJson<{ providers?: AiProviderInfo[] } | AiProviderInfo[]>(
       "/api/ai/providers",
     );
-    return Array.isArray(raw) ? raw : raw.providers ?? [];
+    const list = Array.isArray(raw) ? raw : raw.providers ?? [];
+    return list.map(normalizeProvider);
   },
+  aiTest: (payload: {
+    provider: string;
+    model?: string;
+    base_url?: string;
+    api_key?: string;
+  }) =>
+    requestJson<AiTestResult>("/api/ai/test", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   aiConfirm: (approvalId: string, approved: boolean) =>
     requestJson<{ reply?: string; thoughts?: string[]; tool_records?: Array<Record<string, unknown>> }>(
       "/api/ai/confirm",
@@ -297,94 +363,4 @@ export const api = {
     ),
 };
 
-export async function streamAiChat(
-  payload: {
-    prompt: string;
-    provider?: string;
-    page_context?: string;
-    target?: string;
-    lang?: string;
-  },
-  onEvent: (event: AiChatEvent) => void,
-  signal?: AbortSignal,
-): Promise<void> {
-  const res = await fetch("/api/ai/chat", {
-    method: "POST",
-    headers: authHeaders({
-      "Content-Type": "application/json",
-      Accept: "text/event-stream, application/json",
-    }),
-    body: JSON.stringify({ ...payload, stream: true }),
-    signal,
-  });
-
-  if (!res.ok) {
-    const txt = await res.text().catch(() => "");
-    throw new Error(txt || `AI chat failed (${res.status})`);
-  }
-
-  const ctype = res.headers.get("content-type") || "";
-  if (ctype.includes("application/json")) {
-    const data = await res.json();
-    for (const th of data.thoughts ?? []) {
-      onEvent({ type: "thought", text: String(th) });
-    }
-    if (data.reply) onEvent({ type: "text", text: String(data.reply) });
-    if (data.pending_approval) {
-      onEvent({ type: "approval_required", ...data.pending_approval });
-    }
-    onEvent({ type: "done" });
-    return;
-  }
-
-  const reader = res.body?.getReader();
-  if (!reader) return;
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let currentEvent = "message";
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split(/\r?\n/);
-    buffer = lines.pop() ?? "";
-
-    for (const rawLine of lines) {
-      const line = rawLine.trim();
-      if (!line) {
-        currentEvent = "message";
-        continue;
-      }
-      if (line.startsWith("event:")) {
-        currentEvent = line.slice(6).trim();
-        continue;
-      }
-      if (line.startsWith("data:")) {
-        const dataStr = line.slice(5).trim();
-        if (!dataStr || dataStr === "[DONE]") {
-          onEvent({ type: "done" });
-          continue;
-        }
-        try {
-          const parsed = JSON.parse(dataStr);
-          const evType = (parsed.type || currentEvent) as AiChatEvent["type"];
-          onEvent({
-            ...parsed,
-            type:
-              evType === "thought" ||
-              evType === "text" ||
-              evType === "tool_result" ||
-              evType === "approval_required" ||
-              evType === "done" ||
-              evType === "error"
-                ? evType
-                : "text",
-          });
-        } catch {
-          onEvent({ type: "text", text: dataStr });
-        }
-      }
-    }
-  }
-}
+export { streamAiChat } from "./aiStream";

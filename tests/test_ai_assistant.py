@@ -238,6 +238,8 @@ async def test_assistant_search_docs_normal_and_ssrf_blocked(tmp_path: Path) -> 
 def test_cli_ai_chat_and_bench_commands(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TOOLLENS_HOME", str(tmp_path / ".toollens"))
     monkeypatch.setattr("shutil.which", lambda _name: None)
+    monkeypatch.setattr("toollens.ai.discovery.find_cli_binary", lambda *_a, **_k: None)
+    monkeypatch.setattr("toollens.ai.discovery.probe_ollama_daemon", lambda *_a, **_k: (False, []))
     for key in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "TOOLLENS_CUSTOM_OPENAI_URL", "OPENAI_BASE_URL"):
         monkeypatch.delenv(key, raising=False)
     runner = CliRunner()
@@ -255,3 +257,128 @@ def test_cli_ai_chat_and_bench_commands(tmp_path: Path, monkeypatch: pytest.Monk
     for web_cmd in ("serve", "ui"):
         r_p = runner.invoke(app, [web_cmd, "--help"])
         assert r_p.exit_code == 0
+
+
+# ---------------------------------------------------------------------------
+# v1.1: real CLI / Ollama / Cloud API discovery, settings wiring, and /api/ai/test
+# ---------------------------------------------------------------------------
+
+
+def _run_loopback_ollama(models: list[str]) -> tuple[Any, int]:
+    """Start a tiny loopback HTTP server emulating Ollama /api/tags and /api/chat."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    class _Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_a: Any) -> None:  # silence
+            return
+
+        def _send(self, payload: dict[str, Any]) -> None:
+            raw = json.dumps(payload).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self) -> None:
+            self._send({"models": [{"name": m} for m in models]})
+
+        def do_POST(self) -> None:
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))) or b"{}")
+            self._send({"message": {"role": "assistant", "content": f"ollama:{body.get('model')}:{len(body.get('messages', []))}"}})
+
+    server = HTTPServer(("127.0.0.1", 0), _Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, server.server_address[1]
+
+
+def test_find_cli_binary_common_windows_dirs_and_discovery_categories(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from toollens.ai.discovery import find_cli_binary
+
+    npm_dir = tmp_path / "appdata" / "npm"
+    npm_dir.mkdir(parents=True)
+    (npm_dir / "tlfakecli.cmd").write_text("@echo off\n", encoding="utf-8")
+    (npm_dir / "tlfakecli").write_text("#!/bin/sh\n", encoding="utf-8")
+    found = find_cli_binary("tlfakecli", {"APPDATA": str(tmp_path / "appdata"), "USERPROFILE": str(tmp_path), "HOME": str(tmp_path)})
+    assert found is not None and Path(found).parent == npm_dir
+    assert find_cli_binary("tlfakecli-missing", {"APPDATA": str(tmp_path / "appdata"), "HOME": str(tmp_path)}) is None
+
+    monkeypatch.setattr("toollens.ai.discovery.probe_ollama_daemon", lambda *_a, **_k: (True, ["llama3.2:3b", "qwen2.5:7b"]))
+    settings = SimpleNamespace(ai_provider="anthropic", ai_api_key="sk-ant-saved", ai_base_url="", ai_model="claude-x")
+    provs = {p.name: p for p in discover_providers(env={}, settings=settings)}
+    assert provs["ollama"].category == "ollama" and provs["ollama"].daemon_running is True
+    assert provs["ollama"].models == ["llama3.2:3b", "qwen2.5:7b"] and provs["ollama"].available is True
+    assert provs["anthropic"].category == "api" and provs["anthropic"].available is True and provs["anthropic"].model == "claude-x"
+    assert provs["openai"].available is False
+    for cli in ("agy", "claude", "codex", "gemini"):
+        assert provs[cli].category == "cli" and provs[cli].label
+
+    custom = SimpleNamespace(ai_provider="custom_openai", ai_api_key="", ai_base_url="https://llm.example.org/v1", ai_model="")
+    assert {p.name: p for p in discover_providers(env={}, settings=custom)}["custom_openai"].available is True
+
+
+async def test_ollama_daemon_probe_chat_and_check_provider(monkeypatch: pytest.MonkeyPatch) -> None:
+    from toollens.ai.discovery import call_ollama, check_provider, probe_ollama_daemon
+
+    server, port = _run_loopback_ollama(["llama3.2:3b", "mistral:7b"])
+    try:
+        host = f"http://127.0.0.1:{port}"
+        running, tags = probe_ollama_daemon(host)
+        assert running is True and tags == ["llama3.2:3b", "mistral:7b"]
+        assert probe_ollama_daemon("http://127.0.0.1:1")[0] is False
+
+        reply = await call_ollama([{"role": "user", "content": "hi"}], model="mistral:7b", host=host, system_prompt="sys")
+        assert reply == "ollama:mistral:7b:2"
+
+        res = await check_provider("ollama", base_url=host)
+        assert res["ok"] is True and res["models"] == ["llama3.2:3b", "mistral:7b"] and res["latency_ms"] >= 0
+    finally:
+        server.shutdown()
+
+    assert (await check_provider("not-a-provider"))["ok"] is False
+
+
+async def test_check_provider_api_uses_ssrf_safe_client_and_never_echoes_key() -> None:
+    from toollens.ai.discovery import check_provider
+
+    def _ok(request: httpx.Request) -> httpx.Response:
+        assert request.headers["authorization"] == "Bearer sk-test-123456"
+        return httpx.Response(200, json={"choices": [{"message": {"content": "OK"}}]})
+
+    ok = await check_provider(
+        "openai", api_key="sk-test-123456", resolver=_public_resolver, transport=httpx.MockTransport(_ok)
+    )
+    assert ok["ok"] is True and "OK" in ok["message"]
+
+    def _denied(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, json={"error": "bad key sk-test-123456"})
+
+    bad = await check_provider(
+        "openai", api_key="sk-test-123456", resolver=_public_resolver, transport=httpx.MockTransport(_denied)
+    )
+    assert bad["ok"] is False and "sk-test-123456" not in bad["message"]
+
+    ssrf = await check_provider("custom_openai", base_url="http://169.254.169.254/v1", api_key="k")
+    assert ssrf["ok"] is False
+
+
+async def test_assistant_passes_saved_settings_key_model_and_base_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    monkeypatch.setattr("toollens.ai.discovery.probe_ollama_daemon", lambda *_a, **_k: (False, []))
+    seen: dict[str, Any] = {}
+
+    async def _fake_invoke(provider: str, messages: Any, **kwargs: Any) -> str:
+        seen.update(provider=provider, **kwargs)
+        return "<thought>t</thought>Merhaba"
+
+    monkeypatch.setattr("toollens.ai.assistant.invoke_provider", _fake_invoke)
+    settings = SimpleNamespace(ai_provider="openai", ai_api_key="sk-saved-key", ai_model="gpt-saved", ai_base_url="")
+    assistant = AiAssistant(settings=settings)
+    assert assistant.provider == "openai"
+    res = await assistant.ask("selam")
+    assert res.reply_text == "Merhaba"
+    assert seen["provider"] == "openai" and seen["api_key"] == "sk-saved-key" and seen["model"] == "gpt-saved"

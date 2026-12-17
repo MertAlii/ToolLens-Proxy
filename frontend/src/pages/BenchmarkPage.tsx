@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   BarChart3,
   Check,
@@ -11,10 +11,8 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useApp } from "../lib/theme";
-import type {
-  BenchmarkDatasetMeta,
-  BenchmarkStatusResponse,
-} from "../lib/types";
+import { useDataCache } from "../lib/dataCache";
+import type { BenchmarkDatasetMeta } from "../lib/types";
 import { VerdictBadge } from "../components/ui/GlassPrimitives";
 
 function pct(v?: number): string {
@@ -29,25 +27,12 @@ function ciText(ci?: [number, number]): string {
 
 export function BenchmarkPage() {
   const { t } = useApp();
-  const [data, setData] = useState<BenchmarkStatusResponse | null>(null);
+  const { benchmarkStatus: data, setBenchmarkStatus: setData } = useDataCache();
   const [syncing, setSyncing] = useState(false);
   const [running, setRunning] = useState(false);
   const [copiedFmt, setCopiedFmt] = useState<string | null>(null);
   const [datasetFilter, setDatasetFilter] = useState("all");
   const [error, setError] = useState<string | null>(null);
-
-  const loadStatus = useCallback(async () => {
-    try {
-      const res = await api.benchmarkStatus();
-      setData(res);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadStatus();
-  }, [loadStatus]);
 
   const handleSync = async () => {
     setSyncing(true);
@@ -118,18 +103,17 @@ export function BenchmarkPage() {
   }, [latest, datasetFilter]);
 
   return (
-    <div className="space-y-5">
-      {/* Header + Sync/Run Controls */}
-      <section className="glass-card p-5 sm:p-6 bento-enter" style={{ ["--stagger" as string]: 0 }}>
+    <div className="space-y-4">
+      <section className="glass-card p-5 bento-enter" style={{ ["--stagger" as string]: 0 }}>
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
-              <BarChart3 className="w-5 h-5" style={{ color: "var(--accent)" }} />
-              <h1 className="text-xl sm:text-2xl m-0" style={{ fontWeight: 600 }}>
+              <BarChart3 className="w-5 h-5" style={{ color: "var(--system-blue)" }} />
+              <h2 className="text-lg m-0" style={{ fontWeight: 600 }}>
                 {t("bench.title")}
-              </h1>
+              </h2>
             </div>
-            <p className="text-xs sm:text-sm m-0 mt-1" style={{ color: "var(--ink-muted)" }}>
+            <p className="text-xs m-0 mt-1" style={{ color: "var(--ink-muted)" }}>
               {t("bench.subtitle")}
             </p>
           </div>
@@ -157,7 +141,7 @@ export function BenchmarkPage() {
 
         {error && (
           <div
-            className="mt-3 rounded-[14px] p-3 text-xs"
+            className="mt-3 rounded-[12px] p-3 text-xs"
             style={{ background: "var(--critical-bg)", color: "var(--critical)" }}
           >
             {error}
@@ -165,8 +149,7 @@ export function BenchmarkPage() {
         )}
       </section>
 
-      {/* 4 External Dataset Cards with Commit SHAs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         {datasets.map((ds, idx) => (
           <article
             key={ds.id}
@@ -188,9 +171,9 @@ export function BenchmarkPage() {
                   {ds.case_count ?? 0} cases
                 </span>
               </div>
-              <h2 className="text-sm m-0" style={{ fontWeight: 600 }}>
+              <h3 className="text-sm m-0" style={{ fontWeight: 600 }}>
                 {ds.label}
-              </h2>
+              </h3>
             </div>
 
             <div className="flex items-center justify-between gap-2 text-[11px] mono-num" style={{ color: "var(--ink-muted)" }}>
@@ -204,24 +187,20 @@ export function BenchmarkPage() {
         ))}
       </div>
 
-      {/* MetricsBar (Precision, Recall, F1, FPR + 95% Clopper-Pearson CI) */}
       {metrics ? (
         <>
           <section className="glass-card p-5 bento-enter space-y-4" style={{ ["--stagger" as string]: 5 }}>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               {[
                 { label: t("bench.precision"), value: pct(metrics.precision), ci: ciText(metrics.precision_ci), color: "var(--safe)" },
-                { label: t("bench.recall"), value: pct(metrics.recall), ci: ciText(metrics.recall_ci), color: "var(--accent)" },
+                { label: t("bench.recall"), value: pct(metrics.recall), ci: ciText(metrics.recall_ci), color: "var(--system-blue)" },
                 { label: t("bench.f1"), value: pct(metrics.f1), ci: `TP=${metrics.tp} FP=${metrics.fp} TN=${metrics.tn} FN=${metrics.fn}`, color: "var(--ink-strong)" },
                 { label: t("bench.fpr"), value: pct(metrics.fpr), ci: ciText(metrics.fpr_ci), color: metrics.fpr === 0 ? "var(--safe)" : "var(--high)" },
               ].map((m) => (
                 <div
                   key={m.label}
-                  className="rounded-[16px] p-4"
-                  style={{
-                    background: "var(--bg-subtle)",
-                    boxShadow: "inset 0 0 0 1px var(--glass-border)",
-                  }}
+                  className="rounded-[12px] p-3.5"
+                  style={{ background: "var(--bg-subtle)", boxShadow: "inset 0 0 0 1px var(--hairline)" }}
                 >
                   <div className="text-xs" style={{ color: "var(--ink-muted)" }}>
                     {m.label}
@@ -236,10 +215,9 @@ export function BenchmarkPage() {
               ))}
             </div>
 
-            {/* ExportBar (1-click LaTeX / Markdown / CSV copy & download) */}
             <div
               className="pt-3.5 flex flex-wrap items-center justify-between gap-2"
-              style={{ borderTop: "1px solid var(--glass-border)" }}
+              style={{ borderTop: "1px solid var(--hairline)" }}
             >
               <span className="text-xs mono-num" style={{ color: "var(--ink-muted)" }}>
                 {latest?.threshold_rule || "verdict != safe (score >= 10.0)"}
@@ -250,7 +228,7 @@ export function BenchmarkPage() {
                     <button
                       type="button"
                       onClick={() => void handleExport(fmt, "copy")}
-                      className="btn-secondary !h-8 !px-2.5 !text-xs uppercase"
+                      className="btn-secondary !h-7 !px-2.5 !text-xs uppercase"
                     >
                       {copiedFmt === fmt ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                       {fmt}
@@ -258,7 +236,7 @@ export function BenchmarkPage() {
                     <button
                       type="button"
                       onClick={() => void handleExport(fmt, "download")}
-                      className="btn-secondary !h-8 !w-8 !p-0"
+                      className="btn-secondary !h-7 !w-7 !p-0"
                       aria-label={`Download ${fmt}`}
                     >
                       <Download className="w-3.5 h-3.5" />
@@ -269,12 +247,11 @@ export function BenchmarkPage() {
             </div>
           </section>
 
-          {/* CaseTable */}
           <section className="glass-card p-5 bento-enter" style={{ ["--stagger" as string]: 6 }}>
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
-              <h2 className="text-[15px] m-0" style={{ fontWeight: 600 }}>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h3 className="text-[15px] m-0" style={{ fontWeight: 600 }}>
                 {t("bench.cases")} ({cases.length})
-              </h2>
+              </h3>
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
@@ -307,7 +284,7 @@ export function BenchmarkPage() {
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr style={{ borderBottom: "1px solid var(--glass-border)", color: "var(--ink-muted)" }}>
+                  <tr style={{ borderBottom: "1px solid var(--hairline)", color: "var(--ink-muted)" }}>
                     <th className="py-2 pr-3 font-medium">Case</th>
                     <th className="py-2 px-2 font-medium">Lang</th>
                     <th className="py-2 px-2 font-medium">Outcome</th>
@@ -320,12 +297,9 @@ export function BenchmarkPage() {
                   {cases.map((c) => {
                     const ok = c.outcome === "TP" || c.outcome === "TN";
                     return (
-                      <tr
-                        key={c.case_id}
-                        style={{ borderBottom: "1px solid var(--glass-border)" }}
-                      >
+                      <tr key={c.case_id} style={{ borderBottom: "1px solid var(--hairline)" }}>
                         <td className="py-2.5 pr-3">
-                          <div className="mono-num" style={{ fontWeight: 550 }}>
+                          <div className="mono-num" style={{ fontWeight: 500 }}>
                             {c.case_id}
                           </div>
                           {c.rule_ids.length > 0 && (

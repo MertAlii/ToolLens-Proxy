@@ -14,6 +14,7 @@ from typing import Any, Literal
 import httpx
 
 from toollens.core.ssrf import ResolverFn, safe_fetch, safe_http_client, validate_url
+from toollens.core.subprocess_util import no_window_kwargs
 
 LOCAL_CLI_NAMES = ("agy", "codex", "claude", "gemini", "ollama")
 
@@ -44,6 +45,11 @@ class ProviderInfo:
     target: str = ""
     model: str = ""
     details: str = ""
+    category: str = ""  # "cli" | "ollama" | "api"
+    label: str = ""
+    binary_path: str = ""
+    daemon_running: bool = False
+    models: list[str] = field(default_factory=list)
 
 
 class StreamTagParser:
@@ -192,65 +198,16 @@ def merge_consecutive_tool_messages(messages: Sequence[Mapping[str, Any]]) -> li
     return merged
 
 
-def discover_providers(env: Mapping[str, str] | None = None) -> list[ProviderInfo]:
-    """Detect available local CLI providers (5) and BYOK HTTP providers (4)."""
-    active_env = env if env is not None else os.environ
-    providers: list[ProviderInfo] = []
+def discover_providers(
+    env: Mapping[str, str] | None = None,
+    settings: Any = None,
+    *,
+    probe_daemon: bool = True,
+) -> list[ProviderInfo]:
+    """Detect local CLIs, Ollama (live daemon + models), and API providers (env + saved settings)."""
+    from toollens.ai.discovery import discover_all_providers
 
-    for cli in LOCAL_CLI_NAMES:
-        resolved = shutil.which(cli)
-        providers.append(
-            ProviderInfo(
-                name=cli,
-                kind="cli",
-                available=bool(resolved),
-                target=resolved or cli,
-                details="local CLI" if resolved else "not found on PATH",
-            )
-        )
-
-    openai_key = (active_env.get("OPENAI_API_KEY") or "").strip()
-    providers.append(
-        ProviderInfo(
-            name="openai",
-            kind="http",
-            available=bool(openai_key),
-            target="https://api.openai.com/v1/chat/completions",
-            model=active_env.get("TOOLLENS_OPENAI_MODEL", "gpt-4o-mini"),
-        )
-    )
-    anth_key = (active_env.get("ANTHROPIC_API_KEY") or "").strip()
-    providers.append(
-        ProviderInfo(
-            name="anthropic",
-            kind="http",
-            available=bool(anth_key),
-            target="https://api.anthropic.com/v1/messages",
-            model=active_env.get("TOOLLENS_ANTHROPIC_MODEL", "claude-3-5-sonnet-latest"),
-        )
-    )
-    gem_key = (active_env.get("GEMINI_API_KEY") or active_env.get("GOOGLE_API_KEY") or "").strip()
-    gem_model = active_env.get("TOOLLENS_GEMINI_MODEL", "gemini-2.5-flash")
-    providers.append(
-        ProviderInfo(
-            name="gemini_api",
-            kind="http",
-            available=bool(gem_key),
-            target=f"https://generativelanguage.googleapis.com/v1beta/models/{gem_model}:generateContent",
-            model=gem_model,
-        )
-    )
-    custom_url = (active_env.get("TOOLLENS_CUSTOM_OPENAI_URL") or active_env.get("OPENAI_BASE_URL") or "").strip()
-    providers.append(
-        ProviderInfo(
-            name="custom_openai",
-            kind="http",
-            available=bool(custom_url),
-            target=custom_url,
-            model=active_env.get("TOOLLENS_CUSTOM_MODEL", "gpt-4o-mini"),
-        )
-    )
-    return providers
+    return discover_all_providers(env, settings, probe_daemon=probe_daemon)
 
 
 async def _drain_stream(stream: asyncio.StreamReader | None, sink: list[bytes]) -> None:
@@ -284,6 +241,7 @@ async def run_cli_provider(
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
+        **no_window_kwargs(),
         env=proc_env,
     )
     stderr_chunks: list[bytes] = []
@@ -419,11 +377,19 @@ async def invoke_provider(
     *,
     system_prompt: str = "",
     base_url: str | None = None,
+    api_key: str | None = None,
+    model: str | None = None,
     resolver: ResolverFn | None = None,
     transport: httpx.BaseTransport | None = None,
     timeout: float = 45.0,
 ) -> str:
-    """Invoke either a local CLI provider (via stdin) or an SSRF-safe HTTP provider."""
+    """Invoke a local CLI (stdin), Ollama (/api/chat), or an SSRF-safe HTTP provider."""
+    if provider == "ollama":
+        from toollens.ai.discovery import call_ollama
+
+        return await call_ollama(
+            messages, model=model, host=base_url, system_prompt=system_prompt, timeout=max(timeout, 120.0), resolver=resolver
+        )
     if provider in LOCAL_CLI_NAMES:
         lines = [f"[SYSTEM]\n{system_prompt}"] if system_prompt else []
         for m in messages:
@@ -434,6 +400,8 @@ async def invoke_provider(
         messages,
         system_prompt=system_prompt,
         base_url=base_url,
+        api_key=api_key,
+        model=model,
         resolver=resolver,
         transport=transport,
         timeout=timeout,

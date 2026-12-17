@@ -12,6 +12,7 @@ from typing import Literal
 from urllib.parse import urlparse
 
 from toollens.core.ssrf import ResolverFn, SSRFError, validate_url
+from toollens.core.subprocess_util import no_window_kwargs
 
 TargetType = Literal["github_url", "http_url", "stdio_cmd", "directory"]
 
@@ -173,6 +174,7 @@ async def clone_github_repo(
         str(dest_dir),
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
+        **no_window_kwargs(),
     )
     try:
         _, stderr_bytes = await asyncio.wait_for(proc.communicate(), timeout=timeout)

@@ -96,6 +96,7 @@ class AiAssistant:
         provider_fn: ProviderFn | None = None,
         approval_callback: ApprovalCallback | None = None,
         max_tool_rounds: int = 4,
+        settings: Any = None,
     ) -> None:
         self.policy: AiPolicy = policy
         self.lang = lang
@@ -103,13 +104,18 @@ class AiAssistant:
         self.provider_fn = provider_fn
         self.approval_callback = approval_callback
         self.max_tool_rounds = max_tool_rounds
-        self.provider = provider or self._pick_default_provider()
+        self.settings = settings
+        self.provider = provider or self._pick_default_provider(settings)
         self.history: list[dict[str, Any]] = []
         self._system_prompt = _build_system_prompt(lang, policy)
 
     @staticmethod
-    def _pick_default_provider() -> str:
-        for p in discover_providers():
+    def _pick_default_provider(settings: Any = None) -> str:
+        saved = str(getattr(settings, "ai_provider", "") or "") if settings is not None else ""
+        providers = discover_providers(settings=settings)
+        if saved and any(p.name == saved and p.available for p in providers):
+            return saved
+        for p in providers:
             if p.available:
                 return p.name
         return ""
@@ -196,7 +202,7 @@ class AiAssistant:
         if self.provider_fn is not None:
             return await self.provider_fn(self.provider or "mock", list(self.history), self._system_prompt)
         if not self.provider:
-            avail = [p.name for p in discover_providers() if p.available]
+            avail = [p.name for p in discover_providers(settings=self.settings) if p.available]
             if not avail:
                 msg = (
                     "Yapılandırılmış bir AI sağlayıcısı bulunamadı (CLI veya API anahtarı)."
@@ -205,7 +211,16 @@ class AiAssistant:
                 )
                 return f"<thought>No active AI provider detected.</thought>{msg}"
             self.provider = avail[0]
-        return await invoke_provider(self.provider, self.history, system_prompt=self._system_prompt)
+        s = self.settings
+        saved_match = s is not None and str(getattr(s, "ai_provider", "")) == self.provider
+        return await invoke_provider(
+            self.provider,
+            self.history,
+            system_prompt=self._system_prompt,
+            api_key=(str(getattr(s, "ai_api_key", "") or "") or None) if saved_match else None,
+            model=(str(getattr(s, "ai_model", "") or "") or None) if saved_match else None,
+            base_url=(str(getattr(s, "ai_base_url", "") or "") or None) if saved_match else None,
+        )
 
     async def _continue_loop(
         self,

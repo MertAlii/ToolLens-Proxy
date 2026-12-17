@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 from toollens import __version__
 from toollens.web.routes import ai, benchmark, guard, scans, skills, system
-from toollens.web.state import WebAppState
+from toollens.web.state import WebAppState, attach_log_buffer
 
 _ALLOWED_HOSTS = ["127.0.0.1", "localhost", "[::1]", "testserver"]
 _LOCAL_ORIGINS = frozenset({"localhost", "127.0.0.1", "::1", "[::1]"})
@@ -67,6 +67,7 @@ def create_app(
 
     app = FastAPI(title="ToolLens Local API", version=__version__)
     app.state.web = WebAppState(ipc_token=resolved_token)
+    attach_log_buffer()
 
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=_ALLOWED_HOSTS)
     app.add_middleware(

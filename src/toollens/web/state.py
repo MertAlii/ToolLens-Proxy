@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
+import threading
+from collections import deque
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -113,6 +117,64 @@ def save_web_settings(patch: WebSettingsPatch) -> WebSettings:
         if tmp_path.exists():
             tmp_path.unlink(missing_ok=True)
     return next_settings
+
+
+class LogRingBuffer(logging.Handler):
+    """Thread-safe in-memory ring buffer of the most recent backend log records."""
+
+    def __init__(self, maxlen: int = 500) -> None:
+        super().__init__(level=logging.INFO)
+        self._entries: deque[dict[str, Any]] = deque(maxlen=maxlen)
+        self._buf_lock = threading.Lock()
+        self._counter = 0
+        self.setFormatter(logging.Formatter("%(message)s"))
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            message = self.format(record)
+        except Exception:
+            message = str(record.msg)
+        self.append(record.levelname, record.name, message, record.created)
+
+    def append(self, level: str, logger_name: str, message: str, created: float | None = None) -> dict[str, Any]:
+        """Append a log entry and return it."""
+        ts = datetime.fromtimestamp(created, timezone.utc) if created else datetime.now(timezone.utc)
+        with self._buf_lock:
+            self._counter += 1
+            entry = {
+                "id": self._counter,
+                "ts": ts.isoformat(),
+                "level": level,
+                "logger": logger_name,
+                "message": message,
+            }
+            self._entries.append(entry)
+        return entry
+
+    def snapshot(self, limit: int = 200, after_id: int = 0) -> list[dict[str, Any]]:
+        """Return up to `limit` newest entries with id > after_id (oldest first)."""
+        with self._buf_lock:
+            items = [e for e in self._entries if e["id"] > after_id]
+        return items[-max(1, limit):]
+
+
+_LOG_BUFFER = LogRingBuffer()
+
+
+def get_log_buffer() -> LogRingBuffer:
+    """Return the process-wide log ring buffer."""
+    return _LOG_BUFFER
+
+
+def attach_log_buffer() -> LogRingBuffer:
+    """Attach the ring buffer to `toollens` and `uvicorn` loggers exactly once."""
+    for name in ("toollens", "uvicorn", "uvicorn.error", "uvicorn.access"):
+        lg = logging.getLogger(name)
+        if _LOG_BUFFER not in lg.handlers:
+            lg.addHandler(_LOG_BUFFER)
+        if name == "toollens" and (lg.level == logging.NOTSET or lg.level > logging.INFO):
+            lg.setLevel(logging.INFO)
+    return _LOG_BUFFER
 
 
 @dataclass(slots=True)

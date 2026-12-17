@@ -17,6 +17,7 @@ from toollens.core.hashing import canonical_hash
 from toollens.core.models import EvidenceTier, Finding, Severity, ToolContract
 from toollens.core.scoring import deduplicate_findings
 from toollens.core.ssrf import ResolverFn, safe_fetch, safe_http_client, validate_url
+from toollens.core.subprocess_util import no_window_kwargs
 
 _STDIO_STREAM_LIMIT = 16 * 1024 * 1024
 _MAX_CANARY_CALLS = 3
@@ -290,6 +291,7 @@ async def probe_stdio_mcp(
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
+        **no_window_kwargs(),
         env=proc_env,
         limit=_STDIO_STREAM_LIMIT,
     )

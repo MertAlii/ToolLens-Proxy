@@ -35,6 +35,23 @@ export interface DockerStatus {
   guidance_tr?: string;
 }
 
+export interface BackendLogEntry {
+  id: number;
+  ts: string;
+  level: string;
+  logger: string;
+  message: string;
+}
+
+export interface TerminalRunResult {
+  ok: boolean;
+  exit_code: number;
+  stdout: string;
+  stderr: string;
+  duration_ms: number;
+  command: string;
+}
+
 export interface Finding {
   rule_id: string;
   owasp_mcp?: string;
@@ -211,11 +228,17 @@ export interface SkillArtifactItem {
   name: string;
   path: string;
   verdict: Verdict;
+  risk_level?: string;
+  cached?: boolean;
+  scanned_at?: string;
   findings: SkillFinding[];
 }
 
 export interface SkillDiscoverResponse {
   files_scanned: number;
+  cached_count: number;
+  rescanned_count: number;
+  scanned_at: string;
   items: SkillArtifactItem[];
   counts: {
     total: number;
@@ -296,11 +319,24 @@ export interface BenchmarkStatusResponse {
 
 export interface AiProviderInfo {
   name: string;
+  label?: string;
   kind: "cli" | "http" | string;
+  category?: "cli" | "ollama" | "api" | string;
   available: boolean;
   target?: string;
+  binary_path?: string;
+  daemon_running?: boolean;
+  models?: string[];
   model?: string;
   details?: string;
+}
+
+export interface AiTestResult {
+  ok: boolean;
+  provider: string;
+  latency_ms: number;
+  message: string;
+  models?: string[];
 }
 
 export interface AiChatEvent {

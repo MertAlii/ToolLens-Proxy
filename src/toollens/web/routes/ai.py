@@ -12,6 +12,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from toollens.ai.assistant import AiAssistant, AssistantTurnResult
+from toollens.ai.discovery import check_provider
 from toollens.ai.providers import discover_providers
 from toollens.core.config import AiPolicy
 from toollens.core.i18n import resolve_lang
@@ -30,6 +31,15 @@ class AiChatRequest(BaseModel):
     target: str | None = None
     page_context: str | None = None
     stream: bool = True
+
+
+class AiTestRequest(BaseModel):
+    """Payload for POST /api/ai/test."""
+
+    provider: str = Field(..., min_length=1)
+    model: str | None = None
+    base_url: str | None = None
+    api_key: str | None = None
 
 
 class AiConfirmRequest(BaseModel):
@@ -75,7 +85,7 @@ def _serialize_turn(res: AssistantTurnResult) -> dict[str, Any]:
 async def list_ai_providers() -> dict[str, Any]:
     """Discover local CLI and BYOK HTTP AI providers."""
     settings = load_web_settings()
-    providers = [asdict(p) for p in discover_providers()]
+    providers = [asdict(p) for p in discover_providers(settings=settings)]
     return {
         "providers": providers,
         "active_provider": settings.ai_provider,
@@ -85,6 +95,18 @@ async def list_ai_providers() -> dict[str, Any]:
     }
 
 
+@router.post("/test")
+async def test_ai_provider(req: AiTestRequest) -> dict[str, Any]:
+    """Test connectivity to a CLI, Ollama daemon, or API provider."""
+    return await check_provider(
+        req.provider.strip(),
+        model=req.model,
+        base_url=req.base_url,
+        api_key=req.api_key,
+        settings=load_web_settings(),
+    )
+
+
 @router.post("/chat")
 async def ai_chat(req: AiChatRequest, request: Request) -> Any:
     """Run AI Security Assistant turn with SSE streaming or JSON response."""
@@ -92,7 +114,7 @@ async def ai_chat(req: AiChatRequest, request: Request) -> Any:
     eff_lang = resolve_lang(lang_override=req.lang, config_lang=settings.lang)
     eff_policy = req.policy or settings.ai_policy
     eff_provider = req.provider or settings.ai_provider or None
-    assistant = AiAssistant(provider=eff_provider, policy=eff_policy, lang=eff_lang)
+    assistant = AiAssistant(provider=eff_provider, policy=eff_policy, lang=eff_lang, settings=settings)
 
     prompt_text = req.prompt.strip()
     if req.page_context:

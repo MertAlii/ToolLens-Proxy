@@ -332,3 +332,100 @@ def test_cli_serve_and_ui_help() -> None:
     for cmd in ("serve", "ui"):
         res = runner.invoke(app, [cmd, "--help"])
         assert res.exit_code == 0, res.stdout
+
+
+def test_no_window_kwargs_platform_behavior(monkeypatch: pytest.MonkeyPatch) -> None:
+    import subprocess
+
+    from toollens.core.subprocess_util import no_window_kwargs
+
+    monkeypatch.setattr("sys.platform", "win32")
+    kw = no_window_kwargs()
+    assert "creationflags" in kw
+    assert kw["creationflags"] == getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+
+    monkeypatch.setattr("sys.platform", "linux")
+    assert no_window_kwargs() == {}
+
+
+async def test_logs_stream_terminal_run_ai_test_and_skills_cache(
+    tmp_path: Path,
+    _isolated_home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import logging
+
+    web_app = create_app(static_dir=tmp_path / "no_static")
+    logging.getLogger("toollens.test").info("hello-v11-log")
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=web_app), base_url="http://127.0.0.1:8765") as client:
+        # 1) Logs REST + SSE stream
+        r_logs = await client.get("/api/system/logs?limit=50")
+        assert r_logs.status_code == 200
+        assert any("hello-v11-log" in row["message"] for row in r_logs.json()["logs"])
+
+        r_log_sse = await client.get("/api/system/logs/stream?replay=10&limit=1")
+        assert r_log_sse.status_code == 200
+        assert "event: log_line" in r_log_sse.text
+
+        # 2) Interactive allowlisted terminal
+        r_ver = await client.post("/api/system/terminal/run", json={"command": "toollens --version"})
+        assert r_ver.status_code == 200
+        ver_body = r_ver.json()
+        assert ver_body["ok"] is True
+        assert ver_body["exit_code"] == 0
+        assert "toollens" in ver_body["stdout"].lower()
+
+        r_doc = await client.post("/api/system/terminal/run", json={"command": "doctor --json"})
+        assert r_doc.status_code == 200
+        assert r_doc.json()["ok"] is True
+
+        # Disallowed subcommands & mutating flags blocked with 400
+        for bad_cmd in ("rm -rf /", "serve", "unwrap", "wrap --apply"):
+            r_bad = await client.post("/api/system/terminal/run", json={"command": bad_cmd})
+            assert r_bad.status_code == 400
+
+        # 3) POST /api/ai/test
+        async def _fake_check(provider: str, **_kw: Any) -> dict[str, Any]:
+            return {"ok": True, "provider": provider, "latency_ms": 4.2, "message": "ok", "models": ["llama3.2"]}
+
+        monkeypatch.setattr("toollens.web.routes.ai.check_provider", _fake_check)
+        r_test_ai = await client.post("/api/ai/test", json={"provider": "ollama"})
+        assert r_test_ai.status_code == 200
+        assert r_test_ai.json()["ok"] is True
+        assert r_test_ai.json()["models"] == ["llama3.2"]
+
+        # 4) Persistent skills cache + explicit safe verdict
+        ws = tmp_path / "skill_ws"
+        ws.mkdir()
+        clean_md = ws / "CLAUDE.md"
+        clean_md.write_text("# Clean Guide\nAlways write clear unit tests.\n", encoding="utf-8")
+
+        monkeypatch.setattr("toollens.web.routes._skills_cache.discover_skill_and_plugin_roots", lambda workspace=None: [clean_md])
+
+        r1 = await client.get(f"/api/skills/discover?workspace={ws}")
+        assert r1.status_code == 200
+        b1 = r1.json()
+        assert b1["files_scanned"] == 1
+        assert b1["rescanned_count"] == 1
+        assert b1["cached_count"] == 0
+        assert b1["items"][0]["verdict"] == "safe"
+        assert b1["items"][0]["risk_level"] == "safe"
+        assert b1["items"][0]["cached"] is False
+        assert (_isolated_home / "skill_cache.json").is_file()
+
+        # Second call reuses cache
+        r2 = await client.get(f"/api/skills/discover?workspace={ws}")
+        assert r2.status_code == 200
+        b2 = r2.json()
+        assert b2["cached_count"] == 1
+        assert b2["rescanned_count"] == 0
+        assert b2["items"][0]["cached"] is True
+        assert b2["items"][0]["verdict"] == "safe"
+
+        # force=true rescans
+        r3 = await client.get(f"/api/skills/discover?workspace={ws}&force=true")
+        assert r3.status_code == 200
+        assert r3.json()["rescanned_count"] == 1
+        assert r3.json()["items"][0]["cached"] is False
+

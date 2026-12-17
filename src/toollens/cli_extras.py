@@ -262,6 +262,13 @@ def register_phase4_commands(
             console.print(f"[cyan]assistant[/cyan]: {res.reply_text}")
 
 
+def version_callback(value: bool) -> None:
+    """Eager `--version` callback printing the ToolLens version and exiting."""
+    if value:
+        typer.echo(f"toollens {__version__}")
+        raise typer.Exit()
+
+
 def register_phase5_commands(
     app: typer.Typer,
     *,

@@ -12,6 +12,7 @@ from typing import Any, Literal
 
 from toollens.core.config import get_toollens_dir, read_text_utf8_sig
 from toollens.core.ssrf import ResolverFn, validate_url
+from toollens.core.subprocess_util import no_window_kwargs
 
 DatasetRole = Literal["benign", "vulnerable"]
 CaseLanguage = Literal["Py", "TS", "JS", "Go"]
@@ -146,6 +147,7 @@ def _read_git_head_info(repo_dir: Path) -> tuple[str, str]:
             text=True,
             timeout=10,
             check=False,
+            **no_window_kwargs(),
         )
         date_res = subprocess.run(
             ["git", "-C", str(repo_dir), "show", "-s", "--format=%cI", "HEAD"],
@@ -153,6 +155,7 @@ def _read_git_head_info(repo_dir: Path) -> tuple[str, str]:
             text=True,
             timeout=10,
             check=False,
+            **no_window_kwargs(),
         )
         sha = sha_res.stdout.strip() if sha_res.returncode == 0 else ""
         cdate = date_res.stdout.strip() if date_res.returncode == 0 else ""
@@ -289,6 +292,7 @@ def sync_datasets(
                     text=True,
                     timeout=timeout,
                     check=False,
+                    **no_window_kwargs(),
                 )
             else:
                 proc = subprocess.run(
@@ -309,6 +313,7 @@ def sync_datasets(
                     text=True,
                     timeout=timeout,
                     check=False,
+                    **no_window_kwargs(),
                 )
             if proc.returncode != 0:
                 err = (proc.stderr or proc.stdout).strip() or f"git exited with {proc.returncode}"

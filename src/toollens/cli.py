@@ -27,6 +27,7 @@ from toollens.cli_extras import (
     register_phase4_commands,
     register_phase5_commands,
     render_scan_extras,
+    version_callback,
 )
 from toollens.core.config import load_config
 from toollens.core.i18n import localize_finding, resolve_lang, t, verdict_label
@@ -96,6 +97,7 @@ def root_callback(
     ctx: typer.Context,
     lang: Annotated[Optional[str], typer.Option("--lang", help="Output language: tr or en.")] = None,
     json_out: Annotated[bool, typer.Option("--json", help="Emit JSON output.")] = False,
+    version: Annotated[bool, typer.Option("--version", callback=version_callback, is_eager=True, help="Show version.")] = False,
 ) -> None:
     """Configure global CLI options (--lang, --json)."""
     ctx.obj = CliState(lang=lang, json_output=json_out)

@@ -11,6 +11,7 @@ from typing import Any
 
 from toollens.proxy.framing import MAX_FRAME_BYTES
 from toollens.proxy.guardrails import ERR_INVALID_FRAME, ProxyGuardrails
+from toollens.core.subprocess_util import no_window_kwargs
 
 
 async def _read_line_bounded(
@@ -241,6 +242,7 @@ async def run_stdio_proxy(
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
+        **no_window_kwargs(),
         limit=max_frame_bytes,
         env=build_child_env(extra_env),
     )

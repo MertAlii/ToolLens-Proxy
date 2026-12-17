@@ -2,10 +2,19 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
+import logging
+import os
+import shlex
 import sys
+import time
+from collections.abc import AsyncIterator
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
 
 from toollens import __version__
 from toollens.analyzers.honeypot import check_docker_status
@@ -13,10 +22,29 @@ from toollens.core.config import get_db_path, get_pins_path, get_toollens_dir
 from toollens.core.i18n import resolve_lang
 from toollens.core.rules import get_default_rules
 from toollens.core.store import ToolLensStore
+from toollens.core.subprocess_util import no_window_kwargs
 from toollens.proxy.pins import PinStore
-from toollens.web.state import WebSettingsPatch, load_web_settings, save_web_settings
+from toollens.web.state import (
+    WebSettingsPatch,
+    get_log_buffer,
+    load_web_settings,
+    save_web_settings,
+)
 
 router = APIRouter(prefix="/api/system", tags=["system"])
+_log = logging.getLogger("toollens.web.terminal")
+
+TERMINAL_ALLOWED_SUBCOMMANDS = frozenset(
+    {"doctor", "scan", "skills", "pins", "bench", "wrap", "ai", "watch", "--version", "--help"}
+)
+_TERMINAL_FORBIDDEN_FLAGS = frozenset({"--apply", "--out", "-o"})
+TERMINAL_TIMEOUT_SECONDS = 45.0
+
+
+class TerminalRunRequest(BaseModel):
+    """Payload for POST /api/system/terminal/run."""
+
+    command: str = Field(..., min_length=1, max_length=2000)
 
 
 @router.get("/health")
@@ -55,6 +83,110 @@ async def system_docker(refresh: bool = False) -> dict[str, Any]:
         "error": ds.error,
         "guidance_en": ds.guidance_en,
         "guidance_tr": ds.guidance_tr,
+    }
+
+
+@router.get("/logs")
+async def get_logs(limit: int = 200) -> dict[str, Any]:
+    """Return the most recent backend log lines from the in-memory ring buffer."""
+    return {"logs": get_log_buffer().snapshot(limit=max(1, min(limit, 500)))}
+
+
+@router.get("/logs/stream")
+async def stream_logs(request: Request, replay: int = 50, limit: int | None = None) -> StreamingResponse:
+    """Stream backend log lines over SSE (`event: log_line`); `limit` ends the stream after N lines."""
+    buf = get_log_buffer()
+
+    async def _gen() -> AsyncIterator[str]:
+        yield ": connected\n\n"
+        last_id, sent = 0, 0
+        if replay > 0:
+            for entry in buf.snapshot(limit=min(replay, 500)):
+                last_id = max(last_id, entry["id"])
+                yield f"event: log_line\ndata: {json.dumps(entry, ensure_ascii=False)}\n\n"
+                sent += 1
+                if limit is not None and sent >= limit:
+                    return
+        else:
+            tail = buf.snapshot(limit=1)
+            last_id = tail[-1]["id"] if tail else 0
+        while not await request.is_disconnected():
+            fresh = buf.snapshot(limit=500, after_id=last_id)
+            for entry in fresh:
+                last_id = max(last_id, entry["id"])
+                yield f"event: log_line\ndata: {json.dumps(entry, ensure_ascii=False)}\n\n"
+                sent += 1
+                if limit is not None and sent >= limit:
+                    return
+            if not fresh:
+                yield ": keepalive\n\n"
+            await asyncio.sleep(0.5)
+
+    return StreamingResponse(_gen(), media_type="text/event-stream")
+
+
+def parse_terminal_command(raw: str) -> list[str]:
+    """Parse and validate a terminal command line against the safe subcommand allowlist."""
+    try:
+        tokens = shlex.split(raw, posix=(os.name != "nt"))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid command syntax: {exc}") from exc
+    tokens = [t.strip('"').strip("'") if os.name == "nt" else t for t in tokens]
+    if tokens and tokens[0].lower() in ("toollens", "toollens.exe"):
+        tokens = tokens[1:]
+    if not tokens:
+        raise HTTPException(status_code=400, detail="Empty command")
+    if tokens[0] not in TERMINAL_ALLOWED_SUBCOMMANDS:
+        allowed = ", ".join(sorted(TERMINAL_ALLOWED_SUBCOMMANDS))
+        raise HTTPException(status_code=400, detail=f"Subcommand not allowed: {tokens[0]!r}. Allowed: {allowed}")
+    bad = [t for t in tokens[1:] if t.split("=", 1)[0] in _TERMINAL_FORBIDDEN_FLAGS]
+    if bad:
+        raise HTTPException(status_code=400, detail=f"Flag not allowed in web terminal: {bad[0]}")
+    return tokens
+
+
+@router.post("/terminal/run")
+async def terminal_run(req: TerminalRunRequest) -> dict[str, Any]:
+    """Run an allowlisted ToolLens CLI subcommand (never via a shell) and return its output."""
+    args = parse_terminal_command(req.command)
+    env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "NO_COLOR": "1"}
+    started = time.perf_counter()
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-m",
+        "toollens.cli",
+        *args,
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        env=env,
+        **no_window_kwargs(),
+    )
+    timed_out = False
+    try:
+        out_b, err_b = await asyncio.wait_for(proc.communicate(), timeout=TERMINAL_TIMEOUT_SECONDS)
+    except asyncio.TimeoutError:
+        timed_out = True
+        try:
+            proc.kill()
+        except ProcessLookupError:
+            pass
+        out_b, err_b = b"", b"Timed out after 45s"
+        try:
+            await asyncio.wait_for(proc.wait(), timeout=3.0)
+        except (asyncio.TimeoutError, ProcessLookupError):
+            pass
+    duration_ms = round((time.perf_counter() - started) * 1000.0, 2)
+    exit_code = proc.returncode if proc.returncode is not None else -1
+    cmd_str = "toollens " + " ".join(args)
+    _log.info("terminal: %s -> exit=%s (%.0fms)", cmd_str, exit_code, duration_ms)
+    return {
+        "ok": exit_code == 0 and not timed_out,
+        "exit_code": exit_code,
+        "stdout": out_b.decode("utf-8", errors="replace"),
+        "stderr": err_b.decode("utf-8", errors="replace"),
+        "duration_ms": duration_ms,
+        "command": cmd_str,
     }
 
 

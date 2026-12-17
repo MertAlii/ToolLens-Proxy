@@ -1,20 +1,19 @@
 import { useEffect, useState } from "react";
 import {
+  AlertCircle,
   ArrowRight,
   CheckCircle2,
   ExternalLink,
-  Laptop,
-  Moon,
   RefreshCw,
-  Sun,
-  AlertCircle,
 } from "lucide-react";
 import { useApp } from "../../lib/theme";
-import type { LangOption, ThemeOption } from "../../lib/types";
+import { ThemePickerCards } from "../ui/ThemePickerCards";
+import { FlagIcon, SUPPORTED_LANGUAGES } from "../ui/FlagIcons";
 
 export function SplashWelcome() {
   const {
     settings,
+    resolvedLang,
     t,
     setThemePreview,
     setLangPreview,
@@ -32,7 +31,7 @@ export function SplashWelcome() {
 
   useEffect(() => {
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-    const timer = window.setTimeout(() => setStage(2), reduced ? 80 : 1200);
+    const timer = window.setTimeout(() => setStage(2), reduced ? 80 : 1150);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -52,18 +51,6 @@ export function SplashWelcome() {
     setLaunching(false);
   };
 
-  const themeOptions: Array<{ value: ThemeOption; label: string; icon: typeof Sun }> = [
-    { value: "light", label: t("theme.light"), icon: Sun },
-    { value: "dark", label: t("theme.dark"), icon: Moon },
-    { value: "system", label: t("theme.system"), icon: Laptop },
-  ];
-
-  const langOptions: Array<{ value: LangOption; label: string }> = [
-    { value: "tr", label: t("lang.tr") },
-    { value: "en", label: t("lang.en") },
-    { value: "system", label: t("lang.system") },
-  ];
-
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto"
@@ -75,12 +62,8 @@ export function SplashWelcome() {
       {stage === 1 ? (
         <div className="splash-lens-enter flex flex-col items-center text-center gap-5">
           <div
-            className="glass-sweep-ring rounded-[32px] p-5 flex items-center justify-center"
-            style={{
-              width: 116,
-              height: 116,
-              boxShadow: "var(--modal-shadow)",
-            }}
+            className="glass-sweep-ring rounded-[28px] p-5 flex items-center justify-center"
+            style={{ width: 112, height: 112, boxShadow: "var(--modal-shadow)" }}
           >
             <img
               src="/toollens-logo.png"
@@ -89,111 +72,85 @@ export function SplashWelcome() {
             />
           </div>
           <div>
-            <h1 className="text-2xl tracking-tight" style={{ fontWeight: 600 }}>
+            <h1 className="text-2xl tracking-tight m-0" style={{ fontWeight: 600 }}>
               ToolLens
             </h1>
-            <p className="text-sm mt-1 max-w-sm" style={{ color: "var(--ink-muted)" }}>
+            <p className="text-sm mt-1.5 max-w-sm m-0" style={{ color: "var(--ink-muted)" }}>
               {t("splash.tagline")}
             </p>
           </div>
         </div>
       ) : (
         <div
-          className="glass-modal modal-enter w-full max-w-[468px] p-6 sm:p-7"
+          className="glass-modal modal-enter w-full max-w-[488px] p-6"
           data-testid="splash-setup-card"
         >
-          {/* Header with mini lens */}
+          {/* Brand Header */}
           <div className="flex items-center gap-3.5 mb-5">
             <div
-              className="glass-sweep-ring rounded-2xl p-2 flex items-center justify-center shrink-0"
-              style={{ width: 52, height: 52 }}
+              className="glass-sweep-ring rounded-[16px] p-2 flex items-center justify-center shrink-0"
+              style={{ width: 50, height: 50 }}
             >
-              <img
-                src="/toollens-logo.png"
-                alt="ToolLens"
-                className="w-8 h-8 object-contain"
-              />
+              <img src="/toollens-logo.png" alt="ToolLens" className="w-8 h-8 object-contain" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="text-lg leading-tight" style={{ fontWeight: 600 }}>
+                <h1 className="text-lg leading-tight m-0" style={{ fontWeight: 600 }}>
                   ToolLens
                 </h1>
                 <span
                   className="glass-pill mono-num"
                   style={{ background: "var(--accent-soft)", color: "var(--accent-ink)", fontSize: 11 }}
                 >
-                  v5.0
+                  v1.1
                 </span>
               </div>
-              <p className="text-xs mt-0.5" style={{ color: "var(--ink-muted)" }}>
+              <p className="text-xs mt-0.5 m-0" style={{ color: "var(--ink-muted)" }}>
                 {t("splash.setupSubtitle")}
               </p>
             </div>
           </div>
 
           <div className="space-y-4">
-            {/* Theme Picker */}
+            {/* macOS Visual Desktop Appearance Cards */}
             <div>
               <label
                 className="block text-xs mb-2"
-                style={{ color: "var(--ink-muted)", fontWeight: 550 }}
+                style={{ color: "var(--ink-muted)", fontWeight: 600 }}
               >
                 {t("splash.themeLabel")}
               </label>
-              <div className="grid grid-cols-3 gap-2">
-                {themeOptions.map(({ value, label, icon: Icon }) => {
-                  const active = settings.theme === value;
-                  return (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() => setThemePreview(value)}
-                      className="flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-[14px] text-xs cursor-pointer"
-                      style={{
-                        background: active ? "var(--accent-soft)" : "var(--chip-bg)",
-                        color: active ? "var(--accent-ink)" : "var(--ink-primary)",
-                        boxShadow: active
-                          ? "inset 0 0 0 1.5px var(--accent)"
-                          : "inset 0 0 0 1px var(--glass-border)",
-                        fontWeight: active ? 600 : 500,
-                      }}
-                    >
-                      <Icon className="w-4 h-4" />
-                      <span>{label}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              <ThemePickerCards value={settings.theme} onChange={setThemePreview} />
             </div>
 
-            {/* Language Picker */}
+            {/* SVG Flag Language Selector */}
             <div>
               <label
                 className="block text-xs mb-2"
-                style={{ color: "var(--ink-muted)", fontWeight: 550 }}
+                style={{ color: "var(--ink-muted)", fontWeight: 600 }}
               >
                 {t("splash.langLabel")}
               </label>
               <div className="grid grid-cols-3 gap-2">
-                {langOptions.map(({ value, label }) => {
-                  const active = settings.lang === value;
+                {SUPPORTED_LANGUAGES.map((entry) => {
+                  const active = settings.lang === entry.code;
                   return (
                     <button
-                      key={value}
+                      key={entry.code}
                       type="button"
-                      onClick={() => setLangPreview(value)}
-                      className="py-2 px-3 rounded-[14px] text-xs cursor-pointer"
+                      onClick={() => setLangPreview(entry.code)}
+                      className="flex items-center justify-center gap-2 py-2 px-2.5 rounded-[10px] text-xs cursor-pointer border-0"
                       style={{
                         background: active ? "var(--accent-soft)" : "var(--chip-bg)",
                         color: active ? "var(--accent-ink)" : "var(--ink-primary)",
                         boxShadow: active
-                          ? "inset 0 0 0 1.5px var(--accent)"
-                          : "inset 0 0 0 1px var(--glass-border)",
+                          ? "inset 0 0 0 1.5px var(--system-blue)"
+                          : "inset 0 0 0 1px var(--hairline)",
                         fontWeight: active ? 600 : 500,
                       }}
                     >
-                      {label}
+                      <FlagIcon code={entry.code} size={15} />
+                      <span>{resolvedLang === "tr" ? entry.labelTr : entry.labelEn}</span>
                     </button>
                   );
                 })}
@@ -202,16 +159,16 @@ export function SplashWelcome() {
 
             {/* Optional Docker Check */}
             <div
-              className="rounded-[16px] p-3.5"
+              className="rounded-[14px] p-3.5"
               style={{
                 background: "var(--bg-subtle)",
-                boxShadow: "inset 0 0 0 1px var(--glass-border)",
+                boxShadow: "inset 0 0 0 1px var(--hairline)",
               }}
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <img src="/providers/docker.svg" alt="Docker" className="w-4 h-4 shrink-0" />
-                  <span className="text-xs truncate" style={{ fontWeight: 550 }}>
+                  <span className="text-xs truncate" style={{ fontWeight: 600 }}>
                     {t("splash.dockerLabel")}
                   </span>
                 </div>
@@ -219,13 +176,13 @@ export function SplashWelcome() {
                   type="button"
                   onClick={handleCheckDocker}
                   disabled={dockerChecking}
-                  className="btn-secondary !h-8 !px-3 !text-xs shrink-0"
+                  className="btn-secondary !h-7 !px-2.5 !text-xs shrink-0"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${dockerChecking ? "animate-spin" : ""}`} />
                   {dockerChecking ? t("splash.checking") : t("splash.checkDocker")}
                 </button>
               </div>
-              <p className="text-[11.5px] mt-1.5" style={{ color: "var(--ink-muted)" }}>
+              <p className="text-[11.5px] mt-1.5 mb-0" style={{ color: "var(--ink-muted)" }}>
                 {t("splash.dockerOptional")}
               </p>
 
@@ -253,7 +210,7 @@ export function SplashWelcome() {
                         type="button"
                         onClick={() => setShowGuide((v) => !v)}
                         className="text-xs underline cursor-pointer bg-transparent border-0"
-                        style={{ color: "var(--accent-ink)", fontWeight: 550 }}
+                        style={{ color: "var(--accent-ink)", fontWeight: 500 }}
                       >
                         {t("splash.installDocker")}
                       </button>
@@ -266,7 +223,7 @@ export function SplashWelcome() {
                 <div className="t-acc-panel-inner">
                   <div
                     className="mt-2.5 pt-2.5 text-xs space-y-2"
-                    style={{ borderTop: "1px solid var(--glass-border)", color: "var(--ink-secondary)" }}
+                    style={{ borderTop: "1px solid var(--hairline)", color: "var(--ink-secondary)" }}
                   >
                     <p className="m-0">{t("splash.dockerGuideBody")}</p>
                     <a
@@ -274,7 +231,7 @@ export function SplashWelcome() {
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-1"
-                      style={{ color: "var(--accent-ink)", fontWeight: 550 }}
+                      style={{ color: "var(--accent-ink)", fontWeight: 500 }}
                     >
                       docker.com/products/docker-desktop
                       <ExternalLink className="w-3 h-3" />
@@ -285,13 +242,12 @@ export function SplashWelcome() {
             </div>
           </div>
 
-          {/* Primary Launch CTA */}
           <div className="mt-5 flex flex-col gap-2">
             <button
               type="button"
               onClick={handleLaunch}
               disabled={launching}
-              className="btn-primary w-full !h-11"
+              className="btn-primary w-full !h-10"
               data-testid="splash-launch-btn"
             >
               <span>{t("splash.launch")}</span>

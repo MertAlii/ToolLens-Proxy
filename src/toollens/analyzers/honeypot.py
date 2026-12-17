@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Literal
 
 from toollens.core.models import EvidenceTier, Finding, Severity
+from toollens.core.subprocess_util import no_window_kwargs
 
 DOCKER_STATUS_TTL_SECONDS = 8.0
 DOCKER_PROBE_TIMEOUT_SECONDS = 2.0
@@ -136,6 +137,7 @@ async def check_docker_status(
             "{{.ServerVersion}}",
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
+            **no_window_kwargs(),
         )
     except OSError as exc:
         status = DockerStatus(
@@ -377,6 +379,7 @@ async def run_honeypot_scan(
             *docker_cmd,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
+            **no_window_kwargs(),
         )
         timed_out = False
         try:
