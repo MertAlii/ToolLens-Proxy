@@ -54,28 +54,34 @@ export function SplashWelcome() {
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto"
-      style={{ background: "var(--bg-canvas)", backgroundImage: "var(--aura-lens)" }}
+      style={{ background: "var(--bg-canvas)" }}
       role="dialog"
       aria-modal="true"
       aria-label="ToolLens Welcome"
     >
       {stage === 1 ? (
-        <div className="splash-lens-enter flex flex-col items-center text-center gap-5">
+        <div className="splash-lens-enter flex flex-col items-center text-center gap-4">
           <div
-            className="glass-sweep-ring rounded-[28px] p-5 flex items-center justify-center"
-            style={{ width: 112, height: 112, boxShadow: "var(--modal-shadow)" }}
+            className="rounded-[24px] p-5 flex items-center justify-center"
+            style={{
+              width: 104,
+              height: 104,
+              background: "var(--bg-panel)",
+              border: "1px solid var(--border-strong)",
+              boxShadow: "var(--modal-shadow)",
+            }}
           >
             <img
               src="/toollens-logo.png"
               alt="ToolLens"
-              className="w-16 h-16 object-contain"
+              className="w-14 h-14 object-contain"
             />
           </div>
           <div>
             <h1 className="text-2xl tracking-tight m-0" style={{ fontWeight: 600 }}>
               ToolLens
             </h1>
-            <p className="text-sm mt-1.5 max-w-sm m-0" style={{ color: "var(--ink-muted)" }}>
+            <p className="text-sm mt-1.5 max-w-sm m-0" style={{ color: "var(--ink-secondary)" }}>
               {t("splash.tagline")}
             </p>
           </div>
@@ -88,10 +94,15 @@ export function SplashWelcome() {
           {/* Brand Header */}
           <div className="flex items-center gap-3.5 mb-5">
             <div
-              className="glass-sweep-ring rounded-[16px] p-2 flex items-center justify-center shrink-0"
-              style={{ width: 50, height: 50 }}
+              className="rounded-[12px] p-2 flex items-center justify-center shrink-0"
+              style={{
+                width: 46,
+                height: 46,
+                background: "var(--bg-subtle)",
+                border: "1px solid var(--border)",
+              }}
             >
-              <img src="/toollens-logo.png" alt="ToolLens" className="w-8 h-8 object-contain" />
+              <img src="/toollens-logo.png" alt="ToolLens" className="w-7 h-7 object-contain" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
@@ -102,10 +113,10 @@ export function SplashWelcome() {
                   className="glass-pill mono-num"
                   style={{ background: "var(--accent-soft)", color: "var(--accent-ink)", fontSize: 11 }}
                 >
-                  v1.1
+                  v1.2
                 </span>
               </div>
-              <p className="text-xs mt-0.5 m-0" style={{ color: "var(--ink-muted)" }}>
+              <p className="text-xs mt-0.5 m-0" style={{ color: "var(--ink-secondary)" }}>
                 {t("splash.setupSubtitle")}
               </p>
             </div>

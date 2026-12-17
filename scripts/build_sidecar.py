@@ -49,6 +49,12 @@ COLLECT_ALL_PACKAGES = [
     "tree_sitter_javascript",
     "tree_sitter_typescript",
     "tree_sitter_go",
+    "uvicorn",
+    "fastapi",
+]
+
+COLLECT_DATA_PACKAGES = [
+    "toollens",
 ]
 
 
@@ -133,6 +139,8 @@ def build_sidecar(target_triple: str, *, clean: bool = True) -> Path:
             cmd.extend(["--hidden-import", mod])
         for pkg in COLLECT_ALL_PACKAGES:
             cmd.extend(["--collect-all", pkg])
+        for pkg in COLLECT_DATA_PACKAGES:
+            cmd.extend(["--collect-data", pkg])
 
         cmd.append(str(CLI_ENTRY))
 

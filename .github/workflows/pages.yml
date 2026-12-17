@@ -1,5 +1,9 @@
 name: Deploy GitHub Pages
 
+# One-time repository setup note:
+# In GitHub -> Settings -> Pages -> Build and deployment, select "GitHub Actions" as the source.
+# GITHUB_TOKEN cannot auto-enable a brand-new Pages site via configure-pages `enablement: true`.
+
 on:
   push:
     branches: [main]
@@ -25,13 +29,11 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Configure Pages
         id: pages
         uses: actions/configure-pages@v5
-        with:
-          enablement: true
 
       - name: Upload site artifact
         uses: actions/upload-pages-artifact@v3

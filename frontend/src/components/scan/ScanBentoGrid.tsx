@@ -1,17 +1,5 @@
-import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  ArrowUpRight,
-  ExternalLink,
-  FileCode,
-  KeyRound,
-  Play,
-  Puzzle,
-  RefreshCw,
-  Shield,
-  ShieldCheck,
-  Sparkles,
-} from "lucide-react";
+import { ArrowUpRight, KeyRound, Play, Sparkles } from "lucide-react";
 import { useApp } from "../../lib/theme";
 import type {
   GuardStatus,
@@ -23,21 +11,9 @@ import { ClientIcon } from "../ui/GlassPrimitives";
 import { ScanHistoryList } from "./ScanHistoryList";
 
 const QUICK_TARGETS = [
-  {
-    label: "server-memory",
-    target: "npx -y @modelcontextprotocol/server-memory",
-    desc: "Official Knowledge Graph MCP",
-  },
-  {
-    label: "server-filesystem",
-    target: "npx -y @modelcontextprotocol/server-filesystem",
-    desc: "Official Filesystem MCP",
-  },
-  {
-    label: "server-fetch",
-    target: "https://github.com/modelcontextprotocol/servers",
-    desc: "Official Reference Repo",
-  },
+  { label: "@modelcontextprotocol/server-memory", target: "npx -y @modelcontextprotocol/server-memory" },
+  { label: "@modelcontextprotocol/server-filesystem", target: "npx -y @modelcontextprotocol/server-filesystem" },
+  { label: "modelcontextprotocol/servers", target: "https://github.com/modelcontextprotocol/servers" },
 ];
 
 export function ScanBentoGrid({
@@ -61,352 +37,254 @@ export function ScanBentoGrid({
   onLiveTest: () => void;
   liveTesting: boolean;
 }) {
-  const { docker, dockerChecking, refreshDocker, t } = useApp();
+  const { docker, resolvedLang, t } = useApp();
   const navigate = useNavigate();
-  const [showDockerGuide, setShowDockerGuide] = useState(false);
 
-  const skillCount = (skills?.counts?.skills ?? 0) + (skills?.counts?.rules ?? 0);
-  const pluginHookCount = (skills?.counts?.plugins ?? 0) + (skills?.counts?.hooks ?? 0);
-  const protectedServers = clients.reduce((acc, c) => acc + (c.wrapped_count ?? 0), 0);
+  const totalServers = clients.reduce((sum, c) => sum + (c.server_count ?? c.servers?.length ?? 0), 0);
+  const protectedServers = clients.reduce((sum, c) => sum + (c.wrapped_count ?? 0), 0);
+  const blockedCount = guard?.blocked_count ?? 0;
+
+  const skillItems = skills?.items ?? [];
+  const safeSkillsCount = skillItems.filter((i) => i.verdict === "safe").length;
+  const pluginHookCount = (skills?.counts.plugins ?? 0) + (skills?.counts.hooks ?? 0);
+  const totalEcosystem = Math.max(1, skillItems.length);
 
   const detectedClients = clients.filter((c) => c.exists || (c.server_count ?? 0) > 0);
   const displayClients = (detectedClients.length > 0 ? detectedClients : clients).slice(0, 7);
+  const maxServers = Math.max(1, ...displayClients.map((c) => c.server_count ?? c.servers?.length ?? 0));
+
+  const tr = resolvedLang === "tr";
+
+  const kpis = [
+    { label: tr ? "Yerel MCP Sunucu" : "Local MCP Servers", value: String(totalServers), sub: `${displayClients.length} clients` },
+    { label: tr ? "Korumalı Proxy" : "Protected Proxy", value: String(protectedServers), sub: (guard?.policy || "enforce").toUpperCase() },
+    { label: tr ? "Engellenen Tehdit" : "Blocked Threats", value: String(blockedCount), sub: tr ? "Canlı Koruma" : "Live Guard" },
+    { label: tr ? "Eklenti & Skills" : "Plugins & Skills", value: String(skillItems.length), sub: `${safeSkillsCount} ${t("verdict.safe")}` },
+    { label: "Docker Honeypot", value: docker?.available ? (tr ? "Hazır" : "Ready") : (tr ? "Kapalı" : "Off"), sub: docker?.version ? `v${docker.version}` : "Optional" },
+  ];
 
   return (
-    <div className="space-y-5">
-      {/* Quick Official Open-Source Targets */}
-      <div className="flex flex-wrap items-center gap-2 bento-enter" style={{ ["--stagger" as string]: 1 }}>
-        <span className="text-xs mr-1" style={{ color: "var(--ink-muted)", fontWeight: 550 }}>
-          {t("scan.quickTargets")}:
-        </span>
-        {QUICK_TARGETS.map((qt) => (
-          <button
-            key={qt.label}
-            type="button"
-            onClick={() => onQuickScan(qt.target)}
-            className="btn-secondary !h-8 !px-3 !text-xs !rounded-full"
-            title={qt.desc}
-          >
-            <Sparkles className="w-3 h-3" style={{ color: "var(--accent)" }} />
-            <span className="mono-num">{qt.label}</span>
-          </button>
-        ))}
-      </div>
-
-      {/* Modular Bento Grid (5 Blocks) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4">
-        {/* 1) Projects / Local MCPs Block (7 clients) */}
-        <article
-          className="glass-card p-5 lg:col-span-7 bento-enter flex flex-col justify-between"
-          style={{ ["--stagger" as string]: 2 }}
-        >
-          <div>
-            <div className="flex items-start justify-between gap-2 mb-3.5">
-              <div>
-                <h2 className="text-[15px] m-0" style={{ fontWeight: 600 }}>
-                  {t("scan.bento.projects")}
-                </h2>
-                <p className="text-xs m-0 mt-0.5" style={{ color: "var(--ink-muted)" }}>
-                  {t("scan.bento.projectsSub")}
-                </p>
+    <div className="space-y-4">
+      {/* Single Seline Horizontal 5-KPI Bar */}
+      <section
+        className="glass-card overflow-hidden bento-enter"
+        style={{ ["--stagger" as string]: 1 }}
+        data-testid="seline-kpi-bar"
+      >
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
+          {kpis.map((kpi, idx) => (
+            <div
+              key={kpi.label}
+              className="px-4 py-3.5"
+              style={{
+                borderRight: idx < kpis.length - 1 ? "1px solid var(--border)" : undefined,
+                borderBottom: "1px solid var(--border)",
+              }}
+            >
+              <div className="text-[11.5px]" style={{ color: "var(--ink-secondary)", fontWeight: 500 }}>
+                {kpi.label}
               </div>
+              <div className="mono-num text-[22px] leading-tight mt-1" style={{ fontWeight: 600, color: "var(--ink-strong)" }}>
+                {kpi.value}
+              </div>
+              <div className="text-[11px] mono-num mt-0.5" style={{ color: "var(--ink-muted)" }}>
+                {kpi.sub}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 2-Column Seline Proportion-Bar Cards */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Left Card: Local MCP Servers (proportion bars per client) */}
+        <article className="glass-card p-4 sm:p-5 bento-enter space-y-3" style={{ ["--stagger" as string]: 2 }}>
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-[14px] m-0" style={{ fontWeight: 600 }}>
+                {t("scan.bento.projects")}
+              </h3>
+              <p className="text-[11.5px] m-0 mt-0.5" style={{ color: "var(--ink-secondary)" }}>
+                {t("scan.bento.projectsSub")}
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={onLiveTest}
+                disabled={liveTesting}
+                className="btn-secondary !h-7 !px-2.5 !text-[11.5px]"
+              >
+                <Play className="w-3 h-3" />
+                {liveTesting ? t("guard.testing") : t("scan.bento.liveTest")}
+              </button>
               <button
                 type="button"
                 onClick={() => navigate("/guard")}
-                className="btn-secondary !h-7 !px-2.5 !text-xs shrink-0"
+                className="btn-secondary !h-7 !px-2 !text-[11.5px]"
+                aria-label={t("nav.guard")}
               >
-                {t("scan.bento.open")}
                 <ArrowUpRight className="w-3.5 h-3.5" />
               </button>
             </div>
+          </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {displayClients.length === 0 ? (
-                <div
-                  className="col-span-full rounded-[14px] p-3 text-xs"
-                  style={{ background: "var(--bg-subtle)", color: "var(--ink-muted)" }}
-                >
-                  Antigravity, Claude Desktop, Claude Code, Codex, Cursor, Windsurf, VS Code
-                </div>
-              ) : (
-                displayClients.map((c) => {
-                  const id = c.id || c.client_id || c.name;
-                  const count = c.server_count ?? c.servers?.length ?? 0;
-                  const targetPath = c.config_path || c.path || "";
-                  return (
-                    <div
-                      key={id}
-                      className="rounded-[14px] p-2.5 flex items-center justify-between gap-2 min-w-0"
+          <div className="space-y-1.5">
+            {displayClients.length === 0 ? (
+              <div className="text-xs py-4 text-center" style={{ color: "var(--ink-muted)" }}>
+                Antigravity · Claude · Codex · Cursor · Windsurf · VS Code
+              </div>
+            ) : (
+              displayClients.map((c) => {
+                const id = c.id || c.client_id || c.name;
+                const count = c.server_count ?? c.servers?.length ?? 0;
+                const pct = count > 0 ? Math.max(12, Math.round((count / maxServers) * 100)) : 4;
+                const targetPath = c.config_path || c.path || "";
+                return (
+                  <div key={id} className="prop-row">
+                    <span
+                      className="prop-row-fill"
                       style={{
-                        background: "var(--bg-subtle)",
-                        boxShadow: "inset 0 0 0 1px var(--glass-border)",
+                        width: `${pct}%`,
+                        background: c.has_secrets ? "var(--bar-fill-amber)" : "var(--bar-fill)",
                       }}
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <ClientIcon name={id} size={18} />
-                        <div className="min-w-0">
-                          <div className="text-xs truncate" style={{ fontWeight: 550 }}>
-                            {c.label || c.name}
-                          </div>
-                          <div className="flex flex-wrap items-center gap-1 mt-0.5">
-                            <span className="mono-num text-[11px]" style={{ color: "var(--ink-muted)" }}>
-                              {count} {t("scan.servers")}
-                            </span>
-                            {c.has_secrets && (
-                              <span
-                                className="glass-pill !py-0 !px-1.5 text-[10px]"
-                                style={{ background: "var(--critical-bg)", color: "var(--critical)" }}
-                              >
-                                <KeyRound className="w-2.5 h-2.5" />
-                                {t("scan.secretBadge")}
-                              </span>
-                            )}
-                            {c.has_unpinned && (
-                              <span
-                                className="glass-pill !py-0 !px-1.5 text-[10px]"
-                                style={{ background: "var(--caution-bg)", color: "var(--caution)" }}
-                              >
-                                {t("scan.unpinnedBadge")}
-                              </span>
-                            )}
-                            {c.wrapped && (
-                              <span
-                                className="glass-pill !py-0 !px-1.5 text-[10px]"
-                                style={{ background: "var(--safe-bg)", color: "var(--safe)" }}
-                              >
-                                {t("scan.wrappedBadge")}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        {targetPath && c.exists && (
-                          <button
-                            type="button"
-                            onClick={() => onQuickScan(targetPath)}
-                            className="btn-secondary !h-7 !px-2 !text-[11px]"
-                          >
-                            {t("scan.bento.scanNow")}
-                          </button>
-                        )}
+                    />
+                    <div className="relative z-10 flex items-center gap-2 min-w-0">
+                      <ClientIcon name={id} size={16} />
+                      <span className="text-[12.5px] truncate" style={{ fontWeight: 500, color: "var(--ink-strong)" }}>
+                        {c.label || c.name}
+                      </span>
+                      {c.has_secrets && (
+                        <span
+                          className="glass-pill !py-0 !px-1.5 text-[10px]"
+                          style={{ background: "var(--critical-bg)", color: "var(--critical)" }}
+                        >
+                          <KeyRound className="w-2.5 h-2.5" />
+                          {t("scan.secretBadge")}
+                        </span>
+                      )}
+                      {c.wrapped && (
+                        <span
+                          className="glass-pill !py-0 !px-1.5 text-[10px]"
+                          style={{ background: "var(--safe-bg)", color: "var(--safe)" }}
+                        >
+                          {t("scan.wrappedBadge")}
+                        </span>
+                      )}
+                    </div>
+                    <div className="relative z-10 flex items-center gap-2 shrink-0">
+                      <span className="mono-num text-xs" style={{ fontWeight: 600, color: "var(--ink-strong)" }}>
+                        {count}
+                      </span>
+                      {targetPath && c.exists && (
                         <button
                           type="button"
-                          onClick={() => navigate("/guard")}
-                          className="btn-secondary !h-7 !px-2 !text-[11px]"
+                          onClick={() => onQuickScan(targetPath)}
+                          className="btn-secondary !h-6 !px-2 !text-[11px]"
                         >
-                          {t("scan.bento.guardNow")}
+                          {t("scan.bento.scanNow")}
                         </button>
-                      </div>
+                      )}
                     </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-        </article>
-
-        {/* Right Stack: Live Guard + Docker Status */}
-        <div className="lg:col-span-5 grid grid-cols-1 gap-4">
-          <article
-            className="glass-card glass-card-interactive p-5 bento-enter flex flex-col justify-between gap-3"
-            style={{ ["--stagger" as string]: 3 }}
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <div
-                  className="w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0"
-                  style={{ background: "var(--safe-bg)", color: "var(--safe)" }}
-                >
-                  <ShieldCheck className="w-5 h-5" />
-                </div>
-                <div>
-                  <h2 className="text-[15px] m-0" style={{ fontWeight: 600 }}>
-                    {t("scan.bento.guard")}
-                  </h2>
-                  <p className="text-xs m-0" style={{ color: "var(--ink-muted)" }}>
-                    {t("scan.bento.guardSub")}
-                  </p>
-                </div>
-              </div>
-              <span
-                className="glass-pill uppercase mono-num text-[11px]"
-                style={{ background: "var(--accent-soft)", color: "var(--accent-ink)" }}
-              >
-                {guard?.policy || "enforce"}
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <div className="text-xs" style={{ color: "var(--ink-muted)" }}>
-                <strong className="mono-num text-base mr-1" style={{ color: "var(--ink-strong)" }}>
-                  {protectedServers}
-                </strong>
-                {t("scan.protected")}
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={onLiveTest}
-                  disabled={liveTesting}
-                  className="btn-secondary !h-8 !px-3 !text-xs"
-                >
-                  <Play className="w-3.5 h-3.5" />
-                  {liveTesting ? t("guard.testing") : t("scan.bento.liveTest")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate("/guard")}
-                  className="btn-secondary !h-8 !px-2.5 !text-xs"
-                  aria-label={t("nav.guard")}
-                >
-                  <Shield className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          </article>
-
-          <article
-            className="glass-card p-5 bento-enter space-y-2.5"
-            style={{ ["--stagger" as string]: 4 }}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <img src="/providers/docker.svg" alt="Docker" className="w-5 h-5 shrink-0" />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-[14px] m-0" style={{ fontWeight: 600 }}>
-                      {t("scan.bento.docker")}
-                    </h2>
-                    <span
-                      className={`w-2 h-2 rounded-full ${docker?.available ? "status-dot-live" : ""}`}
-                      style={{ background: docker?.available ? "var(--safe)" : "var(--ink-quiet)" }}
-                    />
                   </div>
-                  <p className="text-xs m-0 truncate" style={{ color: "var(--ink-muted)" }}>
-                    {docker?.available
-                      ? `${t("topbar.dockerReady")}${docker.version ? ` · v${docker.version}` : ""}`
-                      : t("scan.bento.dockerSub")}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                {!docker?.available && (
-                  <button
-                    type="button"
-                    onClick={() => setShowDockerGuide((v) => !v)}
-                    className="btn-secondary !h-8 !px-2.5 !text-xs"
-                  >
-                    {t("splash.installDocker")}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => void refreshDocker(true)}
-                  disabled={dockerChecking}
-                  className="btn-secondary !h-8 !px-2.5 !text-xs"
-                  aria-label={t("scan.bento.refresh")}
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${dockerChecking ? "animate-spin" : ""}`} />
-                </button>
-              </div>
-            </div>
-
-            <div className={`t-acc-panel ${showDockerGuide ? "is-open" : ""}`}>
-              <div className="t-acc-panel-inner">
-                <div
-                  className="pt-2 text-xs space-y-1.5"
-                  style={{ borderTop: "1px solid var(--glass-border)", color: "var(--ink-secondary)" }}
-                >
-                  <p className="m-0">{t("splash.dockerGuideBody")}</p>
-                  <a
-                    href="https://www.docker.com/products/docker-desktop/"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1"
-                    style={{ color: "var(--accent-ink)", fontWeight: 550 }}
-                  >
-                    docker.com/products/docker-desktop
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                </div>
-              </div>
-            </div>
-          </article>
-        </div>
-
-        {/* 2) Skill Scan Block */}
-        <article
-          className="glass-card glass-card-interactive p-5 md:col-span-1 lg:col-span-6 bento-enter flex items-center justify-between gap-4 cursor-pointer"
-          style={{ ["--stagger" as string]: 5 }}
-          onClick={() => navigate("/skills?tab=skills")}
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <div
-              className="w-10 h-10 rounded-[14px] flex items-center justify-center shrink-0"
-              style={{ background: "var(--accent-soft)", color: "var(--accent-ink)" }}
-            >
-              <FileCode className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-[15px] m-0" style={{ fontWeight: 600 }}>
-                {t("scan.bento.skills")}
-              </h2>
-              <p className="text-xs m-0 mt-0.5 truncate" style={{ color: "var(--ink-muted)" }}>
-                {t("scan.bento.skillsSub")}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <span
-              className="glass-pill mono-num"
-              style={{ background: "var(--chip-bg)", color: "var(--ink-strong)" }}
-            >
-              {skillCount} {t("scan.items")}
-            </span>
-            <ArrowUpRight className="w-4 h-4" style={{ color: "var(--ink-muted)" }} />
+                );
+              })
+            )}
           </div>
         </article>
 
-        {/* 3) Plugin & Hook Scan Block */}
-        <article
-          className="glass-card glass-card-interactive p-5 md:col-span-1 lg:col-span-6 bento-enter flex items-center justify-between gap-4 cursor-pointer"
-          style={{ ["--stagger" as string]: 6 }}
-          onClick={() => navigate("/skills?tab=plugins")}
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <div
-              className="w-10 h-10 rounded-[14px] flex items-center justify-center shrink-0"
-              style={{ background: "var(--chip-bg)", color: "var(--ink-strong)" }}
-            >
-              <Puzzle className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-[15px] m-0" style={{ fontWeight: 600 }}>
-                {t("scan.bento.plugins")}
-              </h2>
-              <p className="text-xs m-0 mt-0.5 truncate" style={{ color: "var(--ink-muted)" }}>
-                {t("scan.bento.pluginsSub")}
+        {/* Right Card: Ecosystem & Quick Official Targets */}
+        <article className="glass-card p-4 sm:p-5 bento-enter space-y-3" style={{ ["--stagger" as string]: 3 }}>
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-[14px] m-0" style={{ fontWeight: 600 }}>
+                {tr ? "Ekosistem & Resmi Hedefler" : "Ecosystem & Quick Targets"}
+              </h3>
+              <p className="text-[11.5px] m-0 mt-0.5" style={{ color: "var(--ink-secondary)" }}>
+                {tr ? "Yerel skill/eklenti dağılımı ve tek tık tarama hedefleri" : "Local skill/plugin breakdown and 1-click official targets"}
               </p>
             </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <span
-              className="glass-pill mono-num"
-              style={{ background: "var(--chip-bg)", color: "var(--ink-strong)" }}
+            <button
+              type="button"
+              onClick={() => navigate("/skills")}
+              className="btn-secondary !h-7 !px-2.5 !text-[11.5px]"
             >
-              {pluginHookCount} {t("scan.items")}
-            </span>
-            <ArrowUpRight className="w-4 h-4" style={{ color: "var(--ink-muted)" }} />
+              {t("scan.bento.open")}
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="space-y-1.5">
+            {/* Proportion Row: Safe Skills */}
+            <button
+              type="button"
+              onClick={() => navigate("/skills?tab=skills")}
+              className="prop-row w-full border-0 bg-transparent text-left cursor-pointer"
+            >
+              <span
+                className="prop-row-fill"
+                style={{
+                  width: `${Math.max(12, Math.round((safeSkillsCount / totalEcosystem) * 100))}%`,
+                  background: "var(--bar-fill-green)",
+                }}
+              />
+              <span className="relative z-10 text-[12.5px]" style={{ fontWeight: 500, color: "var(--ink-strong)" }}>
+                {tr ? "Güvenli Skills & Kurallar" : "Safe Skills & Rules"}
+              </span>
+              <span className="relative z-10 mono-num text-xs" style={{ fontWeight: 600, color: "var(--safe)" }}>
+                {safeSkillsCount}
+              </span>
+            </button>
+
+            {/* Proportion Row: Plugins & Hooks */}
+            <button
+              type="button"
+              onClick={() => navigate("/skills?tab=plugins")}
+              className="prop-row w-full border-0 bg-transparent text-left cursor-pointer"
+            >
+              <span
+                className="prop-row-fill"
+                style={{
+                  width: `${Math.max(12, Math.round((pluginHookCount / totalEcosystem) * 100))}%`,
+                  background: "var(--bar-fill)",
+                }}
+              />
+              <span className="relative z-10 text-[12.5px]" style={{ fontWeight: 500, color: "var(--ink-strong)" }}>
+                {t("scan.bento.plugins")}
+              </span>
+              <span className="relative z-10 mono-num text-xs" style={{ fontWeight: 600, color: "var(--ink-strong)" }}>
+                {pluginHookCount}
+              </span>
+            </button>
+
+            <div className="pt-2 pb-0.5 text-[11px] uppercase tracking-wider" style={{ color: "var(--ink-muted)", fontWeight: 600 }}>
+              {t("scan.quickTargets")}
+            </div>
+
+            {QUICK_TARGETS.map((qt) => (
+              <button
+                key={qt.label}
+                type="button"
+                onClick={() => onQuickScan(qt.target)}
+                className="prop-row w-full border-0 bg-transparent text-left cursor-pointer"
+                style={{ background: "var(--bg-subtle)" }}
+              >
+                <span className="inline-flex items-center gap-2 min-w-0">
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--accent)" }} />
+                  <span className="mono-num text-xs truncate" style={{ color: "var(--ink-strong)" }}>
+                    {qt.label}
+                  </span>
+                </span>
+                <span className="text-[11px] shrink-0" style={{ color: "var(--accent-ink)", fontWeight: 500 }}>
+                  {t("scan.bento.scanNow")} →
+                </span>
+              </button>
+            ))}
           </div>
         </article>
       </div>
 
-      <ScanHistoryList
-        history={history}
-        onSelectScan={onSelectScan}
-        onDeleteScan={onDeleteScan}
-      />
+      <ScanHistoryList history={history} onSelectScan={onSelectScan} onDeleteScan={onDeleteScan} />
     </div>
   );
 }

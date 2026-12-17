@@ -96,14 +96,8 @@ export function AiProviderSection({
   const activeTest = testResults[aiProvider];
 
   return (
-    <section
-      className="space-y-3 pt-4"
-      style={{ borderTop: "1px solid var(--hairline)" }}
-    >
+    <section className="space-y-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-xs uppercase tracking-wider m-0" style={{ color: "var(--ink-muted)" }}>
-          {t("settings.aiSection")}
-        </h3>
         <div className="tabs-track" role="tablist">
           {(["cli", "ollama", "api"] as const).map((cat) => (
             <button
@@ -112,7 +106,7 @@ export function AiProviderSection({
               role="tab"
               aria-selected={category === cat}
               onClick={() => setCategory(cat)}
-              className={`seg-btn !py-1 !px-2.5 !text-xs ${category === cat ? "is-active" : ""}`}
+              className={`seg-btn !py-1 !px-3 !text-xs ${category === cat ? "is-active" : ""}`}
             >
               {t(`ai.cat.${cat}`)}
             </button>

@@ -2,7 +2,6 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppProvider, useApp } from "./lib/theme";
 import { DataCacheProvider } from "./lib/dataCache";
 import { AppShell } from "./components/layout/AppShell";
-import { AiAssistantDrawer } from "./components/layout/AiAssistantDrawer";
 import { SettingsModal } from "./components/layout/SettingsModal";
 import { TerminalPanel } from "./components/layout/TerminalPanel";
 import { SplashWelcome } from "./components/onboarding/SplashWelcome";
@@ -26,7 +25,6 @@ function AppContent() {
         </Routes>
       </AppShell>
       <TerminalPanel />
-      <AiAssistantDrawer />
       <SettingsModal />
       {showSplash && <SplashWelcome />}
     </>

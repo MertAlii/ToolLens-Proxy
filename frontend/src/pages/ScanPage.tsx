@@ -1,13 +1,13 @@
 import { useMemo, useState } from "react";
 import {
   AlertTriangle,
-  ChevronDown,
   Folder,
   Github,
   Globe,
   Loader2,
   Plus,
   Radar,
+  SlidersHorizontal,
   Terminal,
   Trash2,
 } from "lucide-react";
@@ -22,30 +22,21 @@ import { ToggleSwitch } from "../components/ui/GlassPrimitives";
 function detectTargetKind(raw: string): { kind: string; icon: typeof Globe } {
   const s = raw.trim();
   if (!s) return { kind: "Auto", icon: Radar };
-  if (/^https?:\/\/(www\.)?github\.com\//i.test(s)) return { kind: "GitHub Repo", icon: Github };
-  if (/^https?:\/\//i.test(s)) return { kind: "HTTP / SSE", icon: Globe };
-  if (/^(npx|uvx|node|python|python3|docker|go|cargo|deno)\b/i.test(s)) {
-    return { kind: "stdio MCP", icon: Terminal };
-  }
-  return { kind: "Local Path", icon: Folder };
+  if (/^https?:\/\/(www\.)?github\.com\//i.test(s)) return { kind: "GitHub", icon: Github };
+  if (/^https?:\/\//i.test(s)) return { kind: "HTTP/SSE", icon: Globe };
+  if (/^(npx|uvx|node|python|python3|docker|go|cargo|deno)\b/i.test(s)) return { kind: "stdio", icon: Terminal };
+  return { kind: "Path", icon: Folder };
 }
 
 export function ScanPage() {
-  const { docker, t } = useApp();
-  const {
-    scans,
-    setScans,
-    refreshScans,
-    guardClients,
-    skillsData,
-    guardStatus,
-    refreshGuard,
-  } = useDataCache();
+  const { docker, resolvedLang, t } = useApp();
+  const { scans, setScans, refreshScans, guardClients, skillsData, guardStatus, refreshGuard } =
+    useDataCache();
 
   const [target, setTarget] = useState("");
   const [honeypot, setHoneypot] = useState(false);
   const [research, setResearch] = useState(false);
-  const [headersOpen, setHeadersOpen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [headerRows, setHeaderRows] = useState<Array<{ key: string; value: string }>>([
     { key: "", value: "" },
   ]);
@@ -127,106 +118,105 @@ export function ScanPage() {
     }
   };
 
+  const activeOptsCount =
+    (honeypot ? 1 : 0) +
+    (research ? 1 : 0) +
+    headerRows.filter((r) => r.key.trim() && r.value.trim()).length;
+
   return (
     <div className="space-y-4">
-      <section
-        className={`glass-card p-5 bento-enter ${scanning ? "glass-sweep-ring" : ""}`}
-        style={{ ["--stagger" as string]: 0 }}
-      >
-        <div className="space-y-3.5">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <h2 className="text-lg m-0" style={{ fontWeight: 600 }}>
-                {t("scan.heroTitle")}
-              </h2>
-              <p className="text-xs m-0 mt-1" style={{ color: "var(--ink-muted)" }}>
-                {t("scan.heroSub")}
-              </p>
-            </div>
-            <span
-              className="glass-pill mono-num text-xs"
-              style={{ background: "var(--accent-soft)", color: "var(--accent-ink)" }}
-            >
-              <DetectedIcon className="w-3.5 h-3.5" />
-              {detected.kind}
-            </span>
-          </div>
+      {/* Clean Seline Page Header */}
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h1 className="text-[22px] leading-tight m-0" style={{ fontWeight: 600 }}>
+            {t("scan.heroTitle")}
+          </h1>
+          <p className="text-xs m-0 mt-1" style={{ color: "var(--ink-secondary)" }}>
+            {t("scan.heroSub")}
+          </p>
+        </div>
+        <span
+          className="glass-pill mono-num text-[11px]"
+          style={{ background: "var(--bg-subtle)", color: "var(--ink-secondary)", border: "1px solid var(--border)" }}
+        >
+          <DetectedIcon className="w-3 h-3" style={{ color: "var(--accent)" }} />
+          {detected.kind}
+        </span>
+      </div>
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void executeScan();
-            }}
-            className="flex flex-col sm:flex-row gap-2"
-          >
-            <input
-              type="text"
-              value={target}
-              onChange={(e) => setTarget(e.target.value)}
-              placeholder={t("scan.placeholder")}
-              className="glass-input flex-1 !h-10"
-              aria-label="Scan target"
-            />
+      {/* Integrated Quick Scan Bar + Options Popover */}
+      <section className="glass-card p-3.5 sm:p-4 bento-enter space-y-3" style={{ ["--stagger" as string]: 0 }}>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void executeScan();
+          }}
+          className="flex flex-col sm:flex-row gap-2"
+        >
+          <input
+            type="text"
+            value={target}
+            onChange={(e) => setTarget(e.target.value)}
+            placeholder={t("scan.placeholder")}
+            className="glass-input flex-1 !h-9"
+            aria-label="Scan target"
+          />
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setOptionsOpen((v) => !v)}
+              className="btn-secondary !h-9 !px-3"
+              style={
+                optionsOpen || activeOptsCount > 0
+                  ? { borderColor: "var(--accent)", color: "var(--accent-ink)", background: "var(--accent-soft)" }
+                  : undefined
+              }
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>{resolvedLang === "tr" ? "Seçenekler" : "Options"}</span>
+              {activeOptsCount > 0 && <span className="mono-num text-[11px]">({activeOptsCount})</span>}
+            </button>
             <button
               type="submit"
               disabled={scanning || !target.trim()}
-              className="btn-primary !h-10 sm:px-5 shrink-0"
+              className="btn-primary !h-9 !px-4"
             >
-              {scanning ? <Loader2 className="w-4 h-4 animate-spin" /> : <Radar className="w-4 h-4" />}
+              {scanning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Radar className="w-3.5 h-3.5" />}
               <span>{scanning ? t("scan.scanning") : t("scan.cta")}</span>
             </button>
-          </form>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5">
-            <div className="flex flex-wrap items-center gap-4">
-              <label className="inline-flex items-center gap-2 text-xs cursor-pointer">
-                <ToggleSwitch checked={honeypot} onChange={setHoneypot} label={t("scan.honeypot")} />
-                <span style={{ color: "var(--ink-secondary)", fontWeight: 500 }}>
-                  {t("scan.honeypot")}
-                  {!docker?.available && (
-                    <span className="ml-1" style={{ color: "var(--ink-quiet)" }}>
-                      (Docker)
-                    </span>
-                  )}
-                </span>
-              </label>
-
-              <label className="inline-flex items-center gap-2 text-xs cursor-pointer">
-                <ToggleSwitch checked={research} onChange={setResearch} label={t("scan.research")} />
-                <span style={{ color: "var(--ink-secondary)", fontWeight: 500 }}>
-                  {t("scan.research")}
-                </span>
-              </label>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setHeadersOpen((v) => !v)}
-              className="btn-secondary !h-7 !px-2.5 !text-xs"
-            >
-              <span>{t("scan.authHeaders")}</span>
-              <ChevronDown
-                className="w-3.5 h-3.5"
-                style={{
-                  transform: headersOpen ? "rotate(180deg)" : "rotate(0deg)",
-                  transition: "transform 160ms var(--ease-enter)",
-                }}
-              />
-            </button>
           </div>
+        </form>
 
-          <div className={`t-acc-panel ${headersOpen ? "is-open" : ""}`}>
-            <div className="t-acc-panel-inner">
-              <div className="pt-3 space-y-2" style={{ borderTop: "1px solid var(--hairline)" }}>
+        {/* Collapsible Options Drawer (Headers / Honeypot / Research) */}
+        <div className={`t-acc-panel ${optionsOpen ? "is-open" : ""}`}>
+          <div className="t-acc-panel-inner">
+            <div className="pt-3 space-y-3" style={{ borderTop: "1px solid var(--border)" }}>
+              <div className="flex flex-wrap items-center gap-5">
+                <label className="inline-flex items-center gap-2 text-xs cursor-pointer">
+                  <ToggleSwitch checked={honeypot} onChange={setHoneypot} label={t("scan.honeypot")} />
+                  <span style={{ color: "var(--ink-primary)", fontWeight: 500 }}>
+                    {t("scan.honeypot")}
+                    {!docker?.available && <span className="ml-1" style={{ color: "var(--ink-muted)" }}>(Docker)</span>}
+                  </span>
+                </label>
+
+                <label className="inline-flex items-center gap-2 text-xs cursor-pointer">
+                  <ToggleSwitch checked={research} onChange={setResearch} label={t("scan.research")} />
+                  <span style={{ color: "var(--ink-primary)", fontWeight: 500 }}>{t("scan.research")}</span>
+                </label>
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-[11.5px]" style={{ color: "var(--ink-secondary)", fontWeight: 500 }}>
+                  {t("scan.authHeaders")}
+                </div>
                 {headerRows.map((row, idx) => (
                   <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2">
                     <input
                       type="text"
                       value={row.key}
                       onChange={(e) =>
-                        setHeaderRows((prev) =>
-                          prev.map((r, i) => (i === idx ? { ...r, key: e.target.value } : r)),
-                        )
+                        setHeaderRows((prev) => prev.map((r, i) => (i === idx ? { ...r, key: e.target.value } : r)))
                       }
                       placeholder="Authorization"
                       className="glass-input !h-8 sm:col-span-4"
@@ -235,9 +225,7 @@ export function ScanPage() {
                       type="password"
                       value={row.value}
                       onChange={(e) =>
-                        setHeaderRows((prev) =>
-                          prev.map((r, i) => (i === idx ? { ...r, value: e.target.value } : r)),
-                        )
+                        setHeaderRows((prev) => prev.map((r, i) => (i === idx ? { ...r, value: e.target.value } : r)))
                       }
                       placeholder="Bearer ..."
                       className="glass-input !h-8 sm:col-span-7"
@@ -245,9 +233,7 @@ export function ScanPage() {
                     <button
                       type="button"
                       onClick={() =>
-                        setHeaderRows((prev) =>
-                          prev.length > 1 ? prev.filter((_, i) => i !== idx) : [{ key: "", value: "" }],
-                        )
+                        setHeaderRows((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== idx) : [{ key: "", value: "" }]))
                       }
                       className="btn-secondary !h-8 sm:col-span-1"
                       aria-label="Remove header"
@@ -261,32 +247,26 @@ export function ScanPage() {
                   onClick={() => setHeaderRows((prev) => [...prev, { key: "", value: "" }])}
                   className="btn-secondary !h-7 !px-2.5 !text-xs"
                 >
-                  <Plus className="w-3.5 h-3.5" />
+                  <Plus className="w-3 h-3" />
                   {t("scan.addHeader")}
                 </button>
               </div>
             </div>
           </div>
-
-          {error && (
-            <div
-              className="rounded-[12px] px-3.5 py-2.5 flex items-center gap-2 text-xs"
-              style={{ background: "var(--critical-bg)", color: "var(--critical)" }}
-            >
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span className="break-words">{error}</span>
-            </div>
-          )}
-
-          {liveTestBanner && (
-            <div
-              className="rounded-[12px] px-3.5 py-2.5 text-xs mono-num"
-              style={{ background: "var(--safe-bg)", color: "var(--safe)" }}
-            >
-              {liveTestBanner}
-            </div>
-          )}
         </div>
+
+        {error && (
+          <div className="rounded-[9px] px-3 py-2 flex items-center gap-2 text-xs" style={{ background: "var(--critical-bg)", color: "var(--critical)" }}>
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+            <span className="break-words">{error}</span>
+          </div>
+        )}
+
+        {liveTestBanner && (
+          <div className="rounded-[9px] px-3 py-2 text-xs mono-num" style={{ background: "var(--safe-bg)", color: "var(--safe)" }}>
+            {liveTestBanner}
+          </div>
+        )}
       </section>
 
       {report && <ReportView report={report} />}

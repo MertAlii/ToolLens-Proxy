@@ -1,110 +1,98 @@
-import React, { useState } from "react";
-import { NavLink, useLocation } from "react-router-dom";
+import React, { useEffect, useState } from "react";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   BarChart3,
-  Bot,
-  Laptop,
+  LayoutDashboard,
   Menu,
-  Moon,
+  PanelRight,
   Puzzle,
-  Radar,
   Settings,
   Shield,
-  Sun,
   Terminal,
   X,
 } from "lucide-react";
 import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
-import type { ThemeOption } from "../../lib/types";
-import { FlagIcon, SUPPORTED_LANGUAGES } from "../ui/FlagIcons";
+import { AiAssistantDrawer } from "./AiAssistantDrawer";
 
-const ROUTE_TITLES: Array<{ path: string; key: "nav.scan" | "nav.guard" | "nav.skills" | "nav.benchmark" }> = [
-  { path: "/guard", key: "nav.guard" },
-  { path: "/skills", key: "nav.skills" },
-  { path: "/benchmark", key: "nav.benchmark" },
-  { path: "/", key: "nav.scan" },
+const NAV_ITEMS = [
+  { to: "/", key: "nav.scanShort" as const, shortcut: "D", icon: LayoutDashboard },
+  { to: "/guard", key: "nav.guard" as const, shortcut: "G", icon: Shield },
+  { to: "/skills", key: "nav.skills" as const, shortcut: "S", icon: Puzzle },
+  { to: "/benchmark", key: "nav.benchmark" as const, shortcut: "B", icon: BarChart3 },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const { t, docker, setSettingsOpen, aiOpen, setAiOpen, resolvedLang } = useApp();
   const {
-    settings,
-    resolvedLang,
-    t,
-    updateSettings,
-    docker,
-    refreshDocker,
-    setSettingsOpen,
-    aiOpen,
-    setAiOpen,
-  } = useApp();
-  const {
-    guardEvents,
+    guardClients,
     guardStatus,
     sseConnected,
-    skillsData,
     aiProviders,
     terminalOpen,
     setTerminalOpen,
   } = useDataCache();
 
+  const navigate = useNavigate();
   const location = useLocation();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [langMenuOpen, setLangMenuOpen] = useState(false);
 
-  const activeTitleKey =
-    ROUTE_TITLES.find((r) =>
-      r.path === "/" ? location.pathname === "/" : location.pathname.startsWith(r.path),
-    )?.key ?? "nav.scan";
-
-  const blockedCount =
-    guardStatus?.blocked_count ??
-    guardEvents.filter((e) => e.action === "block" || e.action === "blocked").length;
-  const skillsCount = skillsData?.counts.total ?? 0;
+  const protectedServers = guardClients.reduce((acc, c) => acc + (c.wrapped_count ?? 0), 0);
+  const policyLabel = (guardStatus?.policy || "enforce").toUpperCase();
   const availableAi = aiProviders.filter((p) => p.available).length;
 
-  const cycleTheme = () => {
-    const order: ThemeOption[] = ["light", "dark", "system"];
-    const next = order[(order.indexOf(settings.theme) + 1) % order.length];
-    void updateSettings({ theme: next });
-  };
+  // Global keyboard shortcuts (Seline-style: d, g, s, b, ',', Ctrl+I)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      const inInput =
+        tag === "input" ||
+        tag === "textarea" ||
+        tag === "select" ||
+        Boolean(target?.isContentEditable);
 
-  const ThemeIcon =
-    settings.theme === "light" ? Sun : settings.theme === "dark" ? Moon : Laptop;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "i") {
+        e.preventDefault();
+        setAiOpen(!aiOpen);
+        return;
+      }
+      if (inInput || e.ctrlKey || e.metaKey || e.altKey) return;
 
-  const renderSidebarContent = (onNav?: () => void) => (
-    <div className="flex flex-col h-full justify-between gap-4 p-3 select-none">
+      const k = e.key.toLowerCase();
+      if (k === "d") navigate("/");
+      else if (k === "g") navigate("/guard");
+      else if (k === "s") navigate("/skills");
+      else if (k === "b") navigate("/benchmark");
+      else if (k === ",") {
+        e.preventDefault();
+        setSettingsOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [navigate, setSettingsOpen, aiOpen, setAiOpen]);
+
+  const renderSidebar = (onClose?: () => void) => (
+    <div className="flex flex-col h-full justify-between px-3 py-3.5 select-none">
       <div className="space-y-4">
-        {/* Brand Header */}
-        <div className="flex items-center justify-between px-1.5 pt-0.5">
+        {/* Brand */}
+        <div className="flex items-center justify-between px-1.5">
           <NavLink
             to="/"
-            onClick={onNav}
-            className="flex items-center gap-2.5 no-underline min-w-0"
+            onClick={onClose}
+            className="flex items-center gap-2 no-underline"
             style={{ color: "var(--ink-strong)" }}
           >
-            <div
-              className="w-7 h-7 rounded-[8px] flex items-center justify-center shrink-0"
-              style={{
-                background: "var(--fill-primary)",
-                boxShadow: "inset 0 0 0 1px var(--hairline)",
-              }}
-            >
-              <img src="/toollens-logo.png" alt="ToolLens" className="w-[18px] h-[18px] object-contain" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-[14px] leading-tight truncate" style={{ fontWeight: 600 }}>
-                ToolLens
-              </div>
-              <div className="text-[10.5px] mono-num leading-tight" style={{ color: "var(--ink-muted)" }}>
-                v1.1
-              </div>
-            </div>
+            <img src="/toollens-logo.png" alt="ToolLens" className="w-[22px] h-[22px] object-contain" />
+            <span className="text-[14.5px] tracking-tight" style={{ fontWeight: 600 }}>
+              ToolLens
+            </span>
           </NavLink>
-          {onNav && (
+          {onClose && (
             <button
               type="button"
-              onClick={onNav}
+              onClick={onClose}
               className="btn-secondary !h-7 !w-7 !p-0 min-[900px]:hidden"
               aria-label={t("common.close")}
             >
@@ -113,198 +101,129 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           )}
         </div>
 
-        {/* Section: Security */}
-        <div>
-          <div
-            className="px-2.5 pb-1.5 text-[11px] uppercase tracking-wider"
-            style={{ color: "var(--ink-muted)", fontWeight: 600 }}
-          >
-            {t("sidebar.security")}
-          </div>
-          <nav aria-label="Primary" className="space-y-0.5">
-            <NavLink
-              to="/"
-              end
-              onClick={onNav}
-              className={({ isActive }) => `sidebar-item ${isActive ? "is-active" : ""}`}
-            >
-              <span className="flex items-center gap-2 min-w-0">
-                <Radar className="w-4 h-4 shrink-0" />
-                <span className="truncate">{t("nav.scan")}</span>
-              </span>
-            </NavLink>
-
-            <NavLink
-              to="/guard"
-              onClick={onNav}
-              className={({ isActive }) => `sidebar-item ${isActive ? "is-active" : ""}`}
-            >
-              <span className="flex items-center gap-2 min-w-0">
-                <Shield className="w-4 h-4 shrink-0" />
-                <span className="truncate">{t("nav.guard")}</span>
-              </span>
-              <span className="flex items-center gap-1.5 shrink-0">
-                <span
-                  className={`w-1.5 h-1.5 rounded-full ${sseConnected ? "status-dot-live" : ""}`}
-                  style={{ background: sseConnected ? "var(--system-green)" : "var(--ink-quiet)" }}
-                />
-                {blockedCount > 0 && (
-                  <span
-                    className="mono-num text-[10.5px] px-1.5 py-0.5 rounded-full"
-                    style={{ background: "var(--critical-bg)", color: "var(--critical)", fontWeight: 600 }}
-                  >
-                    {blockedCount}
-                  </span>
-                )}
-              </span>
-            </NavLink>
-
-            <NavLink
-              to="/skills"
-              onClick={onNav}
-              className={({ isActive }) => `sidebar-item ${isActive ? "is-active" : ""}`}
-            >
-              <span className="flex items-center gap-2 min-w-0">
-                <Puzzle className="w-4 h-4 shrink-0" />
-                <span className="truncate">{t("nav.skills")}</span>
-              </span>
-              {skillsCount > 0 && (
-                <span
-                  className="mono-num text-[10.5px] px-1.5 py-0.5 rounded-full shrink-0"
-                  style={{ background: "var(--fill-primary)", color: "var(--ink-muted)" }}
-                >
-                  {skillsCount}
-                </span>
-              )}
-            </NavLink>
-
-            <NavLink
-              to="/benchmark"
-              onClick={onNav}
-              className={({ isActive }) => `sidebar-item ${isActive ? "is-active" : ""}`}
-            >
-              <span className="flex items-center gap-2 min-w-0">
-                <BarChart3 className="w-4 h-4 shrink-0" />
-                <span className="truncate">{t("nav.benchmark")}</span>
-              </span>
-            </NavLink>
-          </nav>
-        </div>
-
-        {/* Section: Tools */}
-        <div>
-          <div
-            className="px-2.5 pb-1.5 text-[11px] uppercase tracking-wider"
-            style={{ color: "var(--ink-muted)", fontWeight: 600 }}
-          >
-            {t("sidebar.tools")}
-          </div>
-          <div className="space-y-0.5">
-            <button
-              type="button"
-              onClick={() => {
-                setAiOpen(!aiOpen);
-                onNav?.();
-              }}
-              className={`sidebar-item ${aiOpen ? "is-active" : ""}`}
-            >
-              <span className="flex items-center gap-2 min-w-0">
-                <Bot className="w-4 h-4 shrink-0" />
-                <span className="truncate">{t("topbar.ai")}</span>
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setTerminalOpen((v) => !v);
-                onNav?.();
-              }}
-              className={`sidebar-item ${terminalOpen ? "is-active" : ""}`}
-            >
-              <span className="flex items-center gap-2 min-w-0">
-                <Terminal className="w-4 h-4 shrink-0" />
-                <span className="truncate">{t("nav.terminal")}</span>
-              </span>
-              <span className="mono-num text-[10px]" style={{ color: "var(--ink-quiet)" }}>
-                ^J
-              </span>
-            </button>
-          </div>
-        </div>
-
-        {/* Section: System */}
-        <div>
-          <div
-            className="px-2.5 pb-1.5 text-[11px] uppercase tracking-wider"
-            style={{ color: "var(--ink-muted)", fontWeight: 600 }}
-          >
-            {t("sidebar.system")}
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setSettingsOpen(true);
-              onNav?.();
-            }}
-            className="sidebar-item"
-          >
-            <span className="flex items-center gap-2 min-w-0">
-              <Settings className="w-4 h-4 shrink-0" />
-              <span className="truncate">{t("topbar.settings")}</span>
+        {/* Workspace Guard Pill (Seline workspace selector style) */}
+        <button
+          type="button"
+          onClick={() => {
+            navigate("/guard");
+            onClose?.();
+          }}
+          className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[9px] text-left cursor-pointer"
+          style={{
+            background: "var(--bg-panel)",
+            border: "1px solid var(--border)",
+            color: "var(--ink-strong)",
+          }}
+        >
+          <span className="flex items-center gap-2 min-w-0">
+            <span
+              className={`w-2 h-2 rounded-full shrink-0 ${sseConnected ? "status-dot-live" : ""}`}
+              style={{ background: sseConnected ? "var(--system-green)" : "var(--ink-muted)" }}
+            />
+            <span className="text-[12.5px] truncate" style={{ fontWeight: 500 }}>
+              {policyLabel}
             </span>
-          </button>
-        </div>
+          </span>
+          <span className="mono-num text-[11px] shrink-0" style={{ color: "var(--ink-secondary)" }}>
+            {protectedServers} {t("scan.protected")}
+          </span>
+        </button>
+
+        {/* Primary Nav with Seline Shortcut Keycaps */}
+        <nav aria-label="Primary" className="space-y-0.5">
+          {NAV_ITEMS.map(({ to, key, shortcut, icon: Icon }) => {
+            const active = to === "/" ? location.pathname === "/" : location.pathname.startsWith(to);
+            return (
+              <NavLink
+                key={to}
+                to={to}
+                end={to === "/"}
+                onClick={onClose}
+                className={`sidebar-item ${active ? "is-active" : ""}`}
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="truncate">
+                    {to === "/" ? (resolvedLang === "tr" ? "Genel Bakış" : "Dashboard") : t(key)}
+                  </span>
+                </span>
+                <kbd className="keycap shrink-0">{shortcut}</kbd>
+              </NavLink>
+            );
+          })}
+        </nav>
       </div>
 
-      <div className="pt-2.5 space-y-1.5" style={{ borderTop: "1px solid var(--hairline)" }}>
+      {/* Clean Seline Bottom Footer */}
+      <div className="space-y-0.5 pt-3" style={{ borderTop: "1px solid var(--border)" }}>
         <button
           type="button"
-          onClick={() => void refreshDocker(true)}
-          className="w-full flex items-center justify-between px-2 py-1.5 rounded-[8px] border-0 bg-transparent cursor-pointer text-[11.5px]"
-          style={{ color: "var(--ink-secondary)" }}
+          onClick={() => {
+            setTerminalOpen((v) => !v);
+            onClose?.();
+          }}
+          className={`sidebar-item ${terminalOpen ? "is-active" : ""}`}
+          data-testid="sidebar-terminal-btn"
         >
-          <span className="flex items-center gap-2 truncate">
+          <span className="flex items-center gap-2.5 min-w-0">
+            <Terminal className="w-4 h-4 shrink-0" />
+            <span className="truncate">Terminal</span>
+          </span>
+          <kbd className="keycap shrink-0">^J</kbd>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setSettingsOpen(true);
+            onClose?.();
+          }}
+          className="sidebar-item"
+          data-testid="sidebar-settings-btn"
+        >
+          <span className="flex items-center gap-2.5 min-w-0">
+            <Settings className="w-4 h-4 shrink-0" />
+            <span className="truncate">{t("topbar.settings")}</span>
+          </span>
+          <kbd className="keycap shrink-0">,</kbd>
+        </button>
+
+        {/* Quiet Status Line */}
+        <div className="flex items-center justify-between px-2.5 pt-2 text-[11px]" style={{ color: "var(--ink-muted)" }}>
+          <span className="inline-flex items-center gap-1.5">
             <span
-              className={`w-2 h-2 rounded-full shrink-0 ${docker?.available ? "status-dot-live" : ""}`}
-              style={{ background: docker?.available ? "var(--system-green)" : "var(--ink-quiet)" }}
+              className="w-1.5 h-1.5 rounded-full"
+              style={{ background: docker?.available ? "var(--system-green)" : "var(--ink-muted)" }}
             />
-            <span className="truncate">{docker?.available ? t("topbar.dockerReady") : t("topbar.dockerOff")}</span>
+            Docker
           </span>
-          <img src="/providers/docker.svg" alt="" className="w-3.5 h-3.5 opacity-80 shrink-0" />
-        </button>
-        <button
-          type="button"
-          onClick={() => setSettingsOpen(true)}
-          className="w-full flex items-center justify-between px-2 py-1 rounded-[8px] border-0 bg-transparent cursor-pointer text-[11.5px]"
-          style={{ color: "var(--ink-muted)" }}
-        >
-          <span className="flex items-center gap-2 truncate">
-            <span className="w-2 h-2 rounded-full shrink-0" style={{ background: availableAi > 0 ? "var(--system-blue)" : "var(--ink-quiet)" }} />
-            <span className="truncate">AI: {availableAi > 0 ? `${availableAi} active` : "Setup"}</span>
+          <span className="inline-flex items-center gap-1.5 mono-num">
+            <span
+              className="w-1.5 h-1.5 rounded-full"
+              style={{ background: availableAi > 0 ? "var(--accent)" : "var(--ink-muted)" }}
+            />
+            AI {availableAi > 0 ? `(${availableAi})` : "—"}
           </span>
-        </button>
+        </div>
       </div>
     </div>
   );
 
   return (
-    <div className="min-h-screen w-full max-w-full flex overflow-x-hidden" style={{ background: "var(--bg-canvas)" }}>
-      {/* Desktop Floating Liquid Glass Sidebar (232px) */}
+    <div
+      className="min-h-screen w-full max-w-full flex overflow-x-hidden"
+      style={{ background: "var(--bg-canvas)" }}
+    >
+      {/* Pane 1: Clean Left Sidebar (216px desktop) */}
       <aside
-        className="hidden min-[900px]:block shrink-0 p-3 pr-0"
-        style={{ width: 244 }}
+        className="sidebar-shell hidden min-[900px]:block shrink-0 sticky top-0 h-screen overflow-y-auto"
+        style={{ width: 216 }}
         aria-label="Sidebar"
       >
-        <div
-          className="glass-sidebar sticky top-3 overflow-y-auto"
-          style={{ height: "calc(100vh - 24px)" }}
-        >
-          {renderSidebarContent()}
-        </div>
+        {renderSidebar()}
       </aside>
 
-      {/* Mobile / Narrow Slide-Over Sidebar Drawer (<900px) */}
+      {/* Mobile Slide-Over Sidebar (<900px) */}
       {drawerOpen && (
         <div
           className="fixed inset-0 z-40 min-[900px]:hidden flex"
@@ -313,130 +232,52 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             if (e.target === e.currentTarget) setDrawerOpen(false);
           }}
         >
-          <aside className="glass-sidebar m-2.5 w-[248px] max-w-[82vw] h-[calc(100vh-20px)] overflow-y-auto modal-enter">
-            {renderSidebarContent(() => setDrawerOpen(false))}
+          <aside className="sidebar-shell w-[232px] max-w-[82vw] h-full overflow-y-auto modal-enter">
+            {renderSidebar(() => setDrawerOpen(false))}
           </aside>
         </div>
       )}
 
-      {/* Right Column: Unified macOS Top Toolbar (52px) + Crisp Content Canvas */}
+      {/* Pane 2: Center Canvas (NO bloated top bar, NO top theme/lang toggles!) */}
       <div className="flex-1 min-w-0 flex flex-col min-h-screen">
-        <header className="glass-toolbar sticky top-0 z-20 h-[52px] px-3 sm:px-6 flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              className="btn-secondary !h-8 !w-8 !p-0 min-[900px]:hidden shrink-0"
-              aria-label="Open navigation"
-            >
-              <Menu className="w-4 h-4" />
-            </button>
-            <h1 className="text-[15px] m-0 truncate" style={{ fontWeight: 600 }}>
-              {t(activeTitleKey)}
-            </h1>
-          </div>
+        {/* Ultra-minimal action strip: mobile menu (<900px) + subtle Copilot toggle */}
+        <div className="w-full max-w-[1160px] mx-auto px-4 sm:px-7 pt-4 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            className="btn-secondary !h-8 !w-8 !p-0 min-[900px]:hidden"
+            aria-label="Open navigation"
+          >
+            <Menu className="w-4 h-4" />
+          </button>
+          <div className="flex-1 min-[900px]:block" />
+          <button
+            type="button"
+            onClick={() => setAiOpen(!aiOpen)}
+            className="btn-secondary !h-8 !px-2.5 !text-xs"
+            style={
+              aiOpen
+                ? { background: "var(--accent-soft)", borderColor: "var(--accent)", color: "var(--accent-ink)" }
+                : undefined
+            }
+            data-testid="copilot-toggle-btn"
+            aria-label="Toggle Copilot"
+          >
+            <PanelRight className="w-3.5 h-3.5" />
+            <span>Copilot</span>
+          </button>
+        </div>
 
-          {/* Right Toolbar Controls */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            {/* Compact SVG Flag Language Switcher */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setLangMenuOpen((v) => !v)}
-                className="btn-secondary !h-8 !px-2.5 !text-xs"
-                aria-label="Switch language"
-                data-testid="lang-switcher-btn"
-              >
-                <FlagIcon code={settings.lang === "system" ? resolvedLang : settings.lang} size={15} />
-                <span className="mono-num hidden sm:inline">{resolvedLang.toUpperCase()}</span>
-              </button>
-              {langMenuOpen && (
-                <div
-                  className="glass-modal absolute right-0 mt-1.5 p-1.5 min-w-[144px] z-40 space-y-0.5 modal-enter"
-                  role="menu"
-                >
-                  {SUPPORTED_LANGUAGES.map((entry) => {
-                    const active = settings.lang === entry.code;
-                    return (
-                      <button
-                        key={entry.code}
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          void updateSettings({ lang: entry.code });
-                          setLangMenuOpen(false);
-                        }}
-                        className={`sidebar-item !py-1.5 !text-xs ${active ? "is-active" : ""}`}
-                      >
-                        <span className="flex items-center gap-2">
-                          <FlagIcon code={entry.code} size={15} />
-                          <span>{resolvedLang === "tr" ? entry.labelTr : entry.labelEn}</span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {/* Quick Theme Toggle */}
-            <button
-              type="button"
-              onClick={cycleTheme}
-              className="btn-secondary !h-8 !w-8 !p-0"
-              title={`${t("theme.light")} / ${t("theme.dark")} / ${t("theme.system")}`}
-              aria-label="Switch theme"
-            >
-              <ThemeIcon className="w-4 h-4" />
-            </button>
-
-            {/* Terminal Toggle */}
-            <button
-              type="button"
-              onClick={() => setTerminalOpen((v) => !v)}
-              className="btn-secondary !h-8 !w-8 !p-0"
-              style={
-                terminalOpen
-                  ? { background: "var(--accent-soft)", color: "var(--accent-ink)" }
-                  : undefined
-              }
-              title={`${t("nav.terminal")} (Ctrl+J)`}
-              aria-label={t("nav.terminal")}
-              data-testid="toolbar-terminal-btn"
-            >
-              <Terminal className="w-4 h-4" />
-            </button>
-
-            {/* AI Inspector Button */}
-            <button
-              type="button"
-              onClick={() => setAiOpen(!aiOpen)}
-              className="btn-secondary !h-8 !px-2.5 !text-xs"
-              style={
-                aiOpen
-                  ? {
-                      background: "var(--accent-soft)",
-                      color: "var(--accent-ink)",
-                      boxShadow: "inset 0 0 0 1px var(--system-blue)",
-                    }
-                  : undefined
-              }
-              aria-label={t("topbar.ai")}
-            >
-              <Bot className="w-4 h-4" />
-              <span className="hidden sm:inline">{t("topbar.ai")}</span>
-            </button>
-          </div>
-        </header>
-
-        {/* Crisp Main Canvas */}
         <main
-          className="flex-1 w-full max-w-[1220px] mx-auto px-3 sm:px-6 py-5 min-w-0"
-          style={{ paddingBottom: terminalOpen ? 300 : 28 }}
+          className="flex-1 w-full max-w-[1160px] mx-auto px-4 sm:px-7 pt-3 min-w-0"
+          style={{ paddingBottom: terminalOpen ? 290 : 36 }}
         >
           {children}
         </main>
       </div>
+
+      {/* Pane 3: Docked Intercom Fin Copilot Right Pane (desktop flex sibling, mobile slide-over) */}
+      <AiAssistantDrawer />
     </div>
   );
 }

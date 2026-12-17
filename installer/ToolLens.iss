@@ -1,0 +1,162 @@
+; ToolLens Windows Setup Wizard (Inno Setup 6)
+; Compiles standalone ToolLens.exe (Tauri v2 GUI) + toollens-backend.exe / toollens.exe (zero-Python CLI/API)
+
+#ifndef SidecarExe
+  #define SidecarExe "..\desktop\src-tauri\binaries\toollens-backend-x86_64-pc-windows-gnu.exe"
+#endif
+
+#ifndef DesktopExe
+  #define DesktopExe "..\desktop\src-tauri\target\release\toollens-desktop.exe"
+#endif
+
+#define MyAppName "ToolLens"
+#define MyAppVersion "1.2.0"
+#define MyAppPublisher "Mert Ali Alkan"
+#define MyAppURL "https://github.com/MertAlii/ToolLens-Proxy"
+#define MyAppExeName "ToolLens.exe"
+
+[Setup]
+AppId={{8E74A2B1-6C4E-4B1B-9F2D-5A3D17F8E120}
+AppName={#MyAppName}
+AppVersion={#MyAppVersion}
+AppVerName={#MyAppName} {#MyAppVersion}
+AppPublisher={#MyAppPublisher}
+AppPublisherURL={#MyAppURL}
+AppSupportURL={#MyAppURL}/issues
+AppUpdatesURL={#MyAppURL}/releases
+DefaultDirName={localappdata}\Programs\ToolLens
+DefaultGroupName={#MyAppName}
+DisableProgramGroupPage=yes
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog
+WizardStyle=modern
+SetupIconFile=..\desktop\src-tauri\icons\icon.ico
+UninstallDisplayIcon={app}\{#MyAppExeName}
+UninstallDisplayName={#MyAppName} {#MyAppVersion}
+ChangesEnvironment=yes
+Compression=lzma2/ultra64
+SolidCompression=yes
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+OutputDir=..\dist
+OutputBaseFilename=ToolLens-Setup-1.2.0-x64
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
+
+[Tasks]
+Name: "addtopath"; Description: "Add ToolLens CLI (toollens) to User PATH (recommended)"; GroupDescription: "Additional tasks:"; Flags: checkedonce
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkedonce
+
+[Files]
+Source: "{#DesktopExe}"; DestDir: "{app}"; DestName: "ToolLens.exe"; Flags: ignoreversion
+Source: "{#SidecarExe}"; DestDir: "{app}"; DestName: "toollens-backend.exe"; Flags: ignoreversion
+Source: "{#SidecarExe}"; DestDir: "{app}"; DestName: "toollens.exe"; Flags: ignoreversion
+Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+const
+  EnvSubKey = 'Environment';
+
+function PathListContains(const PathList, Entry: string): Boolean;
+var
+  NormalizedList, NormalizedEntry: string;
+begin
+  NormalizedList := ';' + Lowercase(PathList) + ';';
+  NormalizedEntry := ';' + Lowercase(RemoveBackslashUnlessRoot(Entry)) + ';';
+  Result := Pos(NormalizedEntry, NormalizedList) > 0;
+  if not Result then
+  begin
+    NormalizedEntry := ';' + Lowercase(AddBackslash(Entry)) + ';';
+    Result := Pos(NormalizedEntry, NormalizedList) > 0;
+  end;
+end;
+
+procedure AddDirToUserPath(const DirPath: string);
+var
+  CurrentPath, CleanDir, UpdatedPath: string;
+begin
+  CleanDir := RemoveBackslashUnlessRoot(DirPath);
+  CurrentPath := '';
+  RegQueryStringValue(HKEY_CURRENT_USER, EnvSubKey, 'Path', CurrentPath);
+
+  if PathListContains(CurrentPath, CleanDir) then
+    Exit;
+
+  if Trim(CurrentPath) = '' then
+    UpdatedPath := CleanDir
+  else if CurrentPath[Length(CurrentPath)] = ';' then
+    UpdatedPath := CurrentPath + CleanDir
+  else
+    UpdatedPath := CurrentPath + ';' + CleanDir;
+
+  RegWriteExpandStringValue(HKEY_CURRENT_USER, EnvSubKey, 'Path', UpdatedPath);
+end;
+
+procedure RemoveDirFromUserPath(const DirPath: string);
+var
+  CurrentPath, Remaining, Token, CleanDir, TargetLower, ResultPath: string;
+  SemiPos: Integer;
+begin
+  if not RegQueryStringValue(HKEY_CURRENT_USER, EnvSubKey, 'Path', CurrentPath) then
+    Exit;
+
+  CleanDir := RemoveBackslashUnlessRoot(DirPath);
+  TargetLower := Lowercase(CleanDir);
+  Remaining := CurrentPath;
+  ResultPath := '';
+
+  while Remaining <> '' do
+  begin
+    SemiPos := Pos(';', Remaining);
+    if SemiPos > 0 then
+    begin
+      Token := Copy(Remaining, 1, SemiPos - 1);
+      Delete(Remaining, 1, SemiPos);
+    end
+    else
+    begin
+      Token := Remaining;
+      Remaining := '';
+    end;
+
+    if Trim(Token) = '' then
+      Continue;
+
+    if Lowercase(RemoveBackslashUnlessRoot(Trim(Token))) = TargetLower then
+      Continue;
+
+    if ResultPath = '' then
+      ResultPath := Token
+    else
+      ResultPath := ResultPath + ';' + Token;
+  end;
+
+  if ResultPath <> CurrentPath then
+    RegWriteExpandStringValue(HKEY_CURRENT_USER, EnvSubKey, 'Path', ResultPath);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if (CurStep = ssPostInstall) and WizardIsTaskSelected('addtopath') then
+  begin
+    AddDirToUserPath(ExpandConstant('{app}'));
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usPostUninstall then
+  begin
+    RemoveDirFromUserPath(ExpandConstant('{app}'));
+  end;
+end;

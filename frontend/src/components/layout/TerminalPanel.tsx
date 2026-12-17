@@ -96,8 +96,8 @@ export function TerminalPanel() {
 
   return (
     <section
-      className="glass-modal fixed left-2 right-2 min-[900px]:left-[252px] min-[900px]:right-4 bottom-2.5 z-30 flex flex-col overflow-hidden modal-enter"
-      style={{ height: 276 }}
+      className="glass-modal fixed left-2 right-2 min-[900px]:left-[228px] min-[900px]:right-4 bottom-2.5 z-30 flex flex-col overflow-hidden modal-enter"
+      style={{ height: 268 }}
       aria-label={t("nav.terminal")}
       data-testid="terminal-panel"
     >

@@ -1,35 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Bot,
-  Check,
-  ChevronDown,
-  Maximize2,
-  Minimize2,
-  Send,
-  ShieldAlert,
-  Sparkles,
-  X,
-} from "lucide-react";
+import { useLocation } from "react-router-dom";
+import { ArrowUp, Maximize2, Minimize2, Sparkles, X } from "lucide-react";
 import { api, streamAiChat } from "../../lib/api";
 import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
 import { ClientIcon } from "../ui/GlassPrimitives";
-
-interface PendingApproval {
-  approval_id: string;
-  tool_name: string;
-  arguments: Record<string, unknown>;
-  status: "pending" | "approved" | "rejected";
-  result?: string;
-}
-
-interface ChatMessage {
-  id: string;
-  role: "user" | "assistant";
-  text: string;
-  thought?: string;
-  approvals?: PendingApproval[];
-}
+import { CopilotMessages, type ChatMessage } from "./CopilotMessages";
 
 export function AiAssistantDrawer() {
   const {
@@ -43,6 +19,7 @@ export function AiAssistantDrawer() {
     t,
   } = useApp();
   const { aiProviders, refreshAiProviders } = useDataCache();
+  const location = useLocation();
 
   const [expanded, setExpanded] = useState(false);
   const [selectedProvider, setSelectedProvider] = useState(settings.ai_provider || "");
@@ -54,8 +31,7 @@ export function AiAssistantDrawer() {
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!aiOpen) return;
-    if (aiProviders.length === 0) void refreshAiProviders();
+    if (aiOpen && aiProviders.length === 0) void refreshAiProviders();
   }, [aiOpen, aiProviders.length, refreshAiProviders]);
 
   useEffect(() => {
@@ -76,31 +52,56 @@ export function AiAssistantDrawer() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, streaming]);
 
-  const grouped = useMemo(() => {
-    return {
+  const grouped = useMemo(
+    () => ({
       cli: aiProviders.filter((p) => p.category === "cli"),
       ollama: aiProviders.filter((p) => p.category === "ollama"),
       api: aiProviders.filter((p) => p.category === "api"),
-    };
-  }, [aiProviders]);
+    }),
+    [aiProviders],
+  );
+
+  const followUps = useMemo(() => {
+    const tr = resolvedLang === "tr";
+    if (location.pathname.startsWith("/guard")) {
+      return tr
+        ? ["Son engellenen -32099 / -32098 olayını özetle", "Hangi yerel istemciler henüz korumalı değil?"]
+        : ["Summarize the latest blocked -32099 / -32098 event", "Which local clients are still unprotected?"];
+    }
+    if (location.pathname.startsWith("/skills")) {
+      return tr
+        ? ["Yüksek riskli eklenti ve hook bulgularını açıkla", "Temiz bir SKILL.md için güvenlik kontrol listesi ver"]
+        : ["Explain the highest-risk plugin and hook findings", "Give me a security checklist for safe SKILL.md files"];
+    }
+    if (location.pathname.startsWith("/benchmark")) {
+      return tr
+        ? ["36 vakalık benchmark sonuçlarını tez için özetle", "Yanlış negatif kalan 2 vakayı nasıl iyileştirebiliriz?"]
+        : ["Summarize the 36-case benchmark results for a report", "How can we improve recall on the remaining 2 FN cases?"];
+    }
+    return tr
+      ? ["Bu ekrandaki en kritik MCP risklerini özetle", "Yerel MCP istemcilerimi nasıl güvenli sarabilirim?"]
+      : ["Summarize the top MCP security risks on this screen", "How do I safely wrap my local MCP clients?"];
+  }, [location.pathname, resolvedLang]);
 
   if (!aiOpen) return null;
 
-  const handleSend = async () => {
-    const prompt = input.trim();
+  const sendPrompt = async (rawPrompt: string) => {
+    const prompt = rawPrompt.trim();
     if (!prompt || streaming) return;
     setInput("");
 
-    const userMsg: ChatMessage = { id: `u-${Date.now()}`, role: "user", text: prompt };
-    const assistantId = `a-${Date.now() + 1}`;
-    const assistantMsg: ChatMessage = {
-      id: assistantId,
-      role: "assistant",
-      text: "",
-      thought: "",
-      approvals: [],
+    const userMsg: ChatMessage = {
+      id: `u-${Date.now()}`,
+      role: "user",
+      text: prompt,
+      contextChip: aiContext?.title || undefined,
     };
-    setMessages((prev) => [...prev, userMsg, assistantMsg]);
+    const assistantId = `a-${Date.now() + 1}`;
+    setMessages((prev) => [
+      ...prev,
+      userMsg,
+      { id: assistantId, role: "assistant", text: "", thought: "", approvals: [] },
+    ]);
     setStreaming(true);
 
     const ctrl = new AbortController();
@@ -109,7 +110,7 @@ export function AiAssistantDrawer() {
     try {
       const pageCtxStr = aiContext
         ? `${aiContext.page}${aiContext.title ? ` | ${aiContext.title}` : ""}${aiContext.summary ? ` | ${aiContext.summary}` : ""}`
-        : undefined;
+        : location.pathname;
       await streamAiChat(
         {
           prompt,
@@ -183,63 +184,28 @@ export function AiAssistantDrawer() {
     }
   };
 
-  return (
+  const panelBody = (
     <div
-      className="fixed inset-0 z-40 flex justify-end"
-      style={{ background: "var(--backdrop)" }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) setAiOpen(false);
-      }}
+      className="h-full flex flex-col"
+      style={{ background: "var(--bg-panel)", borderLeft: "1px solid var(--border)" }}
+      data-testid="copilot-pane"
     >
-      <aside
-        className="glass-modal h-full flex flex-col max-w-full rounded-none sm:rounded-l-[18px]"
-        style={{
-          width: expanded ? "min(760px, 100vw)" : "min(440px, 100vw)",
-          transition: "width 220ms var(--ease-enter)",
-        }}
-        aria-label={t("ai.title")}
+      <div
+        className="px-4 h-12 flex items-center justify-between gap-2 shrink-0"
+        style={{ borderBottom: "1px solid var(--border)" }}
       >
-        <div
-          className="px-4 py-3 flex items-center justify-between gap-2 shrink-0"
-          style={{ borderBottom: "1px solid var(--hairline)" }}
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <Bot className="w-4 h-4 shrink-0" style={{ color: "var(--system-blue)" }} />
-            <h2 className="text-sm truncate m-0" style={{ fontWeight: 600 }}>
-              {t("ai.title")}
-            </h2>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setExpanded((v) => !v)}
-              className="btn-secondary !h-7 !w-7 !p-0 hidden sm:inline-flex"
-              aria-label={expanded ? "Shrink drawer" : "Expand drawer"}
-            >
-              {expanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => setAiOpen(false)}
-              className="btn-secondary !h-7 !w-7 !p-0"
-              aria-label={t("common.close")}
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Grouped Quick Provider Switcher (Local CLI / Ollama / API) */}
-        <div
-          className="px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0"
-          style={{ borderBottom: "1px solid var(--hairline)", background: "var(--bg-subtle)" }}
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <ClientIcon name={selectedProvider || "ollama"} size={15} />
+        <div className="flex items-center gap-2 min-w-0">
+          <Sparkles className="w-4 h-4 shrink-0" style={{ color: "var(--accent)" }} />
+          <span className="text-[13.5px] truncate" style={{ fontWeight: 600, color: "var(--ink-strong)" }}>
+            Copilot
+          </span>
+          <div className="inline-flex items-center gap-1 pl-1">
+            <ClientIcon name={selectedProvider || "ollama"} size={13} />
             <select
               value={selectedProvider}
               onChange={(e) => setSelectedProvider(e.target.value)}
-              className="glass-input !h-7 !py-0 !px-2 !text-xs !w-auto max-w-[200px]"
+              className="border-0 bg-transparent text-[11.5px] cursor-pointer max-w-[116px] truncate"
+              style={{ color: "var(--ink-secondary)", fontWeight: 500 }}
               aria-label="AI Provider"
             >
               {aiProviders.length === 0 ? (
@@ -250,7 +216,7 @@ export function AiAssistantDrawer() {
                     <optgroup label={t("ai.cat.cli")}>
                       {grouped.cli.map((p) => (
                         <option key={p.name} value={p.name}>
-                          {p.label || p.name} {p.available ? "●" : "(off)"}
+                          {p.label || p.name} {p.available ? "●" : ""}
                         </option>
                       ))}
                     </optgroup>
@@ -259,7 +225,7 @@ export function AiAssistantDrawer() {
                     <optgroup label={t("ai.cat.ollama")}>
                       {grouped.ollama.map((p) => (
                         <option key={p.name} value={p.name}>
-                          Ollama {p.model ? `(${p.model})` : ""} {p.available ? "●" : "(off)"}
+                          Ollama {p.model ? `(${p.model})` : ""}
                         </option>
                       ))}
                     </optgroup>
@@ -268,7 +234,7 @@ export function AiAssistantDrawer() {
                     <optgroup label={t("ai.cat.api")}>
                       {grouped.api.map((p) => (
                         <option key={p.name} value={p.name}>
-                          {p.label || p.name} {p.available ? "●" : "(key)"}
+                          {p.label || p.name}
                         </option>
                       ))}
                     </optgroup>
@@ -277,146 +243,120 @@ export function AiAssistantDrawer() {
               )}
             </select>
           </div>
-
-          {aiContext && (
-            <span
-              className="glass-pill text-[11px] truncate max-w-[190px]"
-              style={{ background: "var(--accent-soft)", color: "var(--accent-ink)" }}
-            >
-              <Sparkles className="w-3 h-3 shrink-0" />
-              <span className="truncate">{aiContext.title || aiContext.page}</span>
-            </span>
-          )}
         </div>
 
-        {/* Messages */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3">
-          {messages.length === 0 && (
-            <div className="text-center py-10 px-4">
-              <Bot className="w-8 h-8 mx-auto mb-2.5" style={{ color: "var(--ink-quiet)" }} />
-              <p className="text-xs m-0" style={{ color: "var(--ink-muted)" }}>
-                {t("ai.placeholder")}
-              </p>
-            </div>
-          )}
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            className="btn-secondary !h-7 !w-7 !p-0 !border-0 hidden lg:inline-flex"
+            aria-label={expanded ? "Compact Copilot" : "Expand Copilot"}
+          >
+            {expanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => setAiOpen(false)}
+            className="btn-secondary !h-7 !w-7 !p-0 !border-0"
+            aria-label={t("common.close")}
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
 
-          {messages.map((m) => (
-            <div
-              key={m.id}
-              className={`flex flex-col gap-2 ${m.role === "user" ? "items-end" : "items-start"}`}
+      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3.5">
+        <CopilotMessages
+          messages={messages}
+          openThoughts={openThoughts}
+          onToggleThought={(id) => setOpenThoughts((prev) => ({ ...prev, [id]: !prev[id] }))}
+          onConfirm={(mId, aId, ok) => void handleConfirm(mId, aId, ok)}
+        />
+        <div ref={bottomRef} />
+      </div>
+
+      <div className="px-3.5 pb-3.5 pt-2 space-y-2.5 shrink-0">
+        <div
+          className="rounded-[11px] p-2.5 space-y-1.5"
+          style={{ background: "var(--accent-soft)", border: "1px solid var(--accent-border)" }}
+        >
+          <div className="text-[11px] px-1" style={{ color: "var(--accent-ink)", fontWeight: 600 }}>
+            {resolvedLang === "tr" ? "Önerilen sorular" : "Follow ups"}
+          </div>
+          {followUps.map((q, idx) => (
+            <button
+              key={q}
+              type="button"
+              disabled={streaming}
+              onClick={() => void sendPrompt(q)}
+              className="w-full flex items-start gap-2 px-1.5 py-1 rounded-[7px] text-left text-[12px] border-0 bg-transparent cursor-pointer"
+              style={{ color: "var(--ink-primary)" }}
             >
-              {m.thought && (
-                <div
-                  className="w-full rounded-[12px] px-3 py-2"
-                  style={{ background: "var(--bg-subtle)", boxShadow: "inset 0 0 0 1px var(--hairline)" }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setOpenThoughts((prev) => ({ ...prev, [m.id]: !prev[m.id] }))}
-                    className="w-full flex items-center justify-between text-xs bg-transparent border-0 p-0 cursor-pointer"
-                    style={{ color: "var(--ink-muted)", fontWeight: 500 }}
-                  >
-                    <span>{t("ai.thought")}</span>
-                    <ChevronDown
-                      className="w-3.5 h-3.5"
-                      style={{
-                        transform: openThoughts[m.id] ? "rotate(180deg)" : "rotate(0deg)",
-                        transition: "transform 160ms var(--ease-enter)",
-                      }}
-                    />
-                  </button>
-                  <div className={`t-acc-panel ${openThoughts[m.id] ? "is-open" : ""}`}>
-                    <div className="t-acc-panel-inner">
-                      <pre className="mt-2 mb-0 text-[11px] whitespace-pre-wrap break-words mono-num" style={{ color: "var(--ink-muted)" }}>
-                        {m.thought}
-                      </pre>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {(m.text || m.role === "user") && (
-                <div
-                  className="rounded-[14px] px-3.5 py-2.5 text-[13px] whitespace-pre-wrap break-words max-w-[92%]"
-                  style={
-                    m.role === "user"
-                      ? { background: "var(--system-blue)", color: "#ffffff" }
-                      : { background: "var(--chip-bg)", color: "var(--ink-primary)", boxShadow: "inset 0 0 0 1px var(--hairline)" }
-                  }
-                >
-                  {m.text || "..."}
-                </div>
-              )}
-
-              {m.approvals?.map((app) => (
-                <div
-                  key={app.approval_id}
-                  className="w-full rounded-[14px] p-3 space-y-2"
-                  style={{ background: "var(--caution-bg)", boxShadow: "inset 0 0 0 1px rgba(255,146,48,0.28)" }}
-                >
-                  <div className="flex items-center gap-2 text-xs" style={{ color: "var(--caution)", fontWeight: 600 }}>
-                    <ShieldAlert className="w-4 h-4 shrink-0" />
-                    <span>{t("ai.approvalTitle")}</span>
-                  </div>
-                  <div className="mono-num text-xs break-all" style={{ color: "var(--ink-strong)" }}>
-                    {app.tool_name}({JSON.stringify(app.arguments)})
-                  </div>
-                  {app.status === "pending" ? (
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void handleConfirm(m.id, app.approval_id, true)}
-                        className="btn-primary !h-7 !px-3 !text-xs"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        {t("ai.approve")}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleConfirm(m.id, app.approval_id, false)}
-                        className="btn-danger !h-7 !px-3 !text-xs"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                        {t("ai.reject")}
-                      </button>
-                    </div>
-                  ) : (
-                    <span className="glass-pill text-[11px] uppercase" style={{ background: "var(--chip-bg)" }}>
-                      {app.status}
-                    </span>
-                  )}
-                </div>
-              ))}
-            </div>
+              <span
+                className="mono-num text-[10.5px] w-4 h-4 rounded-[4px] flex items-center justify-center shrink-0 mt-0.5"
+                style={{ background: "var(--bg-panel)", color: "var(--accent-ink)", border: "1px solid var(--accent-border)" }}
+              >
+                {idx + 1}
+              </span>
+              <span className="leading-snug">{q}</span>
+            </button>
           ))}
-          <div ref={bottomRef} />
         </div>
 
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void handleSend();
+            void sendPrompt(input);
           }}
-          className="p-3 flex items-center gap-2 shrink-0"
-          style={{ borderTop: "1px solid var(--hairline)" }}
+          className="flex items-center gap-1.5 rounded-full pl-3.5 pr-1.5 py-1.5"
+          style={{ background: "var(--input-bg)", border: "1px solid var(--border-strong)" }}
         >
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder={t("ai.placeholder")}
-            className="glass-input !h-9"
+            placeholder={
+              resolvedLang === "tr"
+                ? "Bu ekran hakkında Copilot'a sor..."
+                : "Ask Copilot about this screen..."
+            }
+            className="flex-1 min-w-0 border-0 bg-transparent text-[12.5px] focus:outline-none"
+            style={{ color: "var(--ink-strong)" }}
           />
           <button
             type="submit"
             disabled={streaming || !input.trim()}
-            className="btn-primary !h-9 !px-3 shrink-0"
+            className="w-7 h-7 rounded-full border-0 flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-40"
+            style={{ background: "var(--accent)", color: "#ffffff" }}
             aria-label={t("ai.send")}
           >
-            <Send className="w-4 h-4" />
+            <ArrowUp className="w-3.5 h-3.5" />
           </button>
         </form>
-      </aside>
+      </div>
     </div>
+  );
+
+  return (
+    <>
+      <aside
+        className="hidden lg:block shrink-0 sticky top-0 h-screen"
+        style={{ width: expanded ? 460 : 340, transition: "width 180ms var(--ease-enter)" }}
+        aria-label="Copilot"
+      >
+        {panelBody}
+      </aside>
+      <div
+        className="fixed inset-0 z-40 flex justify-end lg:hidden"
+        style={{ background: "var(--backdrop)" }}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setAiOpen(false);
+        }}
+      >
+        <aside className="w-[min(380px,94vw)] h-full modal-enter" aria-label="Copilot">
+          {panelBody}
+        </aside>
+      </div>
+    </>
   );
 }

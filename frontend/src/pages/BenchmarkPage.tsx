@@ -187,28 +187,33 @@ export function BenchmarkPage() {
         ))}
       </div>
 
+      {/* Seline 5-KPI Strip + Dataset Proportion Bars */}
       {metrics ? (
         <>
-          <section className="glass-card p-5 bento-enter space-y-4" style={{ ["--stagger" as string]: 5 }}>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <section className="glass-card overflow-hidden bento-enter" style={{ ["--stagger" as string]: 5 }}>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
               {[
                 { label: t("bench.precision"), value: pct(metrics.precision), ci: ciText(metrics.precision_ci), color: "var(--safe)" },
-                { label: t("bench.recall"), value: pct(metrics.recall), ci: ciText(metrics.recall_ci), color: "var(--system-blue)" },
-                { label: t("bench.f1"), value: pct(metrics.f1), ci: `TP=${metrics.tp} FP=${metrics.fp} TN=${metrics.tn} FN=${metrics.fn}`, color: "var(--ink-strong)" },
+                { label: t("bench.recall"), value: pct(metrics.recall), ci: ciText(metrics.recall_ci), color: "var(--accent)" },
+                { label: t("bench.f1"), value: pct(metrics.f1), ci: `TP=${metrics.tp} FP=${metrics.fp}`, color: "var(--ink-strong)" },
                 { label: t("bench.fpr"), value: pct(metrics.fpr), ci: ciText(metrics.fpr_ci), color: metrics.fpr === 0 ? "var(--safe)" : "var(--high)" },
-              ].map((m) => (
+                { label: "Accuracy", value: pct(metrics.accuracy), ci: `TN=${metrics.tn} FN=${metrics.fn}`, color: "var(--ink-strong)" },
+              ].map((m, idx) => (
                 <div
                   key={m.label}
-                  className="rounded-[12px] p-3.5"
-                  style={{ background: "var(--bg-subtle)", boxShadow: "inset 0 0 0 1px var(--hairline)" }}
+                  className="px-4 py-3.5"
+                  style={{
+                    borderRight: idx < 4 ? "1px solid var(--border)" : undefined,
+                    borderBottom: "1px solid var(--border)",
+                  }}
                 >
-                  <div className="text-xs" style={{ color: "var(--ink-muted)" }}>
+                  <div className="text-[11.5px]" style={{ color: "var(--ink-secondary)", fontWeight: 500 }}>
                     {m.label}
                   </div>
-                  <div className="mono-num text-2xl mt-1" style={{ fontWeight: 600, color: m.color }}>
+                  <div className="mono-num text-[22px] mt-1 leading-tight" style={{ fontWeight: 600, color: m.color }}>
                     {m.value}
                   </div>
-                  <div className="mono-num text-[11px] mt-1" style={{ color: "var(--ink-quiet)" }}>
+                  <div className="mono-num text-[10.5px] mt-0.5" style={{ color: "var(--ink-muted)" }}>
                     {m.ci}
                   </div>
                 </div>
@@ -216,10 +221,10 @@ export function BenchmarkPage() {
             </div>
 
             <div
-              className="pt-3.5 flex flex-wrap items-center justify-between gap-2"
-              style={{ borderTop: "1px solid var(--hairline)" }}
+              className="px-4 py-3 flex flex-wrap items-center justify-between gap-2"
+              style={{ background: "var(--bg-subtle)" }}
             >
-              <span className="text-xs mono-num" style={{ color: "var(--ink-muted)" }}>
+              <span className="text-xs mono-num" style={{ color: "var(--ink-secondary)" }}>
                 {latest?.threshold_rule || "verdict != safe (score >= 10.0)"}
               </span>
               <div className="flex flex-wrap items-center gap-2">
