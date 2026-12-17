@@ -10,16 +10,18 @@ from typing import Any
 
 import httpx
 
+from toollens.analyzers.honeypot import check_docker_status, run_honeypot_scan
 from toollens.analyzers.llm_judge import LLMJudgeConfig, JudgeBackend, run_llm_judge
 from toollens.analyzers.prober import ProbeResult, probe_http_mcp, probe_stdio_mcp
 from toollens.analyzers.protocol import clone_github_repo, detect_target
 from toollens.analyzers.sca import scan_sca
 from toollens.analyzers.skills_plugins import scan_skills_and_plugins
 from toollens.analyzers.static_ast import analyze_directory
+from toollens.analyzers.web_research import research_target_docs
 from toollens.core.hashing import canonical_hash
-from toollens.core.models import Finding, ScanReport, SkillFinding, ToolContract
+from toollens.core.models import EvidenceTier, Finding, ScanReport, Severity, SkillFinding, ToolContract
 from toollens.core.scoring import compute_risk_score, deduplicate_findings
-from toollens.core.ssrf import ResolverFn
+from toollens.core.ssrf import ResolverFn, SSRFError
 from toollens.core.store import ToolLensStore
 
 
@@ -59,6 +61,11 @@ async def scan_target(
     llm_judge_config: LLMJudgeConfig | None = None,
     llm_judge_backend: JudgeBackend | None = None,
     probe_canaries: bool = False,
+    honeypot: bool = False,
+    research: bool = False,
+    use_browser: bool = False,
+    honeypot_timeout: float = 15.0,
+    honeypot_image: str = "python:3.12-slim",
     timeout: float = 15.0,
     http_transport: httpx.BaseTransport | None = None,
 ) -> ScanReport:
@@ -150,6 +157,80 @@ async def scan_target(
         meta["server_info"] = probe.server_info
         meta["resources_count"] = len(probe.resources)
         meta["prompts_count"] = len(probe.prompts)
+
+    if honeypot:
+        if spec.target_type == "stdio_cmd" and spec.command is not None:
+            hp_res = await run_honeypot_scan(
+                spec.command,
+                spec.args,
+                timeout=honeypot_timeout,
+                image=honeypot_image,
+            )
+            findings.extend(hp_res.findings)
+            meta["honeypot"] = {
+                "status": hp_res.status,
+                "available": hp_res.available,
+                "executed": hp_res.executed,
+                "findings_count": len(hp_res.findings),
+                "message_en": hp_res.message_en,
+                "message_tr": hp_res.message_tr,
+            }
+        else:
+            docker_status = await check_docker_status()
+            meta["honeypot"] = {
+                "status": "degraded" if not docker_status.available else "skipped",
+                "available": docker_status.available,
+                "executed": False,
+                "findings_count": 0,
+                "message_en": (
+                    docker_status.guidance_en
+                    if not docker_status.available
+                    else "Honeypot execution skipped for non-stdio target."
+                ),
+                "message_tr": (
+                    docker_status.guidance_tr
+                    if not docker_status.available
+                    else "Stdio olmayan hedef için honeypot çalıştırması atlandı."
+                ),
+            }
+
+    if research:
+        try:
+            res = await research_target_docs(
+                target,
+                use_browser=use_browser,
+                resolver=resolver,
+                http_transport=http_transport,
+                timeout=timeout,
+            )
+            meta["web_research"] = {
+                "source_url": res.source_url,
+                "title": res.title,
+                "summary": res.summary,
+                "trusted": res.trusted,
+                "notice": res.notice,
+                "browser_used": res.browser_used,
+                "browser_fallback_reason": res.browser_fallback_reason,
+                "status_code": res.status_code,
+            }
+        except SSRFError as exc:
+            meta["web_research"] = {"blocked": True, "error": str(exc)}
+            findings.append(
+                Finding(
+                    rule_id="MCP07-RESEARCH-SSRF",
+                    owasp_mcp="MCP07",
+                    title="Web research blocked SSRF target or redirect",
+                    title_tr="Web araştırması SSRF hedefini veya yönlendirmesini engelledi",
+                    description=str(exc),
+                    description_tr=str(exc),
+                    remediation="Only permit public HTTPS documentation URLs without internal redirects.",
+                    remediation_tr="Yalnızca dahili yönlendirmesi olmayan herkese açık HTTPS dokümantasyon URL'lerine izin verin.",
+                    severity=Severity.HIGH,
+                    evidence_tier=EvidenceTier.CONFIRMED,
+                    location=target,
+                    evidence=str(exc)[:80],
+                )
+            )
 
     deduped_findings = [f for f in deduplicate_findings(findings) if isinstance(f, Finding)]
     deduped_skills = [f for f in deduplicate_findings(skill_findings) if isinstance(f, SkillFinding)]

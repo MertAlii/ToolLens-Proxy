@@ -20,10 +20,15 @@ from toollens import __version__
 from toollens.analyzers.orchestrator import scan_target
 from toollens.analyzers.skills_plugins import scan_skills_and_plugins
 from toollens.benchmark.export import export_html, export_json, export_sarif_json
-from toollens.core.config import get_db_path, get_pins_path, get_toollens_dir, load_config
+from toollens.cli_extras import (
+    build_doctor_payload,
+    execute_honeypot_cli,
+    print_honeypot_payload,
+    register_phase4_placeholders,
+    render_scan_extras,
+)
+from toollens.core.config import load_config
 from toollens.core.i18n import localize_finding, resolve_lang, t, verdict_label
-from toollens.core.rules import get_default_rules
-from toollens.core.store import ToolLensStore
 from toollens.proxy.client_config import (
     SUPPORTED_CLIENTS,
     discover_all_client_mcps,
@@ -107,6 +112,9 @@ def scan(
     no_persist: Annotated[bool, typer.Option("--no-persist", help="Do not save scan to SQLite store.")] = False,
     no_skills: Annotated[bool, typer.Option("--no-skills", help="Skip skill/plugin scanning.")] = False,
     no_sca: Annotated[bool, typer.Option("--no-sca", help="Skip SCA manifest scanning.")] = False,
+    honeypot: Annotated[bool, typer.Option("--honeypot", help="Run hardened Docker honeypot probe when supported.")] = False,
+    research: Annotated[bool, typer.Option("--research", help="Safely fetch and summarize target README/docs.")] = False,
+    browser: Annotated[bool, typer.Option("--browser", help="Use guarded Playwright rendering for --research.")] = False,
     header: Annotated[Optional[list[str]], typer.Option("--header", "-H", help="HTTP header KEY=VALUE.")] = None,
 ) -> None:
     """Scan an MCP server, repository, local directory, or endpoint."""
@@ -121,6 +129,9 @@ def scan(
             persist=not no_persist,
             include_skills=not no_skills,
             include_sca=not no_sca,
+            honeypot=honeypot,
+            research=research,
+            use_browser=browser,
         )
     )
     if sarif:
@@ -150,6 +161,7 @@ def scan(
             loc = item.skill_path if hasattr(item, "skill_path") else item.location
             table.add_row(item.severity.value.upper(), item.rule_id, title, loc or "-")
         _console.print(table)
+    render_scan_extras(report, console=_console, lang=eff_lang)
 
 
 @app.command()
@@ -379,29 +391,7 @@ def doctor(
     lang: Annotated[Optional[str], typer.Option("--lang", help="Language override (tr|en).")] = None,
 ) -> None:
     """Run local environment, SQLite WAL, pins, rules, and client MCP diagnostics."""
-    db_path, pins_path = get_db_path(), get_pins_path()
-    with ToolLensStore(db_path) as store:
-        wal_mode = store.journal_mode()
-        scans_count = len(store.list_scans(limit=100))
-        events_count = len(store.list_proxy_events(limit=100))
-    discovery = discover_all_client_mcps(workspace=workspace)
-    payload = {
-        "status": "ok",
-        "version": __version__,
-        "python": sys.version.split()[0],
-        "lang": _lang(ctx, lang),
-        "toollens_dir": str(get_toollens_dir()),
-        "db_path": str(db_path),
-        "journal_mode": wal_mode,
-        "pins_path": str(pins_path),
-        "pins_count": len(PinStore(pins_path).list_pins()),
-        "rules_loaded": len(get_default_rules()),
-        "recent_scans": scans_count,
-        "recent_proxy_events": events_count,
-        "client_configs_found": [c.client_name for c in discovery.config_files],
-        "client_servers_discovered": len(discovery.configs),
-        "client_findings": len(discovery.findings),
-    }
+    payload = build_doctor_payload(workspace, _lang(ctx, lang), sys.version.split()[0])
     if _is_json(ctx, json_flag):
         _emit(json.dumps(payload, indent=2))
         return
@@ -413,25 +403,33 @@ def doctor(
     _console.print(table)
 
 
-def _register_placeholder(name: str, summary: str) -> None:
-    @app.command(name=name, help=f"{summary} (Phase 3/4 hook).")
-    def _hook(
-        ctx: typer.Context,
-        json_flag: Annotated[bool, typer.Option("--json", help="Emit JSON status.")] = False,
-    ) -> None:
-        info = {"command": name, "status": "placeholder", "message": summary}
-        _emit(json.dumps(info, indent=2)) if _is_json(ctx, json_flag) else _console.print(f"[yellow]{name}[/yellow]: {summary}")
+@app.command()
+def honeypot(
+    ctx: typer.Context,
+    command: Annotated[Optional[list[str]], typer.Argument(help="Optional target command and args to sandbox.")] = None,
+    timeout: Annotated[float, typer.Option("--timeout", help="Sandbox execution timeout in seconds.")] = 15.0,
+    image: Annotated[str, typer.Option("--image", help="Docker image for sandbox execution.")] = "python:3.12-slim",
+    refresh_docker: Annotated[bool, typer.Option("--refresh-docker", help="Bypass 8s Docker status cache.")] = False,
+    lang: Annotated[Optional[str], typer.Option("--lang", help="Language override (tr|en).")] = None,
+    json_flag: Annotated[bool, typer.Option("--json", help="Emit JSON output.")] = False,
+) -> None:
+    """Check Docker honeypot readiness or run target command inside a hardened sandbox."""
+    payload = _run_async(
+        execute_honeypot_cli(
+            command,
+            timeout=timeout,
+            image=image,
+            refresh_docker=refresh_docker,
+            lang=_lang(ctx, lang),
+        )
+    )
+    if _is_json(ctx, json_flag):
+        _emit(json.dumps(payload, indent=2))
+        return
+    print_honeypot_payload(payload, console=_console)
 
 
-for _cmd, _desc in (
-    ("honeypot", "Launch deceptive MCP honeypot server for runtime attack capture"),
-    ("bench", "Run OWASP MCP01-MCP10 security benchmark suite"),
-    ("ai", "Run AI-assisted deep contract and code audit"),
-    ("chat", "Start interactive security investigation chat"),
-    ("serve", "Start ToolLens local API server"),
-    ("ui", "Open ToolLens local dashboard UI"),
-):
-    _register_placeholder(_cmd, _desc)
+register_phase4_placeholders(app, is_json_fn=_is_json, emit_fn=_emit, console=_console)
 
 
 def main() -> None:
