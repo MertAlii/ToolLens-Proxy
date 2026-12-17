@@ -1,9 +1,10 @@
-"""CLI helpers for honeypot sandboxing, web research output, and Phase 4 placeholders."""
+"""CLI helpers for honeypot, web research, Phase 4 bench/ai/chat, and Phase 5 placeholders."""
 
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
+from pathlib import Path
 from typing import Annotated, Any, Optional
 
 import typer
@@ -11,8 +12,10 @@ from rich.console import Console
 from rich.table import Table
 
 from toollens import __version__
+from toollens.ai.assistant import AiAssistant
+from toollens.ai.providers import StreamEvent
 from toollens.analyzers.honeypot import check_docker_status, run_honeypot_scan
-from toollens.core.config import get_db_path, get_pins_path, get_toollens_dir
+from toollens.core.config import AiPolicy, get_db_path, get_pins_path, get_toollens_dir
 from toollens.core.models import ScanReport
 from toollens.core.rules import get_default_rules
 from toollens.core.store import ToolLensStore
@@ -118,6 +121,147 @@ def build_doctor_payload(workspace: Any, eff_lang: str, py_version: str) -> dict
     }
 
 
+def register_phase4_commands(
+    app: typer.Typer,
+    *,
+    run_async_fn: Callable[[Coroutine[Any, Any, Any]], Any],
+    is_json_fn: Callable[[typer.Context, bool], bool],
+    emit_fn: Callable[..., None],
+    lang_fn: Callable[[typer.Context, Optional[str]], str],
+    console: Console,
+) -> None:
+    """Register Phase 4 `bench`, `ai`, and `chat` commands on the root Typer app."""
+
+    @app.command()
+    def bench(
+        ctx: typer.Context,
+        sync_real: Annotated[bool, typer.Option("--sync-real", help="Sync real MCP benchmark repositories.")] = False,
+        real: Annotated[bool, typer.Option("--real", help="Run evaluation over real cached MCP servers.")] = False,
+        markdown: Annotated[bool, typer.Option("--markdown", help="Export Markdown benchmark report.")] = False,
+        latex: Annotated[bool, typer.Option("--latex", help="Export booktabs LaTeX benchmark table.")] = False,
+        csv_out: Annotated[bool, typer.Option("--csv", help="Export RFC 4180 CSV benchmark results.")] = False,
+        out: Annotated[Optional[Path], typer.Option("--out", "-o", help="Write report output to file.")] = None,
+        json_flag: Annotated[bool, typer.Option("--json", help="Emit JSON benchmark output.")] = False,
+    ) -> None:
+        """Run or sync the real-world OWASP MCP benchmark suite."""
+        from dataclasses import asdict
+
+        from toollens.benchmark.datasets import sync_datasets
+        from toollens.benchmark.export import (
+            export_benchmark_csv,
+            export_benchmark_latex,
+            export_benchmark_markdown,
+        )
+        from toollens.benchmark.runner import run_benchmark
+
+        sync_meta: dict[str, Any] | None = None
+        if sync_real:
+            sync_meta = {k: asdict(v) for k, v in sync_datasets().items()}
+            if not real and not markdown and not latex and not csv_out:
+                if is_json_fn(ctx, json_flag):
+                    emit_fn(json.dumps({"synced": sync_meta}, indent=2), out=out)
+                else:
+                    for ds_id, info in sync_meta.items():
+                        console.print(f"[cyan]{ds_id}[/cyan]: {info['status']} ({info['case_count']} cases)")
+                return
+
+        report = run_async_fn(run_benchmark())
+        if markdown:
+            emit_fn(export_benchmark_markdown(report), out=out)
+            return
+        if latex:
+            emit_fn(export_benchmark_latex(report), out=out)
+            return
+        if csv_out:
+            emit_fn(export_benchmark_csv(report), out=out)
+            return
+        if is_json_fn(ctx, json_flag):
+            payload = report.to_dict()
+            if sync_meta is not None:
+                payload["sync"] = sync_meta
+            emit_fn(json.dumps(payload, indent=2), out=out)
+            return
+
+        m = report.metrics
+        table = Table(title=f"ToolLens Benchmark ({report.summary.suite_name})")
+        for col in ("Metric", "Value", "Details"):
+            table.add_column(col)
+        table.add_row("Total Cases", str(m.total), f"TP={m.tp}, FP={m.fp}, TN={m.tn}, FN={m.fn}")
+        table.add_row("Precision", f"{m.precision * 100:.1f}%", f"95% CI [{m.precision_ci[0]*100:.1f}%, {m.precision_ci[1]*100:.1f}%]")
+        table.add_row("Recall", f"{m.recall * 100:.1f}%", f"95% CI [{m.recall_ci[0]*100:.1f}%, {m.recall_ci[1]*100:.1f}%]")
+        table.add_row("F1 Score", f"{m.f1 * 100:.1f}%", report.threshold_rule)
+        table.add_row("FPR", f"{m.fpr * 100:.1f}%", f"95% CI [{m.fpr_ci[0]*100:.1f}%, {m.fpr_ci[1]*100:.1f}%]")
+        console.print(table)
+
+    @app.command()
+    def ai(
+        ctx: typer.Context,
+        prompt: Annotated[str, typer.Argument(help="Security question or analysis prompt.")],
+        target: Annotated[Optional[str], typer.Option("--target", "-t", help="Optional target to scan as context.")] = None,
+        provider: Annotated[Optional[str], typer.Option("--provider", help="AI provider name.")] = None,
+        policy: Annotated[AiPolicy, typer.Option("--policy", help="Tool policy: balanced|read_only|autonomous.")] = "balanced",
+        lang: Annotated[Optional[str], typer.Option("--lang", help="Language override (tr|en).")] = None,
+        json_flag: Annotated[bool, typer.Option("--json", help="Emit JSON output.")] = False,
+    ) -> None:
+        """Single-shot TR/EN AI security Q&A with live <thought> display."""
+        eff_lang = lang_fn(ctx, lang)
+        assistant = AiAssistant(provider=provider, policy=policy, lang=eff_lang)
+
+        def _on_event(ev: StreamEvent) -> None:
+            if not is_json_fn(ctx, json_flag) and ev.kind == "thought" and ev.text.strip():
+                console.print(f"[dim]<thought> {ev.text.strip()}[/dim]")
+
+        res = run_async_fn(assistant.ask(prompt, target=target, on_event=_on_event))
+        if is_json_fn(ctx, json_flag):
+            emit_fn(
+                json.dumps(
+                    {
+                        "provider": res.provider_used,
+                        "thoughts": res.thoughts,
+                        "reply": res.reply_text,
+                        "tool_records": [
+                            {"tool": r.tool_name, "status": r.status, "output": r.output}
+                            for r in res.tool_records
+                        ],
+                    },
+                    indent=2,
+                )
+            )
+            return
+        console.print(res.reply_text)
+
+    @app.command()
+    def chat(
+        ctx: typer.Context,
+        provider: Annotated[Optional[str], typer.Option("--provider", help="AI provider name.")] = None,
+        policy: Annotated[AiPolicy, typer.Option("--policy", help="Tool policy: balanced|read_only|autonomous.")] = "balanced",
+        lang: Annotated[Optional[str], typer.Option("--lang", help="Language override (tr|en).")] = None,
+    ) -> None:
+        """Interactive terminal AI Security Assistant with (y/N) approval for mutating tools."""
+        eff_lang = lang_fn(ctx, lang)
+
+        def _approve(pending: Any) -> bool:
+            return typer.confirm(
+                f"Allow mutating tool '{pending.tool_name}' with args={pending.arguments}?",
+                default=False,
+            )
+
+        assistant = AiAssistant(provider=provider, policy=policy, lang=eff_lang, approval_callback=_approve)
+        console.print(f"[bold]ToolLens Chat[/bold] (policy={policy}, lang={eff_lang}). Type 'exit' to quit.")
+        while True:
+            try:
+                user_msg = typer.prompt("you")
+            except (EOFError, typer.Abort):
+                break
+            if user_msg.strip().lower() in ("exit", "quit", ":q"):
+                break
+            res = run_async_fn(assistant.ask(user_msg))
+            for th in res.thoughts:
+                if th.strip():
+                    console.print(f"[dim]<thought> {th.strip()}[/dim]")
+            console.print(f"[cyan]assistant[/cyan]: {res.reply_text}")
+
+
 def register_phase4_placeholders(
     app: typer.Typer,
     *,
@@ -125,17 +269,14 @@ def register_phase4_placeholders(
     emit_fn: Callable[[str], None],
     console: Console,
 ) -> None:
-    """Register Phase 4 CLI placeholder hooks on the root Typer app."""
+    """Register Phase 5 CLI placeholder hooks (`serve`, `ui`) on the root Typer app."""
     hooks = (
-        ("bench", "Run OWASP MCP01-MCP10 security benchmark suite"),
-        ("ai", "Run AI-assisted deep contract and code audit"),
-        ("chat", "Start interactive security investigation chat"),
         ("serve", "Start ToolLens local API server"),
         ("ui", "Open ToolLens local dashboard UI"),
     )
     for name, summary in hooks:
         def _make_hook(cmd_name: str, cmd_summary: str) -> None:
-            @app.command(name=cmd_name, help=f"{cmd_summary} (Phase 4 hook).")
+            @app.command(name=cmd_name, help=f"{cmd_summary} (Phase 5 hook).")
             def _hook(
                 ctx: typer.Context,
                 json_flag: Annotated[bool, typer.Option("--json", help="Emit JSON status.")] = False,

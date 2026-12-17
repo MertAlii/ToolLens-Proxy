@@ -24,6 +24,7 @@ from toollens.cli_extras import (
     build_doctor_payload,
     execute_honeypot_cli,
     print_honeypot_payload,
+    register_phase4_commands,
     register_phase4_placeholders,
     render_scan_extras,
 )
@@ -429,6 +430,7 @@ def honeypot(
     print_honeypot_payload(payload, console=_console)
 
 
+register_phase4_commands(app, run_async_fn=_run_async, is_json_fn=_is_json, emit_fn=_emit, lang_fn=_lang, console=_console)
 register_phase4_placeholders(app, is_json_fn=_is_json, emit_fn=_emit, console=_console)
 
 

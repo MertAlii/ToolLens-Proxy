@@ -139,6 +139,14 @@ _AST_CATALOG: dict[str, tuple[str, Severity, str, str, str, str]] = {
         "Keep TLS certificate verification enabled.",
         "TLS sertifika doğrulamasını etkin tutun.",
     ),
+    "MCP01-HARDCODED-SIGNING-SECRET": (
+        "MCP01",
+        Severity.HIGH,
+        "Hardcoded Signing or JWT Secret",
+        "Sabit Kodlanmış İmzalama veya JWT Gizli Anahtarı",
+        "Load signing secrets from a secure secret manager and never expose them in outputs.",
+        "İmzalama anahtarlarını güvenli bir gizli anahtar yöneticisinden yükleyin.",
+    ),
 }
 
 
@@ -383,17 +391,35 @@ def collect_go_surface(root: Node, source: bytes) -> ExtractedSurface:
                                 pname = unquote_string(o_named[0], source) or ""
                                 seen_spans.add((o_named[0].start_byte, o_named[0].end_byte))
                                 pdesc = ""
+                                enum_vals: list[str] = []
                                 for sub in walk(opt):
                                     if sub.type == "call_expression":
                                         sfn = sub.child_by_field_name("function")
                                         sargs = sub.child_by_field_name("arguments")
-                                        if sfn and sargs and node_text(sfn, source).endswith("Description"):
-                                            snamed = [c for c in sargs.named_children]
-                                            if snamed and is_string_literal(snamed[0]):
-                                                pdesc = unquote_string(snamed[0], source) or ""
-                                                seen_spans.add((snamed[0].start_byte, snamed[0].end_byte))
+                                        if not sfn or not sargs:
+                                            continue
+                                        sfn_txt = node_text(sfn, source)
+                                        snamed = [c for c in sargs.named_children]
+                                        if sfn_txt.endswith("Description") and snamed and is_string_literal(snamed[0]):
+                                            pdesc = unquote_string(snamed[0], source) or ""
+                                            seen_spans.add((snamed[0].start_byte, snamed[0].end_byte))
+                                        elif sfn_txt.endswith("Enum"):
+                                            for e_arg in snamed:
+                                                if is_string_literal(e_arg):
+                                                    ev = unquote_string(e_arg, source)
+                                                    seen_spans.add((e_arg.start_byte, e_arg.end_byte))
+                                                    if ev:
+                                                        enum_vals.append(ev)
                                 if pname:
-                                    props[pname] = {"type": "string", "description": pdesc}
+                                    go_type = "number" if ofn_txt.endswith("WithNumber") else (
+                                        "boolean" if ofn_txt.endswith("WithBoolean") else (
+                                            "array" if ofn_txt.endswith("WithArray") else "string"
+                                        )
+                                    )
+                                    prop_entry: dict[str, object] = {"type": go_type, "description": pdesc}
+                                    if enum_vals:
+                                        prop_entry["enum"] = enum_vals
+                                    props[pname] = prop_entry  # type: ignore[assignment]
                 surface.tools.append(
                     ToolContract(
                         name=tname,

@@ -671,7 +671,7 @@ async def test_live_test_sarif_export_and_cli_commands(
         r_extra = runner.invoke(app, extra_args)
         assert r_extra.exit_code == 0, r_extra.stdout
 
-    for hook_cmd in ("bench", "ai", "chat", "serve", "ui"):
+    for hook_cmd in ("serve", "ui"):
         r_hook = runner.invoke(app, [hook_cmd, "--json"])
         assert r_hook.exit_code == 0
         assert json.loads(r_hook.stdout)["status"] == "placeholder"

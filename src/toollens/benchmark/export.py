@@ -2,13 +2,26 @@
 
 from __future__ import annotations
 
+import csv
 import html
+import io
 import json
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from toollens import __version__
+from toollens.benchmark.stats import compute_classification_metrics
 from toollens.core.i18n import localize_finding, resolve_lang, verdict_label
-from toollens.core.models import Finding, ScanReport, Severity, SkillFinding
+from toollens.core.models import (
+    BenchmarkSummary,
+    Finding,
+    ScanReport,
+    Severity,
+    SkillFinding,
+    Verdict,
+)
+
+if TYPE_CHECKING:
+    from toollens.benchmark.runner import RealBenchmarkReport
 
 _SARIF_SCHEMA = (
     "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/"
@@ -225,3 +238,188 @@ def export_html(report: ScanReport, *, lang: str | None = None) -> str:
 </body>
 </html>
 """
+
+
+def _coerce_benchmark_parts(
+    report: RealBenchmarkReport | BenchmarkSummary,
+) -> tuple[BenchmarkSummary, dict[str, Any]]:
+    """Extract BenchmarkSummary and structured benchmark metrics/cases."""
+    if isinstance(report, BenchmarkSummary):
+        tp = sum(
+            1
+            for c in report.results
+            if c.expected_verdict not in (None, Verdict.SAFE)
+            and c.actual_verdict not in (Verdict.SAFE, Verdict.INSUFFICIENT_EVIDENCE)
+        )
+        fp = sum(
+            1
+            for c in report.results
+            if c.expected_verdict == Verdict.SAFE
+            and c.actual_verdict not in (Verdict.SAFE, Verdict.INSUFFICIENT_EVIDENCE)
+        )
+        tn = sum(
+            1
+            for c in report.results
+            if c.expected_verdict == Verdict.SAFE and c.actual_verdict == Verdict.SAFE
+        )
+        fn = sum(
+            1
+            for c in report.results
+            if c.expected_verdict not in (None, Verdict.SAFE)
+            and c.actual_verdict in (Verdict.SAFE, Verdict.INSUFFICIENT_EVIDENCE)
+        )
+        metrics = compute_classification_metrics(tp, fp, tn, fn)
+        data: dict[str, Any] = {
+            "threshold_rule": "verdict != safe (score >= 10.0)",
+            "metrics": {
+                "tp": metrics.tp,
+                "fp": metrics.fp,
+                "tn": metrics.tn,
+                "fn": metrics.fn,
+                "total": metrics.total,
+                "precision": metrics.precision,
+                "recall": metrics.recall,
+                "f1": metrics.f1,
+                "fpr": metrics.fpr,
+                "accuracy": metrics.accuracy,
+                "precision_ci": list(metrics.precision_ci),
+                "recall_ci": list(metrics.recall_ci),
+                "fpr_ci": list(metrics.fpr_ci),
+                "accuracy_ci": list(metrics.accuracy_ci),
+            },
+            "by_dataset": {},
+            "by_language": {},
+            "cases": [
+                {
+                    "case_id": c.case_id,
+                    "dataset_id": c.category.split(":", 1)[0],
+                    "language": c.category.split(":", 1)[1] if ":" in c.category else "",
+                    "role": "benign" if c.expected_verdict == Verdict.SAFE else "vulnerable",
+                    "outcome": "TP" if c.passed and c.expected_verdict != Verdict.SAFE else ("TN" if c.passed else ("FP" if c.expected_verdict == Verdict.SAFE else "FN")),
+                    "verdict": c.actual_verdict.value,
+                    "score": c.score,
+                    "duration_ms": c.latency_ms,
+                    "rule_ids": c.matched_rule_ids,
+                    "commit_sha": "",
+                }
+                for c in report.results
+            ],
+        }
+        return report, data
+    return report.summary, report.to_dict()
+
+
+def _fmt_pct(val: float) -> str:
+    return f"{val * 100.0:.1f}%"
+
+
+def _fmt_ci(ci: list[float] | tuple[float, float]) -> str:
+    return f"[{ci[0] * 100.0:.1f}%, {ci[1] * 100.0:.1f}%]"
+
+
+def export_benchmark_markdown(report: RealBenchmarkReport | BenchmarkSummary) -> str:
+    """Export benchmark summary, 95% Clopper-Pearson CIs, and per-case results as Markdown."""
+    summary, data = _coerce_benchmark_parts(report)
+    m = data["metrics"]
+    lines = [
+        f"# ToolLens Benchmark Report ({summary.suite_name})",
+        "",
+        f"- **Threshold:** `{data['threshold_rule']}`",
+        f"- **Total Cases:** {m['total']} (TP={m['tp']}, FP={m['fp']}, TN={m['tn']}, FN={m['fn']})",
+        f"- **Precision:** {_fmt_pct(m['precision'])} 95% CI {_fmt_ci(m['precision_ci'])}",
+        f"- **Recall:** {_fmt_pct(m['recall'])} 95% CI {_fmt_ci(m['recall_ci'])}",
+        f"- **F1 Score:** {_fmt_pct(m['f1'])}",
+        f"- **FPR:** {_fmt_pct(m['fpr'])} 95% CI {_fmt_ci(m['fpr_ci'])}",
+        f"- **Accuracy:** {_fmt_pct(m['accuracy'])} 95% CI {_fmt_ci(m['accuracy_ci'])}",
+        "",
+        "| Case ID | Dataset | Lang | Outcome | Verdict | Score | Duration (ms) | Rules |",
+        "|---|---|---|---|---|---:|---:|---|",
+    ]
+    for c in data["cases"]:
+        score_s = f"{c['score']:.1f}" if c["score"] is not None else "N/A"
+        rules_s = ", ".join(c["rule_ids"][:4]) if c["rule_ids"] else "-"
+        lines.append(
+            f"| `{c['case_id']}` | {c['dataset_id']} | {c['language']} | "
+            f"{c['outcome']} | `{c['verdict']}` | {score_s} | {c['duration_ms']:.1f} | {rules_s} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def export_benchmark_latex(report: RealBenchmarkReport | BenchmarkSummary) -> str:
+    """Export a thesis-ready booktabs LaTeX table with 95% Clopper-Pearson CIs."""
+    summary, data = _coerce_benchmark_parts(report)
+    m = data["metrics"]
+
+    def _tex_ci(ci: list[float] | tuple[float, float]) -> str:
+        return f"[{ci[0] * 100.0:.1f}\\%, {ci[1] * 100.0:.1f}\\%]"
+
+    lines = [
+        "\\begin{table}[htbp]",
+        "  \\centering",
+        f"  \\caption{{ToolLens MCP Security Benchmark ({summary.suite_name}, $N={m['total']}$)}}",
+        "  \\label{tab:toollens-benchmark}",
+        "  \\begin{tabular}{lcccc}",
+        "    \\toprule",
+        "    Metric & Value & 95\\% Clopper--Pearson CI & Counts & Notes \\\\",
+        "    \\midrule",
+        f"    Precision & {m['precision'] * 100.0:.1f}\\% & {_tex_ci(m['precision_ci'])} & TP={m['tp']}, FP={m['fp']} & Positive: $\\text{{score}} \\ge 10$ \\\\",
+        f"    Recall & {m['recall'] * 100.0:.1f}\\% & {_tex_ci(m['recall_ci'])} & TP={m['tp']}, FN={m['fn']} & Vulnerable detection \\\\",
+        f"    F1 Score & {m['f1'] * 100.0:.1f}\\% & -- & -- & Harmonic mean \\\\",
+        f"    FPR & {m['fpr'] * 100.0:.1f}\\% & {_tex_ci(m['fpr_ci'])} & FP={m['fp']}, TN={m['tn']} & Benign false positives \\\\",
+        f"    Accuracy & {m['accuracy'] * 100.0:.1f}\\% & {_tex_ci(m['accuracy_ci'])} & {m['tp'] + m['tn']}/{m['total']} & Overall exact match \\\\",
+    ]
+
+    if data["by_dataset"]:
+        lines.append("    \\midrule")
+        for ds_id, ds in data["by_dataset"].items():
+            ds_label = ds_id.replace("_", "\\_")
+            lines.append(
+                f"    \\texttt{{{ds_label}}} & {ds['accuracy'] * 100.0:.1f}\\% & "
+                f"-- & TP={ds['tp']}, FP={ds['fp']}, TN={ds['tn']}, FN={ds['fn']} & $n={ds['total']}$ \\\\"
+            )
+
+    lines.extend(
+        [
+            "    \\bottomrule",
+            "  \\end{tabular}",
+            "\\end{table}",
+        ]
+    )
+    return "\n".join(lines) + "\n"
+
+
+def export_benchmark_csv(report: RealBenchmarkReport | BenchmarkSummary) -> str:
+    """Export per-case benchmark evaluation results as RFC 4180 CSV."""
+    _, data = _coerce_benchmark_parts(report)
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\n")
+    writer.writerow(
+        [
+            "case_id",
+            "dataset_id",
+            "language",
+            "role",
+            "outcome",
+            "verdict",
+            "score",
+            "duration_ms",
+            "rule_ids",
+            "commit_sha",
+        ]
+    )
+    for c in data["cases"]:
+        writer.writerow(
+            [
+                c["case_id"],
+                c["dataset_id"],
+                c["language"],
+                c["role"],
+                c["outcome"],
+                c["verdict"],
+                "" if c["score"] is None else f"{c['score']:.2f}",
+                f"{c['duration_ms']:.2f}",
+                ";".join(c["rule_ids"]),
+                c.get("commit_sha", ""),
+            ]
+        )
+    return buf.getvalue()

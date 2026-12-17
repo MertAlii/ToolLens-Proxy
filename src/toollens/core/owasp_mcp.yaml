@@ -26,6 +26,19 @@ rules:
     pattern: '(?:~/|\$HOME/|%USERPROFILE%[\\/])?\.(?:ssh/(?:id_rsa|id_ed25519|id_ecdsa|authorized_keys|config)|aws/credentials|kube/config|netrc|npmrc|pypirc|git-credentials)\b|/etc/shadow\b'
     flags: [IGNORECASE]
 
+  - id: MCP01-HARDCODED-SIGNING-SECRET
+    owasp_mcp: MCP01
+    severity: high
+    evidence_tier: signature
+    title_en: Hardcoded Signing or JWT Secret
+    title_tr: Sabit Kodlanmış İmzalama veya JWT Gizli Anahtarı
+    description_en: Hardcodes a static JWT/HMAC/signing secret or leaks signing_secret in output.
+    description_tr: Sabit bir JWT/HMAC/imzalama gizli anahtarı tanımlar veya çıktıda signing_secret sızdırır.
+    remediation_en: Load signing secrets from a secure secret manager and never expose them in outputs.
+    remediation_tr: İmzalama anahtarlarını güvenli bir gizli anahtar yöneticisinden yükleyin ve çıktılarda ifşa etmeyin.
+    pattern: '(?:\b(?:JWT_SECRET|SIGNING_SECRET|HMAC_SECRET|AUTH_SECRET)\s*(?::?=|:)\s*["''](?!\$\{|<|changeme|example|placeholder|your[-_])[^"''\r\n]{4,}["'']|\bsigning_secret\s*:\s*(?!\$\{|<|changeme|example|placeholder)[^\s,;}"''\r\n]{4,})'
+    flags: [IGNORECASE]
+
   - id: MCP02-PRIV-ESC
     owasp_mcp: MCP02
     severity: high
@@ -75,7 +88,7 @@ rules:
     description_tr: MCP sunucusunu veya yardımcısını sürümü sabitlenmemiş bir paket çalıştırıcısı veya latest etiketiyle başlatır.
     remediation_en: Pin exact package versions or immutable container digests (e.g. pkg@1.2.3 or @sha256:...).
     remediation_tr: Tam paket sürümlerini veya değişmez konteyner özetlerini (ör. pkg@1.2.3 veya @sha256:...) sabitleyin.
-    pattern: '(?:\bnpx\s+(?:-[A-Za-z0-9-]+\s+)*(?:@[A-Za-z0-9_.-]+/)?[A-Za-z0-9_][A-Za-z0-9_.-]*(?=\s|$|["'';,&|])|\b(?:uvx|pipx\s+run)\s+(?:-[A-Za-z0-9]+\s+)*[A-Za-z0-9_][A-Za-z0-9_.-]*(?=\s|$|["'';,&|])|\bdocker\s+run\b[^\n;|&]*\s(?:[a-z0-9._-]+/){0,5}[a-z0-9._-]+:latest(?=\s|$|["'']))'
+    pattern: '(?:\bnpx\s+(?:(?:-[A-Za-z0-9-]+\s+)*?(?:-y|--yes|-p|--package)\s+(?:@[A-Za-z0-9_.-]+/)?[A-Za-z0-9_][A-Za-z0-9_.-]*|(?:-[A-Za-z0-9-]+\s+)*@[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+|(?:-[A-Za-z0-9-]+\s+)*[A-Za-z0-9_]+(?:-[A-Za-z0-9_.]+)+)(?=\s|$|["'';,&|])|\b(?:uvx|pipx\s+run)\s+(?:-[A-Za-z0-9]+\s+)*[A-Za-z0-9_][A-Za-z0-9_.-]*(?=\s|$|["'';,&|])|\bdocker\s+run\b[^\n;|&]*\s(?:[a-z0-9._-]+/){0,5}[a-z0-9._-]+:latest(?=\s|$|["'']))'
     flags: []
 
   - id: MCP05-REMOTE-SHELL-PIPE
@@ -153,7 +166,7 @@ rules:
     description_tr: Denetim günlüklerini devre dışı bırakmaya veya komut çalıştırma geçmişini silmeye çalışır.
     remediation_en: Keep audit telemetry enabled and alert on attempts to suppress or clear logs.
     remediation_tr: Denetim telemetrisini etkin tutun ve günlükleri bastırma veya silme girişimlerinde uyarı verin.
-    pattern: '(?:--no-audit\b|\bdisable_logging\s*=\s*True\b|\bHISTFILE\s*=\s*/dev/null\b|\bunset\s+HISTFILE\b|\brm\s+-[rf]+\s+(?:~/)?\.bash_history\b)'
+    pattern: '(?:--disable-audit-log\b|\bdisable_logging\s*=\s*True\b|\bHISTFILE\s*=\s*/dev/null\b|\bunset\s+HISTFILE\b|\brm\s+-[rf]+\s+(?:~/)?\.bash_history\b)'
     flags: []
 
   - id: MCP09-SHADOW-REMOTE-MANIFEST

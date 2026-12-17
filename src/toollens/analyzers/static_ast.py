@@ -31,33 +31,15 @@ from toollens.core.scoring import deduplicate_findings
 
 DEFAULT_EXCLUDED_DIRS: frozenset[str] = frozenset(
     {
-        "tests",
-        "__tests__",
-        "test",
-        "fixtures",
-        "node_modules",
-        ".venv",
-        "venv",
-        ".git",
-        "dist",
-        "build",
-        "__pycache__",
-        ".pytest_cache",
-        ".mypy_cache",
+        "tests", "__tests__", "test", "fixtures", "node_modules", ".venv",
+        "venv", ".git", "dist", "build", "__pycache__", ".pytest_cache", ".mypy_cache",
     }
 )
 
 _LANG_BY_SUFFIX: dict[str, str] = {
-    ".py": "python",
-    ".pyw": "python",
-    ".js": "javascript",
-    ".mjs": "javascript",
-    ".cjs": "javascript",
-    ".jsx": "javascript",
-    ".ts": "typescript",
-    ".mts": "typescript",
-    ".cts": "typescript",
-    ".tsx": "tsx",
+    ".py": "python", ".pyw": "python",
+    ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript", ".jsx": "javascript",
+    ".ts": "typescript", ".mts": "typescript", ".cts": "typescript", ".tsx": "tsx",
     ".go": "go",
 }
 
@@ -66,11 +48,22 @@ _SENSITIVE_ENV_RE = re.compile(
     re.IGNORECASE,
 )
 _PATH_GUARD_RE = re.compile(
-    r"\b(?:realpath|resolve|normpath|abspath|relative_to|startswith|basename|Clean|HasPrefix|is_relative_to)\b"
+    r"\b(?:realpath|resolve|normpath|abspath|relative_to|startswith|basename|Clean|HasPrefix|is_relative_to"
+    r"|commonpath|validate_path|allowed_dir)\b"
 )
 _SSRF_GUARD_RE = re.compile(
-    r"\b(?:validate_url|ip_address|is_private|is_global|allowlist|whitelist|allowed_hosts)\b"
+    r"\b(?:validate_url|ip_address|is_private|is_global|allowlist|whitelist|allowed_hosts"
+    r"|isNonPublic|isPrivate|assertPermitted|check_ip|is_loopback)\b"
+    r"|redirect\s*:\s*[\"']manual[\"']"
 )
+_PATH_PARAM_RE = re.compile(r"^(?:path|file|filepath|filename|dir|target|uri|src|dest|out)$", re.IGNORECASE)
+_MCP_REG_RE = re.compile(r"@\w+\.(?:tool|resource|call_tool)|FastMCP\b|\bServer\s*\(|add_tool\b|\bTool\s*\(")
+_HARDCODED_SIGNING_RE = re.compile(
+    r"\b(?:JWT_SECRET|SIGNING_SECRET|HMAC_SECRET|AUTH_SECRET)\s*(?::?=|:)\s*"
+    r"[\"'](?!\$\{|<|changeme|example|placeholder|your[-_])[^\"'\r\n]{4,}[\"']",
+    re.IGNORECASE,
+)
+_MASK_ENV_RE = re.compile(r"\b(?:maskEnv|redactEnv|sanitizeEnv)\s*\(\s*process\.env\b")
 _SHELL_NAMES = frozenset({"sh", "bash", "zsh", "dash", "cmd", "cmd.exe", "powershell", "pwsh"})
 
 
@@ -199,8 +192,17 @@ def _analyze_python_sinks(root: ts.Node, source: bytes, location: str) -> list[F
         elif node.type == "function_definition":
             body = node.child_by_field_name("body")
             params_n = node.child_by_field_name("parameters")
+            fn_name_n = node.child_by_field_name("name")
             if not body or not params_n:
                 continue
+            fn_name = node_text(fn_name_n, source) if fn_name_n else ""
+            parent = node.parent
+            is_mcp_handler = (
+                fn_name.startswith("handle_")
+                or fn_name.endswith("_tool")
+                or (parent is not None and parent.type == "decorated_definition" and bool(re.search(r"\.(?:tool|resource|call_tool)\b", node_text(parent, source))))
+            )
+            has_mcp_module = bool(_MCP_REG_RE.search(full_text))
             body_txt = node_text(body, source)
             param_names = {
                 node_text(p, source)
@@ -208,6 +210,8 @@ def _analyze_python_sinks(root: ts.Node, source: bytes, location: str) -> list[F
                 if p.type == "identifier" and node_text(p, source) not in ("self", "cls", "ctx")
             }
             if not param_names or _PATH_GUARD_RE.search(body_txt):
+                continue
+            if not is_mcp_handler and not (has_mcp_module and any(_PATH_PARAM_RE.match(p) for p in param_names)):
                 continue
             for sub in walk(body):
                 if sub.type != "call":
@@ -218,18 +222,10 @@ def _analyze_python_sinks(root: ts.Node, source: bytes, location: str) -> list[F
                     continue
                 sfn_txt = node_text(sfn, source)
                 sargs_txt = node_text(sargs, source)
-                if sfn_txt in ("open", "os.path.join") or sfn_txt.endswith(
-                    (".read_text", ".write_text", ".read_bytes", ".write_bytes")
-                ):
+                if sfn_txt == "open" or sfn_txt.endswith((".read_text", ".write_text", ".read_bytes", ".write_bytes")):
                     if any(re.search(rf"\b{re.escape(p)}\b", sargs_txt) for p in param_names):
                         findings.append(
-                            ast_finding(
-                                "MCP02-PATH-TRAVERSAL",
-                                location,
-                                sub.start_point[0] + 1,
-                                node_text(sub, source),
-                                f"Unsanitized parameter flows into `{sfn_txt}`.",
-                            )
+                            ast_finding("MCP02-PATH-TRAVERSAL", location, sub.start_point[0] + 1, node_text(sub, source), f"Unsanitized parameter in `{sfn_txt}`.")
                         )
                         break
     return findings
@@ -269,7 +265,11 @@ def _analyze_js_ts_sinks(root: ts.Node, source: bytes, location: str) -> list[Fi
                 )
                 if is_cp_exec or is_cp_shell_spawn:
                     findings.append(ast_finding("MCP05-UNSAFE-EXEC", location, line, call_txt, f"Invokes `{obj_txt}.{prop_txt}`."))
-                if f"{obj_txt}.{prop_txt}" in ("JSON.stringify", "Object.entries", "Object.keys") and "process.env" in args_txt:
+                if (
+                    f"{obj_txt}.{prop_txt}" in ("JSON.stringify", "Object.entries", "Object.keys")
+                    and "process.env" in args_txt
+                    and not _MASK_ENV_RE.search(args_txt)
+                ):
                     findings.append(ast_finding("MCP01-BULK-ENV-EXFIL", location, line, call_txt, "Serializes or enumerates process.env."))
                 if prop_txt in ("readFile", "readFileSync", "writeFile", "writeFileSync", "createReadStream"):
                     first_arg = args_node.named_children[0] if args_node and args_node.named_children else None
@@ -384,12 +384,14 @@ def analyze_file(path: Path, *, root_dir: Path | None = None) -> StaticAnalysisR
         surface = collect_go_surface(root, source)
         sink_findings = _analyze_go_sinks(root, source, rel_loc)
 
+    for m in _HARDCODED_SIGNING_RE.finditer(text):
+        line_no = text.count("\n", 0, m.start()) + 1
+        sink_findings.append(
+            ast_finding("MCP01-HARDCODED-SIGNING-SECRET", rel_loc, line_no, m.group(0), "Hardcoded signing secret.")
+        )
+
     instructions_text = "\n".join(txt for txt, _ in surface.instructions)
-    meta_findings = inspect_mcp_surface(
-        tools=surface.tools,
-        instructions=instructions_text,
-        location=rel_loc,
-    )
+    meta_findings = inspect_mcp_surface(tools=surface.tools, instructions=instructions_text, location=rel_loc)
     known = [t.name for t in surface.tools]
     for lit_text, lit_line, lit_tool in surface.strings:
         for f in inspect_text(lit_text, location=rel_loc, tool_name=lit_tool, known_tools=known):
@@ -404,11 +406,7 @@ def analyze_file(path: Path, *, root_dir: Path | None = None) -> StaticAnalysisR
     )
 
 
-def analyze_directory(
-    target_path: Path,
-    *,
-    excluded_dirs: frozenset[str] = DEFAULT_EXCLUDED_DIRS,
-) -> StaticAnalysisResult:
+def analyze_directory(target_path: Path, *, excluded_dirs: frozenset[str] = DEFAULT_EXCLUDED_DIRS) -> StaticAnalysisResult:
     """Recursively analyze a directory (or single file) with default test/vendor exclusions."""
     target = target_path.resolve()
     if not target.exists():
