@@ -1,0 +1,190 @@
+"""Unified async scan_target orchestrator combining static, live, SCA, and skill scans."""
+
+from __future__ import annotations
+
+import shutil
+import tempfile
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from toollens.analyzers.llm_judge import LLMJudgeConfig, JudgeBackend, run_llm_judge
+from toollens.analyzers.prober import ProbeResult, probe_http_mcp, probe_stdio_mcp
+from toollens.analyzers.protocol import clone_github_repo, detect_target
+from toollens.analyzers.sca import scan_sca
+from toollens.analyzers.skills_plugins import scan_skills_and_plugins
+from toollens.analyzers.static_ast import analyze_directory
+from toollens.core.hashing import canonical_hash
+from toollens.core.models import Finding, ScanReport, SkillFinding, ToolContract
+from toollens.core.scoring import compute_risk_score, deduplicate_findings
+from toollens.core.ssrf import ResolverFn
+from toollens.core.store import ToolLensStore
+
+
+def _persist_report(report: ScanReport, store: ToolLensStore | None, persist: bool) -> None:
+    if not persist:
+        return
+    if store is not None:
+        store.save_scan(report)
+        return
+    with ToolLensStore() as local_store:
+        local_store.save_scan(report)
+
+
+def _static_contract_hash(tools: list[ToolContract], instructions: list[str]) -> str:
+    if not tools and not instructions:
+        return ""
+    return canonical_hash(
+        {
+            "instructions": "\n".join(instructions),
+            "tools": [t.model_dump(mode="json", by_alias=True, exclude={"schema_hash"}) for t in tools],
+            "resources": [],
+            "templates": [],
+            "prompts": [],
+        }
+    )
+
+
+async def scan_target(
+    target: str,
+    *,
+    headers: Mapping[str, str] | None = None,
+    store: ToolLensStore | None = None,
+    persist: bool = True,
+    resolver: ResolverFn | None = None,
+    include_skills: bool = True,
+    include_sca: bool = True,
+    llm_judge_config: LLMJudgeConfig | None = None,
+    llm_judge_backend: JudgeBackend | None = None,
+    probe_canaries: bool = False,
+    timeout: float = 15.0,
+    http_transport: httpx.BaseTransport | None = None,
+) -> ScanReport:
+    """Scan a GitHub repo, HTTP/SSE MCP server, stdio MCP command, or local directory."""
+    spec = detect_target(target)
+    findings: list[Finding] = []
+    skill_findings: list[SkillFinding] = []
+    tools: list[ToolContract] = []
+    files_scanned = 0
+    tools_inspected = 0
+    contract_hash = ""
+    meta: dict[str, Any] = {"target_type": spec.target_type}
+
+    if spec.target_type in ("directory", "github_url"):
+        temp_dir: Path | None = None
+        try:
+            if spec.target_type == "github_url":
+                temp_dir = Path(tempfile.mkdtemp(prefix="toollens_repo_"))
+                scan_root = await clone_github_repo(
+                    spec.url or target,
+                    temp_dir,
+                    resolver=resolver,
+                    timeout=max(timeout, 30.0),
+                )
+                meta["clone_url"] = spec.clone_url
+            else:
+                assert spec.local_path is not None
+                scan_root = spec.local_path
+
+            ast_res = analyze_directory(scan_root)
+            findings.extend(ast_res.findings)
+            tools.extend(ast_res.tools)
+            base_root = scan_root.parent if scan_root.is_file() else scan_root
+            counted_files: set[str] = {str((base_root / p).resolve()) for p in ast_res.scanned_paths}
+            tools_inspected = len(ast_res.tools)
+            contract_hash = _static_contract_hash(ast_res.tools, ast_res.instructions)
+
+            sca_paths: set[str] = set()
+            if include_sca:
+                sca_res = scan_sca(scan_root)
+                findings.extend(sca_res.findings)
+                sca_paths = set(sca_res.scanned_paths)
+                counted_files.update(sca_paths)
+
+            if include_skills and scan_root.exists():
+                skill_res = scan_skills_and_plugins([scan_root], include_defaults=False)
+                for sf in skill_res.skill_findings:
+                    if include_sca and Path(sf.skill_path).resolve().as_posix() in {
+                        Path(p).resolve().as_posix() for p in sca_paths
+                    }:
+                        continue
+                    skill_findings.append(sf)
+                counted_files.update(str(Path(p).resolve()) for p in skill_res.discovered_paths)
+
+            files_scanned = len(counted_files)
+        finally:
+            if temp_dir is not None and temp_dir.exists():
+                shutil.rmtree(temp_dir, ignore_errors=True)
+
+    elif spec.target_type == "http_url":
+        probe: ProbeResult = await probe_http_mcp(
+            spec.url or target,
+            headers=headers,
+            resolver=resolver,
+            timeout=timeout,
+            probe_canaries=probe_canaries,
+            transport=http_transport,
+        )
+        findings.extend(probe.findings)
+        tools.extend(probe.tools)
+        tools_inspected = len(probe.tools)
+        contract_hash = probe.contract_hash
+        meta["server_info"] = probe.server_info
+        meta["resources_count"] = len(probe.resources)
+        meta["prompts_count"] = len(probe.prompts)
+
+    elif spec.target_type == "stdio_cmd":
+        assert spec.command is not None
+        probe = await probe_stdio_mcp(
+            spec.command,
+            spec.args,
+            timeout=timeout,
+            probe_canaries=probe_canaries,
+        )
+        findings.extend(probe.findings)
+        tools.extend(probe.tools)
+        tools_inspected = len(probe.tools)
+        contract_hash = probe.contract_hash
+        meta["server_info"] = probe.server_info
+        meta["resources_count"] = len(probe.resources)
+        meta["prompts_count"] = len(probe.prompts)
+
+    deduped_findings = [f for f in deduplicate_findings(findings) if isinstance(f, Finding)]
+    deduped_skills = [f for f in deduplicate_findings(skill_findings) if isinstance(f, SkillFinding)]
+
+    judge_res = await run_llm_judge(
+        deduped_findings,
+        tools=tools,
+        summary_text=f"target={target}, tools={len(tools)}",
+        config=llm_judge_config,
+        backend=llm_judge_backend,
+    )
+    if judge_res.executed:
+        meta["llm_judge"] = judge_res.notes
+        deduped_findings = [
+            f for f in deduplicate_findings([*deduped_findings, *judge_res.findings]) if isinstance(f, Finding)
+        ]
+
+    score, verdict = compute_risk_score(
+        [*deduped_findings, *deduped_skills],
+        files_scanned=files_scanned,
+        tools_inspected=tools_inspected,
+    )
+
+    report = ScanReport(
+        target=target,
+        target_type=spec.target_type,
+        score=score,
+        verdict=verdict,
+        files_scanned=files_scanned,
+        tools_inspected=tools_inspected,
+        contract_hash=contract_hash,
+        findings=deduped_findings,
+        tools=tools,
+        skill_findings=deduped_skills,
+        metadata=meta,
+    )
+    _persist_report(report, store, persist)
+    return report

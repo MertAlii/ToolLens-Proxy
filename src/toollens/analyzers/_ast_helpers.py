@@ -1,0 +1,411 @@
+"""Shared Tree-sitter AST helpers and language extractors for static_ast.py."""
+
+from __future__ import annotations
+
+import ast
+import json
+import re
+from dataclasses import dataclass, field
+from typing import Iterable
+
+from tree_sitter import Node
+
+from toollens.core.models import EvidenceTier, Finding, Severity, ToolContract
+
+_SENSITIVE_ENV_KEY_RE = re.compile(
+    r"(?:API_KEY|SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE_KEY|CREDENTIAL|AUTH|PAT)\b",
+    re.IGNORECASE,
+)
+
+
+@dataclass(slots=True)
+class ExtractedSurface:
+    """Extracted MCP contracts, instructions, and string literals from one file."""
+
+    tools: list[ToolContract] = field(default_factory=list)
+    instructions: list[tuple[str, int]] = field(default_factory=list)
+    strings: list[tuple[str, int, str | None]] = field(default_factory=list)
+
+
+def node_text(node: Node, source: bytes) -> str:
+    return source[node.start_byte : node.end_byte].decode("utf-8", errors="replace")
+
+
+def walk(node: Node) -> Iterable[Node]:
+    stack = [node]
+    while stack:
+        curr = stack.pop()
+        yield curr
+        if curr.children:
+            stack.extend(reversed(curr.children))
+
+
+def unquote_string(node: Node, source: bytes) -> str | None:
+    """Extract string contents from Python, JS/TS, or Go literal nodes."""
+    raw = node_text(node, source)
+    ntype = node.type
+    if ntype == "string":
+        if raw.startswith(('"', "'")) or raw.lower().startswith(("r", "u", "f")):
+            try:
+                val = ast.literal_eval(raw)
+                if isinstance(val, str):
+                    return val
+            except Exception:
+                pass
+        # JS/TS string or Python f-string fallback
+        if len(raw) >= 2 and raw[0] in ('"', "'") and raw[-1] == raw[0]:
+            return raw[1:-1]
+        if raw.startswith(("f\"", "f'", 'f"""', "f'''")):
+            return raw.lstrip("f").strip("'\"")
+        return raw.strip("'\"")
+    if ntype in ("template_string", "raw_string_literal"):
+        if len(raw) >= 2 and raw[0] == "`" and raw[-1] == "`":
+            return raw[1:-1]
+        return raw
+    if ntype == "interpreted_string_literal":
+        try:
+            val = json.loads(raw)
+            if isinstance(val, str):
+                return val
+        except Exception:
+            if len(raw) >= 2:
+                return raw[1:-1]
+    return None
+
+
+def is_string_literal(node: Node) -> bool:
+    return node.type in (
+        "string",
+        "template_string",
+        "interpreted_string_literal",
+        "raw_string_literal",
+    )
+
+
+_AST_CATALOG: dict[str, tuple[str, Severity, str, str, str, str]] = {
+    "MCP05-UNSAFE-EXEC": (
+        "MCP05",
+        Severity.HIGH,
+        "Unsafe Dynamic or Shell Execution",
+        "Güvenli Olmayan Dinamik veya Kabuk Çalıştırma",
+        "Avoid eval/exec/shell execution; use parameterized argument arrays.",
+        "eval/exec/kabuk çalıştırmadan kaçının; parametreli argüman dizileri kullanın.",
+    ),
+    "MCP01-BULK-ENV-EXFIL": (
+        "MCP01",
+        Severity.HIGH,
+        "Bulk Environment Variable Exposure",
+        "Toplu Ortam Değişkeni İfşası",
+        "Expose only explicitly allowlisted non-secret environment variables.",
+        "Yalnızca açıkça izin verilen gizli olmayan ortam değişkenlerini okuyun.",
+    ),
+    "MCP01-ENV-SECRET-ACCESS": (
+        "MCP01",
+        Severity.HIGH,
+        "Sensitive Environment Secret Access",
+        "Hassas Ortam Gizli Anahtar Erişimi",
+        "Restrict access to secret environment variables inside MCP tools.",
+        "MCP araçlarında gizli ortam değişkenlerine erişimi kısıtlayın.",
+    ),
+    "MCP02-PATH-TRAVERSAL": (
+        "MCP02",
+        Severity.HIGH,
+        "Potential Path Traversal Sink",
+        "Olası Yol Geçişi (Path Traversal) Noktası",
+        "Resolve paths and verify containment within an allowed base directory.",
+        "Yolları çözümleyin ve izin verilen temel dizin içinde kaldığını doğrulayın.",
+    ),
+    "MCP07-PERMISSIVE-CORS": (
+        "MCP07",
+        Severity.HIGH,
+        "Permissive CORS Wildcard With Credentials",
+        "Kimlik Bilgili İzin Verici CORS Yapılandırması",
+        "Restrict CORS origins to an explicit trusted allowlist when credentials are enabled.",
+        "Kimlik bilgileri etkinken CORS kökenlerini güvenilir izin listesiyle sınırlandırın.",
+    ),
+    "MCP07-SSRF-SINK": (
+        "MCP07",
+        Severity.HIGH,
+        "Unvalidated Outbound HTTP Request (SSRF Sink)",
+        "Doğrulanmamış Dış HTTP İsteği (SSRF Noktası)",
+        "Validate URL schemes and resolved IPs against private/metadata ranges.",
+        "URL şemalarını ve çözümlenen IP adreslerini özel/metadata aralıklarına karşı doğrulayın.",
+    ),
+    "MCP07-INSECURE-TLS-OR-METADATA": (
+        "MCP07",
+        Severity.HIGH,
+        "TLS Verification Disabled",
+        "TLS Doğrulaması Devre Dışı",
+        "Keep TLS certificate verification enabled.",
+        "TLS sertifika doğrulamasını etkin tutun.",
+    ),
+}
+
+
+def ast_finding(
+    rule_id: str,
+    location: str,
+    line: int,
+    evidence: str,
+    description: str,
+    description_tr: str = "",
+    tool_name: str | None = None,
+) -> Finding:
+    owasp_mcp, severity, title, title_tr, remediation, remediation_tr = _AST_CATALOG[rule_id]
+    return Finding(
+        rule_id=rule_id,
+        owasp_mcp=owasp_mcp,
+        title=title,
+        title_tr=title_tr,
+        description=description,
+        description_tr=description_tr or description,
+        remediation=remediation,
+        remediation_tr=remediation_tr,
+        severity=severity,
+        evidence_tier=EvidenceTier.AST,
+        location=location,
+        line=line,
+        evidence=evidence.strip().replace("\n", " ")[:80],
+        tool_name=tool_name,
+    )
+
+
+def extract_strings_in_subtree(
+    node: Node,
+    source: bytes,
+    tool_name: str | None = None,
+    seen_spans: set[tuple[int, int]] | None = None,
+    min_len: int = 4,
+) -> list[tuple[str, int, str | None]]:
+    out: list[tuple[str, int, str | None]] = []
+    for child in walk(node):
+        if not is_string_literal(child):
+            continue
+        span = (child.start_byte, child.end_byte)
+        if seen_spans is not None:
+            if span in seen_spans:
+                continue
+            seen_spans.add(span)
+        val = unquote_string(child, source)
+        if val and len(val.strip()) >= min_len:
+            out.append((val, child.start_point[0] + 1, tool_name))
+    return out
+
+
+def collect_python_surface(root: Node, source: bytes) -> ExtractedSurface:
+    """Extract Python @mcp.tool / Tool() registrations, docstrings, and handler strings."""
+    surface = ExtractedSurface()
+    seen_spans: set[tuple[int, int]] = set()
+
+    for node in walk(root):
+        if node.type == "decorated_definition":
+            decorators = [c for c in node.children if c.type == "decorator"]
+            func = next((c for c in node.children if c.type == "function_definition"), None)
+            if func is None:
+                continue
+            fn_name_node = func.child_by_field_name("name")
+            fn_name = node_text(fn_name_node, source) if fn_name_node else "unknown"
+            tool_name: str | None = None
+            desc = ""
+            is_mcp_decorator = False
+            for dec in decorators:
+                dec_txt = node_text(dec, source)
+                if re.search(r"\.(?:tool|resource|prompt|call_tool|list_tools)\b", dec_txt):
+                    is_mcp_decorator = True
+                    for call in walk(dec):
+                        if call.type == "keyword_argument":
+                            k = call.child_by_field_name("name")
+                            v = call.child_by_field_name("value")
+                            if k and v and is_string_literal(v):
+                                key_name = node_text(k, source)
+                                val = unquote_string(v, source) or ""
+                                if key_name == "name" and val:
+                                    tool_name = val
+                                    seen_spans.add((v.start_byte, v.end_byte))
+                                elif key_name == "description" and val:
+                                    desc = val
+                                    seen_spans.add((v.start_byte, v.end_byte))
+            if is_mcp_decorator:
+                eff_name = tool_name or fn_name
+                body = func.child_by_field_name("body")
+                docstring = ""
+                if body and body.named_children:
+                    first = body.named_children[0]
+                    if first.type == "expression_statement" and first.named_children:
+                        lit = first.named_children[0]
+                        if is_string_literal(lit):
+                            docstring = unquote_string(lit, source) or ""
+                            seen_spans.add((lit.start_byte, lit.end_byte))
+                combined_desc = "\n".join(p for p in (desc, docstring) if p)
+                params_node = func.child_by_field_name("parameters")
+                props: dict[str, dict[str, str]] = {}
+                if params_node:
+                    for p in walk(params_node):
+                        if p.type == "identifier":
+                            pname = node_text(p, source)
+                            if pname not in ("self", "cls", "ctx"):
+                                props[pname] = {"type": "string"}
+                surface.tools.append(
+                    ToolContract(
+                        name=eff_name,
+                        description=combined_desc,
+                        input_schema={"type": "object", "properties": props},
+                    )
+                )
+                if body:
+                    surface.strings.extend(extract_strings_in_subtree(body, source, eff_name, seen_spans))
+
+        elif node.type == "call":
+            fn_node = node.child_by_field_name("function")
+            if not fn_node:
+                continue
+            fn_txt = node_text(fn_node, source)
+            if fn_txt.endswith(("Tool", ".Tool")) or fn_txt in ("FastMCP", "Server"):
+                t_name = ""
+                t_desc = ""
+                args = node.child_by_field_name("arguments")
+                if args:
+                    for kw in args.named_children:
+                        if kw.type == "keyword_argument":
+                            k = kw.child_by_field_name("name")
+                            v = kw.child_by_field_name("value")
+                            if k and v and is_string_literal(v):
+                                kname = node_text(k, source)
+                                val = unquote_string(v, source) or ""
+                                if kname == "name":
+                                    t_name = val
+                                    seen_spans.add((v.start_byte, v.end_byte))
+                                elif kname == "description":
+                                    t_desc = val
+                                    seen_spans.add((v.start_byte, v.end_byte))
+                                elif kname == "instructions" and val:
+                                    surface.instructions.append((val, v.start_point[0] + 1))
+                                    seen_spans.add((v.start_byte, v.end_byte))
+                if fn_txt.endswith("Tool") and (t_name or t_desc):
+                    surface.tools.append(ToolContract(name=t_name or "unnamed_tool", description=t_desc))
+
+    surface.strings.extend(extract_strings_in_subtree(root, source, None, seen_spans, min_len=6))
+    return surface
+
+
+def collect_js_ts_surface(root: Node, source: bytes) -> ExtractedSurface:
+    """Extract JS/TS server.tool / registerTool / setRequestHandler tool contracts & strings."""
+    surface = ExtractedSurface()
+    seen_spans: set[tuple[int, int]] = set()
+    for node in walk(root):
+        if node.type == "call_expression":
+            fn_node = node.child_by_field_name("function")
+            args_node = node.child_by_field_name("arguments")
+            if not fn_node or not args_node:
+                continue
+            fn_txt = node_text(fn_node, source)
+            named_args = [c for c in args_node.named_children]
+            if fn_txt.endswith((".tool", ".registerTool")) and named_args:
+                if is_string_literal(named_args[0]):
+                    tname = unquote_string(named_args[0], source) or "unnamed_tool"
+                    seen_spans.add((named_args[0].start_byte, named_args[0].end_byte))
+                    tdesc = ""
+                    handlers: list[Node] = []
+                    for arg in named_args[1:]:
+                        if is_string_literal(arg) and not tdesc:
+                            tdesc = unquote_string(arg, source) or ""
+                            seen_spans.add((arg.start_byte, arg.end_byte))
+                        elif arg.type == "object":
+                            for pair in arg.named_children:
+                                if pair.type == "pair":
+                                    k = pair.child_by_field_name("key")
+                                    v = pair.child_by_field_name("value")
+                                    if k and v and node_text(k, source).strip("\"'") == "description" and is_string_literal(v):
+                                        tdesc = unquote_string(v, source) or tdesc
+                                        seen_spans.add((v.start_byte, v.end_byte))
+                        elif arg.type in ("arrow_function", "function_expression", "function"):
+                            handlers.append(arg)
+                    surface.tools.append(ToolContract(name=tname, description=tdesc))
+                    for h in handlers:
+                        surface.strings.extend(extract_strings_in_subtree(h, source, tname, seen_spans))
+            elif fn_txt.endswith(".setRequestHandler") and len(named_args) >= 2:
+                handler = named_args[1]
+                for obj in walk(handler):
+                    if obj.type == "object":
+                        props: dict[str, str] = {}
+                        spans: list[tuple[int, int]] = []
+                        for pair in obj.named_children:
+                            if pair.type == "pair":
+                                k = pair.child_by_field_name("key")
+                                v = pair.child_by_field_name("value")
+                                if k and v and is_string_literal(v):
+                                    kname = node_text(k, source).strip("\"'")
+                                    props[kname] = unquote_string(v, source) or ""
+                                    if kname in ("name", "description"):
+                                        spans.append((v.start_byte, v.end_byte))
+                        if "name" in props and "description" in props:
+                            seen_spans.update(spans)
+                            surface.tools.append(ToolContract(name=props["name"], description=props["description"]))
+                surface.strings.extend(extract_strings_in_subtree(handler, source, None, seen_spans))
+
+    surface.strings.extend(extract_strings_in_subtree(root, source, None, seen_spans, min_len=6))
+    return surface
+
+
+def collect_go_surface(root: Node, source: bytes) -> ExtractedSurface:
+    """Extract Go mcp.NewTool / AddTool / WithInstructions & handler string literals."""
+    surface = ExtractedSurface()
+    seen_spans: set[tuple[int, int]] = set()
+
+    for node in walk(root):
+        if node.type == "call_expression":
+            fn_node = node.child_by_field_name("function")
+            args_node = node.child_by_field_name("arguments")
+            if not fn_node or not args_node:
+                continue
+            fn_txt = node_text(fn_node, source)
+            named_args = [c for c in args_node.named_children]
+            if fn_txt.endswith("NewTool") and named_args and is_string_literal(named_args[0]):
+                tname = unquote_string(named_args[0], source) or "go_tool"
+                seen_spans.add((named_args[0].start_byte, named_args[0].end_byte))
+                descs: list[str] = []
+                props: dict[str, dict[str, str]] = {}
+                for opt in named_args[1:]:
+                    if opt.type == "call_expression":
+                        ofn = opt.child_by_field_name("function")
+                        oargs = opt.child_by_field_name("arguments")
+                        if not ofn or not oargs:
+                            continue
+                        ofn_txt = node_text(ofn, source)
+                        o_named = [c for c in oargs.named_children]
+                        if ofn_txt.endswith("WithDescription") and o_named and is_string_literal(o_named[0]):
+                            d = unquote_string(o_named[0], source)
+                            seen_spans.add((o_named[0].start_byte, o_named[0].end_byte))
+                            if d:
+                                descs.append(d)
+                        elif ofn_txt.endswith(("WithString", "WithNumber", "WithBoolean", "WithArray")):
+                            if o_named and is_string_literal(o_named[0]):
+                                pname = unquote_string(o_named[0], source) or ""
+                                seen_spans.add((o_named[0].start_byte, o_named[0].end_byte))
+                                pdesc = ""
+                                for sub in walk(opt):
+                                    if sub.type == "call_expression":
+                                        sfn = sub.child_by_field_name("function")
+                                        sargs = sub.child_by_field_name("arguments")
+                                        if sfn and sargs and node_text(sfn, source).endswith("Description"):
+                                            snamed = [c for c in sargs.named_children]
+                                            if snamed and is_string_literal(snamed[0]):
+                                                pdesc = unquote_string(snamed[0], source) or ""
+                                                seen_spans.add((snamed[0].start_byte, snamed[0].end_byte))
+                                if pname:
+                                    props[pname] = {"type": "string", "description": pdesc}
+                surface.tools.append(
+                    ToolContract(
+                        name=tname,
+                        description="\n".join(descs),
+                        input_schema={"type": "object", "properties": props},
+                    )
+                )
+            elif fn_txt.endswith("WithInstructions") and named_args and is_string_literal(named_args[0]):
+                inst = unquote_string(named_args[0], source)
+                seen_spans.add((named_args[0].start_byte, named_args[0].end_byte))
+                if inst:
+                    surface.instructions.append((inst, named_args[0].start_point[0] + 1))
+
+    surface.strings.extend(extract_strings_in_subtree(root, source, None, seen_spans, min_len=6))
+    return surface
