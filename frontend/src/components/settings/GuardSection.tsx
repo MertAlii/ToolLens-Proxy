@@ -1,6 +1,7 @@
 import { useApp } from "../../lib/theme";
 import type { ProxyPolicy } from "../../lib/types";
-import { Segmented, SettingRow, ToggleSwitch } from "../ui/Primitives";
+import { MacSegmented } from "../ui/MacSegmented";
+import { SettingRow, ToggleSwitch } from "../ui/Primitives";
 
 export function GuardSection() {
   const { settings, updateSettings, resolvedLang, t } = useApp();
@@ -24,7 +25,7 @@ export function GuardSection() {
         title={t("guard.policy")}
         description={policyDesc[settings.proxy_policy]}
         control={
-          <Segmented<ProxyPolicy>
+          <MacSegmented<ProxyPolicy>
             value={settings.proxy_policy}
             onChange={(proxy_policy) => void updateSettings({ proxy_policy })}
             ariaLabel={t("guard.policy")}

@@ -1,6 +1,6 @@
 [package]
 name = "toollens-desktop"
-version = "1.3.0"
+version = "2.0.0"
 description = "ToolLens Desktop — Local-first MCP security scanner and live runtime guard"
 authors = ["ToolLens Contributors"]
 license = "MIT"
@@ -15,6 +15,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }
+tauri-runtime = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-shell = "2"
 window-vibrancy = "0.7"

@@ -1,6 +1,9 @@
 import { UI_SCALE_OPTIONS, FONT_SCALE_OPTIONS, useApp, type ReducedMotionOption, type UiScale } from "../../lib/theme";
 import type { LangOption, ThemeOption } from "../../lib/types";
-import { Segmented, SettingRow } from "../ui/Primitives";
+import { FlagIcon, SUPPORTED_LANGUAGES } from "../ui/FlagIcons";
+import { MacSegmented } from "../ui/MacSegmented";
+import { MacSelect } from "../ui/MacSelect";
+import { SettingRow } from "../ui/Primitives";
 import { ThemePickerCards } from "../ui/ThemePickerCards";
 
 export function AppearanceSection({
@@ -15,11 +18,7 @@ export function AppearanceSection({
 
   const scaleOptions = UI_SCALE_OPTIONS.map((scale, idx) => {
     const fs = FONT_SCALE_OPTIONS[idx];
-    return {
-      value: scale,
-      label: t(`settings.textSize.${fs}`),
-      testId: `font-scale-${fs}`,
-    };
+    return { value: scale, label: t(`settings.textSize.${fs}`), testId: `font-scale-${fs}` };
   });
 
   const motionOptions: Array<{ value: ReducedMotionOption; label: string }> = [
@@ -42,7 +41,7 @@ export function AppearanceSection({
           title={t("settings.textSize")}
           description={t("settings.textSizeHint")}
           control={
-            <Segmented<UiScale>
+            <MacSegmented<UiScale>
               value={uiScale}
               onChange={setUiScale}
               ariaLabel={t("settings.textSize")}
@@ -55,16 +54,16 @@ export function AppearanceSection({
           title={tr ? "Dil" : "Language"}
           description={tr ? "Türkçe, English veya sistem dili." : "Turkish, English, or system language."}
           control={
-            <select
+            <MacSelect<LangOption>
               value={settings.lang}
-              onChange={(e) => void updateSettings({ lang: e.target.value as LangOption })}
-              className="field !h-8 !w-auto min-w-[124px]"
-              aria-label={t("splash.langLabel")}
-            >
-              <option value="system">{t("lang.system")}</option>
-              <option value="tr">{t("lang.tr")}</option>
-              <option value="en">{t("lang.en")}</option>
-            </select>
+              onChange={(lang) => void updateSettings({ lang })}
+              ariaLabel={t("splash.langLabel")}
+              options={SUPPORTED_LANGUAGES.map((entry) => ({
+                value: entry.code as LangOption,
+                label: tr ? entry.labelTr : entry.labelEn,
+                icon: <FlagIcon code={entry.code} size={14} />,
+              }))}
+            />
           }
         />
 
@@ -72,7 +71,7 @@ export function AppearanceSection({
           title={t("settings.reducedMotion")}
           description={t("settings.reducedMotionHint")}
           control={
-            <Segmented<ReducedMotionOption>
+            <MacSegmented<ReducedMotionOption>
               value={reducedMotion}
               onChange={setReducedMotion}
               ariaLabel={t("settings.reducedMotion")}

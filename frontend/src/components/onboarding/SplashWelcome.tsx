@@ -1,15 +1,18 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ArrowRight, RefreshCw } from "lucide-react";
 import { useApp } from "../../lib/theme";
-import { FlagIcon, SUPPORTED_LANGUAGES } from "../ui/FlagIcons";
-import { RiveSlot } from "../ui/RiveSlot";
-import { StatusDot } from "../ui/Primitives";
+import type { LangOption } from "../../lib/types";
+import { GlassSurface } from "../reactbits/GlassSurface";
+import { Orb } from "../reactbits/Orb";
+import { BlurText } from "../reactbits/BlurText";
+import { MetalSeal } from "../libraries/MetalSeal";
+import { MacSegmented } from "../ui/MacSegmented";
+import { StatusPill } from "../ui/Primitives";
 
 export function SplashWelcome() {
   const {
     settings,
     resolvedLang,
-    resolvedReducedMotion,
     t,
     setLangPreview,
     updateSettings,
@@ -19,14 +22,9 @@ export function SplashWelcome() {
     setShowSplash,
   } = useApp();
 
-  const [ready, setReady] = useState(false);
   const [dockerCheckedOnce, setDockerCheckedOnce] = useState(false);
   const [launching, setLaunching] = useState(false);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setReady(true), resolvedReducedMotion ? 50 : 650);
-    return () => window.clearTimeout(timer);
-  }, [resolvedReducedMotion]);
+  const tr = resolvedLang === "tr";
 
   const handleCheckDocker = async () => {
     setDockerCheckedOnce(true);
@@ -46,31 +44,29 @@ export function SplashWelcome() {
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto"
-      style={{ background: "var(--bg)" }}
+      style={{ background: "var(--backdrop)" }}
       role="dialog"
       aria-modal="true"
       aria-label="ToolLens Welcome"
     >
-      <div
-        className="tl-modal modal-enter w-full max-w-[440px] p-6 space-y-5"
+      <GlassSurface
+        radius={22}
+        className="tl-modal modal-enter w-full max-w-[460px] p-6 space-y-5"
         data-testid="splash-setup-card"
       >
         <div className="flex flex-col items-center text-center gap-3">
-          <RiveSlot
-            name="toollens-splash-lens"
-            stateMachine="Main"
-            inputs={{ progress: ready ? 100 : 40, ready }}
-            width={160}
-            height={160}
-          />
-          <div className="space-y-1">
-            <div className="flex items-center justify-center gap-2">
+          <Orb size={180} hue={215} hoverIntensity={0.3} />
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-center gap-2.5">
               <h1 className="m-0" style={{ fontSize: "var(--text-page)", fontWeight: 600 }}>
-                ToolLens
+                <BlurText text="ToolLens" />
               </h1>
-              <span style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-meta)", color: "var(--muted)" }}>
-                v1.3.0
-              </span>
+              <MetalSeal variant="button" preset="silver" borderRadius={12}>
+                <span className="px-2.5 py-0.5" style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-caption)", fontWeight: 600 }}>
+                  v2.0.0
+                </span>
+              </MetalSeal>
             </div>
             <p className="m-0" style={{ fontSize: "var(--text-body)", color: "var(--muted)" }}>
               {t("splash.tagline")}
@@ -78,28 +74,20 @@ export function SplashWelcome() {
           </div>
         </div>
 
-        <div className="space-y-2">
-          <div style={{ fontSize: "var(--text-meta)", color: "var(--muted)", fontWeight: 500 }}>
+        <div className="flex items-center justify-between gap-3">
+          <span style={{ fontSize: "var(--text-meta)", color: "var(--muted)", fontWeight: 500 }}>
             {t("splash.langLabel")}
-          </div>
-          <div className="grid grid-cols-3 gap-2">
-            {SUPPORTED_LANGUAGES.map((entry) => {
-              const active = settings.lang === entry.code;
-              return (
-                <button
-                  key={entry.code}
-                  type="button"
-                  onClick={() => setLangPreview(entry.code)}
-                  className={`option-card !py-2 !px-2.5 flex-row items-center justify-center gap-1.5 ${active ? "is-selected" : ""}`}
-                >
-                  <FlagIcon code={entry.code} size={14} />
-                  <span style={{ fontSize: "var(--text-meta)", fontWeight: active ? 600 : 500, color: "var(--fg)" }}>
-                    {resolvedLang === "tr" ? entry.labelTr : entry.labelEn}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          </span>
+          <MacSegmented<LangOption>
+            value={settings.lang}
+            onChange={setLangPreview}
+            ariaLabel={t("splash.langLabel")}
+            options={[
+              { value: "system", label: tr ? "Sistem" : "System" },
+              { value: "tr", label: "Türkçe" },
+              { value: "en", label: "English" },
+            ]}
+          />
         </div>
 
         <div className="list-group p-3.5 space-y-2">
@@ -125,7 +113,7 @@ export function SplashWelcome() {
             {t("splash.dockerOptional")}
           </p>
           {(dockerCheckedOnce || docker) && (
-            <StatusDot
+            <StatusPill
               tone={docker?.available ? "safe" : "caution"}
               label={
                 docker?.available
@@ -140,13 +128,13 @@ export function SplashWelcome() {
           type="button"
           onClick={() => void handleLaunch()}
           disabled={launching}
-          className="btn-primary w-full !h-9"
+          className="btn-primary w-full !h-10"
           data-testid="splash-launch-btn"
         >
           <span>{t("splash.launch")}</span>
           <ArrowRight className="w-4 h-4" />
         </button>
-      </div>
+      </GlassSurface>
     </div>
   );
 }

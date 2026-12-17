@@ -2,21 +2,29 @@ import { NavLink, useLocation } from "react-router-dom";
 import {
   BarChart3,
   LayoutDashboard,
-  PanelRight,
   Puzzle,
   Settings,
   Shield,
   Terminal,
   X,
 } from "lucide-react";
+import { motion } from "motion/react";
 import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
+import { MacSquircleIcon, type SquircleTone } from "../ui/Primitives";
+import { AgentThinkingOrb } from "../libraries/AgentThinkingOrb";
 
-const NAV_ITEMS = [
-  { to: "/", key: "nav.scanShort" as const, shortcut: "D", icon: LayoutDashboard },
-  { to: "/guard", key: "nav.guard" as const, shortcut: "G", icon: Shield },
-  { to: "/skills", key: "nav.skills" as const, shortcut: "S", icon: Puzzle },
-  { to: "/benchmark", key: "nav.benchmark" as const, shortcut: "B", icon: BarChart3 },
+const NAV_ITEMS: Array<{
+  to: string;
+  key: "nav.scanShort" | "nav.guard" | "nav.skills" | "nav.benchmark";
+  shortcut: string;
+  icon: typeof LayoutDashboard;
+  tone: SquircleTone;
+}> = [
+  { to: "/", key: "nav.scanShort", shortcut: "D", icon: LayoutDashboard, tone: "blue" },
+  { to: "/guard", key: "nav.guard", shortcut: "G", icon: Shield, tone: "emerald" },
+  { to: "/skills", key: "nav.skills", shortcut: "S", icon: Puzzle, tone: "violet" },
+  { to: "/benchmark", key: "nav.benchmark", shortcut: "B", icon: BarChart3, tone: "amber" },
 ];
 
 export function Sidebar({ onClose }: { onClose?: () => void }) {
@@ -28,41 +36,26 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
   const mod = isMac ? "⌘" : "Ctrl+";
 
   return (
-    <div className="flex flex-col h-full justify-between px-3 py-4 select-none">
-      <div className="space-y-4">
-        <div className="flex items-center justify-between px-2">
-          <NavLink
-            to="/"
-            onClick={onClose}
-            className="flex items-center gap-2 no-underline"
-            style={{ color: "var(--fg)" }}
-          >
-            <img
-              src="/toollens-logo.png"
-              alt="ToolLens"
-              width={20}
-              height={20}
-              className="w-5 h-5 object-contain shrink-0"
-              style={{ borderRadius: "var(--r-xs)" }}
-            />
-            <span style={{ fontSize: "var(--text-title)", fontWeight: 600, letterSpacing: "-0.011em" }}>
+    <div className="sidebar-shell flex flex-col h-full justify-between p-[10px] select-none">
+      <div className="space-y-3">
+        {onClose && (
+          <div className="flex items-center justify-between px-2 pt-1">
+            <span style={{ fontSize: "var(--text-title)", fontWeight: 600, color: "var(--fg)" }}>
               ToolLens
             </span>
-          </NavLink>
-          {onClose && (
             <button
               type="button"
               onClick={onClose}
-              className="btn-ghost !h-7 !w-7 !p-0 min-[900px]:hidden"
+              className="btn-ghost !h-7 !w-7 !p-0"
               aria-label={t("common.close")}
             >
               <X className="w-3.5 h-3.5" />
             </button>
-          )}
-        </div>
+          </div>
+        )}
 
         <nav aria-label="Primary" className="space-y-0.5">
-          {NAV_ITEMS.map(({ to, key, shortcut, icon: Icon }) => {
+          {NAV_ITEMS.map(({ to, key, shortcut, icon: Icon, tone }) => {
             const active = to === "/" ? location.pathname === "/" : location.pathname.startsWith(to);
             return (
               <NavLink
@@ -71,9 +64,23 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
                 end={to === "/"}
                 onClick={onClose}
                 className={`sidebar-item ${active ? "is-active" : ""}`}
+                style={{ borderRadius: 10 }}
               >
-                <span className="flex items-center gap-2.5 min-w-0">
-                  <Icon className="w-4 h-4 shrink-0" />
+                {active && (
+                  <motion.span
+                    layoutId="mac-nav-active"
+                    transition={{ type: "spring", stiffness: 500, damping: 38 }}
+                    className="absolute inset-0"
+                    style={{
+                      borderRadius: 10,
+                      background: "var(--surface)",
+                      border: "1px solid var(--border)",
+                      boxShadow: "0 2px 8px -2px rgba(0,0,0,0.08)",
+                    }}
+                  />
+                )}
+                <span className="relative z-10 flex items-center gap-2.5 min-w-0">
+                  <MacSquircleIcon icon={Icon} tone={tone} size={22} />
                   <span className="truncate">{t(key)}</span>
                   {to === "/guard" && sseConnected && (
                     <span
@@ -83,14 +90,14 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
                     />
                   )}
                 </span>
-                <kbd className="kbd sidebar-shortcut">{shortcut}</kbd>
+                <kbd className="kbd sidebar-shortcut relative z-10">{shortcut}</kbd>
               </NavLink>
             );
           })}
         </nav>
       </div>
 
-      <div className="space-y-0.5 pt-3" style={{ borderTop: "1px solid var(--border)" }}>
+      <div className="space-y-0.5 pt-2.5" style={{ borderTop: "1px solid var(--border)" }}>
         <button
           type="button"
           onClick={() => {
@@ -98,10 +105,11 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
             onClose?.();
           }}
           className={`sidebar-item ${aiOpen ? "is-active" : ""}`}
+          style={{ borderRadius: 10, background: aiOpen ? "var(--subtle)" : undefined }}
           data-testid="copilot-toggle-btn"
         >
           <span className="flex items-center gap-2.5 min-w-0">
-            <PanelRight className="w-4 h-4 shrink-0" />
+            <AgentThinkingOrb mode={aiOpen ? "thinking" : "idle"} size={20} />
             <span className="truncate">{t("topbar.ai")}</span>
           </span>
           <span style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>{mod}I</span>
@@ -114,10 +122,11 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
             onClose?.();
           }}
           className={`sidebar-item ${terminalOpen ? "is-active" : ""}`}
+          style={{ borderRadius: 10, background: terminalOpen ? "var(--subtle)" : undefined }}
           data-testid="sidebar-terminal-btn"
         >
           <span className="flex items-center gap-2.5 min-w-0">
-            <Terminal className="w-4 h-4 shrink-0" />
+            <MacSquircleIcon icon={Terminal} tone="slate" size={20} />
             <span className="truncate">{t("nav.terminal")}</span>
           </span>
           <span style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>{mod}J</span>
@@ -130,10 +139,11 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
             onClose?.();
           }}
           className="sidebar-item"
+          style={{ borderRadius: 10 }}
           data-testid="sidebar-settings-btn"
         >
           <span className="flex items-center gap-2.5 min-w-0">
-            <Settings className="w-4 h-4 shrink-0" />
+            <MacSquircleIcon icon={Settings} tone="slate" size={20} />
             <span className="truncate">{t("topbar.settings")}</span>
           </span>
           <span style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>{mod},</span>
@@ -145,7 +155,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
             openSettings("environment");
             onClose?.();
           }}
-          className="w-full flex items-center justify-between px-2.5 pt-2.5 mt-1 border-0 bg-transparent cursor-pointer text-left"
+          className="w-full flex items-center justify-between px-2.5 pt-2 mt-1 border-0 bg-transparent cursor-pointer text-left"
           style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}
           data-testid="sidebar-env-status"
         >

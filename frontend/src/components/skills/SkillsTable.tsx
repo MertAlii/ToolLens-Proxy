@@ -1,8 +1,17 @@
 import { useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { Bot, ChevronRight, FileCode2, Puzzle, Webhook, Wrench } from "lucide-react";
 import { useApp } from "../../lib/theme";
 import type { SkillArtifactItem, Verdict } from "../../lib/types";
-import { StatusDot, type StatusTone } from "../ui/Primitives";
+import { AnimatedList } from "../reactbits/AnimatedList";
+import { GlassSurface } from "../reactbits/GlassSurface";
+import {
+  ClientIcon,
+  MacSquircleIcon,
+  StatusPill,
+  type SquircleTone,
+  type StatusTone,
+} from "../ui/Primitives";
 
 function verdictTone(verdict: Verdict | string): StatusTone {
   switch (verdict) {
@@ -24,23 +33,24 @@ function formatScanTime(iso: string | undefined, tr: boolean): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
   const now = new Date();
-  const sameDay =
+  if (
     d.getFullYear() === now.getFullYear() &&
     d.getMonth() === now.getMonth() &&
-    d.getDate() === now.getDate();
-  if (sameDay) return tr ? "bugün" : "today";
+    d.getDate() === now.getDate()
+  ) {
+    return tr ? "bugün" : "today";
+  }
   const diffDays = Math.floor((now.getTime() - d.getTime()) / 86_400_000);
   if (diffDays === 1) return tr ? "dün" : "yesterday";
   return d.toLocaleDateString(tr ? "tr-TR" : "en-US", { month: "short", day: "numeric" });
 }
 
-function kindLabel(kind: string, tr: boolean): string {
+function kindMeta(kind: string, tr: boolean): { label: string; tone: SquircleTone; icon: typeof Puzzle } {
   const k = (kind || "skill").toLowerCase();
-  if (k === "plugin") return tr ? "Eklenti" : "Plugin";
-  if (k === "hook") return "Hook";
-  if (k === "rule") return tr ? "Kural" : "Rule";
-  if (k === "script") return tr ? "Betik" : "Script";
-  return "Skill";
+  if (k === "plugin") return { label: tr ? "Eklenti" : "Plugin", tone: "violet", icon: Puzzle };
+  if (k === "hook") return { label: "Hook", tone: "amber", icon: Webhook };
+  if (k === "rule") return { label: tr ? "Kural" : "Rule", tone: "blue", icon: FileCode2 };
+  return { label: "Skill", tone: "emerald", icon: Wrench };
 }
 
 function clientLabel(client: string, tr: boolean): string {
@@ -75,105 +85,155 @@ export function SkillsTable({
   };
 
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left border-collapse" style={{ fontSize: "var(--text-body)" }}>
-        <thead>
-          <tr style={{ borderBottom: "1px solid var(--border)", color: "var(--muted)", fontSize: "var(--text-meta)" }}>
-            <th className="py-2 pr-3 font-medium">{tr ? "Ad" : "Name"}</th>
-            <th className="py-2 px-3 font-medium">{tr ? "Kaynak" : "Source"}</th>
-            <th className="py-2 px-3 font-medium">{tr ? "Tür" : "Kind"}</th>
-            <th className="py-2 px-3 font-medium">{tr ? "Karar" : "Verdict"}</th>
-            <th className="py-2 pl-3 font-medium text-right">{tr ? "Son tarama" : "Last scan"}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((item, idx) => {
-            const rowId = `${item.id || item.path}-${idx}`;
-            const isOpen = expandedId === rowId;
-            const verdict = item.verdict ?? (item.findings.length > 0 ? "caution" : "safe");
-            const tone = verdictTone(verdict);
-            const first = item.findings[0];
-            const explanation = first
-              ? (tr && first.description_tr ? first.description_tr : first.description) ||
-                (tr && first.title_tr ? first.title_tr : first.title)
-              : tr
-                ? "Bu dosyada güvenlik bulgusu tespit edilmedi."
-                : "No security findings detected in this artifact.";
-            const remediation = first
-              ? (tr && first.remediation_tr ? first.remediation_tr : first.remediation) || ""
-              : "";
-            const isFixOpen = showFixId === rowId;
+    <GlassSurface radius={18} className="overflow-hidden">
+      <div
+        className="px-4 py-2.5 grid grid-cols-12 gap-2"
+        style={{
+          borderBottom: "1px solid var(--border)",
+          fontSize: "var(--text-caption)",
+          color: "var(--muted)",
+          fontWeight: 600,
+        }}
+      >
+        <span className="col-span-6 sm:col-span-5">{tr ? "Öğe" : "Artifact"}</span>
+        <span className="col-span-3 hidden sm:block">{tr ? "Kaynak & Tür" : "Source & Kind"}</span>
+        <span className="col-span-4 sm:col-span-2">{tr ? "Karar" : "Verdict"}</span>
+        <span className="col-span-2 text-right">{tr ? "Tarama" : "Scanned"}</span>
+      </div>
 
-            return (
-              <tr
-                key={rowId}
-                className="row-interactive cursor-pointer align-top"
-                style={{ borderBottom: "1px solid var(--border)" }}
+      <AnimatedList className="divide-y divide-[var(--border)]">
+        {items.map((item, idx) => {
+          const rowId = `${item.id || item.path}-${idx}`;
+          const isOpen = expandedId === rowId;
+          const verdict = item.verdict ?? (item.findings.length > 0 ? "caution" : "safe");
+          const tone = verdictTone(verdict);
+          const km = kindMeta(item.kind, tr);
+          const first = item.findings[0];
+          const explanation = first
+            ? (tr && first.description_tr ? first.description_tr : first.description) ||
+              (tr && first.title_tr ? first.title_tr : first.title)
+            : tr
+              ? "Bu dosyada güvenlik bulgusu tespit edilmedi."
+              : "No security findings detected in this artifact.";
+          const remediation = first
+            ? (tr && first.remediation_tr ? first.remediation_tr : first.remediation) || ""
+            : "";
+          const isFixOpen = showFixId === rowId;
+
+          return (
+            <div key={rowId} data-testid="skill-row">
+              <button
+                type="button"
                 onClick={() => setExpandedId(isOpen ? null : rowId)}
-                data-testid="skill-row"
+                className="w-full px-4 py-3 grid grid-cols-12 gap-2 items-center text-left border-0 bg-transparent cursor-pointer row-interactive"
               >
-                <td className="py-2.5 pr-3 min-w-[200px]">
-                  <div className="flex items-center gap-2">
-                    <ChevronRight
-                      className="w-3.5 h-3.5 shrink-0"
-                      style={{
-                        color: "var(--muted)",
-                        transform: isOpen ? "rotate(90deg)" : "rotate(0deg)",
-                        transition: "transform 140ms var(--ease-out)",
-                      }}
-                    />
-                    <span
-                      className="status-dot-circle shrink-0"
-                      style={{
-                        background:
-                          tone === "safe"
-                            ? "var(--safe)"
-                            : tone === "critical"
-                              ? "var(--critical)"
-                              : tone === "high"
-                                ? "var(--high)"
-                                : "var(--caution)",
-                      }}
-                      aria-hidden="true"
-                    />
-                    <span className="truncate max-w-[280px]" style={{ fontWeight: 500, color: "var(--fg)" }} title={item.path}>
-                      {item.name}
-                    </span>
-                  </div>
-
-                  {isOpen && (
+                <div className="col-span-6 sm:col-span-5 flex items-center gap-2.5 min-w-0">
+                  <ChevronRight
+                    className="w-3.5 h-3.5 shrink-0"
+                    style={{
+                      color: "var(--muted)",
+                      transform: isOpen ? "rotate(90deg)" : "rotate(0deg)",
+                      transition: "transform 160ms var(--ease-out)",
+                    }}
+                  />
+                  <ClientIcon name={item.client} size={15} />
+                  <div className="min-w-0">
                     <div
-                      className="mt-2 pl-7 space-y-1.5"
-                      onClick={(e) => e.stopPropagation()}
+                      className="truncate"
+                      style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}
+                      title={item.path}
                     >
-                      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
-                        <span style={{ color: "var(--fg)" }}>{explanation}</span>
+                      {item.name}
+                    </div>
+                    <div
+                      className="sm:hidden truncate"
+                      style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}
+                    >
+                      {clientLabel(item.client, tr)} · {km.label}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="col-span-3 hidden sm:flex items-center gap-2 min-w-0">
+                  <MacSquircleIcon icon={km.icon} tone={km.tone} size={20} />
+                  <span className="truncate" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
+                    {clientLabel(item.client, tr)} · {km.label}
+                  </span>
+                </div>
+
+                <div className="col-span-4 sm:col-span-2 flex items-center">
+                  <StatusPill tone={tone} label={verdictLabel(verdict)} />
+                </div>
+
+                <div
+                  className="col-span-2 text-right tabular-num"
+                  style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}
+                >
+                  {formatScanTime(item.scanned_at, tr)}
+                </div>
+              </button>
+
+              <AnimatePresence initial={false}>
+                {isOpen && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: "auto", opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                    className="overflow-hidden"
+                  >
+                    <div
+                      className="px-4 pb-3.5 pt-2.5 ml-6 mr-4 mb-3 space-y-2.5"
+                      style={{
+                        borderRadius: "var(--r-md)",
+                        background: "var(--subtle)",
+                        border: "1px solid var(--border)",
+                      }}
+                    >
+                      <div className="flex flex-wrap items-baseline gap-2">
+                        <span style={{ fontSize: "var(--text-body)", color: "var(--fg)" }}>
+                          {explanation}
+                        </span>
                         {first?.rule_id && (
-                          <span className="mono-num" style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>
+                          <span
+                            className="mono-num px-1.5 py-0.5"
+                            style={{
+                              borderRadius: "var(--r-xs)",
+                              background: "var(--surface)",
+                              border: "1px solid var(--border)",
+                              fontSize: "var(--text-caption)",
+                              color: "var(--muted)",
+                            }}
+                          >
                             {first.rule_id}
                           </span>
                         )}
                       </div>
 
-                      <div className="mono-num truncate max-w-[520px]" style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }} title={item.path}>
+                      <div
+                        className="mono-num truncate"
+                        style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}
+                        title={item.path}
+                      >
                         {item.path}
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-4 pt-0.5" style={{ fontSize: "var(--text-meta)" }}>
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
                         <button
                           type="button"
                           onClick={() => onAskAi(item)}
-                          className="border-0 bg-transparent p-0 cursor-pointer"
-                          style={{ color: "var(--accent)", fontWeight: 500 }}
+                          className="btn-primary !h-7 !px-2.5"
+                          style={{ fontSize: "var(--text-meta)" }}
                         >
+                          <Bot className="w-3.5 h-3.5" />
                           {t("report.askAi")}
                         </button>
                         {remediation && (
                           <button
                             type="button"
                             onClick={() => setShowFixId(isFixOpen ? null : rowId)}
-                            className="border-0 bg-transparent p-0 cursor-pointer"
-                            style={{ color: "var(--muted)", fontWeight: 500 }}
+                            className="btn-secondary !h-7 !px-2.5"
+                            style={{ fontSize: "var(--text-meta)" }}
                           >
                             {isFixOpen
                               ? tr ? "Düzeltmeyi gizle" : "Hide fix"
@@ -184,36 +244,25 @@ export function SkillsTable({
 
                       {isFixOpen && remediation && (
                         <div
-                          className="pt-1.5"
+                          className="p-2.5"
                           style={{
-                            borderTop: "1px solid var(--border)",
-                            fontSize: "var(--text-meta)",
+                            borderRadius: "var(--r-sm)",
+                            background: "var(--safe-bg)",
                             color: "var(--fg)",
+                            fontSize: "var(--text-meta)",
                           }}
                         >
                           {remediation}
                         </div>
                       )}
                     </div>
-                  )}
-                </td>
-                <td className="py-2.5 px-3 whitespace-nowrap" style={{ color: "var(--muted)" }}>
-                  {clientLabel(item.client, tr)}
-                </td>
-                <td className="py-2.5 px-3 whitespace-nowrap" style={{ color: "var(--muted)" }}>
-                  {kindLabel(item.kind, tr)}
-                </td>
-                <td className="py-2.5 px-3 whitespace-nowrap">
-                  <StatusDot tone={tone} label={verdictLabel(verdict)} />
-                </td>
-                <td className="py-2.5 pl-3 text-right whitespace-nowrap tabular-num" style={{ color: "var(--muted)", fontSize: "var(--text-meta)" }}>
-                  {formatScanTime(item.scanned_at, tr)}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          );
+        })}
+      </AnimatedList>
+    </GlassSurface>
   );
 }

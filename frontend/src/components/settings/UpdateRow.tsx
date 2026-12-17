@@ -3,9 +3,9 @@ import { Download, Loader2, RefreshCw } from "lucide-react";
 import { api } from "../../lib/api";
 import { useApp } from "../../lib/theme";
 import type { UpdateStatus } from "../../lib/types";
-import { StatusDot, type StatusTone } from "../ui/Primitives";
+import { StatusPill, type StatusTone } from "../ui/Primitives";
 
-const FALLBACK_VERSION = "1.3.0";
+const FALLBACK_VERSION = "2.0.0";
 
 export function UpdateRow() {
   const { t } = useApp();
@@ -70,7 +70,7 @@ export function UpdateRow() {
           </span>
           {statusInfo && (
             <span data-testid="settings-update-pill">
-              <StatusDot tone={statusInfo.tone} label={statusInfo.text} />
+              <StatusPill tone={statusInfo.tone} label={statusInfo.text} />
             </span>
           )}
         </div>

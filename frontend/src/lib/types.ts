@@ -397,5 +397,9 @@ export function extractScoreDelta(delta?: number | ScanDeltaObj | null): number 
 declare global {
   interface Window {
     __TOLLENS_TOKEN__?: string;
+    __TOLLENS_DESKTOP__?: boolean;
+    __TAURI_INTERNALS__?: {
+      invoke?: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
+    };
   }
 }

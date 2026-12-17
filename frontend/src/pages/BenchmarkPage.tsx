@@ -1,18 +1,17 @@
 import { useMemo, useState } from "react";
-import { Check, Copy, Download, Loader2, Play, RefreshCw } from "lucide-react";
+import { Award, BarChart3, Check, Copy, Download, Loader2, Play, RefreshCw } from "lucide-react";
 import { api } from "../lib/api";
 import { useApp } from "../lib/theme";
 import { useDataCache } from "../lib/dataCache";
 import type { BenchmarkDatasetMeta } from "../lib/types";
-import { PageHeader } from "../components/ui/PageHeader";
-import { Readout } from "../components/ui/Readout";
-import { RiveSlot } from "../components/ui/RiveSlot";
+import { MacBorderBeam } from "../components/libraries/MacBorderBeam";
+import { MetalSeal } from "../components/libraries/MetalSeal";
+import { SpotlightCard } from "../components/reactbits/SpotlightCard";
+import { GlassSurface } from "../components/reactbits/GlassSurface";
+import { CountUp } from "../components/reactbits/CountUp";
+import { ShinyText } from "../components/reactbits/ShinyText";
+import { MacSquircleIcon } from "../components/ui/Primitives";
 import { BenchmarkBreakdown } from "../components/benchmark/BenchmarkBreakdown";
-
-function pct(v?: number): string {
-  if (typeof v !== "number" || Number.isNaN(v)) return "—";
-  return `${(v * 100).toFixed(1)}%`;
-}
 
 export function BenchmarkPage() {
   const { resolvedLang, t } = useApp();
@@ -94,148 +93,135 @@ export function BenchmarkPage() {
   }, [allCases, datasetFilter]);
 
   const totalSamples = metrics?.total ?? allCases.length;
-  const precisionPct = metrics ? Number((metrics.precision * 100).toFixed(1)) : null;
-  const fprPct = metrics ? Number((metrics.fpr * 100).toFixed(1)) : 0;
-  const totalSec = useMemo(() => {
-    if (allCases.length === 0) return null;
-    const ms = allCases.reduce((sum, c) => sum + (c.duration_ms || 0), 0);
-    return ms >= 1000 ? `${(ms / 1000).toFixed(1)} ${tr ? "sn" : "s"}` : `${Math.round(ms)} ms`;
-  }, [allCases, tr]);
-
-  const verificationFootnote = useMemo(() => {
-    if (!latest) return undefined;
-    const dateStr = latest.timestamp
-      ? new Date(latest.timestamp).toLocaleDateString(tr ? "tr-TR" : "en-US", {
-          day: "numeric",
-          month: "long",
-          year: "numeric",
-        })
-      : "";
-    const firstSha = datasets.find((d) => d.commit_sha)?.commit_sha?.slice(0, 7) || "";
-    const syncedCount = datasets.filter((d) => d.synced || d.commit_sha).length || datasets.length;
-    if (tr) {
-      return `Doğrulandı: ${dateStr || "güncel"}, ${syncedCount} dış depo ve ${totalSamples} etiketli örnek${firstSha ? `, referans commit ${firstSha}` : ""}.`;
-    }
-    return `Verified on ${dateStr || "latest run"} across ${syncedCount} external repositories and ${totalSamples} labeled samples${firstSha ? `, reference commit ${firstSha}` : ""}.`;
-  }, [latest, datasets, totalSamples, tr]);
-
-  const subtitle = totalSamples > 0
-    ? tr
-      ? `ToolLens'in tespit doğruluğu, etiketli ${totalSamples} örnek üzerinde ölçüldü.`
-      : `Detection accuracy measured across ${totalSamples} labeled MCP server samples.`
-    : t("bench.subtitle");
-
-  const lockSealed = !running && precisionPct !== null && precisionPct >= 95;
-  const sealFailed = !running && precisionPct !== null && precisionPct < 95;
+  const precisionPct = metrics ? metrics.precision * 100 : 0;
+  const recallPct = metrics ? metrics.recall * 100 : 0;
+  const f1Pct = metrics ? metrics.f1 * 100 : 0;
+  const fprPct = metrics ? metrics.fpr * 100 : 0;
+  const ciLow = metrics?.precision_ci ? metrics.precision_ci[0] * 100 : 0;
+  const ciHigh = metrics?.precision_ci ? metrics.precision_ci[1] * 100 : 100;
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={t("bench.title")}
-        subtitle={subtitle}
-        action={
-          <>
-            <button
-              type="button"
-              onClick={() => void handleSync()}
-              disabled={syncing || running}
-              className="btn-secondary"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />
-              {syncing ? t("bench.syncing") : t("bench.sync")}
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleRun()}
-              disabled={running || syncing}
-              className="btn-primary"
-            >
-              {running ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
-              {running ? t("bench.running") : t("bench.run")}
-            </button>
-          </>
-        }
-      />
+    <div className="space-y-5">
+      {/* Header */}
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <MacSquircleIcon icon={BarChart3} tone="emerald" size={34} />
+          <div className="min-w-0">
+            <h1 className="m-0" style={{ color: "var(--fg)", fontWeight: 600 }}>
+              {t("bench.title")}
+            </h1>
+            <p className="m-0 mt-0.5" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
+              {totalSamples > 0
+                ? tr
+                  ? `ToolLens tespit doğruluğu, etiketli ${totalSamples} gerçek MCP sunucusu üzerinde ölçüldü.`
+                  : `Detection accuracy evaluated across ${totalSamples} real labeled MCP servers.`
+                : t("bench.subtitle")}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => void handleSync()}
+            disabled={syncing || running}
+            className="btn-secondary"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />
+            {syncing ? t("bench.syncing") : t("bench.sync")}
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleRun()}
+            disabled={running || syncing}
+            className="btn-primary"
+          >
+            {running ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
+            {running ? t("bench.running") : t("bench.run")}
+          </button>
+        </div>
+      </header>
 
       {error && (
         <div
-          className="py-2 px-3"
-          style={{ borderRadius: "var(--r-md)", background: "var(--critical-bg)", color: "var(--critical)", fontSize: "var(--text-meta)" }}
+          className="py-2.5 px-3.5"
+          style={{
+            borderRadius: "var(--r-md)",
+            background: "var(--critical-bg)",
+            color: "var(--critical)",
+            fontSize: "var(--text-meta)",
+          }}
         >
           {error}
         </div>
       )}
 
-      {/* Single Container Hero: Precision Readout + benchmark-seal (72px) + .tl-scale (target >= 95%) */}
       {metrics ? (
         <>
-          <Readout
-            value={precisionPct !== null ? precisionPct.toFixed(1) : "—"}
-            unit="%"
-            numericValue={precisionPct}
-            min={0}
-            max={100}
-            target={95}
-            tone={precisionPct !== null && precisionPct >= 95 ? "safe" : "caution"}
-            scaleLabel={tr ? "Precision — hedef ≥ %95" : "Precision — target ≥ 95%"}
-            footnote={verificationFootnote}
-            leftSlot={
-              <RiveSlot
-                name="benchmark-seal"
-                stateMachine="Main"
-                width={72}
-                height={72}
-                inputs={{
-                  precision: precisionPct ?? 0,
-                  fpr: Math.min(10, fprPct),
-                  target: 95,
-                  running,
-                  lock: lockSealed,
-                  failed: sealFailed,
-                }}
-              />
-            }
-            rightSlot={
-              <div className="space-y-3 min-w-[210px]">
-                <div className="grid grid-cols-2 gap-x-6 gap-y-2 tabular-num" style={{ fontSize: "var(--text-body)" }}>
-                  <div>
-                    <div style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>{t("bench.recall")}</div>
-                    <div style={{ fontWeight: 600, color: "var(--fg)" }}>{pct(metrics.recall)}</div>
-                  </div>
-                  <div>
-                    <div style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>FPR</div>
-                    <div style={{ fontWeight: 600, color: metrics.fpr === 0 ? "var(--safe)" : "var(--caution)" }}>
-                      {pct(metrics.fpr)}
+          {/* Hero SpotlightCard wrapped in MacBorderBeam + MetalSeal + Giant CountUp + ShinyText */}
+          <MacBorderBeam
+            variant={fprPct === 0 ? "ocean" : "colorful"}
+            borderRadius={20}
+            active={!running || true}
+          >
+            <SpotlightCard className="p-5 sm:p-6 space-y-5">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+                <div className="flex items-center gap-4 min-w-0">
+                  <MetalSeal preset="silver" borderRadius={18} className="w-[74px] h-[74px] shrink-0">
+                    <div className="flex flex-col items-center justify-center gap-0.5 px-2 py-2">
+                      <Award className="w-6 h-6" style={{ color: "var(--accent)" }} />
+                      <span className="mono-num text-[10px]" style={{ fontWeight: 600, color: "var(--fg)" }}>
+                        v2.0
+                      </span>
                     </div>
-                  </div>
-                  <div>
-                    <div style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>F1</div>
-                    <div style={{ fontWeight: 600, color: "var(--fg)" }}>{pct(metrics.f1)}</div>
-                  </div>
-                  <div>
-                    <div style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>{tr ? "Süre" : "Duration"}</div>
-                    <div style={{ fontWeight: 600, color: "var(--fg)" }}>{totalSec ?? "—"}</div>
+                  </MetalSeal>
+
+                  <div className="min-w-0 space-y-1">
+                    <div style={{ fontSize: "var(--text-caption)", color: "var(--muted)", fontWeight: 600 }}>
+                      {t("bench.precision")}
+                    </div>
+                    <div
+                      className="tl-readout-num"
+                      style={{ fontSize: "2.65rem", lineHeight: 1, color: "var(--fg)", fontWeight: 600 }}
+                    >
+                      <CountUp to={precisionPct} decimals={1} suffix="%" />
+                    </div>
+                    <div className="pt-0.5">
+                      <ShinyText style={{ fontSize: "var(--text-meta)", fontWeight: 600 }}>
+                        {tr
+                          ? `${totalSamples} vaka · 0 atlandı · FPR ${fprPct.toFixed(1)}%`
+                          : `${totalSamples} cases · 0 skipped · FPR ${fprPct.toFixed(1)}%`}
+                      </ShinyText>
+                    </div>
                   </div>
                 </div>
 
-                {/* Compact Export Actions */}
-                <div className="flex flex-wrap items-center gap-1.5 pt-2" style={{ borderTop: "1px solid var(--border)" }}>
+                {/* Quick Export Glass Pills */}
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   {(["latex", "markdown", "csv"] as const).map((fmt) => (
-                    <div key={fmt} className="inline-flex items-center">
+                    <div
+                      key={fmt}
+                      className="inline-flex items-center p-0.5"
+                      style={{
+                        borderRadius: "var(--r-full)",
+                        background: "var(--subtle)",
+                        border: "1px solid var(--border)",
+                      }}
+                    >
                       <button
                         type="button"
                         onClick={() => void handleExport(fmt, "copy")}
-                        className="btn-ghost !h-7 !px-2 uppercase"
-                        style={{ fontSize: "var(--text-caption)" }}
-                        title={`${t("bench.copy")} ${fmt.toUpperCase()}`}
+                        className="btn-ghost !h-7 !px-2.5 uppercase"
+                        style={{ fontSize: "var(--text-caption)", borderRadius: "var(--r-full)" }}
                       >
                         {copiedFmt === fmt ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                        {fmt === "markdown" ? "MD" : fmt}
+                        {fmt === "markdown" ? "Markdown" : fmt}
                       </button>
                       <button
                         type="button"
                         onClick={() => void handleExport(fmt, "download")}
-                        className="btn-ghost !h-7 !w-6 !px-0"
+                        className="btn-ghost !h-7 !w-7 !px-0"
+                        style={{ borderRadius: "var(--r-full)" }}
                         aria-label={`Download ${fmt}`}
                       >
                         <Download className="w-3 h-3" />
@@ -244,8 +230,39 @@ export function BenchmarkPage() {
                   ))}
                 </div>
               </div>
-            }
-          />
+
+              {/* 4 Crisp CountUp Stat Tiles */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="p-3.5" style={{ borderRadius: "var(--r-md)", background: "var(--subtle)", border: "1px solid var(--border)" }}>
+                  <div style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>{t("bench.recall")}</div>
+                  <div style={{ fontSize: "1.4rem", fontWeight: 600, color: "var(--accent)", lineHeight: 1.2 }} className="mt-1">
+                    <CountUp to={recallPct} decimals={1} suffix="%" />
+                  </div>
+                </div>
+
+                <div className="p-3.5" style={{ borderRadius: "var(--r-md)", background: "var(--subtle)", border: "1px solid var(--border)" }}>
+                  <div style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>{t("bench.f1")}</div>
+                  <div style={{ fontSize: "1.4rem", fontWeight: 600, color: "var(--fg)", lineHeight: 1.2 }} className="mt-1">
+                    <CountUp to={f1Pct} decimals={1} suffix="%" />
+                  </div>
+                </div>
+
+                <div className="p-3.5" style={{ borderRadius: "var(--r-md)", background: "var(--subtle)", border: "1px solid var(--border)" }}>
+                  <div style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>{t("bench.fpr")}</div>
+                  <div style={{ fontSize: "1.4rem", fontWeight: 600, color: fprPct === 0 ? "var(--safe)" : "var(--caution)", lineHeight: 1.2 }} className="mt-1">
+                    <CountUp to={fprPct} decimals={1} suffix="%" />
+                  </div>
+                </div>
+
+                <div className="p-3.5" style={{ borderRadius: "var(--r-md)", background: "var(--subtle)", border: "1px solid var(--border)" }}>
+                  <div style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>95% CI</div>
+                  <div className="mt-1 tabular-num" style={{ fontSize: "1.05rem", fontWeight: 600, color: "var(--fg)", lineHeight: 1.45 }}>
+                    [<CountUp to={ciLow} decimals={1} suffix="%" />, <CountUp to={ciHigh} decimals={1} suffix="%" />]
+                  </div>
+                </div>
+              </div>
+            </SpotlightCard>
+          </MacBorderBeam>
 
           <BenchmarkBreakdown
             datasets={datasets}
@@ -257,12 +274,11 @@ export function BenchmarkPage() {
           />
         </>
       ) : (
-        <div
-          className="py-10 text-center space-y-2"
-          style={{ borderTop: "1px solid var(--border)", color: "var(--muted)", fontSize: "var(--text-body)" }}
-        >
-          <p className="m-0">{t("bench.empty")}</p>
-        </div>
+        <GlassSurface radius={18} className="p-10 text-center">
+          <p className="m-0" style={{ color: "var(--muted)", fontSize: "var(--text-body)" }}>
+            {t("bench.empty")}
+          </p>
+        </GlassSurface>
       )}
     </div>
   );

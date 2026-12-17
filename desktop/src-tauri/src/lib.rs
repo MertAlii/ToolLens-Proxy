@@ -8,7 +8,8 @@ use std::time::Duration;
 use serde::Serialize;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, RunEvent, Url, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent, Theme, Url, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri_runtime::ResizeDirection;
 
 use crate::backend::BackendHandle;
 
@@ -43,16 +44,81 @@ fn set_background_tray(state: tauri::State<'_, DesktopState>, enabled: bool) -> 
     enabled
 }
 
-fn apply_native_vibrancy(window: &WebviewWindow) {
+#[tauri::command]
+fn win_minimize(window: WebviewWindow) {
+    let _ = window.minimize();
+}
+
+#[tauri::command]
+fn win_toggle_maximize(window: WebviewWindow) -> bool {
+    let currently_max = window.is_maximized().unwrap_or(false);
+    if currently_max {
+        let _ = window.unmaximize();
+    } else {
+        let _ = window.maximize();
+    }
+    window.is_maximized().unwrap_or(!currently_max)
+}
+
+#[tauri::command]
+fn win_is_maximized(window: WebviewWindow) -> bool {
+    window.is_maximized().unwrap_or(false)
+}
+
+#[tauri::command]
+fn win_close(window: WebviewWindow) {
+    let _ = window.close();
+}
+
+#[tauri::command]
+fn win_start_dragging(window: WebviewWindow) {
+    let _ = window.start_dragging();
+}
+
+#[tauri::command]
+fn win_start_resize(window: WebviewWindow, direction: String) {
+    let dir = match direction.as_str() {
+        "North" => Some(ResizeDirection::North),
+        "South" => Some(ResizeDirection::South),
+        "East" => Some(ResizeDirection::East),
+        "West" => Some(ResizeDirection::West),
+        "NorthEast" => Some(ResizeDirection::NorthEast),
+        "NorthWest" => Some(ResizeDirection::NorthWest),
+        "SouthEast" => Some(ResizeDirection::SouthEast),
+        "SouthWest" => Some(ResizeDirection::SouthWest),
+        _ => None,
+    };
+    if let Some(d) = dir {
+        let _ = window.as_ref().window().start_resize_dragging(d);
+    }
+}
+
+#[tauri::command]
+fn win_set_theme(window: WebviewWindow, theme: String) {
+    let (tauri_theme, dark_hint) = match theme.as_str() {
+        "dark" => (Some(Theme::Dark), Some(true)),
+        "light" => (Some(Theme::Light), Some(false)),
+        _ => (None, None),
+    };
+    let _ = window.set_theme(tauri_theme);
+    apply_native_vibrancy(&window, dark_hint);
+}
+
+fn apply_native_vibrancy(window: &WebviewWindow, dark: Option<bool>) {
     #[cfg(target_os = "windows")]
     {
-        if window_vibrancy::apply_mica(window, None).is_err() {
-            let _ = window_vibrancy::apply_acrylic(window, Some((18, 18, 22, 180)));
+        if window_vibrancy::apply_mica(window, dark).is_err() {
+            let tint = match dark {
+                Some(false) => (238, 242, 248, 210),
+                _ => (10, 12, 20, 205),
+            };
+            let _ = window_vibrancy::apply_acrylic(window, Some(tint));
         }
     }
 
     #[cfg(target_os = "macos")]
     {
+        let _ = dark;
         use window_vibrancy::{
             apply_liquid_glass, apply_vibrancy, NSGlassEffectViewStyle, NSVisualEffectMaterial,
         };
@@ -63,7 +129,7 @@ fn apply_native_vibrancy(window: &WebviewWindow) {
 
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
-        let _ = window;
+        let _ = (window, dark);
     }
 }
 
@@ -130,7 +196,9 @@ fn build_system_tray(app: &AppHandle) -> tauri::Result<()> {
 
 fn build_main_window(app: &AppHandle, token: &str) -> tauri::Result<WebviewWindow> {
     let token_json = serde_json::to_string(token).unwrap_or_else(|_| "\"\"".to_string());
-    let init_script = format!("window.__TOLLENS_TOKEN__ = {token_json};");
+    let init_script = format!(
+        "window.__TOLLENS_TOKEN__ = {token_json}; window.__TOLLENS_DESKTOP__ = true;"
+    );
 
     let window = if let Some(win_cfg) = app.config().app.windows.first() {
         WebviewWindowBuilder::from_config(app, win_cfg)?
@@ -139,14 +207,17 @@ fn build_main_window(app: &AppHandle, token: &str) -> tauri::Result<WebviewWindo
     } else {
         WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default())
             .title("ToolLens")
-            .inner_size(1280.0, 820.0)
-            .min_inner_size(960.0, 640.0)
+            .inner_size(1340.0, 840.0)
+            .min_inner_size(980.0, 640.0)
+            .center()
+            .decorations(false)
+            .shadow(true)
             .transparent(true)
             .initialization_script(&init_script)
             .build()?
     };
 
-    apply_native_vibrancy(&window);
+    apply_native_vibrancy(&window, None);
 
     let app_handle = app.clone();
     window.on_window_event(move |event| {
@@ -173,7 +244,14 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .invoke_handler(tauri::generate_handler![
             get_backend_info,
-            set_background_tray
+            set_background_tray,
+            win_minimize,
+            win_toggle_maximize,
+            win_is_maximized,
+            win_close,
+            win_start_dragging,
+            win_start_resize,
+            win_set_theme
         ])
         .setup(|app| {
             let backend = Arc::new(

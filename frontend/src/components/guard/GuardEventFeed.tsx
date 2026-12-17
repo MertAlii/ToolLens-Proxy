@@ -1,7 +1,11 @@
 import { useMemo, useState } from "react";
+import { Pin, ShieldAlert, ShieldCheck } from "lucide-react";
 import { useApp } from "../../lib/theme";
 import type { LiveTestResponse, ProxyEvent } from "../../lib/types";
-import { Segmented, StatusDot } from "../ui/Primitives";
+import { SpotlightCard } from "../reactbits/SpotlightCard";
+import { AnimatedList } from "../reactbits/AnimatedList";
+import { MacSegmented } from "../ui/MacSegmented";
+import { MacSquircleIcon, StatusPill } from "../ui/Primitives";
 
 function isBlockedEvent(ev: ProxyEvent): boolean {
   const a = (ev.action || "").toLowerCase();
@@ -62,9 +66,9 @@ export function GuardEventFeed({
   };
 
   return (
-    <div className="space-y-3" data-testid="guard-event-feed">
-      <div className="flex items-center justify-between gap-2">
-        <Segmented
+    <SpotlightCard className="p-4 space-y-3" style={{ borderRadius: 16 }} data-testid="guard-event-feed">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <MacSegmented
           value={filter}
           onChange={setFilter}
           ariaLabel={t("guard.eventsTitle")}
@@ -79,98 +83,90 @@ export function GuardEventFeed({
         </span>
       </div>
 
+      {testResult && (
+        <div
+          className="px-3.5 py-2.5 flex items-center justify-between gap-3"
+          style={{
+            background: testResult.passed ? "var(--safe-bg)" : "var(--critical-bg)",
+            borderRadius: "var(--r-md)",
+          }}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <StatusPill
+              tone={testResult.passed ? "safe" : "critical"}
+              label={testResult.passed ? (tr ? "Test geçti" : "Test passed") : (tr ? "Test başarısız" : "Test failed")}
+            />
+            <span className="truncate" style={{ fontSize: "var(--text-body)", color: "var(--fg)", fontWeight: 500 }}>
+              {testResult.passed ? t("guard.testPassed") : (testResult.details || t("guard.testFailed"))}
+            </span>
+          </div>
+          <span style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-caption)", color: "var(--muted)" }}>
+            -32099 / -32098
+          </span>
+        </div>
+      )}
+
       {filtered.length === 0 && !testResult ? (
         <p className="m-0 py-8 text-center" style={{ fontSize: "var(--text-body)", color: "var(--muted)" }}>
           {t("guard.eventsWaiting")}
         </p>
       ) : (
-        <div className="overflow-x-auto" style={{ borderBottom: "1px solid var(--border)" }}>
-          <table className="w-full border-collapse text-left" style={{ fontSize: "var(--text-body)" }}>
-            <thead>
-              <tr style={{ borderBottom: "1px solid var(--border)", color: "var(--muted)", fontSize: "var(--text-meta)" }}>
-                <th className="py-2 pr-3 font-medium whitespace-nowrap">{t("guard.time")}</th>
-                <th className="py-2 pr-3 font-medium whitespace-nowrap">{t("guard.verdict")}</th>
-                <th className="py-2 pr-3 font-medium whitespace-nowrap">{t("guard.server")}</th>
-                <th className="py-2 pr-3 font-medium whitespace-nowrap">{t("guard.method")}</th>
-                <th className="py-2 font-medium">{t("guard.reason")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {testResult && (
-                <tr style={{ borderBottom: "1px solid var(--border)", background: "var(--subtle)" }}>
-                  <td className="py-2 pr-3 tabular-num whitespace-nowrap" style={{ color: "var(--muted)", fontSize: "var(--text-meta)" }}>
-                    {new Date().toLocaleTimeString()}
-                  </td>
-                  <td className="py-2 pr-3 whitespace-nowrap">
-                    <StatusDot
-                      tone={testResult.passed ? "safe" : "critical"}
-                      label={testResult.passed ? (tr ? "Test geçti" : "Test passed") : (tr ? "Test başarısız" : "Test failed")}
-                    />
-                  </td>
-                  <td className="py-2 pr-3 whitespace-nowrap" style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-meta)" }}>
-                    live-test-server
-                  </td>
-                  <td className="py-2 pr-3 whitespace-nowrap" style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-meta)", color: "var(--muted)" }}>
-                    suite
-                  </td>
-                  <td className="py-2" style={{ color: "var(--fg)" }}>
-                    {testResult.passed ? t("guard.testPassed") : (testResult.details || t("guard.testFailed"))}
-                  </td>
-                </tr>
-              )}
-              {filtered.map((ev) => {
-                const blocked = isBlockedEvent(ev);
-                const pinned = (ev.action || "").toLowerCase().includes("pin");
-                const selected = selectedId === ev.event_id;
-                const { text, code } = humanizeReason(ev.reason, tr);
-                return (
-                  <tr
-                    key={ev.event_id}
-                    onClick={() => handleSelectRow(ev)}
-                    className="row-interactive cursor-pointer"
-                    style={{
-                      height: 36,
-                      borderBottom: "1px solid var(--border)",
-                      background: selected ? "var(--subtle)" : undefined,
-                    }}
-                  >
-                    <td className="py-2 pr-3 tabular-num whitespace-nowrap" style={{ color: "var(--muted)", fontSize: "var(--text-meta)" }}>
-                      {new Date(ev.timestamp).toLocaleTimeString()}
-                    </td>
-                    <td className="py-2 pr-3 whitespace-nowrap">
-                      <StatusDot
-                        tone={blocked ? "critical" : pinned ? "accent" : "safe"}
-                        label={blocked ? t("guard.filter.blocked") : pinned ? t("guard.pinned") : t("guard.filter.allowed")}
-                      />
-                    </td>
-                    <td className="py-2 pr-3 whitespace-nowrap" style={{ fontWeight: 500, color: "var(--fg)" }}>
-                      {ev.server_name || "proxy"}
-                    </td>
-                    <td
-                      className="py-2 pr-3 whitespace-nowrap"
-                      style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-meta)", color: "var(--muted)" }}
-                    >
-                      {ev.method}
-                      {ev.tool_name ? ` · ${ev.tool_name}` : ""}
-                    </td>
-                    <td className="py-2 min-w-[200px]">
-                      <span style={{ color: "var(--fg)" }}>{text}</span>
-                      {code && (
-                        <span
-                          className="ml-2"
-                          style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-caption)", color: "var(--muted)" }}
-                        >
-                          {code}
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <AnimatedList className="divide-y divide-[var(--border)]">
+          {filtered.map((ev) => {
+            const blocked = isBlockedEvent(ev);
+            const pinned = (ev.action || "").toLowerCase().includes("pin");
+            const selected = selectedId === ev.event_id;
+            const { text, code } = humanizeReason(ev.reason, tr);
+            return (
+              <div
+                key={ev.event_id}
+                role="button"
+                tabIndex={0}
+                onClick={() => handleSelectRow(ev)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    handleSelectRow(ev);
+                  }
+                }}
+                className="row row-interactive cursor-pointer flex-wrap sm:flex-nowrap !border-b-0"
+                style={{
+                  borderRadius: "var(--r-md)",
+                  background: selected ? "var(--subtle)" : undefined,
+                }}
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <MacSquircleIcon
+                    icon={blocked ? ShieldAlert : pinned ? Pin : ShieldCheck}
+                    tone={blocked ? "crimson" : pinned ? "blue" : "emerald"}
+                    size={26}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
+                        {ev.server_name || "proxy"}
+                      </span>
+                      <span style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-meta)", color: "var(--muted)" }}>
+                        {ev.method}{ev.tool_name ? ` · ${ev.tool_name}` : ""}
+                      </span>
+                    </div>
+                    <div className="truncate" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
+                      {text}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5 shrink-0">
+                  {code && <StatusPill tone={blocked ? "critical" : "neutral"} label={code} />}
+                  <span className="tabular-num" style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-caption)", color: "var(--muted)" }}>
+                    {new Date(ev.timestamp).toLocaleTimeString()}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </AnimatedList>
       )}
-    </div>
+    </SpotlightCard>
   );
 }

@@ -4,7 +4,9 @@ import { ArrowUp, Maximize2, Minimize2, X } from "lucide-react";
 import { api, streamAiChat } from "../../lib/api";
 import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
-import { RiveSlot } from "../ui/RiveSlot";
+import { MacSelect } from "../ui/MacSelect";
+import { AgentThinkingOrb } from "../libraries/AgentThinkingOrb";
+import { CopilotVoiceGlow } from "../libraries/CopilotVoiceGlow";
 import { CopilotMessages, type ChatMessage } from "./CopilotMessages";
 
 function summarizeToolFallback(output: unknown, status?: string): string {
@@ -151,26 +153,27 @@ export function AiAssistantDrawer() {
   };
 
   const handleConfirm = async (msgId: string, approvalId: string, approved: boolean) => {
-      try {
-        const res = await api.aiConfirm(approvalId, approved);
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id !== msgId
-              ? m
-              : {
-                  ...m,
-                  text: res.reply ? (m.text ? `${m.text}\n\n${res.reply}` : res.reply) : m.text,
-                  approvals: (m.approvals || []).map((a) =>
-                    a.approval_id === approvalId ? { ...a, status: approved ? "approved" : "rejected", result: res.reply } : a,
-                  ),
-                },
-          ),
-        );
-      } catch { /* ignore */ }
+    try {
+      const res = await api.aiConfirm(approvalId, approved);
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id !== msgId
+            ? m
+            : {
+                ...m,
+                text: res.reply ? (m.text ? `${m.text}\n\n${res.reply}` : res.reply) : m.text,
+                approvals: (m.approvals || []).map((a) => (a.approval_id === approvalId ? { ...a, status: approved ? "approved" : "rejected", result: res.reply } : a)),
+              },
+        ),
+      );
+    } catch { /* ignore */ }
   };
 
   const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant");
-  const inkMode = hasError ? 3 : streaming ? (lastAssistant?.text ? 2 : 1) : 0;
+  const orbMode = hasError ? "error" : streaming ? (lastAssistant?.text ? "streaming" : "thinking") : "idle";
+  const providerOptions = aiProviders.length === 0
+    ? [{ value: "", label: "Auto" }]
+    : aiProviders.map((p) => ({ value: p.name, label: `${p.label || p.name}${p.model ? ` (${p.model})` : ""}` }));
 
   const panelBody = (
     <div
@@ -181,30 +184,20 @@ export function AiAssistantDrawer() {
       <div className="px-4 py-2.5 shrink-0 space-y-1" style={{ borderBottom: "1px solid var(--border)" }}>
         <div className="h-7 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <RiveSlot name="copilot-ink" stateMachine="Main" inputs={{ mode: inkMode }} width={20} height={20} />
+            <AgentThinkingOrb mode={orbMode} size={20} />
             <span style={{ fontSize: "var(--text-body)", fontWeight: 600, color: "var(--fg)" }}>
               {t("ai.title")}
             </span>
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
-            <select
+            <MacSelect
               value={selectedProvider}
-              onChange={(e) => setSelectedProvider(e.target.value)}
-              className="border-0 bg-transparent cursor-pointer max-w-[116px] truncate"
-              style={{ fontSize: "var(--text-meta)", color: "var(--muted)", fontWeight: 500 }}
-              aria-label="AI Provider"
-            >
-              {aiProviders.length === 0 ? (
-                <option value="">Auto</option>
-              ) : (
-                aiProviders.map((p) => (
-                  <option key={p.name} value={p.name}>
-                    {p.label || p.name}{p.model ? ` (${p.model})` : ""}
-                  </option>
-                ))
-              )}
-            </select>
+              onChange={setSelectedProvider}
+              ariaLabel="AI Provider"
+              options={providerOptions}
+              className="max-w-[140px]"
+            />
             <button type="button" onClick={() => setExpanded((v) => !v)} className="btn-ghost !h-7 !w-7 !p-0 hidden min-[1180px]:inline-flex" aria-label={expanded ? "Compact Copilot" : "Expand Copilot"}>
               {expanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
             </button>
@@ -215,12 +208,11 @@ export function AiAssistantDrawer() {
         </div>
 
         <div className="truncate" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
-          {routeLabel}
-          {aiContext?.title ? ` › ${aiContext.title}` : ""}
+          {routeLabel}{aiContext?.title ? ` › ${aiContext.title}` : ""}
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 py-4">
+      <div className="flex-1 overflow-y-auto mac-scroll px-4 py-4">
         <CopilotMessages
           messages={messages}
           streaming={streaming}
@@ -235,15 +227,8 @@ export function AiAssistantDrawer() {
         {followUpsOpen && (
           <div className="p-2.5 space-y-1" style={{ border: "1px solid var(--border)", borderRadius: "var(--r-lg)" }}>
             <div className="flex items-center justify-between px-1">
-              <span style={{ fontSize: "var(--text-caption)", color: "var(--muted)", fontWeight: 500 }}>
-                {t("ai.followUps")}
-              </span>
-              <button
-                type="button"
-                onClick={() => setFollowUpsOpen(false)}
-                className="btn-ghost !h-5 !w-5 !p-0"
-                aria-label={t("common.close")}
-              >
+              <span style={{ fontSize: "var(--text-caption)", color: "var(--muted)", fontWeight: 500 }}>{t("ai.followUps")}</span>
+              <button type="button" onClick={() => setFollowUpsOpen(false)} className="btn-ghost !h-5 !w-5 !p-0" aria-label={t("common.close")}>
                 <X className="w-3 h-3" />
               </button>
             </div>
@@ -262,36 +247,31 @@ export function AiAssistantDrawer() {
           </div>
         )}
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void sendPrompt(input);
-          }}
-          className="flex items-center gap-2 pl-3.5 pr-1.5 py-1.5"
-          style={{
-            background: "var(--input-bg)",
-            border: "1px solid var(--border)",
-            borderRadius: "var(--r-xl)",
-          }}
-        >
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder={t("ai.placeholder")}
-            className="flex-1 min-w-0 border-0 bg-transparent focus:outline-none"
-            style={{ fontSize: "var(--text-body)", color: "var(--fg)" }}
-          />
-          <button
-            type="submit"
-            disabled={streaming || !input.trim()}
-            className="w-7 h-7 rounded-full border-0 flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-40"
-            style={{ background: "var(--accent)", color: "#ffffff" }}
-            aria-label={t("ai.send")}
+        <CopilotVoiceGlow active={streaming} level={streaming ? 0.65 : 0} borderRadius={20}>
+          <form
+            onSubmit={(e) => { e.preventDefault(); void sendPrompt(input); }}
+            className="flex items-center gap-2 pl-3.5 pr-1.5 py-1.5"
+            style={{ background: "var(--input-bg)", border: "1px solid var(--border)", borderRadius: "var(--r-xl)" }}
           >
-            <ArrowUp className="w-3.5 h-3.5" />
-          </button>
-        </form>
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder={t("ai.placeholder")}
+              className="flex-1 min-w-0 border-0 bg-transparent focus:outline-none"
+              style={{ fontSize: "var(--text-body)", color: "var(--fg)" }}
+            />
+            <button
+              type="submit"
+              disabled={streaming || !input.trim()}
+              className="w-7 h-7 rounded-full border-0 flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-40"
+              style={{ background: "var(--accent)", color: "#ffffff" }}
+              aria-label={t("ai.send")}
+            >
+              <ArrowUp className="w-3.5 h-3.5" />
+            </button>
+          </form>
+        </CopilotVoiceGlow>
       </div>
     </div>
   );
@@ -308,9 +288,7 @@ export function AiAssistantDrawer() {
       <div
         className="fixed inset-0 z-40 flex justify-end min-[1180px]:hidden"
         style={{ background: "var(--backdrop)" }}
-        onClick={(e) => {
-          if (e.target === e.currentTarget) setAiOpen(false);
-        }}
+        onClick={(e) => { if (e.target === e.currentTarget) setAiOpen(false); }}
       >
         <aside className="w-[min(380px,94vw)] h-full modal-enter" aria-label="Copilot">
           {panelBody}

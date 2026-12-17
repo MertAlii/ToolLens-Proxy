@@ -1,7 +1,8 @@
-import { Check, Loader2 } from "lucide-react";
+import { Check } from "lucide-react";
 import { useApp } from "../../lib/theme";
-import type { AiProviderInfo, AiTestResult } from "../../lib/types";
-import { ClientIcon, StatusDot } from "../ui/Primitives";
+import type { AiTestResult } from "../../lib/types";
+import { ClientIcon, StatusPill } from "../ui/Primitives";
+import { AgentThinkingOrb } from "../libraries/AgentThinkingOrb";
 
 export function ProviderRow({
   id,
@@ -23,7 +24,6 @@ export function ProviderRow({
   testResult?: AiTestResult;
   onTest: () => void;
   onSelect: () => void;
-  info?: AiProviderInfo;
 }) {
   const { t, resolvedLang } = useApp();
   const tr = resolvedLang === "tr";
@@ -37,10 +37,8 @@ export function ProviderRow({
         <ClientIcon name={id} size={16} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
-              {label}
-            </span>
-            <StatusDot
+            <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>{label}</span>
+            <StatusPill
               tone={available ? "safe" : "neutral"}
               label={available ? (tr ? "Hazır" : "Ready") : (tr ? "Yok" : "Unavailable")}
             />
@@ -63,7 +61,7 @@ export function ProviderRow({
           className="btn-ghost !h-7 !px-2.5"
           style={{ fontSize: "var(--text-meta)" }}
         >
-          {testing && <Loader2 className="w-3 h-3 animate-spin" />}
+          {testing && <AgentThinkingOrb mode="thinking" size={20} />}
           <span>{t("ai.test")}</span>
         </button>
         <button

@@ -1,10 +1,13 @@
 import { useState } from "react";
-import { Loader2, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { api } from "../../lib/api";
 import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
 import type { AiPolicy, AiProviderInfo, AiTestResult } from "../../lib/types";
-import { Segmented, SettingRow, StatusDot } from "../ui/Primitives";
+import { MacSegmented } from "../ui/MacSegmented";
+import { MacSelect } from "../ui/MacSelect";
+import { SettingRow, StatusPill } from "../ui/Primitives";
+import { AgentThinkingOrb } from "../libraries/AgentThinkingOrb";
 import { ProviderRow } from "./ProviderRow";
 
 const CLI_IDS = ["agy", "claude", "codex", "gemini"] as const;
@@ -82,7 +85,7 @@ export function AiProviderSection() {
 
   return (
     <div className="space-y-4">
-      <Segmented
+      <MacSegmented
         value={category}
         onChange={setCategory}
         ariaLabel={t("settings.aiSection")}
@@ -122,7 +125,10 @@ export function AiProviderSection() {
             description={testResults.ollama?.message || (ollamaInfo?.daemon_running ? "Daemon running" : "Local daemon")}
             control={
               <div className="flex items-center gap-2">
-                <StatusDot tone={ollamaInfo?.daemon_running || ollamaInfo?.available ? "safe" : "neutral"} />
+                <StatusPill
+                  tone={ollamaInfo?.daemon_running || ollamaInfo?.available ? "safe" : "neutral"}
+                  label={ollamaInfo?.daemon_running ? "Running" : ollamaInfo?.available ? "Ready" : "Offline"}
+                />
                 <button
                   type="button"
                   disabled={refreshing}
@@ -140,7 +146,7 @@ export function AiProviderSection() {
                   className="btn-secondary !h-7 !px-2.5"
                   style={{ fontSize: "var(--text-meta)" }}
                 >
-                  {testingId === "ollama" && <Loader2 className="w-3 h-3 animate-spin" />}
+                  {testingId === "ollama" && <AgentThinkingOrb mode="thinking" size={20} />}
                   {t("ai.test")}
                 </button>
               </div>
@@ -150,9 +156,12 @@ export function AiProviderSection() {
             title="Model"
             control={
               ollamaModels.length > 0 ? (
-                <select value={aiModel || ollamaInfo?.model || ollamaModels[0]} onChange={(e) => { setAiModel(e.target.value); selectProvider("ollama", e.target.value); }} className="field !h-8 min-w-[180px]">
-                  {ollamaModels.map((m) => <option key={m} value={m}>{m}</option>)}
-                </select>
+                <MacSelect
+                  value={aiModel || ollamaInfo?.model || ollamaModels[0]}
+                  onChange={(val) => { setAiModel(val); selectProvider("ollama", val); }}
+                  ariaLabel="Ollama model"
+                  options={ollamaModels.map((m) => ({ value: m, label: m }))}
+                />
               ) : (
                 <input type="text" value={aiModel} onChange={(e) => setAiModel(e.target.value)} onBlur={() => selectProvider("ollama", aiModel)} placeholder="qwen2.5-coder:7b" className="field !h-8 w-[180px]" />
               )
@@ -203,6 +212,7 @@ export function AiProviderSection() {
                     {savingKey ? "..." : t("settings.save")}
                   </button>
                   <button type="button" disabled={testingId === (activeProvider || "openai")} onClick={() => void handleTest(activeProvider || "openai")} className="btn-ghost !h-8 !px-2" style={{ fontSize: "var(--text-meta)" }}>
+                    {testingId === (activeProvider || "openai") && <AgentThinkingOrb mode="thinking" size={20} />}
                     {t("ai.test")}
                   </button>
                 </div>
@@ -216,11 +226,16 @@ export function AiProviderSection() {
         <SettingRow
           title={t("settings.aiPolicy")}
           control={
-            <select value={settings.ai_policy} onChange={(e) => void updateSettings({ ai_policy: e.target.value as AiPolicy })} className="field !h-8 !w-auto min-w-[180px]">
-              <option value="balanced">Balanced (Confirm)</option>
-              <option value="read_only">Read-Only</option>
-              <option value="autonomous">Autonomous</option>
-            </select>
+            <MacSelect<AiPolicy>
+              value={settings.ai_policy}
+              onChange={(ai_policy) => void updateSettings({ ai_policy })}
+              ariaLabel={t("settings.aiPolicy")}
+              options={[
+                { value: "balanced", label: "Balanced (Confirm)" },
+                { value: "read_only", label: "Read-Only" },
+                { value: "autonomous", label: "Autonomous" },
+              ]}
+            />
           }
         />
       </div>

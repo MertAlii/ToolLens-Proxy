@@ -11,12 +11,18 @@
   "dependencies": {
     "@rive-app/react-canvas": "^4.44.0",
     "@tanstack/react-query": "^5.76.1",
+    "border-beam": "^1.4.1",
     "clsx": "^2.1.1",
     "lucide-react": "^0.511.0",
+    "metal-fx": "^2.0.11",
+    "motion": "^15.0.3",
+    "ogl": "^1.0.11",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-router-dom": "^7.6.0",
-    "tailwind-merge": "^3.3.0"
+    "tailwind-merge": "^3.3.0",
+    "thinking-orbs": "^0.3.2",
+    "voice-glow": "^0.5.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.7",

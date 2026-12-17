@@ -1,5 +1,5 @@
 /* ==========================================================================
-   ToolLens v1.3.0 — Self-Hosted Fonts, Typography, Focus, Signature Scale
+   ToolLens v2.0 — Self-Hosted Fonts, Overlay Scrollbars, Motion Guard
    ========================================================================== */
 
 @font-face {
@@ -49,9 +49,7 @@
 }
 
 @layer base {
-  *, *::before, *::after {
-    box-sizing: border-box;
-  }
+  *, *::before, *::after { box-sizing: border-box; }
 
   html {
     font-size: calc(13px * var(--ui-scale, 1));
@@ -61,45 +59,24 @@
   body {
     margin: 0;
     padding: 0;
-    min-height: 100%;
-    max-width: 100%;
-    overflow-x: hidden;
+    height: 100%;
+    overflow: hidden;
     background-color: var(--bg);
     color: var(--fg);
     font-family: var(--font-sans);
     font-weight: 400;
     font-size: var(--text-body);
-    line-height: 1.385;
-    letter-spacing: 0;
+    line-height: 1.4;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
   }
 
-  h1, h2, h3, h4, strong, b {
-    font-weight: 600;
-    color: var(--fg);
-  }
-
-  h1 {
-    font-size: var(--text-page);
-    line-height: 1.27;
-    letter-spacing: -0.011em;
-    text-wrap: balance;
-  }
-
-  h2, h3 {
-    letter-spacing: -0.011em;
-    text-wrap: balance;
-  }
-
-  p, li {
-    text-wrap: pretty;
-  }
-
-  code, pre, kbd {
-    font-family: var(--font-mono);
-  }
+  h1, h2, h3, h4, strong, b { font-weight: 600; color: var(--fg); }
+  h1 { font-size: var(--text-page); line-height: 1.25; letter-spacing: -0.014em; text-wrap: balance; }
+  h2, h3 { letter-spacing: -0.011em; text-wrap: balance; }
+  p, li { text-wrap: pretty; }
+  code, pre, kbd { font-family: var(--font-mono); }
 
   button, a, [role="switch"], [role="tab"], [role="radio"] {
     touch-action: manipulation;
@@ -112,7 +89,25 @@
   }
 }
 
-/* Signature Motif: Optical Calibration Tick Ruler (.tl-scale) */
+/* BAMA Overlay-Style Thin Floating Scrollbars */
+.mac-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.mac-scroll:hover {
+  scrollbar-color: var(--border-strong) transparent;
+}
+.mac-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+.mac-scroll::-webkit-scrollbar-track { background: transparent; }
+.mac-scroll::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+}
+.mac-scroll:hover::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+}
+
+/* Optical Calibration Tick Ruler (.tl-scale) */
 .tl-scale {
   position: relative;
   width: 100%;
@@ -121,7 +116,6 @@
   align-items: flex-end;
   user-select: none;
 }
-
 .tl-scale-ticks {
   display: flex;
   align-items: flex-end;
@@ -129,22 +123,9 @@
   width: 100%;
   height: 12px;
 }
-
-.tl-scale-tick {
-  width: 1px;
-  height: 6px;
-  background: var(--border-strong);
-  transition: background-color 140ms var(--ease-out);
-}
-
-.tl-scale-tick.is-major {
-  height: 10px;
-}
-
-.tl-scale-tick.is-active {
-  background: var(--fg);
-}
-
+.tl-scale-tick { width: 1px; height: 6px; background: var(--border-strong); transition: background-color 140ms var(--ease-out); }
+.tl-scale-tick.is-major { height: 10px; }
+.tl-scale-tick.is-active { background: var(--fg); }
 .tl-scale-needle {
   position: absolute;
   bottom: 0;
@@ -155,12 +136,9 @@
   transition: left 200ms var(--ease-out);
 }
 
-.tl-canvas-container {
-  container-type: inline-size;
-  container-name: tl-canvas;
-}
+.tl-canvas-container { container-type: inline-size; container-name: tl-canvas; }
 
-/* Global Reduced Motion Guard: 0ms transitions & static end-frame animations */
+/* Global Reduced Motion Guard */
 [data-reduced-motion="on"] *,
 [data-reduced-motion="on"] *::before,
 [data-reduced-motion="on"] *::after {

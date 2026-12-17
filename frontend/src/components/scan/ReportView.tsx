@@ -66,7 +66,7 @@ export function ReportView({ report }: { report: ScanReport }) {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <VerdictReadout
         target={report.target}
         score={report.score}
@@ -87,7 +87,7 @@ export function ReportView({ report }: { report: ScanReport }) {
                 {t(`report.export${fmt.charAt(0).toUpperCase() + fmt.slice(1)}` as Parameters<typeof t>[0])}
               </button>
             ))}
-            <button type="button" onClick={askAiAboutReport} className="btn-primary !h-7 !px-2.5" style={{ fontSize: "var(--text-meta)" }}>
+            <button type="button" onClick={askAiAboutReport} className="btn-primary !h-7 !px-3" style={{ fontSize: "var(--text-meta)" }}>
               {t("report.askAi")}
             </button>
           </div>

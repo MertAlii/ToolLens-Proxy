@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import type { ToolCallItem } from "../../lib/types";
 import { useApp } from "../../lib/theme";
 import { StatusDot } from "../ui/Primitives";
-import { RiveSlot } from "../ui/RiveSlot";
+import { AgentThinkingOrb } from "../libraries/AgentThinkingOrb";
 import { CopilotMarkdown } from "./CopilotMarkdown";
 
 export interface PendingApproval {
@@ -63,7 +63,7 @@ function ToolCallTrace({ item }: { item: ToolCallItem }) {
       </button>
       {open && hasOutput && (
         <pre
-          className="m-0 mb-2 p-2 overflow-x-auto max-h-36"
+          className="m-0 mb-2 p-2 overflow-x-auto max-h-36 mac-scroll"
           style={{
             background: "var(--subtle)",
             borderRadius: "var(--r-sm)",
@@ -98,10 +98,10 @@ export function CopilotMessages({
   if (messages.length === 0) {
     return (
       <div className="py-8 flex flex-col items-start gap-3">
-        <RiveSlot name="copilot-ink" stateMachine="Main" inputs={{ mode: 0 }} width={40} height={40} />
+        <AgentThinkingOrb mode="idle" size={32} />
         <div className="space-y-1">
           <div style={{ fontSize: "var(--text-title)", fontWeight: 600, color: "var(--fg)" }}>
-            {tr ? "ToolLens Copilot" : "ToolLens Copilot"}
+            ToolLens Copilot
           </div>
           <p className="m-0" style={{ fontSize: "var(--text-body)", lineHeight: "20px", color: "var(--muted)" }}>
             {tr
@@ -131,8 +131,9 @@ export function CopilotMessages({
             <div
               className="px-3.5 py-2 whitespace-pre-wrap break-words max-w-[88%]"
               style={{
-                background: "var(--subtle)",
+                background: "var(--accent-soft)",
                 color: "var(--fg)",
+                border: "1px solid var(--accent-border)",
                 borderRadius: "var(--r-lg)",
                 fontSize: "var(--text-body)",
                 lineHeight: "20px",
@@ -232,10 +233,7 @@ export function CopilotMessages({
                     </button>
                   </div>
                 ) : (
-                  <StatusDot
-                    tone={app.status === "approved" ? "safe" : "neutral"}
-                    label={app.status}
-                  />
+                  <StatusDot tone={app.status === "approved" ? "safe" : "neutral"} label={app.status} />
                 )}
               </div>
             ))}

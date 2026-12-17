@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import { resolveLang, translate, type I18nKey } from "./i18n";
+import { winSetTheme } from "./windowBridge";
 import type {
   AiContextPayload,
   DockerStatus,
@@ -155,6 +156,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", resolvedTheme);
     document.documentElement.lang = resolvedLang;
+    void winSetTheme(resolvedTheme);
     try {
       localStorage.setItem("toollens.theme", settings.theme);
       localStorage.setItem("toollens.lang", settings.lang);

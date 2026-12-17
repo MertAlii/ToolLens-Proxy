@@ -6,9 +6,11 @@ import { CalibrationScale } from "./Readout";
 export {
   ClientIcon,
   ListGroup,
+  MacSquircleIcon,
   Segmented,
   SettingRow,
   StatusDot,
+  StatusPill,
   ToggleSwitch,
 } from "./Primitives";
 

@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { MotionConfig } from "motion/react";
 import { AppProvider, useApp } from "./lib/theme";
 import { DataCacheProvider } from "./lib/dataCache";
 import { AppShell } from "./components/layout/AppShell";
@@ -10,10 +11,10 @@ import { SkillsPage } from "./pages/SkillsPage";
 import { BenchmarkPage } from "./pages/BenchmarkPage";
 
 function AppContent() {
-  const { showSplash } = useApp();
+  const { showSplash, resolvedReducedMotion } = useApp();
 
   return (
-    <>
+    <MotionConfig reducedMotion={resolvedReducedMotion ? "always" : "user"}>
       <AppShell>
         <Routes>
           <Route path="/" element={<ScanPage />} />
@@ -25,7 +26,7 @@ function AppContent() {
       </AppShell>
       <SettingsModal />
       {showSplash && <SplashWelcome />}
-    </>
+    </MotionConfig>
   );
 }
 
