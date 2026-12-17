@@ -1,31 +1,53 @@
 import { useMemo, useState } from "react";
-import { Activity, Bot, ChevronDown } from "lucide-react";
 import { useApp } from "../../lib/theme";
-import type { ProxyEvent } from "../../lib/types";
+import type { LiveTestResponse, ProxyEvent } from "../../lib/types";
+import { Segmented, StatusDot } from "../ui/Primitives";
 
 function isBlockedEvent(ev: ProxyEvent): boolean {
   const a = (ev.action || "").toLowerCase();
   return a === "block" || a === "blocked" || a === "deny";
 }
 
+function humanizeReason(reason: string | undefined, tr: boolean): { text: string; code?: string } {
+  if (!reason) return { text: tr ? "Normal araç çağrısı" : "Routine tool call" };
+  if (/MCP03-UNICODE-STEGO/i.test(reason)) {
+    return { text: tr ? "Görünmez Unicode talimatı engellendi" : "Invisible Unicode instruction blocked", code: "MCP03-UNICODE-STEGO" };
+  }
+  if (/MCP03-HIDDEN-INSTRUCTION/i.test(reason)) {
+    return { text: tr ? "Gizli talimat enjeksiyonu engellendi" : "Hidden instruction injection blocked", code: "MCP03-HIDDEN-INSTRUCTION" };
+  }
+  if (/rug-?pull|contract drift/i.test(reason)) {
+    return { text: tr ? "Araç sözleşmesi izinsiz değişti" : "Tool contract changed unexpectedly", code: "MCP03-RUG-PULL" };
+  }
+  if (/TOFU-pinned/i.test(reason)) {
+    return { text: tr ? "İlk sözleşme kaydedildi" : "Initial contract pinned", code: reason.match(/[a-f0-9]{8,}/i)?.[0] };
+  }
+  if (/DLP/i.test(reason)) {
+    return { text: tr ? "Hassas veri sızıntısı engellendi" : "Sensitive data leakage blocked", code: "MCP10-DLP" };
+  }
+  return { text: reason };
+}
+
 export function GuardEventFeed({
   events,
-  sseConnected,
+  testResult,
 }: {
   events: ProxyEvent[];
-  sseConnected: boolean;
+  testResult?: LiveTestResponse | null;
 }) {
   const { resolvedLang, openAiWithContext, t } = useApp();
-  const [streamFilter, setStreamFilter] = useState<"all" | "blocked" | "allowed">("all");
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [filter, setFilter] = useState<"all" | "blocked" | "allowed">("all");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const tr = resolvedLang === "tr";
 
-  const filteredEvents = useMemo(() => {
-    if (streamFilter === "all") return events;
-    if (streamFilter === "blocked") return events.filter(isBlockedEvent);
+  const filtered = useMemo(() => {
+    if (filter === "all") return events;
+    if (filter === "blocked") return events.filter(isBlockedEvent);
     return events.filter((e) => !isBlockedEvent(e));
-  }, [events, streamFilter]);
+  }, [events, filter]);
 
-  const askAiAboutEvent = (ev: ProxyEvent) => {
+  const handleSelectRow = (ev: ProxyEvent) => {
+    setSelectedId(ev.event_id);
     openAiWithContext(
       {
         page: "guard-event",
@@ -33,151 +55,122 @@ export function GuardEventFeed({
         summary: `${ev.action} — ${ev.reason || ""}`,
         data: ev,
       },
-      resolvedLang === "tr"
-        ? `Bu canlı proxy olayını (${ev.method}, ${ev.action}, ${ev.reason || ""}) analiz et ve neden engellendiğini açıkla.`
-        : `Analyze this live proxy event (${ev.method}, ${ev.action}, ${ev.reason || ""}) and explain the threat.`,
+      tr
+        ? `Bu canlı proxy olayını (${ev.method}, ${ev.action}, ${ev.reason || ""}) analiz et ve nedenini açıkla.`
+        : `Analyze this live proxy event (${ev.method}, ${ev.action}, ${ev.reason || ""}) and explain what happened.`,
     );
   };
 
   return (
-    <section className="glass-card p-5 bento-enter" style={{ ["--stagger" as string]: 1 }}>
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <div className="flex items-center gap-2">
-          <Activity className="w-4 h-4" style={{ color: "var(--system-blue)" }} />
-          <h2 className="text-[15px] m-0" style={{ fontWeight: 600 }}>
-            {t("guard.eventsTitle")}
-          </h2>
-          <span
-            className="glass-pill text-[11px]"
-            style={{
-              background: sseConnected ? "var(--safe-bg)" : "var(--caution-bg)",
-              color: sseConnected ? "var(--safe)" : "var(--caution)",
-            }}
-          >
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${sseConnected ? "status-dot-live" : ""}`}
-              style={{ background: sseConnected ? "var(--system-green)" : "var(--system-orange)" }}
-            />
-            {sseConnected ? t("guard.connected") : t("guard.reconnecting")}
-          </span>
-        </div>
-
-        <div className="tabs-track" role="tablist">
-          {(["all", "blocked", "allowed"] as const).map((f) => (
-            <button
-              key={f}
-              type="button"
-              role="tab"
-              aria-selected={streamFilter === f}
-              onClick={() => setStreamFilter(f)}
-              className={`seg-btn !py-1 !px-2.5 !text-xs ${streamFilter === f ? "is-active" : ""}`}
-            >
-              {t(`guard.filter.${f}`)}
-            </button>
-          ))}
-        </div>
+    <div className="space-y-3" data-testid="guard-event-feed">
+      <div className="flex items-center justify-between gap-2">
+        <Segmented
+          value={filter}
+          onChange={setFilter}
+          ariaLabel={t("guard.eventsTitle")}
+          options={[
+            { value: "all", label: t("guard.filter.all") },
+            { value: "blocked", label: t("guard.filter.blocked") },
+            { value: "allowed", label: t("guard.filter.allowed") },
+          ]}
+        />
+        <span className="tabular-num" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
+          {filtered.length} {t("guard.eventsTitle").toLowerCase()}
+        </span>
       </div>
 
-      {filteredEvents.length === 0 ? (
-        <p className="text-xs m-0 py-8 text-center" style={{ color: "var(--ink-muted)" }}>
+      {filtered.length === 0 && !testResult ? (
+        <p className="m-0 py-8 text-center" style={{ fontSize: "var(--text-body)", color: "var(--muted)" }}>
           {t("guard.eventsWaiting")}
         </p>
       ) : (
-        <div className="space-y-2 max-h-[480px] overflow-y-auto pr-1">
-          {filteredEvents.map((ev) => {
-            const blocked = isBlockedEvent(ev);
-            const isOpen = Boolean(expanded[ev.event_id]);
-            return (
-              <div
-                key={ev.event_id}
-                className="rounded-[12px] p-3 text-xs space-y-1.5"
-                style={{
-                  background: "var(--bg-subtle)",
-                  boxShadow: blocked
-                    ? "inset 0 0 0 1px rgba(255, 66, 69, 0.25)"
-                    : "inset 0 0 0 1px var(--hairline)",
-                }}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span
-                      className="glass-pill mono-num uppercase text-[10.5px]"
-                      style={{
-                        background: blocked ? "var(--critical-bg)" : "var(--safe-bg)",
-                        color: blocked ? "var(--critical)" : "var(--safe)",
-                      }}
-                    >
-                      {ev.action}
-                    </span>
-                    <span className="mono-num truncate" style={{ fontWeight: 600 }}>
-                      {ev.server_name || "proxy"} · {ev.method}
-                      {ev.tool_name ? ` (${ev.tool_name})` : ""}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="mono-num text-[10.5px]" style={{ color: "var(--ink-quiet)" }}>
+        <div className="overflow-x-auto" style={{ borderBottom: "1px solid var(--border)" }}>
+          <table className="w-full border-collapse text-left" style={{ fontSize: "var(--text-body)" }}>
+            <thead>
+              <tr style={{ borderBottom: "1px solid var(--border)", color: "var(--muted)", fontSize: "var(--text-meta)" }}>
+                <th className="py-2 pr-3 font-medium whitespace-nowrap">{t("guard.time")}</th>
+                <th className="py-2 pr-3 font-medium whitespace-nowrap">{t("guard.verdict")}</th>
+                <th className="py-2 pr-3 font-medium whitespace-nowrap">{t("guard.server")}</th>
+                <th className="py-2 pr-3 font-medium whitespace-nowrap">{t("guard.method")}</th>
+                <th className="py-2 font-medium">{t("guard.reason")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {testResult && (
+                <tr style={{ borderBottom: "1px solid var(--border)", background: "var(--subtle)" }}>
+                  <td className="py-2 pr-3 tabular-num whitespace-nowrap" style={{ color: "var(--muted)", fontSize: "var(--text-meta)" }}>
+                    {new Date().toLocaleTimeString()}
+                  </td>
+                  <td className="py-2 pr-3 whitespace-nowrap">
+                    <StatusDot
+                      tone={testResult.passed ? "safe" : "critical"}
+                      label={testResult.passed ? (tr ? "Test geçti" : "Test passed") : (tr ? "Test başarısız" : "Test failed")}
+                    />
+                  </td>
+                  <td className="py-2 pr-3 whitespace-nowrap" style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-meta)" }}>
+                    live-test-server
+                  </td>
+                  <td className="py-2 pr-3 whitespace-nowrap" style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-meta)", color: "var(--muted)" }}>
+                    suite
+                  </td>
+                  <td className="py-2" style={{ color: "var(--fg)" }}>
+                    {testResult.passed ? t("guard.testPassed") : (testResult.details || t("guard.testFailed"))}
+                  </td>
+                </tr>
+              )}
+              {filtered.map((ev) => {
+                const blocked = isBlockedEvent(ev);
+                const pinned = (ev.action || "").toLowerCase().includes("pin");
+                const selected = selectedId === ev.event_id;
+                const { text, code } = humanizeReason(ev.reason, tr);
+                return (
+                  <tr
+                    key={ev.event_id}
+                    onClick={() => handleSelectRow(ev)}
+                    className="row-interactive cursor-pointer"
+                    style={{
+                      height: 36,
+                      borderBottom: "1px solid var(--border)",
+                      background: selected ? "var(--subtle)" : undefined,
+                    }}
+                  >
+                    <td className="py-2 pr-3 tabular-num whitespace-nowrap" style={{ color: "var(--muted)", fontSize: "var(--text-meta)" }}>
                       {new Date(ev.timestamp).toLocaleTimeString()}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => askAiAboutEvent(ev)}
-                      className="btn-secondary !h-6 !px-2 !text-[11px]"
-                    >
-                      <Bot className="w-3 h-3" />
-                      {t("report.askAi")}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setExpanded((prev) => ({ ...prev, [ev.event_id]: !prev[ev.event_id] }))
-                      }
-                      className="btn-secondary !h-6 !w-6 !p-0"
-                      aria-label="Expand JSON-RPC evidence"
-                    >
-                      <ChevronDown
-                        className="w-3.5 h-3.5"
-                        style={{
-                          transform: isOpen ? "rotate(180deg)" : "rotate(0deg)",
-                          transition: "transform 160ms var(--ease-enter)",
-                        }}
+                    </td>
+                    <td className="py-2 pr-3 whitespace-nowrap">
+                      <StatusDot
+                        tone={blocked ? "critical" : pinned ? "accent" : "safe"}
+                        label={blocked ? t("guard.filter.blocked") : pinned ? t("guard.pinned") : t("guard.filter.allowed")}
                       />
-                    </button>
-                  </div>
-                </div>
-
-                {ev.reason && (
-                  <div className="text-[11.5px] break-words" style={{ color: "var(--ink-secondary)" }}>
-                    {ev.reason}
-                  </div>
-                )}
-
-                <div className={`t-acc-panel ${isOpen ? "is-open" : ""}`}>
-                  <div className="t-acc-panel-inner">
-                    <pre
-                      className="mt-2 mb-0 p-2.5 rounded-[10px] mono-num text-[11px] overflow-x-auto"
-                      style={{ background: "var(--code-bg)", color: "var(--ink-primary)" }}
+                    </td>
+                    <td className="py-2 pr-3 whitespace-nowrap" style={{ fontWeight: 500, color: "var(--fg)" }}>
+                      {ev.server_name || "proxy"}
+                    </td>
+                    <td
+                      className="py-2 pr-3 whitespace-nowrap"
+                      style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-meta)", color: "var(--muted)" }}
                     >
-                      {JSON.stringify(
-                        {
-                          event_id: ev.event_id,
-                          policy: ev.policy,
-                          risk_score: ev.risk_score,
-                          contract_hash: ev.contract_hash,
-                          findings: ev.findings ?? [],
-                          metadata: ev.metadata ?? {},
-                        },
-                        null,
-                        2,
+                      {ev.method}
+                      {ev.tool_name ? ` · ${ev.tool_name}` : ""}
+                    </td>
+                    <td className="py-2 min-w-[200px]">
+                      <span style={{ color: "var(--fg)" }}>{text}</span>
+                      {code && (
+                        <span
+                          className="ml-2"
+                          style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-caption)", color: "var(--muted)" }}
+                        >
+                          {code}
+                        </span>
                       )}
-                    </pre>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
-    </section>
+    </div>
   );
 }

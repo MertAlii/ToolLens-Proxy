@@ -1,0 +1,182 @@
+/* ==========================================================================
+   ToolLens v1.3.0 — Self-Hosted Fonts, Typography, Focus, Signature Scale
+   ========================================================================== */
+
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 700;
+  font-stretch: 75% 100%;
+  src: url("/fonts/InstrumentSans-LatinExt-Variable.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 700;
+  font-stretch: 75% 100%;
+  src: url("/fonts/InstrumentSans-Variable.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Instrument Sans Fallback";
+  src: local("Segoe UI"), local("Arial"), local("Helvetica Neue");
+  size-adjust: 101%;
+  ascent-override: 96%;
+  descent-override: 24%;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 700;
+  src: url("/fonts/JetBrainsMono-LatinExt-Variable.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 700;
+  src: url("/fonts/JetBrainsMono-Variable.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@layer base {
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    font-size: calc(13px * var(--ui-scale, 1));
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+    background-color: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-weight: 400;
+    font-size: var(--text-body);
+    line-height: 1.385;
+    letter-spacing: 0;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1, h2, h3, h4, strong, b {
+    font-weight: 600;
+    color: var(--fg);
+  }
+
+  h1 {
+    font-size: var(--text-page);
+    line-height: 1.27;
+    letter-spacing: -0.011em;
+    text-wrap: balance;
+  }
+
+  h2, h3 {
+    letter-spacing: -0.011em;
+    text-wrap: balance;
+  }
+
+  p, li {
+    text-wrap: pretty;
+  }
+
+  code, pre, kbd {
+    font-family: var(--font-mono);
+  }
+
+  button, a, [role="switch"], [role="tab"], [role="radio"] {
+    touch-action: manipulation;
+    font-family: inherit;
+  }
+
+  :focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px var(--accent-ring);
+  }
+}
+
+/* Signature Motif: Optical Calibration Tick Ruler (.tl-scale) */
+.tl-scale {
+  position: relative;
+  width: 100%;
+  height: 18px;
+  display: flex;
+  align-items: flex-end;
+  user-select: none;
+}
+
+.tl-scale-ticks {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  width: 100%;
+  height: 12px;
+}
+
+.tl-scale-tick {
+  width: 1px;
+  height: 6px;
+  background: var(--border-strong);
+  transition: background-color 140ms var(--ease-out);
+}
+
+.tl-scale-tick.is-major {
+  height: 10px;
+}
+
+.tl-scale-tick.is-active {
+  background: var(--fg);
+}
+
+.tl-scale-needle {
+  position: absolute;
+  bottom: 0;
+  width: 2px;
+  height: 16px;
+  border-radius: 1px;
+  transform: translateX(-50%);
+  transition: left 200ms var(--ease-out);
+}
+
+.tl-canvas-container {
+  container-type: inline-size;
+  container-name: tl-canvas;
+}
+
+/* Global Reduced Motion Guard: 0ms transitions & static end-frame animations */
+[data-reduced-motion="on"] *,
+[data-reduced-motion="on"] *::before,
+[data-reduced-motion="on"] *::after {
+  animation-duration: 0ms !important;
+  animation-delay: 0ms !important;
+  transition-duration: 0ms !important;
+  transition-delay: 0ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-reduced-motion="system"] *,
+  [data-reduced-motion="system"] *::before,
+  [data-reduced-motion="system"] *::after {
+    animation-duration: 0ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0ms !important;
+    transition-delay: 0ms !important;
+  }
+}

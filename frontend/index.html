@@ -5,11 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ToolLens — MCP Security &amp; Runtime Guard</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap"
-      rel="stylesheet"
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href="/fonts/InstrumentSans-Variable.woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href="/fonts/JetBrainsMono-Variable.woff2"
+      crossorigin
     />
     <script>
       (function () {
@@ -22,10 +30,23 @@
                 : "light"
               : saved;
           document.documentElement.setAttribute("data-theme", resolved);
-          var fs = Number(localStorage.getItem("toollens.fontScale"));
-          if (fs === 92 || fs === 100 || fs === 108 || fs === 116) {
-            document.documentElement.style.fontSize = fs + "%";
+
+          var scaleMap = { "92": 0.923, "100": 1, "108": 1.077, "116": 1.154 };
+          var rawScale = localStorage.getItem("toollens.uiScale");
+          var uiScale = Number(rawScale);
+          if (uiScale !== 0.923 && uiScale !== 1 && uiScale !== 1.077 && uiScale !== 1.154) {
+            var legacyFs = localStorage.getItem("toollens.fontScale");
+            uiScale = scaleMap[legacyFs] || 1;
           }
+          document.documentElement.style.setProperty("--ui-scale", String(uiScale));
+
+          var rm = localStorage.getItem("toollens.reducedMotion") || "system";
+          var rmOn =
+            rm === "on" ||
+            (rm === "system" &&
+              window.matchMedia &&
+              window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+          document.documentElement.setAttribute("data-reduced-motion", rmOn ? "on" : "off");
         } catch (e) {}
       })();
     </script>

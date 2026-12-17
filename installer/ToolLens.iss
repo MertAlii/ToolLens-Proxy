@@ -14,7 +14,7 @@
 #endif
 
 #define MyAppName "ToolLens"
-#define MyAppVersion "1.2.2"
+#define MyAppVersion "1.3.0"
 #define MyAppPublisher "Mert Ali Alkan"
 #define MyAppURL "https://github.com/MertAlii/ToolLens-Proxy"
 #define MyAppExeName "ToolLens.exe"
@@ -49,7 +49,7 @@ SolidCompression=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
-OutputBaseFilename=ToolLens-Setup-1.2.2-x64
+OutputBaseFilename=ToolLens-Setup-1.3.0-x64
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"

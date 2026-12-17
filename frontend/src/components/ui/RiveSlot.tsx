@@ -1,20 +1,23 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRive, type StateMachineInput } from "@rive-app/react-canvas";
+import { useApp } from "../../lib/theme";
 import { renderRiveFallback, type RiveInputMap } from "./RiveFallbacks";
 
 export interface RiveSlotProps {
-  /** Asset name resolving to `/rive/<name>.riv` when published. */
   name: string;
-  /** Target Rive State Machine name (e.g. `"State Machine 1"`). */
   stateMachine?: string;
-  /** Reactive state machine inputs synced to the Rive runtime. */
   inputs?: RiveInputMap;
-  /** Optional custom fallback; defaults to crisp vector artwork in RiveFallbacks. */
   fallback?: React.ReactNode;
   width?: number;
   height?: number;
   className?: string;
 }
+
+const SCENE_ALIASES: Record<string, string> = {
+  "guard-shield": "guard-prism",
+  "scan-radar": "scan-spectrum",
+  "copilot-orb": "copilot-ink",
+};
 
 function LiveRiveCanvas({
   src,
@@ -40,7 +43,6 @@ function LiveRiveCanvas({
       const target = smInputs.find((i) => i.name === key);
       if (!target) continue;
       if (typeof val === "boolean") {
-        // Trigger inputs expose fire(); boolean inputs expose .value
         if (typeof target.fire === "function" && target.value === undefined) {
           if (val && prevTriggersRef.current[key] !== val) target.fire();
           prevTriggersRef.current[key] = val;
@@ -56,22 +58,30 @@ function LiveRiveCanvas({
   return <RiveComponent className="w-full h-full" />;
 }
 
-/**
- * Rive runtime mount slot powered by `@rive-app/react-canvas`.
- * Probes `/rive/<name>.riv` via GET + AbortController (zero 405 console noise).
- * Renders real Rive canvas when `.riv` is bundled, or crisp 60fps vector fallback otherwise.
- */
 export function RiveSlot({
   name,
-  stateMachine = "State Machine 1",
+  stateMachine = "Main",
   inputs,
   fallback,
   width = 24,
   height = 24,
   className = "",
 }: RiveSlotProps) {
+  const { resolvedTheme, resolvedReducedMotion } = useApp();
   const [assetAvailable, setAssetAvailable] = useState(false);
-  const src = `/rive/${encodeURIComponent(name)}.riv`;
+
+  const canonicalName = SCENE_ALIASES[name] ?? name;
+  const resolvedMachine = stateMachine === "State Machine 1" ? "Main" : stateMachine;
+  const src = `/rive/${encodeURIComponent(canonicalName)}.riv`;
+
+  const mergedInputs = useMemo<RiveInputMap>(
+    () => ({
+      isDark: resolvedTheme === "dark",
+      reducedMotion: resolvedReducedMotion,
+      ...inputs,
+    }),
+    [resolvedTheme, resolvedReducedMotion, inputs],
+  );
 
   useEffect(() => {
     let active = true;
@@ -91,18 +101,19 @@ export function RiveSlot({
     };
   }, [src]);
 
-  const resolvedFallback = fallback ?? renderRiveFallback(name, inputs, Math.min(width, height));
+  const resolvedFallback =
+    fallback ?? renderRiveFallback(canonicalName, mergedInputs, Math.min(width, height));
 
   return (
     <div
       className={`inline-flex items-center justify-center shrink-0 ${className}`}
       style={{ width, height }}
-      data-rive-slot={name}
-      data-rive-state-machine={stateMachine}
+      data-rive-slot={canonicalName}
+      data-rive-state-machine={resolvedMachine}
       data-rive-ready={assetAvailable ? "true" : "false"}
     >
       {assetAvailable ? (
-        <LiveRiveCanvas src={src} stateMachine={stateMachine} inputs={inputs} />
+        <LiveRiveCanvas src={src} stateMachine={resolvedMachine} inputs={mergedInputs} />
       ) : (
         resolvedFallback
       )}

@@ -1,33 +1,24 @@
 import { useMemo, useState } from "react";
-import {
-  BarChart3,
-  Check,
-  Copy,
-  Download,
-  GitCommitHorizontal,
-  Loader2,
-  Play,
-  RefreshCw,
-} from "lucide-react";
+import { Check, Copy, Download, Loader2, Play, RefreshCw } from "lucide-react";
 import { api } from "../lib/api";
 import { useApp } from "../lib/theme";
 import { useDataCache } from "../lib/dataCache";
 import type { BenchmarkDatasetMeta } from "../lib/types";
-import { VerdictBadge } from "../components/ui/GlassPrimitives";
+import { PageHeader } from "../components/ui/PageHeader";
+import { Readout } from "../components/ui/Readout";
+import { RiveSlot } from "../components/ui/RiveSlot";
+import { BenchmarkBreakdown } from "../components/benchmark/BenchmarkBreakdown";
 
 function pct(v?: number): string {
   if (typeof v !== "number" || Number.isNaN(v)) return "—";
   return `${(v * 100).toFixed(1)}%`;
 }
 
-function ciText(ci?: [number, number]): string {
-  if (!ci || ci.length !== 2) return "";
-  return `95% CI [${(ci[0] * 100).toFixed(1)}%, ${(ci[1] * 100).toFixed(1)}%]`;
-}
-
 export function BenchmarkPage() {
-  const { t } = useApp();
+  const { resolvedLang, t } = useApp();
   const { benchmarkStatus: data, setBenchmarkStatus: setData } = useDataCache();
+  const tr = resolvedLang === "tr";
+
   const [syncing, setSyncing] = useState(false);
   const [running, setRunning] = useState(false);
   const [copiedFmt, setCopiedFmt] = useState<string | null>(null);
@@ -96,256 +87,182 @@ export function BenchmarkPage() {
 
   const latest = data?.latest_result;
   const metrics = latest?.metrics;
-  const cases = useMemo(() => {
-    const list = latest?.cases ?? [];
-    if (datasetFilter === "all") return list;
-    return list.filter((c) => c.dataset_id === datasetFilter);
-  }, [latest, datasetFilter]);
+  const allCases = latest?.cases ?? [];
+  const filteredCases = useMemo(() => {
+    if (datasetFilter === "all") return allCases;
+    return allCases.filter((c) => c.dataset_id === datasetFilter);
+  }, [allCases, datasetFilter]);
+
+  const totalSamples = metrics?.total ?? allCases.length;
+  const precisionPct = metrics ? Number((metrics.precision * 100).toFixed(1)) : null;
+  const fprPct = metrics ? Number((metrics.fpr * 100).toFixed(1)) : 0;
+  const totalSec = useMemo(() => {
+    if (allCases.length === 0) return null;
+    const ms = allCases.reduce((sum, c) => sum + (c.duration_ms || 0), 0);
+    return ms >= 1000 ? `${(ms / 1000).toFixed(1)} ${tr ? "sn" : "s"}` : `${Math.round(ms)} ms`;
+  }, [allCases, tr]);
+
+  const verificationFootnote = useMemo(() => {
+    if (!latest) return undefined;
+    const dateStr = latest.timestamp
+      ? new Date(latest.timestamp).toLocaleDateString(tr ? "tr-TR" : "en-US", {
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+        })
+      : "";
+    const firstSha = datasets.find((d) => d.commit_sha)?.commit_sha?.slice(0, 7) || "";
+    const syncedCount = datasets.filter((d) => d.synced || d.commit_sha).length || datasets.length;
+    if (tr) {
+      return `Doğrulandı: ${dateStr || "güncel"}, ${syncedCount} dış depo ve ${totalSamples} etiketli örnek${firstSha ? `, referans commit ${firstSha}` : ""}.`;
+    }
+    return `Verified on ${dateStr || "latest run"} across ${syncedCount} external repositories and ${totalSamples} labeled samples${firstSha ? `, reference commit ${firstSha}` : ""}.`;
+  }, [latest, datasets, totalSamples, tr]);
+
+  const subtitle = totalSamples > 0
+    ? tr
+      ? `ToolLens'in tespit doğruluğu, etiketli ${totalSamples} örnek üzerinde ölçüldü.`
+      : `Detection accuracy measured across ${totalSamples} labeled MCP server samples.`
+    : t("bench.subtitle");
+
+  const lockSealed = !running && precisionPct !== null && precisionPct >= 95;
+  const sealFailed = !running && precisionPct !== null && precisionPct < 95;
 
   return (
-    <div className="space-y-4">
-      <section className="glass-card p-5 bento-enter" style={{ ["--stagger" as string]: 0 }}>
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <BarChart3 className="w-5 h-5" style={{ color: "var(--system-blue)" }} />
-              <h2 className="text-lg m-0" style={{ fontWeight: 600 }}>
-                {t("bench.title")}
-              </h2>
-            </div>
-            <p className="text-xs m-0 mt-1" style={{ color: "var(--ink-muted)" }}>
-              {t("bench.subtitle")}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+    <div className="space-y-6">
+      <PageHeader
+        title={t("bench.title")}
+        subtitle={subtitle}
+        action={
+          <>
             <button
               type="button"
               onClick={() => void handleSync()}
               disabled={syncing || running}
-              className="btn-secondary !h-9"
+              className="btn-secondary"
             >
-              <RefreshCw className={`w-4 h-4 ${syncing ? "animate-spin" : ""}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />
               {syncing ? t("bench.syncing") : t("bench.sync")}
             </button>
             <button
               type="button"
               onClick={() => void handleRun()}
               disabled={running || syncing}
-              className="btn-primary !h-9"
+              className="btn-primary"
             >
-              {running ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+              {running ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
               {running ? t("bench.running") : t("bench.run")}
             </button>
-          </div>
+          </>
+        }
+      />
+
+      {error && (
+        <div
+          className="py-2 px-3"
+          style={{ borderRadius: "var(--r-md)", background: "var(--critical-bg)", color: "var(--critical)", fontSize: "var(--text-meta)" }}
+        >
+          {error}
         </div>
+      )}
 
-        {error && (
-          <div
-            className="mt-3 rounded-[12px] p-3 text-xs"
-            style={{ background: "var(--critical-bg)", color: "var(--critical)" }}
-          >
-            {error}
-          </div>
-        )}
-      </section>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        {datasets.map((ds, idx) => (
-          <article
-            key={ds.id}
-            className="glass-card p-4 bento-enter flex flex-col justify-between gap-2.5"
-            style={{ ["--stagger" as string]: idx + 1 }}
-          >
-            <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <span
-                  className="glass-pill text-[10.5px] uppercase mono-num"
-                  style={{
-                    background: ds.role === "benign" ? "var(--safe-bg)" : "var(--high-bg)",
-                    color: ds.role === "benign" ? "var(--safe)" : "var(--high)",
-                  }}
-                >
-                  {ds.role}
-                </span>
-                <span className="mono-num text-xs" style={{ color: "var(--ink-muted)" }}>
-                  {ds.case_count ?? 0} cases
-                </span>
-              </div>
-              <h3 className="text-sm m-0" style={{ fontWeight: 600 }}>
-                {ds.label}
-              </h3>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 text-[11px] mono-num" style={{ color: "var(--ink-muted)" }}>
-              <span className="inline-flex items-center gap-1 truncate">
-                <GitCommitHorizontal className="w-3.5 h-3.5 shrink-0" />
-                {ds.commit_sha ? ds.commit_sha.slice(0, 10) : "not synced"}
-              </span>
-              <span>{ds.synced ? "synced" : "pending"}</span>
-            </div>
-          </article>
-        ))}
-      </div>
-
-      {/* Seline 5-KPI Strip + Dataset Proportion Bars */}
+      {/* Single Container Hero: Precision Readout + benchmark-seal (72px) + .tl-scale (target >= 95%) */}
       {metrics ? (
         <>
-          <section className="glass-card overflow-hidden bento-enter" style={{ ["--stagger" as string]: 5 }}>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
-              {[
-                { label: t("bench.precision"), value: pct(metrics.precision), ci: ciText(metrics.precision_ci), color: "var(--safe)" },
-                { label: t("bench.recall"), value: pct(metrics.recall), ci: ciText(metrics.recall_ci), color: "var(--accent)" },
-                { label: t("bench.f1"), value: pct(metrics.f1), ci: `TP=${metrics.tp} FP=${metrics.fp}`, color: "var(--ink-strong)" },
-                { label: t("bench.fpr"), value: pct(metrics.fpr), ci: ciText(metrics.fpr_ci), color: metrics.fpr === 0 ? "var(--safe)" : "var(--high)" },
-                { label: "Accuracy", value: pct(metrics.accuracy), ci: `TN=${metrics.tn} FN=${metrics.fn}`, color: "var(--ink-strong)" },
-              ].map((m, idx) => (
-                <div
-                  key={m.label}
-                  className="px-4 py-3.5"
-                  style={{
-                    borderRight: idx < 4 ? "1px solid var(--border)" : undefined,
-                    borderBottom: "1px solid var(--border)",
-                  }}
-                >
-                  <div className="text-[11.5px]" style={{ color: "var(--ink-secondary)", fontWeight: 500 }}>
-                    {m.label}
+          <Readout
+            value={precisionPct !== null ? precisionPct.toFixed(1) : "—"}
+            unit="%"
+            numericValue={precisionPct}
+            min={0}
+            max={100}
+            target={95}
+            tone={precisionPct !== null && precisionPct >= 95 ? "safe" : "caution"}
+            scaleLabel={tr ? "Precision — hedef ≥ %95" : "Precision — target ≥ 95%"}
+            footnote={verificationFootnote}
+            leftSlot={
+              <RiveSlot
+                name="benchmark-seal"
+                stateMachine="Main"
+                width={72}
+                height={72}
+                inputs={{
+                  precision: precisionPct ?? 0,
+                  fpr: Math.min(10, fprPct),
+                  target: 95,
+                  running,
+                  lock: lockSealed,
+                  failed: sealFailed,
+                }}
+              />
+            }
+            rightSlot={
+              <div className="space-y-3 min-w-[210px]">
+                <div className="grid grid-cols-2 gap-x-6 gap-y-2 tabular-num" style={{ fontSize: "var(--text-body)" }}>
+                  <div>
+                    <div style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>{t("bench.recall")}</div>
+                    <div style={{ fontWeight: 600, color: "var(--fg)" }}>{pct(metrics.recall)}</div>
                   </div>
-                  <div className="mono-num text-[22px] mt-1 leading-tight" style={{ fontWeight: 600, color: m.color }}>
-                    {m.value}
+                  <div>
+                    <div style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>FPR</div>
+                    <div style={{ fontWeight: 600, color: metrics.fpr === 0 ? "var(--safe)" : "var(--caution)" }}>
+                      {pct(metrics.fpr)}
+                    </div>
                   </div>
-                  <div className="mono-num text-[10.5px] mt-0.5" style={{ color: "var(--ink-muted)" }}>
-                    {m.ci}
+                  <div>
+                    <div style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>F1</div>
+                    <div style={{ fontWeight: 600, color: "var(--fg)" }}>{pct(metrics.f1)}</div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>{tr ? "Süre" : "Duration"}</div>
+                    <div style={{ fontWeight: 600, color: "var(--fg)" }}>{totalSec ?? "—"}</div>
                   </div>
                 </div>
-              ))}
-            </div>
 
-            <div
-              className="px-4 py-3 flex flex-wrap items-center justify-between gap-2"
-              style={{ background: "var(--bg-subtle)" }}
-            >
-              <span className="text-xs mono-num" style={{ color: "var(--ink-secondary)" }}>
-                {latest?.threshold_rule || "verdict != safe (score >= 10.0)"}
-              </span>
-              <div className="flex flex-wrap items-center gap-2">
-                {(["latex", "markdown", "csv"] as const).map((fmt) => (
-                  <div key={fmt} className="inline-flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => void handleExport(fmt, "copy")}
-                      className="btn-secondary !h-7 !px-2.5 !text-xs uppercase"
-                    >
-                      {copiedFmt === fmt ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                      {fmt}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleExport(fmt, "download")}
-                      className="btn-secondary !h-7 !w-7 !p-0"
-                      aria-label={`Download ${fmt}`}
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
+                {/* Compact Export Actions */}
+                <div className="flex flex-wrap items-center gap-1.5 pt-2" style={{ borderTop: "1px solid var(--border)" }}>
+                  {(["latex", "markdown", "csv"] as const).map((fmt) => (
+                    <div key={fmt} className="inline-flex items-center">
+                      <button
+                        type="button"
+                        onClick={() => void handleExport(fmt, "copy")}
+                        className="btn-ghost !h-7 !px-2 uppercase"
+                        style={{ fontSize: "var(--text-caption)" }}
+                        title={`${t("bench.copy")} ${fmt.toUpperCase()}`}
+                      >
+                        {copiedFmt === fmt ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                        {fmt === "markdown" ? "MD" : fmt}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleExport(fmt, "download")}
+                        className="btn-ghost !h-7 !w-6 !px-0"
+                        aria-label={`Download ${fmt}`}
+                      >
+                        <Download className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
-          </section>
+            }
+          />
 
-          <section className="glass-card p-5 bento-enter" style={{ ["--stagger" as string]: 6 }}>
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <h3 className="text-[15px] m-0" style={{ fontWeight: 600 }}>
-                {t("bench.cases")} ({cases.length})
-              </h3>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setDatasetFilter("all")}
-                  className="glass-pill border-0 cursor-pointer text-xs"
-                  style={{
-                    background: datasetFilter === "all" ? "var(--accent-soft)" : "var(--chip-bg)",
-                    color: datasetFilter === "all" ? "var(--accent-ink)" : "var(--ink-muted)",
-                  }}
-                >
-                  All
-                </button>
-                {datasets.map((ds) => (
-                  <button
-                    key={ds.id}
-                    type="button"
-                    onClick={() => setDatasetFilter(ds.id)}
-                    className="glass-pill border-0 cursor-pointer text-xs mono-num"
-                    style={{
-                      background: datasetFilter === ds.id ? "var(--accent-soft)" : "var(--chip-bg)",
-                      color: datasetFilter === ds.id ? "var(--accent-ink)" : "var(--ink-muted)",
-                    }}
-                  >
-                    {ds.id}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr style={{ borderBottom: "1px solid var(--hairline)", color: "var(--ink-muted)" }}>
-                    <th className="py-2 pr-3 font-medium">Case</th>
-                    <th className="py-2 px-2 font-medium">Lang</th>
-                    <th className="py-2 px-2 font-medium">Outcome</th>
-                    <th className="py-2 px-2 font-medium">Verdict</th>
-                    <th className="py-2 px-2 font-medium">Score</th>
-                    <th className="py-2 pl-2 font-medium text-right">Time</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {cases.map((c) => {
-                    const ok = c.outcome === "TP" || c.outcome === "TN";
-                    return (
-                      <tr key={c.case_id} style={{ borderBottom: "1px solid var(--hairline)" }}>
-                        <td className="py-2.5 pr-3">
-                          <div className="mono-num" style={{ fontWeight: 500 }}>
-                            {c.case_id}
-                          </div>
-                          {c.rule_ids.length > 0 && (
-                            <div className="mono-num text-[10.5px] truncate max-w-[320px]" style={{ color: "var(--ink-quiet)" }}>
-                              {c.rule_ids.slice(0, 4).join(", ")}
-                            </div>
-                          )}
-                        </td>
-                        <td className="py-2.5 px-2 mono-num">{c.language}</td>
-                        <td className="py-2.5 px-2">
-                          <span
-                            className="glass-pill mono-num text-[11px]"
-                            style={{
-                              background: ok ? "var(--safe-bg)" : "var(--critical-bg)",
-                              color: ok ? "var(--safe)" : "var(--critical)",
-                            }}
-                          >
-                            {c.outcome}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-2">
-                          <VerdictBadge verdict={c.verdict} />
-                        </td>
-                        <td className="py-2.5 px-2 mono-num">
-                          {c.score === null ? "—" : c.score.toFixed(1)}
-                        </td>
-                        <td className="py-2.5 pl-2 mono-num text-right" style={{ color: "var(--ink-muted)" }}>
-                          {Math.round(c.duration_ms)} ms
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </section>
+          <BenchmarkBreakdown
+            datasets={datasets}
+            byDataset={latest?.by_dataset ?? {}}
+            metrics={metrics}
+            cases={filteredCases}
+            datasetFilter={datasetFilter}
+            onFilterDataset={setDatasetFilter}
+          />
         </>
       ) : (
-        <section className="glass-card p-8 text-center text-xs" style={{ color: "var(--ink-muted)" }}>
-          {t("bench.empty")}
-        </section>
+        <div
+          className="py-10 text-center space-y-2"
+          style={{ borderTop: "1px solid var(--border)", color: "var(--muted)", fontSize: "var(--text-body)" }}
+        >
+          <p className="m-0">{t("bench.empty")}</p>
+        </div>
       )}
     </div>
   );

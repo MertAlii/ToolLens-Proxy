@@ -1,168 +1,153 @@
 /* ==========================================================================
-   ToolLens v1.2 — Seline Light + Antigravity AMOLED Dark Design Tokens
-   Crisp 1px hairlines, zero noisy blur blobs, weights strictly 400, 500, 600.
+   ToolLens v1.3.0 — Precision Optical Security Instrument Tokens
    ========================================================================== */
 
 :root,
 [data-theme="light"] {
   color-scheme: light;
 
-  /* --- Seline Crisp Light Surfaces --- */
-  --bg-canvas: #fafafa;
-  --bg-sidebar: #fafafa;
-  --bg-panel: #ffffff;
-  --bg-subtle: #f4f4f6;
-  --bg-surface: #ffffff;
-  --bg-hover: #f0f0f3;
-  --bg-active-row: #efefef;
+  /* --- Core Surface & Ink Tokens (shared with Copilot widget contract) --- */
+  --bg: #fafafa;
+  --surface: #ffffff;
+  --subtle: #f2f2f4;
+  --border: #e6e6ea;
+  --border-strong: #d4d4dc;
+  --fg: #111113;
+  --muted: #6b6b76;
 
-  --border: rgba(0, 0, 0, 0.075);
-  --border-strong: rgba(0, 0, 0, 0.14);
-  --hairline: var(--border);
-  --hairline-strong: var(--border-strong);
+  /* --- Optical Blue Accent --- */
+  --accent: #0057ff;
+  --accent-hover: #0046d1;
+  --accent-soft: #eaf0ff;
+  --accent-border: #99bcff;
+  --accent-ink: #0046d1;
+  --accent-ring: rgba(0, 87, 255, 0.24);
 
-  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
-  --card-shadow-hover: 0 2px 6px rgba(0, 0, 0, 0.05);
-  --modal-shadow: 0 20px 56px -14px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(0, 0, 0, 0.08);
+  /* --- Opaque Severity Tokens --- */
+  --safe: #12805c;
+  --safe-bg: #e8f5ef;
+  --caution: #a15c00;
+  --caution-bg: #fbf1e1;
+  --high: #c2410c;
+  --high-bg: #fcede5;
+  --critical: #d1242f;
+  --critical-bg: #fcebec;
+  --info: #0057ff;
+  --info-bg: #eaf0ff;
 
-  /* --- Typography Ink (Light) --- */
-  --ink-strong: #111113;
-  --ink-primary: #111113;
-  --ink-secondary: #6b6b73;
-  --ink-muted: #9a9aa3;
-  --ink-quiet: #9a9aa3;
-
-  /* --- Accent & Semantic (Light) --- */
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
-  --accent-soft: rgba(37, 99, 235, 0.08);
-  --accent-border: rgba(37, 99, 235, 0.28);
-  --accent-ink: #1d4ed8;
-  --system-blue: var(--accent);
-  --system-blue-hover: var(--accent-hover);
-  --system-green: #16a34a;
-  --system-orange: #d97706;
-  --system-red: #dc2626;
-
-  --safe: #16a34a;
-  --safe-bg: rgba(22, 163, 74, 0.09);
-  --caution: #d97706;
-  --caution-bg: rgba(217, 119, 6, 0.10);
-  --high: #ea580c;
-  --high-bg: rgba(234, 88, 12, 0.10);
-  --critical: #dc2626;
-  --critical-bg: rgba(220, 38, 38, 0.09);
-  --info: #2563eb;
-  --info-bg: rgba(37, 99, 235, 0.08);
-
-  /* --- Controls & Proportion Bars --- */
-  --chip-bg: #f4f4f6;
-  --chip-hover: #eaecef;
-  --fill-primary: rgba(0, 0, 0, 0.055);
-  --bar-fill: rgba(37, 99, 235, 0.09);
-  --bar-fill-green: rgba(22, 163, 74, 0.10);
-  --bar-fill-amber: rgba(217, 119, 6, 0.10);
-  --tabs-track: #f1f1f4;
-  --tabs-pill: #ffffff;
-  --tabs-pill-shadow: 0 1px 2px rgba(0, 0, 0, 0.07), 0 0 0 1px rgba(0, 0, 0, 0.05);
-  --switch-off: rgba(0, 0, 0, 0.16);
-  --switch-on: #2563eb;
+  /* --- Controls & Layer Elevation --- */
   --input-bg: #ffffff;
-  --code-bg: #f5f5f7;
+  --code-bg: #f2f2f4;
+  --switch-off: #d1d1d8;
+  --switch-on: #0057ff;
   --backdrop: rgba(17, 17, 19, 0.34);
-  --keycap-bg: #ffffff;
-  --keycap-border: rgba(0, 0, 0, 0.11);
-
+  --card-shadow: none;
+  --popover-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.18), 0 0 0 1px var(--border);
+  --modal-shadow: 0 24px 64px -16px rgba(0, 0, 0, 0.28), 0 0 0 1px var(--border);
   --mono-icon-filter: none;
 
-  /* --- Fonts & Radii --- */
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif;
+  /* --- Typography & Scale --- */
+  --ui-scale: 1;
+  --font-sans: "Instrument Sans", "Instrument Sans Fallback", -apple-system, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --radius-card: 12px;
-  --radius-control: 9px;
-  --radius-pill: 9999px;
+  --text-caption: 0.846rem;  /* 11px @ 1.0 */
+  --text-meta: 0.923rem;     /* 12px @ 1.0 */
+  --text-body: 1rem;         /* 13px @ 1.0 */
+  --text-title: 1.154rem;    /* 15px @ 1.0 */
+  --text-page: 1.692rem;     /* 22px @ 1.0 */
+  --text-readout: 2.462rem;  /* 32px @ 1.0 */
+  --text-verdict: 4.308rem;  /* 56px @ 1.0 */
 
-  /* --- Emil Kowalski / Apple Precision Motion Curves --- */
-  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
-  --ease-spring-snappy: cubic-bezier(0.32, 0.72, 0, 1);
-  --ease-enter: var(--ease-out-expo);
-  --ease-spring: var(--ease-spring-snappy);
-  --dur-press: 140ms;
-  --dur-exit: 150ms;
-  --dur-enter: 220ms;
-  --dur-stagger: 0ms;
+  /* --- Radius Hierarchy --- */
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 10px;
+  --r-xl: 14px;
+  --r-full: 999px;
+
+  /* --- Motion Curves --- */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-press: 120ms;
+  --dur-exit: 140ms;
+  --dur-enter: 200ms;
+
+  /* --- Backward-Compatible Aliases (removed in Wave 3) --- */
+  --bg-canvas: var(--bg);
+  --bg-sidebar: var(--bg);
+  --bg-panel: var(--surface);
+  --bg-surface: var(--surface);
+  --bg-subtle: var(--subtle);
+  --bg-hover: var(--subtle);
+  --bg-active-row: var(--subtle);
+  --ink-strong: var(--fg);
+  --ink-primary: var(--fg);
+  --ink-secondary: var(--muted);
+  --ink-muted: var(--muted);
+  --ink-quiet: var(--muted);
+  --hairline: var(--border);
+  --hairline-strong: var(--border-strong);
+  --system-blue: var(--accent);
+  --system-blue-hover: var(--accent-hover);
+  --system-green: var(--safe);
+  --system-orange: var(--caution);
+  --system-red: var(--critical);
+  --chip-bg: var(--subtle);
+  --chip-hover: var(--border);
+  --tabs-track: var(--subtle);
+  --tabs-pill: var(--surface);
+  --tabs-pill-shadow: none;
+  --keycap-bg: var(--surface);
+  --keycap-border: var(--border);
+  --radius-card: var(--r-lg);
+  --radius-control: var(--r-md);
+  --radius-pill: var(--r-full);
+  --ease-enter: var(--ease-out);
+  --ease-spring: var(--ease-drawer);
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
 
-  /* --- Antigravity AMOLED Pitch Black Surfaces --- */
-  --bg-canvas: #000000;
-  --bg-sidebar: #0a0a0c;
-  --bg-panel: #111114;
-  --bg-subtle: #18181c;
-  --bg-surface: rgba(255, 255, 255, 0.06);
-  --bg-hover: #1e1e24;
-  --bg-active-row: #18181c;
+  /* --- True AMOLED Dark Surfaces --- */
+  --bg: #000000;
+  --surface: #0e0e11;
+  --subtle: #17171b;
+  --border: #1f1f25;
+  --border-strong: #2d2d36;
+  --fg: #f2f2f4;
+  --muted: #8e8e98;
 
-  --border: rgba(255, 255, 255, 0.085);
-  --border-strong: rgba(255, 255, 255, 0.15);
-  --hairline: var(--border);
-  --hairline-strong: var(--border-strong);
+  /* --- Optical Blue Accent (Dark) --- */
+  --accent: #3d8bff;
+  --accent-hover: #60a1ff;
+  --accent-soft: #10203a;
+  --accent-border: #254f94;
+  --accent-ink: #60a1ff;
+  --accent-ring: rgba(61, 139, 255, 0.24);
 
-  --card-shadow: none;
-  --card-shadow-hover: 0 2px 10px rgba(0, 0, 0, 0.45);
-  --modal-shadow: 0 24px 64px -12px rgba(0, 0, 0, 0.90), 0 0 0 1px rgba(255, 255, 255, 0.10);
+  /* --- Opaque Severity Tokens (AMOLED) --- */
+  --safe: #34c77b;
+  --safe-bg: #0b2017;
+  --caution: #f5a524;
+  --caution-bg: #261a06;
+  --high: #ff7a45;
+  --high-bg: #2a130a;
+  --critical: #ff5257;
+  --critical-bg: #2b0d0f;
+  --info: #3d8bff;
+  --info-bg: #10203a;
 
-  /* --- Typography Ink (AMOLED Dark) --- */
-  --ink-strong: #f5f5f7;
-  --ink-primary: #f5f5f7;
-  --ink-secondary: #9a9aa3;
-  --ink-muted: #6e6e77;
-  --ink-quiet: #6e6e77;
-
-  /* --- Accent & Semantic (Dark) --- */
-  --accent: #3b82f6;
-  --accent-hover: #60a5fa;
-  --accent-soft: rgba(37, 99, 235, 0.14);
-  --accent-border: rgba(59, 130, 246, 0.36);
-  --accent-ink: #60a5fa;
-  --system-blue: var(--accent);
-  --system-blue-hover: var(--accent-hover);
-  --system-green: #22c55e;
-  --system-orange: #f59e0b;
-  --system-red: #ef4444;
-
-  --safe: #22c55e;
-  --safe-bg: rgba(34, 197, 94, 0.12);
-  --caution: #f59e0b;
-  --caution-bg: rgba(245, 158, 11, 0.13);
-  --high: #f97316;
-  --high-bg: rgba(249, 115, 22, 0.14);
-  --critical: #ef4444;
-  --critical-bg: rgba(239, 68, 68, 0.13);
-  --info: #3b82f6;
-  --info-bg: rgba(59, 130, 246, 0.14);
-
-  /* --- Controls & Proportion Bars --- */
-  --chip-bg: #18181c;
-  --chip-hover: #222228;
-  --fill-primary: rgba(255, 255, 255, 0.07);
-  --bar-fill: rgba(59, 130, 246, 0.12);
-  --bar-fill-green: rgba(34, 197, 94, 0.11);
-  --bar-fill-amber: rgba(245, 158, 11, 0.12);
-  --tabs-track: #141418;
-  --tabs-pill: #23232a;
-  --tabs-pill-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.08);
-  --switch-off: rgba(255, 255, 255, 0.16);
-  --switch-on: #3b82f6;
-  --input-bg: #0c0c0f;
-  --code-bg: #0a0a0d;
+  /* --- Controls & Layer Elevation --- */
+  --input-bg: #000000;
+  --code-bg: #000000;
+  --switch-off: #2c2c34;
+  --switch-on: #3d8bff;
   --backdrop: rgba(0, 0, 0, 0.72);
-  --keycap-bg: #18181c;
-  --keycap-border: rgba(255, 255, 255, 0.11);
-
+  --card-shadow: none;
+  --popover-shadow: 0 0 0 1px var(--border-strong);
+  --modal-shadow: 0 0 0 1px var(--border-strong);
   --mono-icon-filter: invert(1) brightness(1.15);
 }

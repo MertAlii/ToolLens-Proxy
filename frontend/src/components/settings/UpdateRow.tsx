@@ -3,8 +3,9 @@ import { Download, Loader2, RefreshCw } from "lucide-react";
 import { api } from "../../lib/api";
 import { useApp } from "../../lib/theme";
 import type { UpdateStatus } from "../../lib/types";
+import { StatusDot, type StatusTone } from "../ui/Primitives";
 
-const FALLBACK_VERSION = "1.2.2";
+const FALLBACK_VERSION = "1.3.0";
 
 export function UpdateRow() {
   const { t } = useApp();
@@ -47,52 +48,33 @@ export function UpdateRow() {
 
   const versionText = `v${status?.current_version || FALLBACK_VERSION}`;
 
-  const pill = (() => {
+  const statusInfo: { text: string; tone: StatusTone } | null = (() => {
     if (!status) return null;
     if (status.update_available && status.latest_version) {
-      return {
-        text: `v${status.latest_version} ${t("settings.updateAvailable")}`,
-        bg: "var(--accent-soft)",
-        color: "var(--accent-ink)",
-      };
+      return { text: `v${status.latest_version} ${t("settings.updateAvailable")}`, tone: "accent" };
     }
-    if (status.status === "no_release") {
-      return { text: t("settings.noRelease"), bg: "var(--chip-bg)", color: "var(--ink-secondary)" };
-    }
-    if (status.status === "error") {
-      return { text: status.error || t("common.error"), bg: "var(--critical-bg)", color: "var(--critical)" };
-    }
-    return { text: t("settings.upToDate"), bg: "var(--safe-bg)", color: "var(--safe)" };
+    if (status.status === "no_release") return { text: t("settings.noRelease"), tone: "neutral" };
+    if (status.status === "error") return { text: status.error || t("common.error"), tone: "critical" };
+    return { text: t("settings.upToDate"), tone: "safe" };
   })();
 
   return (
-    <div
-      className="setting-row flex-wrap"
-      style={{ borderTop: "1px solid var(--border)" }}
-      data-testid="settings-update-row"
-    >
-      <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[13px]" style={{ fontWeight: 500, color: "var(--ink-strong)" }}>
+    <div className="setting-row flex-wrap" data-testid="settings-update-row">
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
             {t("settings.updates")}
           </span>
-          <span
-            className="glass-pill mono-num text-[11px]"
-            style={{ background: "var(--bg-subtle)", color: "var(--ink-secondary)" }}
-          >
+          <span style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-meta)", color: "var(--muted)" }}>
             {versionText}
           </span>
-          {pill && (
-            <span
-              className="glass-pill text-[11px] max-w-[220px] truncate"
-              style={{ background: pill.bg, color: pill.color }}
-              data-testid="settings-update-pill"
-            >
-              {pill.text}
+          {statusInfo && (
+            <span data-testid="settings-update-pill">
+              <StatusDot tone={statusInfo.tone} label={statusInfo.text} />
             </span>
           )}
         </div>
-        <div className="text-xs" style={{ color: "var(--ink-secondary)" }}>
+        <div style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
           {notice || t("settings.updatesSub")}
         </div>
       </div>
@@ -103,22 +85,24 @@ export function UpdateRow() {
             type="button"
             disabled={applying}
             onClick={() => void handleApply()}
-            className="btn-primary !h-8 !px-3 !text-xs"
+            className="btn-primary !h-8 !px-3"
+            style={{ fontSize: "var(--text-meta)" }}
             data-testid="settings-update-apply-btn"
           >
             {applying ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
-            {applying ? t("settings.updating") : t("settings.updateApply")}
+            <span>{applying ? t("settings.updating") : t("settings.updateApply")}</span>
           </button>
         )}
         <button
           type="button"
           disabled={checking}
           onClick={() => void handleCheck()}
-          className="btn-secondary !h-8 !px-3 !text-xs"
+          className="btn-secondary !h-8 !px-3"
+          style={{ fontSize: "var(--text-meta)" }}
           data-testid="settings-update-check-btn"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${checking ? "animate-spin" : ""}`} />
-          {checking ? t("settings.checkingUpdates") : t("settings.checkUpdates")}
+          <span>{checking ? t("settings.checkingUpdates") : t("settings.checkUpdates")}</span>
         </button>
       </div>
     </div>
