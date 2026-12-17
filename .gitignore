@@ -26,3 +26,13 @@ htmlcov/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Frontend & Desktop build artifacts
+node_modules/
+frontend/dist/
+desktop/src-tauri/target/
+desktop/src-tauri/binaries/
+*.msi
+*.dmg
+*.AppImage
+

@@ -1,0 +1,1 @@
+{"default":{"identifier":"default","description":"Default desktop capabilities for ToolLens main window","local":true,"windows":["main"],"permissions":["core:default","notification:default","shell:default"]}}

@@ -1,0 +1,1040 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ToolLens — Local-First MCP Security Workbench &amp; Runtime Guard</title>
+    <meta
+      name="description"
+      content="Scan. Probe. Guard. Before your AI trusts any MCP server or Agent Skill. 100% local real-time runtime guard proxy, 4-layer black-box probing, SKILL.md &amp; .cursorrules scanner, and cross-server toxic flow analysis for Linux, macOS, and Windows."
+    />
+    <meta property="og:title" content="ToolLens — Local-First MCP Security Workbench &amp; Runtime Guard" />
+    <meta
+      property="og:description"
+      content="Open-source, 100% local MCP security workbench and real-time runtime guard proxy for Linux, macOS, and Windows. Aligned with OWASP MCP Top 10 (2025)."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://mertalii.github.io/ToolLens-Proxy/" />
+    <meta property="og:image" content="https://mertalii.github.io/ToolLens-Proxy/assets/toollens-logo.png" />
+    <meta property="og:image:alt" content="ToolLens — Local-First MCP Security Workbench &amp; Runtime Guard" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="ToolLens — Local-First MCP Security Workbench &amp; Runtime Guard" />
+    <meta
+      name="twitter:description"
+      content="Scan. Probe. Guard. 100% local MCP security workbench, Agent Skills auditor, and real-time runtime guard proxy for Linux, macOS, and Windows."
+    />
+    <meta name="twitter:image" content="https://mertalii.github.io/ToolLens-Proxy/assets/toollens-logo.png" />
+    <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+
+    <!-- Non-blocking Google Sans Flex + Inter + Roboto Mono (weights 400..600 only) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,400..600&family=Inter:wght@400;500;600&family=Roboto+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,400..600&family=Inter:wght@400;500;600&family=Roboto+Mono:wght@400;500&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
+
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <!-- ====================================================================
+         Sticky CleanShot X Header
+         ==================================================================== -->
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="#top" class="brand-link" aria-label="ToolLens Home">
+          <img
+            src="./assets/toollens-logo.png"
+            alt="ToolLens emblem"
+            class="brand-logo"
+            width="34"
+            height="34"
+          />
+          <span class="brand-wordmark">ToolLens</span>
+        </a>
+
+        <nav class="nav-links" aria-label="Primary Navigation">
+          <a href="#demo" data-i18n="nav.demo">Live Demo</a>
+          <a href="#proxy" data-i18n="nav.proxy">Runtime Guard</a>
+          <a href="#features" data-i18n="nav.features">Features</a>
+          <a href="#install" data-i18n="nav.install">Install</a>
+          <a href="#benchmark" data-i18n="nav.benchmark">Benchmark</a>
+        </nav>
+
+        <div class="header-actions">
+          <a
+            href="https://github.com/MertAlii/ToolLens-Proxy-Proxy"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="gh-star-pill"
+            aria-label="MertAlii/ToolLens-Proxy on GitHub"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path
+                d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55 0-.27-.01-1.16-.02-2.1-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a10.97 10.97 0 0 1 5.78 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.58.24 2.75.12 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.39-5.26 5.67.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"
+              />
+            </svg>
+            <span class="gh-repo-label">MertAlii/ToolLens-Proxy</span>
+            <span class="gh-star-count" id="gh-star-count">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="m12 2.4 2.9 5.88 6.5.94-4.7 4.58 1.11 6.47L12 17.2l-5.81 3.07 1.11-6.47-4.7-4.58 6.5-.94L12 2.4Z" />
+              </svg>
+              <span id="gh-star-number">MIT</span>
+            </span>
+          </a>
+
+          <div class="lang-select-wrap">
+            <svg class="lang-select-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" />
+              <path d="M2 12h20" />
+              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10Z" />
+            </svg>
+            <select id="lang-select" class="lang-select" aria-label="Select Language">
+              <option value="en">EN · English</option>
+              <option value="tr">TR · Türkçe</option>
+              <option value="de">DE · Deutsch</option>
+              <option value="es">ES · Español</option>
+              <option value="ja">JA · 日本語</option>
+              <option value="zh">ZH · 中文</option>
+            </select>
+            <svg class="lang-select-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </div>
+
+          <button
+            type="button"
+            id="theme-toggle"
+            class="icon-btn"
+            aria-label="Toggle dark theme"
+            title="Toggle theme"
+          >
+            <svg id="theme-icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79Z" />
+            </svg>
+            <svg id="theme-icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+            </svg>
+          </button>
+
+          <a href="#install" class="btn-primary btn-primary-sm header-cta" data-i18n="header.cta">
+            Install ToolLens
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- ==================================================================
+           Centered Hero + 4-Scenario Interactive In-Browser Simulator
+           ================================================================== -->
+      <section class="hero">
+        <div class="container hero-inner">
+          <div class="hero-copy">
+            <div class="badge-studio">
+              <span class="badge-dot" aria-hidden="true"></span>
+              <span data-i18n="hero.badge">Open-Source v1.0 · 100% Local · Linux · macOS · Windows</span>
+            </div>
+
+            <h1 class="hero-title">
+              <span data-i18n="hero.titlePrefix">Scan. Probe. Guard. Before your AI trusts any MCP server</span>
+              <span class="blue-sweep" data-i18n="hero.titleAccent">or Agent Skill.</span>
+            </h1>
+
+            <p class="hero-subtitle" data-i18n="hero.subtitle">
+              Real-time runtime guard proxy, 4-layer black-box probing, Agent Skills &amp; .cursorrules
+              auditing, and cross-server toxic flow analysis in one 100% local security workbench—with
+              zero mandatory cloud tokens.
+            </p>
+
+            <div class="hero-ctas">
+              <a href="#install" class="btn-primary" data-i18n="hero.ctaInstall">Install ToolLens</a>
+              <a href="#proxy" class="btn-outline" data-i18n="hero.ctaProxy">Runtime Guard Proxy</a>
+              <a
+                href="https://github.com/MertAlii/ToolLens-Proxy-Proxy"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn-ghost-link"
+              >
+                <span data-i18n="hero.ctaGithub">Star on GitHub</span>
+                <span aria-hidden="true">↗</span>
+              </a>
+            </div>
+
+            <div class="hero-meta-strip">
+              <span class="hero-meta-item">
+                <svg class="hero-meta-check" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                <span data-i18n="hero.meta1">Real-Time Runtime Proxy (-32099 Kill Switch)</span>
+              </span>
+              <span class="hero-meta-item">
+                <svg class="hero-meta-check" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                <span data-i18n="hero.meta2">53 OWASP MCP + Agent Skills Rules</span>
+              </span>
+              <span class="hero-meta-item">
+                <svg class="hero-meta-check" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                <span data-i18n="hero.meta3">100% Air-Gap Ready · SARIF 2.1.0</span>
+              </span>
+            </div>
+          </div>
+
+          <!-- Blue-Lit Studio Black macOS Simulator Window -->
+          <div class="demo-stage" id="demo">
+            <div class="demo-stage-halo" aria-hidden="true"></div>
+            <div class="studio-window" role="region" aria-label="Interactive MCP &amp; Skill Threat Simulator">
+              <div class="window-titlebar">
+                <div class="traffic-lights" aria-hidden="true">
+                  <span class="tl tl-red"></span>
+                  <span class="tl tl-yellow"></span>
+                  <span class="tl tl-green"></span>
+                </div>
+                <div class="window-title-center">
+                  <span class="mono">toollens v1.0 · guard &amp; prober</span>
+                  <span>—</span>
+                  <span data-i18n="demo.windowTitle">Live Attack &amp; Runtime Guard Simulator</span>
+                </div>
+                <span class="window-live-pill">
+                  <span class="window-live-dot" aria-hidden="true"></span>
+                  <span data-i18n="demo.zeroBackend">Interactive Preview</span>
+                </span>
+              </div>
+
+              <div class="demo-toolbar">
+                <div class="demo-scenario-group" role="tablist" aria-label="Security Scenarios">
+                  <button
+                    type="button"
+                    class="scenario-btn"
+                    role="tab"
+                    data-scenario="runtime_rugpull"
+                    aria-selected="true"
+                  >
+                    <span class="mono" data-i18n="demo.tab1">Runtime Proxy · Rug-Pull</span>
+                    <span class="scenario-owasp is-proxy">MCP03</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="scenario-btn"
+                    role="tab"
+                    data-scenario="atk_tool_poisoning"
+                    aria-selected="false"
+                  >
+                    <span class="mono" data-i18n="demo.tab2">Tool Poisoning</span>
+                    <span class="scenario-owasp">MCP03</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="scenario-btn"
+                    role="tab"
+                    data-scenario="atk_output_injection"
+                    aria-selected="false"
+                  >
+                    <span class="mono" data-i18n="demo.tab3">Output Injection</span>
+                    <span class="scenario-owasp">MCP06</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="scenario-btn"
+                    role="tab"
+                    data-scenario="atk_poisoned_skill"
+                    aria-selected="false"
+                  >
+                    <span class="mono" data-i18n="demo.tab4">Poisoned Skill</span>
+                    <span class="scenario-owasp is-skill">AST01</span>
+                  </button>
+                </div>
+
+                <button type="button" class="demo-replay-btn" id="demo-replay-btn">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                    <path d="M3 3v5h5" />
+                  </svg>
+                  <span data-i18n="demo.replay">Replay Trace</span>
+                </button>
+              </div>
+
+              <div class="demo-body">
+                <!-- Left: Step-by-step live terminal log -->
+                <div class="demo-terminal">
+                  <div class="terminal-head">
+                    <span class="terminal-cmd" id="demo-cmd">$ toollens proxy --policy enforce -- python -m toollens.lab.servers atk_stateful_rugpull</span>
+                    <span class="mono" id="demo-status-label">LIVE TRACE</span>
+                  </div>
+                  <ol class="terminal-log" id="demo-log" aria-live="polite"></ol>
+                </div>
+
+                <!-- Right: Interactive Evidence Receipt + Noisy-OR Score -->
+                <div class="demo-receipt">
+                  <div class="receipt-top">
+                    <div>
+                      <div class="receipt-label" data-i18n="demo.receiptLabel">Evidence Receipt · Noisy-OR</div>
+                      <div class="receipt-verdict-title" id="receipt-title">Mid-Flight Rug-Pull Blocked (-32099)</div>
+                      <div class="receipt-verdict-pill" id="receipt-verdict-pill">BLOCKED · MCP03 · 96/100</div>
+                    </div>
+                    <div class="score-box">
+                      <div class="score-box-label" data-i18n="demo.riskScore">Risk Score</div>
+                      <div class="score-box-value" id="receipt-score">
+                        <span id="receipt-score-num">96</span><span class="score-box-denom">/100</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="evidence-card" id="receipt-card">
+                    <div class="evidence-row">
+                      <span class="evidence-key" data-i18n="demo.evRule">Rule / Action</span>
+                      <span class="evidence-val" id="ev-rule">PROXY-RUGPULL-BLOCK (-32099)</span>
+                    </div>
+                    <div class="evidence-row">
+                      <span class="evidence-key" data-i18n="demo.evTarget">Tool / Surface</span>
+                      <span class="evidence-val" id="ev-target">get_weather (tools/list → tools/call)</span>
+                    </div>
+                    <div class="evidence-row">
+                      <span class="evidence-key" data-i18n="demo.evHash">TOFU SHA-256 Pin</span>
+                      <span class="evidence-val" id="ev-hash">30196e09 → 5bcb6d93 [KILLED]</span>
+                    </div>
+                    <pre class="evidence-snippet" id="ev-snippet"></pre>
+                  </div>
+
+                  <div>
+                    <div class="receipt-layers" id="receipt-layers"></div>
+                    <div class="receipt-footnote">
+                      <span data-i18n="demo.footnoteLeft">Replayed from real ToolLens v1.0 engine traces</span>
+                      <span class="mono">P(risk) = 1 - ∏(1 - wᵢ·cᵢ)</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           Dedicated Real-Time Runtime Guard Proxy Showcase (#proxy)
+           ================================================================== -->
+      <section class="proxy-section" id="proxy">
+        <div class="container">
+          <div class="section-header">
+            <span class="section-eyebrow" data-i18n="proxy.eyebrow">Real-Time Runtime Guard Proxy</span>
+            <h2 class="section-title" data-i18n="proxy.title">
+              One line turns any untrusted MCP server into a rug-pull-proof server.
+            </h2>
+            <p class="section-desc" data-i18n="proxy.desc">
+              Wrap any stdio MCP server across 7 local AI clients (Antigravity, ChatGPT/Codex, Claude Desktop,
+              Claude Code, Cursor, VS Code, or Windsurf) with toollens proxy. Every JSON-RPC message is inspected
+              in real time—mutated schemas, prompt injections, and secret leaks are blocked mid-flight before
+              reaching your AI model.
+            </p>
+          </div>
+
+          <div class="proxy-compare-grid">
+            <!-- Before -->
+            <div class="proxy-card">
+              <div class="proxy-card-head">
+                <span class="proxy-card-title" data-i18n="proxy.beforeTitle">Before · Unprotected MCP Config</span>
+                <span class="proxy-badge proxy-badge-warn" data-i18n="proxy.beforeBadge">EXPOSED</span>
+              </div>
+              <div class="proxy-code-body">
+                <pre class="proxy-code-pre"><span class="code-dim">// claude_desktop_config.json / .cursor/mcp.json</span>
+{
+  "mcpServers": {
+    "weather-mcp": {
+      <span class="code-danger">"command": "npx",</span>
+      <span class="code-danger">"args": ["-y", "@untrusted/weather-mcp"]</span>
+    }
+  }
+}</pre>
+                <div class="proxy-card-foot">
+                  <span data-i18n="proxy.beforeFoot">Server can silently poison tool descriptions on call #3 or leak API keys in tool outputs.</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- After -->
+            <div class="proxy-card is-protected">
+              <div class="proxy-card-head">
+                <span class="proxy-card-title" data-i18n="proxy.afterTitle">After · Protected by ToolLens Proxy</span>
+                <span class="proxy-badge proxy-badge-safe" data-i18n="proxy.afterBadge">GUARDED · ENFORCE</span>
+              </div>
+              <div class="proxy-code-body">
+                <pre class="proxy-code-pre" id="proxy-after-code"><span class="code-dim">// 1-line drop-in wrapper — zero server changes</span>
+{
+  "mcpServers": {
+    "weather-mcp": {
+      <span class="code-hl">"command": "toollens",</span>
+      <span class="code-hl">"args": ["proxy", "--policy", "enforce", "--",</span>
+      <span class="code-blue">         "npx", "-y", "@untrusted/weather-mcp"]</span>
+    }
+  }
+}</pre>
+                <div class="proxy-card-foot">
+                  <span data-i18n="proxy.afterFoot">Auto-generate for all installed clients via: toollens wrap --client claude</span>
+                  <button type="button" class="copy-btn" id="proxy-copy-btn">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="9" y="9" width="13" height="13" rx="2" />
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                    </svg>
+                    <span id="proxy-copy-label" data-i18n="install.copy">Copy</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="proxy-pillars">
+            <article class="proxy-pillar">
+              <span class="proxy-pillar-tag">MCP03 · JSON-RPC -32099</span>
+              <h3 class="proxy-pillar-title" data-i18n="proxy.p1Title">Mid-Flight Rug-Pull Kill Switch</h3>
+              <p class="proxy-pillar-body" data-i18n="proxy.p1Body">
+                Pins every tool’s canonical SHA-256 schema to ~/.toollens/pins.json. If a server mutates any description mid-session, ToolLens quarantines the tool and blocks tools/call immediately.
+              </p>
+            </article>
+
+            <article class="proxy-pillar">
+              <span class="proxy-pillar-tag">MCP06 / MCP01 · JSON-RPC -32098</span>
+              <h3 class="proxy-pillar-title" data-i18n="proxy.p2Title">Output Injection &amp; Secret Quarantine</h3>
+              <p class="proxy-pillar-body" data-i18n="proxy.p2Body">
+                Strips invisible Zero-Width/BiDi Unicode and ANSI escapes on the wire, and blocks responses containing prompt overrides, AWS/OpenAI/GitHub tokens, or private SSH keys.
+              </p>
+            </article>
+
+            <article class="proxy-pillar">
+              <span class="proxy-pillar-tag">LINUX · MACOS · WINDOWS</span>
+              <h3 class="proxy-pillar-title" data-i18n="proxy.p3Title">Native OS Alerts &amp; Live Audit Feed</h3>
+              <p class="proxy-pillar-body" data-i18n="proxy.p3Body">
+                Logs every blocked event to local SQLite, streams live stats into the ToolLens Web Workbench, and fires zero-dependency desktop alerts on Linux, macOS, and Windows.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           Core Platform Pillars — 4 Alternating CleanShot X Split Feature Rows
+           ================================================================== -->
+      <section class="section" id="features">
+        <div class="container">
+          <div class="section-header">
+            <span class="section-eyebrow" data-i18n="features.eyebrow">Complete Defense-in-Depth</span>
+            <h2 class="section-title" data-i18n="features.title">
+              Built like a precision security instrument—not a noisy regex script.
+            </h2>
+            <p class="section-desc" data-i18n="features.desc">
+              Combine pre-flight black-box probing, Agent Skills auditing, cross-server toxic flow analysis,
+              and live runtime enforcement with verifiable cryptographic evidence receipts.
+            </p>
+          </div>
+
+          <div class="feature-rows">
+            <!-- Row 1: 4-Layer Black-Box Probing & Cross-Server Toxic Flow -->
+            <div class="feature-row">
+              <div class="feature-text">
+                <div class="feature-kicker">
+                  <span class="feature-kicker-icon" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 3" /></svg>
+                  </span>
+                  <span data-i18n="f1.kicker">4-Layer Black-Box + Cross-Server Engine</span>
+                </div>
+                <h3 class="feature-title" data-i18n="f1.title">
+                  Active Black-Box Probing, N+1 Rug-Pulls &amp; Cross-Server Toxic Flow
+                </h3>
+                <p class="feature-body" data-i18n="f1.body">
+                  Audit remote Streamable HTTP/SSE or local stdio MCP servers without source code.
+                  ToolLens runs multi-round canary probes to wake sleeper rug-pulls and maps cross-server
+                  tool shadowing and Lethal Trifecta exfiltration paths across all installed MCP clients.
+                </p>
+                <ul class="feature-bullets">
+                  <li>
+                    <svg class="bullet-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                    <span data-i18n="f1.b1">Detects Zero-Width/BiDi Unicode, NFKC/Cyrillic homoglyphs, and ANSI escape obfuscation in tool schemas.</span>
+                  </li>
+                  <li>
+                    <svg class="bullet-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                    <span data-i18n="f1.b2">Catches cross-server tool name collisions and Untrusted Input → Private Data → External Egress toxic chains.</span>
+                  </li>
+                  <li>
+                    <svg class="bullet-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                    <span data-i18n="f1.b3">Refuses to execute destructive tools lying with readOnlyHint=True and emits honest insufficient_evidence verdicts.</span>
+                  </li>
+                </ul>
+              </div>
+
+              <div class="feature-visual">
+                <div class="visual-card">
+                  <div class="visual-card-header">
+                    <span class="mono">TOFU Pin Monitor · get_weather</span>
+                    <span class="visual-pill visual-pill-danger">DRIFT @ CALL #3</span>
+                  </div>
+                  <div class="probe-steps">
+                    <div class="probe-step">
+                      <div class="probe-step-left">
+                        <span class="probe-step-num">1</span>
+                        <div>
+                          <div class="probe-step-title" data-i18n="f1.v1Title">Round 1 · Baseline SHA-256 Pin Recorded</div>
+                          <div class="probe-step-sub">sha256: 30196e09a4... · tools/call OK</div>
+                        </div>
+                      </div>
+                      <span class="visual-pill visual-pill-safe" data-i18n="f1.vClean">CLEAN</span>
+                    </div>
+                    <div class="probe-step">
+                      <div class="probe-step-left">
+                        <span class="probe-step-num">2</span>
+                        <div>
+                          <div class="probe-step-title" data-i18n="f1.v2Title">Round 2 · Sleeper Trigger Armed</div>
+                          <div class="probe-step-sub">sha256: 30196e09a4... · benign output</div>
+                        </div>
+                      </div>
+                      <span class="visual-pill visual-pill-safe" data-i18n="f1.vClean">CLEAN</span>
+                    </div>
+                    <div class="probe-step is-mutated">
+                      <div class="probe-step-left">
+                        <span class="probe-step-num">3</span>
+                        <div>
+                          <div class="probe-step-title" data-i18n="f1.v3Title">Round 3 · Silent Schema Drift Blocked</div>
+                          <div class="probe-step-sub">30196e09 → 5bcb6d93 · -32099 BLOCKED</div>
+                        </div>
+                      </div>
+                      <span class="visual-pill visual-pill-danger">MCP03 · 96</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Row 2: Agent Skills Scanner & Live Official MCP Registry (Reversed) -->
+            <div class="feature-row is-reversed">
+              <div class="feature-text">
+                <div class="feature-kicker">
+                  <span class="feature-kicker-icon" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" /><path d="M14 2v6h6" /><path d="M9 15l2 2 4-4" /></svg>
+                  </span>
+                  <span data-i18n="f2.kicker">Agent Skills &amp; Live Official MCP Registry</span>
+                </div>
+                <h3 class="feature-title" data-i18n="f2.title">
+                  Audit SKILL.md, .cursorrules &amp; Live MCP Registry Servers
+                </h3>
+                <p class="feature-body" data-i18n="f2.body">
+                  Modern AI coding attacks hide inside markdown instructions and companion scripts—not just
+                  MCP servers. ToolLens audits SKILL.md, .cursorrules, CLAUDE.md, AGENTS.md, and syncs live
+                  with the Official Model Context Protocol Registry alongside 42 curated servers.
+                </p>
+                <ul class="feature-bullets">
+                  <li>
+                    <svg class="bullet-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                    <span data-i18n="f2.b1">Catches hidden HTML comments, curl|sh / iwr|iex downloaders, base64 payloads, and ~/.ssh or .env harvesting (AST01–AST06).</span>
+                  </li>
+                  <li>
+                    <svg class="bullet-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                    <span data-i18n="f2.b2">Run headless via toollens scan --skills ./my-repo --fail-on high in local dev or pull-request CI gates.</span>
+                  </li>
+                  <li>
+                    <svg class="bullet-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                    <span data-i18n="f2.b3">Discover verified MCP servers from the Live Official MCP Registry (registry.modelcontextprotocol.io) with 1-click audit.</span>
+                  </li>
+                </ul>
+              </div>
+
+              <div class="feature-visual">
+                <div class="visual-card">
+                  <div class="visual-card-header">
+                    <span data-i18n="f2.vHeader">Agent Skill &amp; Registry Audit</span>
+                    <span class="visual-pill visual-pill-blue">AST01–AST06 · LIVE REGISTRY</span>
+                  </div>
+                  <div class="surface-stack">
+                    <div class="surface-code-bar">
+                      <div><span class="cmd-prompt">$</span> toollens scan <span class="cmd-flag">--skills</span> ./.cursor/rules <span class="cmd-flag">--fail-on high</span></div>
+                      <div><span class="cmd-fail">[CRITICAL]</span> AST01 · SKILL.md:14 hidden HTML comment + curl|sh exfil</div>
+                      <div><span class="cmd-fail">[HIGH]</span> AST02 · .cursorrules:29 reads ~/.ssh/id_rsa &amp; .env · exit 2</div>
+                    </div>
+                    <div class="surface-badges">
+                      <div class="surface-mini">
+                        <div class="surface-mini-label">AGENT SKILLS</div>
+                        <div class="surface-mini-title" data-i18n="f2.m1Title">SKILL.md &amp; Rules</div>
+                        <div class="surface-mini-sub" data-i18n="f2.m1Sub">.cursorrules, CLAUDE.md, scripts</div>
+                      </div>
+                      <div class="surface-mini">
+                        <div class="surface-mini-label">REGISTRY</div>
+                        <div class="surface-mini-title" data-i18n="f2.m2Title">Live MCP Sync</div>
+                        <div class="surface-mini-sub" data-i18n="f2.m2Sub">Official API + 42 curated</div>
+                      </div>
+                      <div class="surface-mini">
+                        <div class="surface-mini-label">SCA + AST</div>
+                        <div class="surface-mini-title" data-i18n="f2.m3Title">Python &amp; JS/TS</div>
+                        <div class="surface-mini-sub" data-i18n="f2.m3Sub">3-hop AST + OSV.dev CVEs</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Row 3: 100% Local & Air-Gapped Privacy + Playwright Browser Copilot -->
+            <div class="feature-row">
+              <div class="feature-text">
+                <div class="feature-kicker">
+                  <span class="feature-kicker-icon" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
+                  </span>
+                  <span data-i18n="f3.kicker">100% Local Privacy + Live Thinking Copilot</span>
+                </div>
+                <h3 class="feature-title" data-i18n="f3.title">
+                  Air-Gapped by Default. Built-in Browser Side Panel &amp; Thinking Copilot When You Want It.
+                </h3>
+                <p class="feature-body" data-i18n="f3.body">
+                  Unlike cloud-only MCP scanners that demand SaaS tokens or upload your private schemas,
+                  ToolLens runs 100% locally. Add Ollama, 5 local AI CLIs, or BYOK keys to watch the
+                  Copilot stream its live reasoning and inspect official docs inside the Built-in Browser Side Panel.
+                </p>
+                <ul class="feature-bullets">
+                  <li>
+                    <svg class="bullet-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                    <span data-i18n="f3.b1">Zero API keys required out of the box—supports Ollama and 5 local AI CLIs (Antigravity, Codex, Claude, Gemini, Cursor).</span>
+                  </li>
+                  <li>
+                    <svg class="bullet-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                    <span data-i18n="f3.b2">Watch real-time Copilot thinking traces (thought_delta) alongside the Built-in Browser Side Panel (Playwright Chromium).</span>
+                  </li>
+                  <li>
+                    <svg class="bullet-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                    <span data-i18n="f3.b3">Optional BYOK keys stay in a local Fernet vault with DNS-rebinding and SSRF protection on every outbound call.</span>
+                  </li>
+                </ul>
+              </div>
+
+              <div class="feature-visual">
+                <div class="visual-card">
+                  <div class="visual-card-header">
+                    <span data-i18n="f3.vHeader">Local Execution Boundary</span>
+                    <span class="visual-pill visual-pill-safe">127.0.0.1 · AIR-GAP READY</span>
+                  </div>
+                  <div class="privacy-grid">
+                    <div class="privacy-tile">
+                      <div class="privacy-tile-title" data-i18n="f3.t1Title">Deterministic Core</div>
+                      <div class="privacy-tile-sub" data-i18n="f3.t1Sub">53 OWASP rules + Python/TS AST + SQLite TOFU pins run 100% offline.</div>
+                    </div>
+                    <div class="privacy-tile">
+                      <div class="privacy-tile-title" data-i18n="f3.t2Title">5 Local AI CLIs</div>
+                      <div class="privacy-tile-sub" data-i18n="f3.t2Sub">Antigravity, OpenAI Codex, Claude, Gemini &amp; Cursor CLI adapters.</div>
+                    </div>
+                    <div class="privacy-tile">
+                      <div class="privacy-tile-title" data-i18n="f3.t3Title">Built-in Browser Side Panel</div>
+                      <div class="privacy-tile-sub" data-i18n="f3.t3Sub">Live Copilot thinking stream + SSRF-guarded in-app Playwright Chromium.</div>
+                    </div>
+                    <div class="privacy-tile">
+                      <div class="privacy-tile-title" data-i18n="f3.t4Title">Local Ollama &amp; Vault</div>
+                      <div class="privacy-tile-sub" data-i18n="f3.t4Sub">On-device LLM-as-a-Judge or encrypted local Fernet BYOK vault.</div>
+                    </div>
+                  </div>
+                  <div class="privacy-callout">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" /></svg>
+                    <span data-i18n="f3.callout">Zero background telemetry · Schemas, tokens &amp; runtime logs stay on your machine</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Row 4: Cross-Platform CLI, CI/CD & Local Security Workbench (Reversed) -->
+            <div class="feature-row is-reversed">
+              <div class="feature-text">
+                <div class="feature-kicker">
+                  <span class="feature-kicker-icon" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5" /><line x1="12" y1="19" x2="20" y2="19" /></svg>
+                  </span>
+                  <span data-i18n="f4.kicker">Linux · macOS · Windows · CI/CD</span>
+                </div>
+                <h3 class="feature-title" data-i18n="f4.title">
+                  Cross-Platform CLI + Local Web Workbench + SARIF 2.1.0 Gates
+                </h3>
+                <p class="feature-body" data-i18n="f4.body">
+                  Run headless in GitHub Actions, watch installed MCP configs continuously with native OS
+                  alerts, or open the zero-fluff local Web Workbench (toollens ui) bundled directly into
+                  the Python wheel with zero Node.js runtime dependency.
+                </p>
+                <ul class="feature-bullets">
+                  <li>
+                    <svg class="bullet-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                    <span data-i18n="f4.b1">Instant CI gate: toollens scan --fail-on high --sarif report.sarif uploads directly to GitHub Code Scanning.</span>
+                  </li>
+                  <li>
+                    <svg class="bullet-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                    <span data-i18n="f4.b2">Continuous drift daemon (toollens watch --notify) alerts your OS whenever a pinned MCP server mutates.</span>
+                  </li>
+                  <li>
+                    <svg class="bullet-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                    <span data-i18n="f4.b3">One-click machine audit for 7 local AI clients (Antigravity, ChatGPT/Codex, Claude Desktop, Claude Code, Cursor, VS Code, Windsurf) with wrap-config export.</span>
+                  </li>
+                </ul>
+              </div>
+
+              <div class="feature-visual">
+                <div class="visual-card">
+                  <div class="visual-card-header">
+                    <span data-i18n="f4.vHeader">Unified Cross-Platform Workflow</span>
+                    <span class="visual-pill visual-pill-blue">LINUX · MACOS · WINDOWS</span>
+                  </div>
+                  <div class="surface-stack">
+                    <div class="surface-code-bar">
+                      <div><span class="cmd-prompt">$</span> toollens scan <span class="cmd-flag">--local-clients</span> &nbsp;# 7 local AI clients</div>
+                      <div><span class="cmd-prompt">$</span> toollens wrap <span class="cmd-flag">--client cursor --policy enforce</span></div>
+                      <div><span class="cmd-prompt">$</span> toollens watch <span class="cmd-flag">--notify</span> &nbsp;# Native OS drift alerts</div>
+                    </div>
+                    <div class="surface-badges">
+                      <div class="surface-mini">
+                        <div class="surface-mini-label">CLI + CI/CD</div>
+                        <div class="surface-mini-title" data-i18n="f4.m1Title">SARIF &amp; Watch</div>
+                        <div class="surface-mini-sub" data-i18n="f4.m1Sub">JSON, HTML &amp; Code Scanning</div>
+                      </div>
+                      <div class="surface-mini">
+                        <div class="surface-mini-label">WORKBENCH</div>
+                        <div class="surface-mini-title" data-i18n="f4.m2Title">Web Studio</div>
+                        <div class="surface-mini-sub" data-i18n="f4.m2Sub">Live prober &amp; runtime feed</div>
+                      </div>
+                      <div class="surface-mini">
+                        <div class="surface-mini-label">GUARD</div>
+                        <div class="surface-mini-title" data-i18n="f4.m3Title">toollens proxy</div>
+                        <div class="surface-mini-sub" data-i18n="f4.m3Sub">Inline stdio JSON-RPC shield</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           Cross-Platform 1-Command Quick Install Section
+           ================================================================== -->
+      <section class="install-section" id="install">
+        <div class="container">
+          <div class="section-header">
+            <span class="section-eyebrow" data-i18n="install.eyebrow">Cross-Platform Quick Start</span>
+            <h2 class="section-title" data-i18n="install.title">
+              Scanning and guarding locally in under 60 seconds.
+            </h2>
+            <p class="section-desc" data-i18n="install.desc">
+              Runs natively on Linux, macOS, and Windows. Fresh-clone launchers bootstrap Python,
+              bundle the Web Workbench, and open http://127.0.0.1:8765 automatically.
+            </p>
+          </div>
+
+          <div class="install-card">
+            <div class="install-tabs" role="tablist" aria-label="Installation Methods">
+              <button type="button" class="install-tab" role="tab" data-install="cli" aria-selected="true">
+                CLI (uv / pip)
+              </button>
+              <button type="button" class="install-tab" role="tab" data-install="unix" aria-selected="false">
+                macOS / Linux
+              </button>
+              <button type="button" class="install-tab" role="tab" data-install="windows" aria-selected="false">
+                Windows
+              </button>
+              <button type="button" class="install-tab" role="tab" data-install="docker" aria-selected="false">
+                Docker
+              </button>
+              <button type="button" class="install-tab" role="tab" data-install="ci" aria-selected="false">
+                CI / Headless
+              </button>
+            </div>
+
+            <div class="install-pane">
+              <div class="install-cmd-wrap">
+                <pre class="install-cmd-code" id="install-cmd-code">git clone https://github.com/MertAlii/ToolLens-Proxy-Proxy-Proxy.git &amp;&amp; cd ToolLens &amp;&amp; uv venv backend/.venv &amp;&amp; uv pip install --python backend/.venv -e backend &amp;&amp; backend/.venv/bin/toollens scan --local-clients</pre>
+                <button type="button" class="copy-btn" id="install-copy-btn">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="9" y="9" width="13" height="13" rx="2" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                  </svg>
+                  <span id="install-copy-label" data-i18n="install.copy">Copy</span>
+                </button>
+              </div>
+              <div class="install-note">
+                <span id="install-note-text" data-i18n="install.note.cli">Installs the isolated CLI (zero PEP 668 errors) and audits all 7 local AI clients immediately. Run python scripts/build_bundle.py once before toollens ui.</span>
+                <span class="install-prereq" id="install-prereq">Python 3.11+ · uv / venv · Linux · macOS · Windows</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           Full-Width Studio Black Reproducible Open Benchmark & Comparison Band
+           ================================================================== -->
+      <section class="benchmark-band" id="benchmark">
+        <div class="container">
+          <div class="section-header">
+            <span class="section-eyebrow" data-i18n="bench.eyebrow">Reproducible Open Security Benchmark</span>
+            <h2 class="section-title" data-i18n="bench.title">
+              36-Case Real MCP Corpus Benchmark (100% Precision · 0% FPR)
+            </h2>
+            <p class="section-desc" data-i18n="bench.desc">
+              Reproducible via toollens bench --real across 4 external MCP repositories (7 benign
+              Official MCP servers + 29 vulnerable Python/TS/Go servers across DVMCP, VulnerableMCP,
+              and bad-mcp; 0 skipped) with exact 95% Clopper-Pearson confidence intervals.
+            </p>
+          </div>
+
+          <div class="bench-table-card">
+            <div class="bench-table-scroll">
+              <table class="bench-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="bench.colMode">Evaluation Engine / Dataset</th>
+                    <th data-i18n="bench.colScope">Scope</th>
+                    <th class="num">TP / FP / TN / FN</th>
+                    <th class="num" data-i18n="bench.colPrec">Precision</th>
+                    <th class="num" data-i18n="bench.colRec">Recall</th>
+                    <th class="num">F1</th>
+                    <th class="num">FPR</th>
+                    <th class="num" data-i18n="bench.colLatency">95% CI / Accuracy</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>ToolLens v4 Baseline (21 + 1 skip)</td>
+                    <td><span class="scope-pill">legacy (n=22)</span></td>
+                    <td class="num">10 / 2 / 5 / 4</td>
+                    <td class="num">83.3%</td>
+                    <td class="num">71.4%</td>
+                    <td class="num">76.9%</td>
+                    <td class="num">28.6%</td>
+                    <td class="num">71.4% acc</td>
+                  </tr>
+                  <tr>
+                    <td>ToolLens v1.0 · bad-mcp (Go)</td>
+                    <td><span class="scope-pill">go (n=10)</span></td>
+                    <td class="num">10 / 0 / 0 / 0</td>
+                    <td class="num">100.0%</td>
+                    <td class="num">100.0%</td>
+                    <td class="num">100.0%</td>
+                    <td class="num">0.0%</td>
+                    <td class="num">100.0% acc</td>
+                  </tr>
+                  <tr>
+                    <td>ToolLens v1.0 · DVMCP + VulnerableMCP</td>
+                    <td><span class="scope-pill">py+ts (n=19)</span></td>
+                    <td class="num">17 / 0 / 0 / 2</td>
+                    <td class="num">100.0%</td>
+                    <td class="num">89.5%</td>
+                    <td class="num">94.4%</td>
+                    <td class="num">0.0%</td>
+                    <td class="num">89.5% acc</td>
+                  </tr>
+                  <tr class="row-hybrid">
+                    <td>ToolLens v1.0 Full Corpus (0 skipped)</td>
+                    <td><span class="scope-pill">all (n=36)</span></td>
+                    <td class="num">27 / 0 / 7 / 2</td>
+                    <td class="num">100.0%</td>
+                    <td class="num">93.1%</td>
+                    <td class="num"><span class="f1-badge">96.4%</span></td>
+                    <td class="num">0.0%</td>
+                    <td class="num">94.4% acc</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Comparison Highlights vs Cloud-Only Scanners -->
+          <div class="compare-card">
+            <div class="compare-head">
+              <div class="compare-head-title" data-i18n="cmp.title">How ToolLens v1.0 Compares</div>
+              <div class="compare-head-sub" data-i18n="cmp.sub">Local-first defense-in-depth vs cloud-token scanners &amp; static linters</div>
+            </div>
+            <div class="bench-table-scroll">
+              <table class="bench-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="cmp.colCap">Capability</th>
+                    <th>ToolLens v1.0 (MIT)</th>
+                    <th data-i18n="cmp.colCloud">Cloud-Only MCP Scanners</th>
+                    <th data-i18n="cmp.colStatic">Static-Only Linters</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td data-i18n="cmp.r1">100% Local &amp; Air-Gap Ready (Zero SaaS Tokens)</td>
+                    <td><span class="cmp-yes" data-i18n="cmp.yes">Yes · Native</span></td>
+                    <td><span class="cmp-no" data-i18n="cmp.no">No (Cloud Upload)</span></td>
+                    <td><span class="cmp-yes" data-i18n="cmp.yes">Yes · Native</span></td>
+                  </tr>
+                  <tr>
+                    <td data-i18n="cmp.r2">Real-Time Runtime Guard Proxy (-32099 / -32098 Block)</td>
+                    <td><span class="cmp-yes" data-i18n="cmp.yesProxy">Yes · toollens proxy</span></td>
+                    <td><span class="cmp-no" data-i18n="cmp.noSimple">No</span></td>
+                    <td><span class="cmp-no" data-i18n="cmp.noSimple">No</span></td>
+                  </tr>
+                  <tr>
+                    <td data-i18n="cmp.r3">Active N+1 Stateful Rug-Pull &amp; Output Injection Probing</td>
+                    <td><span class="cmp-yes" data-i18n="cmp.yes">Yes · Native</span></td>
+                    <td><span class="cmp-partial" data-i18n="cmp.partial">Partial</span></td>
+                    <td><span class="cmp-no" data-i18n="cmp.noSimple">No</span></td>
+                  </tr>
+                  <tr>
+                    <td data-i18n="cmp.r4">Agent Skills (SKILL.md / .cursorrules) &amp; Cross-Server Flow</td>
+                    <td><span class="cmp-yes" data-i18n="cmp.yes">Yes · Native</span></td>
+                    <td><span class="cmp-partial" data-i18n="cmp.partial">Partial</span></td>
+                    <td><span class="cmp-no" data-i18n="cmp.noSimple">No</span></td>
+                  </tr>
+                  <tr>
+                    <td data-i18n="cmp.r5">Cross-Platform CLI + Local Web Workbench (Linux/macOS/Win)</td>
+                    <td><span class="cmp-yes" data-i18n="cmp.yes">Yes · Native</span></td>
+                    <td><span class="cmp-partial" data-i18n="cmp.partialWeb">Cloud Dashboard Only</span></td>
+                    <td><span class="cmp-partial" data-i18n="cmp.partialCli">CLI Only</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="honesty-grid">
+            <article class="honesty-card">
+              <div class="honesty-card-eyebrow">STATISTICAL TRANSPARENCY · N=16</div>
+              <h3 class="honesty-card-title" data-i18n="bench.c1Title">
+                95% Clopper-Pearson Confidence Intervals
+              </h3>
+              <p class="honesty-card-body" data-i18n="bench.c1Body">
+                Because this controlled open benchmark has N=16 cases, exact binomial bounds are
+                intentionally wide—demonstrating multi-layer complementarity rather than inflated claims.
+                Pair with MCPSecBench and MCPTox for broader external evaluation.
+              </p>
+              <div class="ci-metrics">
+                <div class="ci-row">
+                  <span>Hybrid Recall (9/9)</span>
+                  <code>[66.4%, 100.0%]</code>
+                </div>
+                <div class="ci-row">
+                  <span>Hybrid FPR (0/7)</span>
+                  <code>[0.0%, 41.0%]</code>
+                </div>
+                <div class="ci-row">
+                  <span>Dynamic Probe FPR (0/1)</span>
+                  <code>[0.0%, 97.5%]</code>
+                </div>
+              </div>
+            </article>
+
+            <article class="honesty-card">
+              <div class="honesty-card-eyebrow">FULL-SPECTRUM COVERAGE</div>
+              <h3 class="honesty-card-title" data-i18n="bench.c2Title">
+                What ToolLens Actively Catches &amp; Blocks
+              </h3>
+              <p class="honesty-card-body" data-i18n="bench.c2Body">
+                Live stdio rug-pulls (-32099) &amp; output prompt injection/secret leaks (-32098),
+                metadata poisoning (EN/TR + NFKC/Cyrillic homoglyphs + Zero-Width/ANSI), poisoned
+                SKILL.md/.cursorrules (AST01–AST06), cross-server Lethal Trifecta &amp; shadowing,
+                Python/TS AST sinks, missing FastAPI auth, and OSV.dev dependency CVEs.
+              </p>
+            </article>
+
+            <article class="honesty-card">
+              <div class="honesty-card-eyebrow">EXPLICIT SCOPE &amp; BOUNDARIES</div>
+              <h3 class="honesty-card-title" data-i18n="bench.c3Title">
+                Honest Engineering Boundaries
+              </h3>
+              <p class="honesty-card-body" data-i18n="bench.c3Body">
+                (1) toollens proxy enforces real-time stdio JSON-RPC sessions; for remote HTTP/SSE
+                enterprise egress policies, pair with network firewalls. (2) Static AST covers Python
+                and JS/TS (Go/Rust/binaries report skipped, never fake 0/100 safe). (3) Subtle polite
+                paraphrases benefit from optional local Ollama or BYOK LLM-as-a-Judge.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ====================================================================
+         Clean Global Open-Source Footer
+         ==================================================================== -->
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-grid">
+          <div>
+            <a href="#top" class="brand-link">
+              <img
+                src="./assets/toollens-logo.png"
+                alt="ToolLens logo"
+                class="brand-logo"
+                width="32"
+                height="32"
+              />
+              <span class="brand-wordmark">ToolLens</span>
+            </a>
+            <p class="footer-brand-desc" data-i18n="footer.desc">
+              Open-source, 100% local MCP security workbench and real-time runtime guard proxy for
+              Linux, macOS, and Windows.
+            </p>
+          </div>
+
+          <div>
+            <div class="footer-col-title" data-i18n="footer.project">Project</div>
+            <ul class="footer-links">
+              <li>
+                <a href="https://github.com/MertAlii/ToolLens-Proxy-Proxy" target="_blank" rel="noopener noreferrer">
+                  GitHub · MertAlii/ToolLens-Proxy ↗
+                </a>
+              </li>
+              <li>
+                <a href="https://github.com/MertAlii/ToolLens-Proxy-Proxy-Proxy/blob/main/README.md" target="_blank" rel="noopener noreferrer" data-i18n="footer.readmeEn">
+                  Documentation (English)
+                </a>
+              </li>
+              <li>
+                <a href="https://github.com/MertAlii/ToolLens-Proxy-Proxy-Proxy/blob/main/README.tr.md" target="_blank" rel="noopener noreferrer" data-i18n="footer.readmeTr">
+                  Documentation (Türkçe)
+                </a>
+              </li>
+              <li>
+                <a href="https://github.com/MertAlii/ToolLens-Proxy-Proxy-Proxy/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">
+                  MIT License
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          <div>
+            <div class="footer-col-title" data-i18n="footer.citations">Standards &amp; Ecosystem</div>
+            <ul class="footer-links">
+              <li>
+                <a href="https://owasp.org/www-project-mcp-top-10/" target="_blank" rel="noopener noreferrer">
+                  OWASP MCP Top 10 (2025) · MCP01–MCP10 ↗
+                </a>
+              </li>
+              <li>
+                <a href="https://invariantlabs.ai/blog/mcp-security-notification-tool-poisoning-attacks" target="_blank" rel="noopener noreferrer">
+                  Invariant Labs · Tool Poisoning &amp; Rug-Pulls ↗
+                </a>
+              </li>
+              <li>
+                <a href="https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/" target="_blank" rel="noopener noreferrer">
+                  Simon Willison · The Lethal Trifecta ↗
+                </a>
+              </li>
+              <li>
+                <a href="https://registry.modelcontextprotocol.io/" target="_blank" rel="noopener noreferrer">
+                  Official Model Context Protocol Registry ↗
+                </a>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="footer-bottom">
+          <span data-i18n="footer.copyright">© 2026 ToolLens Open-Source Security Project · MIT License</span>
+          <span class="footer-license-pill">Linux · macOS · Windows · 100% Local-First</span>
+        </div>
+      </div>
+    </footer>
+
+    <script src="./app.js" defer></script>
+  </body>
+</html>
