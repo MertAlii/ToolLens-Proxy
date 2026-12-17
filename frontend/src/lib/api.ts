@@ -19,6 +19,8 @@ import type {
   SkillFinding,
   SystemSettings,
   TerminalRunResult,
+  UpdateApplyResult,
+  UpdateStatus,
   Verdict,
 } from "./types";
 
@@ -236,6 +238,12 @@ export const api = {
     requestJson<TerminalRunResult>("/api/system/terminal/run", {
       method: "POST",
       body: JSON.stringify({ command }),
+    }),
+  checkUpdate: () => requestJson<UpdateStatus>("/api/system/update"),
+  applyUpdate: (downloadUrl?: string) =>
+    requestJson<UpdateApplyResult>("/api/system/update/apply", {
+      method: "POST",
+      body: JSON.stringify(downloadUrl ? { download_url: downloadUrl } : {}),
     }),
 
   localClients: () => requestJson<LocalClientsResponse>("/api/clients/local"),

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { ArrowUp, Maximize2, Minimize2, Sparkles, X } from "lucide-react";
+import { ArrowUp, Maximize2, Minimize2, X } from "lucide-react";
 import { api, streamAiChat } from "../../lib/api";
 import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
 import { ClientIcon } from "../ui/GlassPrimitives";
+import { RiveSlot } from "../ui/RiveSlot";
 import { CopilotMessages, type ChatMessage } from "./CopilotMessages";
 
 export function AiAssistantDrawer() {
@@ -195,7 +196,13 @@ export function AiAssistantDrawer() {
         style={{ borderBottom: "1px solid var(--border)" }}
       >
         <div className="flex items-center gap-2 min-w-0">
-          <Sparkles className="w-4 h-4 shrink-0" style={{ color: "var(--accent)" }} />
+          <RiveSlot
+            name="copilot-orb"
+            stateMachine="State Machine 1"
+            inputs={{ mode: streaming ? 1 : 0 }}
+            width={22}
+            height={22}
+          />
           <span className="text-[13.5px] truncate" style={{ fontWeight: 600, color: "var(--ink-strong)" }}>
             Copilot
           </span>

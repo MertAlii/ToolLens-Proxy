@@ -429,3 +429,107 @@ async def test_logs_stream_terminal_run_ai_test_and_skills_cache(
         assert r3.json()["rescanned_count"] == 1
         assert r3.json()["items"][0]["cached"] is False
 
+
+async def test_updater_semver_api_routes_and_ssrf_host_blocking(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import socket
+
+    from toollens.core.ssrf import SSRFError
+    from toollens.core.updater import (
+        UpdateStatus,
+        apply_windows_update,
+        check_for_update,
+        is_newer,
+        parse_semver,
+    )
+
+    # 1) parse_semver & is_newer
+    assert parse_semver("v1.2.2") == (1, 2, 2)
+    assert parse_semver("1.3") == (1, 3, 0)
+    assert parse_semver("invalid") == (0, 0, 0)
+    assert is_newer("v1.3.0", "1.2.2") is True
+    assert is_newer("1.2.2", "1.2.2") is False
+    assert is_newer("1.2.1", "1.2.2") is False
+
+    def _public_resolver(host: str, port: int | None) -> list[tuple]:
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("140.82.121.4", port or 443))]
+
+    # 2) check_for_update: newer release with Setup asset
+    def _release_handler(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "tag_name": "v1.3.0",
+                "html_url": "https://github.com/MertAlii/ToolLens-Proxy/releases/tag/v1.3.0",
+                "body": "Auto-update release notes",
+                "assets": [
+                    {
+                        "name": "ToolLens-Setup-1.3.0-x64.exe",
+                        "browser_download_url": "https://github.com/MertAlii/ToolLens-Proxy/releases/download/v1.3.0/ToolLens-Setup-1.3.0-x64.exe",
+                    }
+                ],
+            },
+        )
+
+    st_new = await check_for_update(
+        current_version="1.2.2",
+        resolver=_public_resolver,
+        transport=httpx.MockTransport(_release_handler),
+    )
+    assert st_new.status == "update_available"
+    assert st_new.update_available is True
+    assert st_new.latest_version == "1.3.0"
+    assert st_new.asset_name == "ToolLens-Setup-1.3.0-x64.exe"
+    assert st_new.download_url.startswith("https://github.com/")
+
+    # 3) check_for_update: 404 -> no_release
+    st_404 = await check_for_update(
+        current_version="1.2.2",
+        resolver=_public_resolver,
+        transport=httpx.MockTransport(lambda _req: httpx.Response(404)),
+    )
+    assert st_404.status == "no_release"
+    assert st_404.update_available is False
+
+    # 4) apply_windows_update blocks SSRF IPs & non-GitHub hosts
+    for bad_url in (
+        "http://127.0.0.1/ToolLens-Setup-1.3.0-x64.exe",
+        "http://169.254.169.254/latest/meta-data",
+        "https://evil.example.com/ToolLens-Setup-1.3.0-x64.exe",
+        "http://github.com/MertAlii/ToolLens-Proxy/releases/download/v1.3.0/ToolLens-Setup-1.3.0-x64.exe",
+    ):
+        with pytest.raises(SSRFError):
+            await apply_windows_update(bad_url, resolver=_public_resolver)
+
+    # 5) FastAPI routes /api/system/update & /api/system/update/apply + CLI `toollens update --help`
+    monkeypatch.setattr("toollens.web.routes.system.check_for_update", lambda: _async_val(st_new))
+    web_app = create_app(static_dir=tmp_path / "no_static")
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=web_app), base_url="http://127.0.0.1:8765") as client:
+        r_upd = await client.get("/api/system/update")
+        assert r_upd.status_code == 200
+        assert r_upd.json()["update_available"] is True
+        assert r_upd.json()["latest_version"] == "1.3.0"
+
+        r_bad_apply = await client.post(
+            "/api/system/update/apply",
+            json={"download_url": "https://evil.example.com/setup.exe"},
+        )
+        assert r_bad_apply.status_code == 400
+
+    monkeypatch.setattr("toollens.web.routes.system.check_for_update", lambda: _async_val(st_404))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=web_app), base_url="http://127.0.0.1:8765") as client:
+        r_404 = await client.get("/api/system/update")
+        assert r_404.status_code == 200
+        assert r_404.json()["status"] == "no_release"
+
+    runner = CliRunner()
+    r_cli = runner.invoke(app, ["update", "--help"])
+    assert r_cli.exit_code == 0, r_cli.stdout
+
+
+async def _async_val(val: Any) -> Any:
+    return val
+
+

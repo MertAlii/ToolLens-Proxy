@@ -1,0 +1,121 @@
+<Rive version="1" kind="fragment">
+    <Artboard defaultStateMachineId="0:7" styleId="0:5" width="120" height="120" name="ScanRadar" id="0:2">
+        <LayoutComponentStyle name="Artboard Style" id="0:5"/>
+
+        <!-- Active radar sweep arc -->
+        <Shape x="60" y="60" name="RadarSweep" id="0:20">
+            <Ellipse originX="0.5" originY="0.5" width="90" height="90" name="SweepPath"/>
+            <Stroke thickness="3.5" cap="round" join="round" name="SweepStroke">
+                <SolidColor colorValue="FF2563EB" name="SweepColor"/>
+                <TrimPath start="0.0" end="0.28" offset="0.0" modeValue="sequential" name="SweepTrim"/>
+            </Stroke>
+        </Shape>
+
+        <!-- Center ping dot -->
+        <Shape x="60" y="60" name="CenterPing" id="0:21">
+            <Ellipse originX="0.5" originY="0.5" width="14" height="14" name="PingPath"/>
+            <Fill name="PingFill">
+                <SolidColor colorValue="FF3B82F6" name="PingColor"/>
+            </Fill>
+        </Shape>
+
+        <!-- Concentric ring inner -->
+        <Shape x="60" y="60" name="InnerRing" id="0:22">
+            <Ellipse originX="0.5" originY="0.5" width="54" height="54" name="InnerPath"/>
+            <Stroke thickness="1.5" cap="round" join="round" name="InnerStroke">
+                <SolidColor colorValue="553B82F6" name="InnerColor"/>
+            </Stroke>
+        </Shape>
+
+        <!-- Concentric ring outer -->
+        <Shape x="60" y="60" name="OuterRing" id="0:23">
+            <Ellipse originX="0.5" originY="0.5" width="96" height="96" name="OuterPath"/>
+            <Stroke thickness="1.5" cap="round" join="round" name="OuterStroke">
+                <SolidColor colorValue="333B82F6" name="OuterColor"/>
+            </Stroke>
+        </Shape>
+
+        <StateMachine name="State Machine 1" id="0:7">
+            <StateMachineBool name="scanning" value="false" id="0:40"/>
+            <StateMachineNumber name="verdict" value="0" id="0:41"/>
+            <StateMachineLayer name="Layer 1" id="0:8">
+                <AnyState x="200" y="-120"/>
+                <ExitState x="400" y="-120"/>
+                <EntryState>
+                    <StateTransition stateToId="0:12"/>
+                </EntryState>
+                <AnimationState x="180" animationId="0:60" id="0:12">
+                    <StateTransition stateToId="0:13" duration="150">
+                        <TransitionBoolCondition inputId="0:40" opValue="equal"/>
+                    </StateTransition>
+                    <StateTransition stateToId="0:14" duration="180">
+                        <TransitionNumberCondition inputId="0:41" opValue="greaterThan" value="0"/>
+                    </StateTransition>
+                </AnimationState>
+                <AnimationState x="380" animationId="0:61" id="0:13">
+                    <StateTransition stateToId="0:12" duration="180">
+                        <TransitionBoolCondition inputId="0:40" opValue="notEqual"/>
+                    </StateTransition>
+                </AnimationState>
+                <AnimationState x="380" y="160" animationId="0:62" id="0:14">
+                    <StateTransition stateToId="0:13" duration="150">
+                        <TransitionBoolCondition inputId="0:40" opValue="equal"/>
+                    </StateTransition>
+                </AnimationState>
+            </StateMachineLayer>
+        </StateMachine>
+
+        <LinearAnimation loopValue="loop" duration="180" name="IdleStandby" id="0:60">
+            <KeyedObject objectId="0:20">
+                <KeyedProperty propertyKey="15">
+                    <KeyFrameDouble value="0" interpolationType="linear" frame="0"/>
+                    <KeyFrameDouble value="6.2831855" interpolationType="linear" frame="180"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="18">
+                    <KeyFrameDouble value="0.45" interpolationType="linear" frame="0"/>
+                    <KeyFrameDouble value="0.45" interpolationType="linear" frame="180"/>
+                </KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+
+        <LinearAnimation loopValue="loop" duration="54" name="ActiveSweep" id="0:61">
+            <KeyedObject objectId="0:20">
+                <KeyedProperty propertyKey="15">
+                    <KeyFrameDouble value="0" interpolationType="linear" frame="0"/>
+                    <KeyFrameDouble value="6.2831855" interpolationType="linear" frame="54"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="18">
+                    <KeyFrameDouble value="1.0" interpolationType="linear" frame="0"/>
+                    <KeyFrameDouble value="1.0" interpolationType="linear" frame="54"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:21">
+                <KeyedProperty propertyKey="16">
+                    <KeyFrameDouble value="0.88" interpolationType="linear" frame="0"/>
+                    <KeyFrameDouble value="1.22" interpolationType="linear" frame="27"/>
+                    <KeyFrameDouble value="0.88" interpolationType="linear" frame="54"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="17">
+                    <KeyFrameDouble value="0.88" interpolationType="linear" frame="0"/>
+                    <KeyFrameDouble value="1.22" interpolationType="linear" frame="27"/>
+                    <KeyFrameDouble value="0.88" interpolationType="linear" frame="54"/>
+                </KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+
+        <LinearAnimation loopValue="loop" duration="120" name="VerdictReady" id="0:62">
+            <KeyedObject objectId="0:21">
+                <KeyedProperty propertyKey="16">
+                    <KeyFrameDouble value="1.0" interpolationType="linear" frame="0"/>
+                    <KeyFrameDouble value="1.1" interpolationType="linear" frame="60"/>
+                    <KeyFrameDouble value="1.0" interpolationType="linear" frame="120"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="17">
+                    <KeyFrameDouble value="1.0" interpolationType="linear" frame="0"/>
+                    <KeyFrameDouble value="1.1" interpolationType="linear" frame="60"/>
+                    <KeyFrameDouble value="1.0" interpolationType="linear" frame="120"/>
+                </KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+    </Artboard>
+</Rive>

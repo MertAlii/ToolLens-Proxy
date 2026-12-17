@@ -13,7 +13,9 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DESKTOP_TAURI_DIR = REPO_ROOT / "desktop" / "src-tauri"
 BINARIES_DIR = DESKTOP_TAURI_DIR / "binaries"
-RELEASE_EXE = DESKTOP_TAURI_DIR / "target" / "release" / "toollens-desktop.exe"
+RELEASE_DIR = DESKTOP_TAURI_DIR / "target" / "release"
+RELEASE_EXE = RELEASE_DIR / "toollens-desktop.exe"
+WEBVIEW2_DLL = RELEASE_DIR / "WebView2Loader.dll"
 ISS_SCRIPT = REPO_ROOT / "installer" / "ToolLens.iss"
 DIST_DIR = REPO_ROOT / "dist"
 
@@ -102,6 +104,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if not RELEASE_EXE.is_file():
         raise SystemExit(f"Release desktop binary missing: {RELEASE_EXE}")
+    if not WEBVIEW2_DLL.is_file():
+        raise SystemExit(f"Required WebView2Loader.dll missing next to release binary: {WEBVIEW2_DLL}")
 
     sidecar_exe = find_sidecar_exe()
     DIST_DIR.mkdir(parents=True, exist_ok=True)
@@ -111,6 +115,7 @@ def main(argv: list[str] | None = None) -> int:
             str(iscc),
             f"/DSidecarExe={sidecar_exe}",
             f"/DDesktopExe={RELEASE_EXE}",
+            f"/DWebView2Dll={WEBVIEW2_DLL}",
             str(ISS_SCRIPT),
         ],
         cwd=REPO_ROOT,

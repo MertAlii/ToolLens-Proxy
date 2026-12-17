@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CheckCircle2, Loader2, Play, Shield, ShieldAlert } from "lucide-react";
+import { CheckCircle2, Loader2, Play, ShieldAlert } from "lucide-react";
 import { api } from "../lib/api";
 import { useApp } from "../lib/theme";
 import { useDataCache } from "../lib/dataCache";
@@ -113,11 +113,12 @@ export function GuardPage() {
             <div className="flex flex-wrap items-center gap-2">
               <RiveSlot
                 name="guard-shield"
-                stateMachine="GuardShield"
-                inputs={{ active: sseConnected, blockedCount, policy: activePolicy }}
-                width={22}
-                height={22}
-                fallback={<Shield className="w-5 h-5" style={{ color: "var(--system-blue)" }} />}
+                stateMachine="State Machine 1"
+                inputs={{
+                  state: guardEvents.some((e) => e.action === "blocked" || e.action === "block") ? 2 : 1,
+                }}
+                width={26}
+                height={26}
               />
               <h2 className="text-lg m-0" style={{ fontWeight: 600 }}>
                 {t("guard.title")}

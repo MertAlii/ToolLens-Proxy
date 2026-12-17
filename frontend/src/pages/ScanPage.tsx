@@ -18,6 +18,7 @@ import type { ScanReport } from "../lib/types";
 import { ReportView } from "../components/scan/ReportView";
 import { ScanBentoGrid } from "../components/scan/ScanBentoGrid";
 import { ToggleSwitch } from "../components/ui/GlassPrimitives";
+import { RiveSlot } from "../components/ui/RiveSlot";
 
 function detectTargetKind(raw: string): { kind: string; icon: typeof Globe } {
   const s = raw.trim();
@@ -127,13 +128,22 @@ export function ScanPage() {
     <div className="space-y-4">
       {/* Clean Seline Page Header */}
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h1 className="text-[22px] leading-tight m-0" style={{ fontWeight: 600 }}>
-            {t("scan.heroTitle")}
-          </h1>
-          <p className="text-xs m-0 mt-1" style={{ color: "var(--ink-secondary)" }}>
-            {t("scan.heroSub")}
-          </p>
+        <div className="flex items-center gap-2.5">
+          <RiveSlot
+            name="scan-radar"
+            stateMachine="State Machine 1"
+            inputs={{ scanning }}
+            width={28}
+            height={28}
+          />
+          <div>
+            <h1 className="text-[22px] leading-tight m-0" style={{ fontWeight: 600 }}>
+              {t("scan.heroTitle")}
+            </h1>
+            <p className="text-xs m-0 mt-0.5" style={{ color: "var(--ink-secondary)" }}>
+              {t("scan.heroSub")}
+            </p>
+          </div>
         </div>
         <span
           className="glass-pill mono-num text-[11px]"

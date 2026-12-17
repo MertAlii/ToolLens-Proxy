@@ -21,8 +21,10 @@ from toollens.analyzers.honeypot import check_docker_status
 from toollens.core.config import get_db_path, get_pins_path, get_toollens_dir
 from toollens.core.i18n import resolve_lang
 from toollens.core.rules import get_default_rules
+from toollens.core.ssrf import SSRFError
 from toollens.core.store import ToolLensStore
 from toollens.core.subprocess_util import no_window_kwargs
+from toollens.core.updater import apply_windows_update, check_for_update
 from toollens.proxy.pins import PinStore
 from toollens.web.state import (
     WebSettingsPatch,
@@ -45,6 +47,12 @@ class TerminalRunRequest(BaseModel):
     """Payload for POST /api/system/terminal/run."""
 
     command: str = Field(..., min_length=1, max_length=2000)
+
+
+class UpdateApplyRequest(BaseModel):
+    """Optional explicit download URL for POST /api/system/update/apply."""
+
+    download_url: str | None = None
 
 
 @router.get("/health")
@@ -201,3 +209,31 @@ async def update_settings(patch: WebSettingsPatch) -> dict[str, Any]:
     """Update persisted settings and return sanitized representation."""
     updated = save_web_settings(patch)
     return updated.public_dict()
+
+
+@router.get("/update")
+async def system_check_update() -> dict[str, Any]:
+    """Check GitHub Releases for a newer ToolLens version."""
+    return (await check_for_update()).to_dict()
+
+
+@router.post("/update/apply")
+async def system_apply_update(req: UpdateApplyRequest | None = None) -> dict[str, Any]:
+    """Download and silently apply a verified GitHub Windows installer update."""
+    download_url = (req.download_url or "").strip() if req else ""
+    if not download_url:
+        status = await check_for_update()
+        if not status.update_available or not status.download_url:
+            raise HTTPException(
+                status_code=400,
+                detail=status.error or "No newer Windows installer release is available.",
+            )
+        download_url = status.download_url
+    try:
+        return await apply_windows_update(download_url)
+    except SSRFError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Update failed: {exc}") from exc

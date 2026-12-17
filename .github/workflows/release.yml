@@ -112,6 +112,11 @@ jobs:
           if (-not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
             choco install innosetup -y --no-progress
           }
+          $wv2 = "desktop\src-tauri\target\release\WebView2Loader.dll"
+          if (-not (Test-Path $wv2)) {
+            $found = Get-ChildItem -Path "desktop\src-tauri\target\release\build" -Recurse -Filter "WebView2Loader.dll" -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match "x64" } | Select-Object -First 1
+            if ($found) { Copy-Item $found.FullName $wv2 -Force }
+          }
           uv run --python 3.12 python scripts/build_installer.py --skip-wheel --skip-sidecar --skip-rust
 
       - name: Upload desktop installers

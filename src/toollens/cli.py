@@ -430,7 +430,7 @@ def honeypot(
 
 
 register_phase4_commands(app, run_async_fn=_run_async, is_json_fn=_is_json, emit_fn=_emit, lang_fn=_lang, console=_console)
-register_phase5_commands(app, console=_console)
+register_phase5_commands(app, run_async_fn=_run_async, is_json_fn=_is_json, emit_fn=_emit, console=_console)
 
 
 def main() -> None:

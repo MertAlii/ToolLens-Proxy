@@ -52,6 +52,25 @@ export interface TerminalRunResult {
   command: string;
 }
 
+export interface UpdateStatus {
+  status: "update_available" | "up_to_date" | "no_release" | "error" | string;
+  current_version: string;
+  latest_version?: string;
+  update_available: boolean;
+  release_url?: string;
+  release_notes?: string;
+  download_url?: string;
+  asset_name?: string;
+  error?: string;
+}
+
+export interface UpdateApplyResult {
+  ok: boolean;
+  launched?: boolean;
+  path?: string;
+  message?: string;
+}
+
 export interface Finding {
   rule_id: string;
   owasp_mcp?: string;

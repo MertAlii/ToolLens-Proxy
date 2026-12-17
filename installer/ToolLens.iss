@@ -9,8 +9,12 @@
   #define DesktopExe "..\desktop\src-tauri\target\release\toollens-desktop.exe"
 #endif
 
+#ifndef WebView2Dll
+  #define WebView2Dll "..\desktop\src-tauri\target\release\WebView2Loader.dll"
+#endif
+
 #define MyAppName "ToolLens"
-#define MyAppVersion "1.2.1"
+#define MyAppVersion "1.2.2"
 #define MyAppPublisher "Mert Ali Alkan"
 #define MyAppURL "https://github.com/MertAlii/ToolLens-Proxy"
 #define MyAppExeName "ToolLens.exe"
@@ -34,12 +38,18 @@ SetupIconFile=..\desktop\src-tauri\icons\icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName} {#MyAppVersion}
 ChangesEnvironment=yes
+UsePreviousAppDir=yes
+UsePreviousTasks=yes
+UsePreviousGroup=yes
+CloseApplications=force
+CloseApplicationsFilter=ToolLens.exe,toollens-backend.exe,toollens.exe
+RestartApplications=yes
 Compression=lzma2/ultra64
 SolidCompression=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
-OutputBaseFilename=ToolLens-Setup-1.2.1-x64
+OutputBaseFilename=ToolLens-Setup-1.2.2-x64
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -51,6 +61,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#DesktopExe}"; DestDir: "{app}"; DestName: "ToolLens.exe"; Flags: ignoreversion
+Source: "{#WebView2Dll}"; DestDir: "{app}"; DestName: "WebView2Loader.dll"; Flags: ignoreversion
 Source: "{#SidecarExe}"; DestDir: "{app}"; DestName: "toollens-backend.exe"; Flags: ignoreversion
 Source: "{#SidecarExe}"; DestDir: "{app}\bin"; DestName: "toollens.exe"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
@@ -143,6 +154,15 @@ begin
 
   if ResultPath <> CurrentPath then
     RegWriteExpandStringValue(HKEY_CURRENT_USER, EnvSubKey, 'Path', ResultPath);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+begin
+  Result := '';
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM ToolLens.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM toollens-backend.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

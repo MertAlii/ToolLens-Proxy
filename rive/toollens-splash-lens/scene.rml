@@ -1,0 +1,103 @@
+<Rive version="1" kind="fragment">
+    <Artboard defaultStateMachineId="0:7" styleId="0:5" width="200" height="200" name="SplashLens" id="0:2">
+        <LayoutComponentStyle name="Artboard Style" id="0:5"/>
+
+        <!-- Specular sweep highlight arc -->
+        <Shape x="100" y="100" name="SpecularSweep" id="0:20">
+            <Ellipse originX="0.5" originY="0.5" width="136" height="136" name="SweepPath"/>
+            <Stroke thickness="4" cap="round" join="round" name="SweepStroke">
+                <SolidColor colorValue="FF60A5FA" name="SweepColor"/>
+                <TrimPath start="0.0" end="0.24" offset="0.0" modeValue="sequential" name="SweepTrim" id="0:21"/>
+            </Stroke>
+        </Shape>
+
+        <!-- Aperture inner pupil -->
+        <Shape x="100" y="100" name="ApertureCore" id="0:22">
+            <Ellipse originX="0.5" originY="0.5" width="44" height="44" name="CorePath"/>
+            <Fill name="CoreFill">
+                <SolidColor colorValue="FF2563EB" name="CoreColor"/>
+            </Fill>
+        </Shape>
+
+        <!-- Optical aperture blades (hexagonal lens iris) -->
+        <Shape x="100" y="100" name="ApertureIris" id="0:23">
+            <Polygon originX="0.5" originY="0.5" width="96" height="96" points="6" cornerRadius="10" name="IrisPath"/>
+            <Stroke thickness="3" cap="round" join="round" name="IrisStroke">
+                <SolidColor colorValue="FF93C5FD" name="IrisColor"/>
+            </Stroke>
+        </Shape>
+
+        <!-- Outer precision housing ring -->
+        <Shape x="100" y="100" name="OuterRing" id="0:24">
+            <Ellipse originX="0.5" originY="0.5" width="160" height="160" name="OuterRingPath"/>
+            <Stroke thickness="2" cap="round" join="round" name="OuterRingStroke">
+                <SolidColor colorValue="662563EB" name="OuterRingColor"/>
+            </Stroke>
+        </Shape>
+
+        <StateMachine name="State Machine 1" id="0:7">
+            <StateMachineTrigger name="ready" id="0:40"/>
+            <StateMachineLayer name="Layer 1" id="0:8">
+                <AnyState x="200" y="-120"/>
+                <ExitState x="400" y="-120"/>
+                <EntryState>
+                    <StateTransition stateToId="0:12"/>
+                </EntryState>
+                <AnimationState x="200" animationId="0:60" id="0:12">
+                    <StateTransition stateToId="0:13" duration="220">
+                        <TransitionTriggerCondition inputId="0:40"/>
+                    </StateTransition>
+                </AnimationState>
+                <AnimationState x="420" animationId="0:61" id="0:13"/>
+            </StateMachineLayer>
+        </StateMachine>
+
+        <LinearAnimation loopValue="loop" duration="150" name="IdleSweep" id="0:60">
+            <KeyedObject objectId="0:20">
+                <KeyedProperty propertyKey="15">
+                    <KeyFrameDouble value="0" interpolationType="linear" frame="0"/>
+                    <KeyFrameDouble value="6.2831855" interpolationType="linear" frame="150"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:23">
+                <KeyedProperty propertyKey="15">
+                    <KeyFrameDouble value="0" interpolationType="linear" frame="0"/>
+                    <KeyFrameDouble value="-1.0471976" interpolationType="linear" frame="150"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:22">
+                <KeyedProperty propertyKey="16">
+                    <KeyFrameDouble value="0.94" interpolationType="linear" frame="0"/>
+                    <KeyFrameDouble value="1.06" interpolationType="linear" frame="75"/>
+                    <KeyFrameDouble value="0.94" interpolationType="linear" frame="150"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="17">
+                    <KeyFrameDouble value="0.94" interpolationType="linear" frame="0"/>
+                    <KeyFrameDouble value="1.06" interpolationType="linear" frame="75"/>
+                    <KeyFrameDouble value="0.94" interpolationType="linear" frame="150"/>
+                </KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+
+        <LinearAnimation loopValue="loop" duration="120" name="ReadyLock" id="0:61">
+            <KeyedObject objectId="0:20">
+                <KeyedProperty propertyKey="15">
+                    <KeyFrameDouble value="0" interpolationType="linear" frame="0"/>
+                    <KeyFrameDouble value="6.2831855" interpolationType="linear" frame="120"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:22">
+                <KeyedProperty propertyKey="16">
+                    <KeyFrameDouble value="1.0" interpolationType="linear" frame="0"/>
+                    <KeyFrameDouble value="1.12" interpolationType="linear" frame="60"/>
+                    <KeyFrameDouble value="1.0" interpolationType="linear" frame="120"/>
+                </KeyedProperty>
+                <KeyedProperty propertyKey="17">
+                    <KeyFrameDouble value="1.0" interpolationType="linear" frame="0"/>
+                    <KeyFrameDouble value="1.12" interpolationType="linear" frame="60"/>
+                    <KeyFrameDouble value="1.0" interpolationType="linear" frame="120"/>
+                </KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+    </Artboard>
+</Rive>

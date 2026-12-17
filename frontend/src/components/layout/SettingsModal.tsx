@@ -18,6 +18,7 @@ import { ToggleSwitch } from "../ui/GlassPrimitives";
 import { FlagIcon, SUPPORTED_LANGUAGES } from "../ui/FlagIcons";
 import { AiProviderSection } from "../settings/AiProviderSection";
 import { AppearanceSection } from "../settings/AppearanceSection";
+import { UpdateRow } from "../settings/UpdateRow";
 
 type SettingsTab = "general" | "appearance" | "ai" | "guard" | "environment";
 
@@ -274,6 +275,7 @@ export function SettingsModal() {
                       {tr ? "Tekrar İzle" : "Replay"}
                     </button>
                   </div>
+                  <UpdateRow />
                 </div>
               </div>
             )}

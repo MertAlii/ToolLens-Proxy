@@ -272,9 +272,12 @@ def version_callback(value: bool) -> None:
 def register_phase5_commands(
     app: typer.Typer,
     *,
+    run_async_fn: Callable[[Coroutine[Any, Any, Any]], Any],
+    is_json_fn: Callable[[typer.Context, bool], bool],
+    emit_fn: Callable[..., None],
     console: Console,
 ) -> None:
-    """Register Phase 5 `serve` and `ui` commands on the root Typer app."""
+    """Register Phase 5 `serve`, `ui`, `app`, and `update` commands on the root Typer app."""
 
     @app.command()
     def serve(
@@ -353,3 +356,37 @@ def register_phase5_commands(
 
         console.print("[yellow]ToolLens Desktop binary not found — falling back to `toollens ui`...[/yellow]")
         ui(host=host, port=port)
+
+    @app.command()
+    def update(
+        ctx: typer.Context,
+        apply: Annotated[bool, typer.Option("--apply", help="Download and silently install the latest Windows release.")] = False,
+        json_flag: Annotated[bool, typer.Option("--json", help="Emit JSON output.")] = False,
+    ) -> None:
+        """Check for ToolLens updates on GitHub Releases (and optionally apply on Windows)."""
+        from toollens.core.updater import apply_windows_update, check_for_update
+
+        status = run_async_fn(check_for_update())
+        payload: dict[str, Any] = status.to_dict()
+        if apply:
+            if not status.update_available or not status.download_url:
+                payload["applied"] = False
+            else:
+                payload["apply_result"] = run_async_fn(apply_windows_update(status.download_url))
+                payload["applied"] = True
+        if is_json_fn(ctx, json_flag):
+            emit_fn(json.dumps(payload, indent=2))
+            return
+        if status.status == "update_available":
+            console.print(
+                f"[green]Update available:[/green] v{status.current_version} -> v{status.latest_version} "
+                f"({status.release_url})"
+            )
+            if apply and payload.get("applied"):
+                console.print("[cyan]Silent installer launched; ToolLens will restart automatically.[/cyan]")
+        elif status.status == "up_to_date":
+            console.print(f"[green]ToolLens v{status.current_version} is up to date.[/green]")
+        elif status.status == "no_release":
+            console.print(f"[yellow]No GitHub release published yet (current: v{status.current_version}).[/yellow]")
+        else:
+            console.print(f"[red]Update check failed:[/red] {status.error}")

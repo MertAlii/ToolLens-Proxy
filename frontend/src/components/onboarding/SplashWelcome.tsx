@@ -64,25 +64,10 @@ export function SplashWelcome() {
         <div className="splash-lens-enter flex flex-col items-center text-center gap-4">
           <RiveSlot
             name="toollens-splash-lens"
-            stateMachine="SplashLens"
-            inputs={{ stage: 1, theme: settings.theme }}
+            stateMachine="State Machine 1"
+            inputs={{ ready: false }}
             width={96}
             height={96}
-            fallback={
-              <div
-                className="rounded-[24px] p-4 flex items-center justify-center w-full h-full"
-                style={{
-                  background: "#ffffff",
-                  boxShadow: "0 12px 36px -10px rgba(0,0,0,0.28), 0 0 0 1px rgba(0,0,0,0.08)",
-                }}
-              >
-                <img
-                  src="/toollens-logo.png"
-                  alt="ToolLens"
-                  className="w-14 h-14 object-contain"
-                />
-              </div>
-            }
           />
           <div>
             <h1 className="text-2xl tracking-tight m-0" style={{ fontWeight: 600 }}>
@@ -102,21 +87,10 @@ export function SplashWelcome() {
           <div className="flex items-center gap-3.5 mb-5">
             <RiveSlot
               name="toollens-splash-lens"
-              stateMachine="SplashLens"
-              inputs={{ stage: 2, theme: settings.theme }}
+              stateMachine="State Machine 1"
+              inputs={{ ready: true }}
               width={44}
               height={44}
-              fallback={
-                <div
-                  className="rounded-[12px] p-2 flex items-center justify-center w-full h-full"
-                  style={{
-                    background: "#ffffff",
-                    boxShadow: "0 1px 4px rgba(0,0,0,0.16), 0 0 0 1px rgba(0,0,0,0.08)",
-                  }}
-                >
-                  <img src="/toollens-logo.png" alt="ToolLens" className="w-7 h-7 object-contain" />
-                </div>
-              }
             />
             <div className="min-w-0">
               <div className="flex items-center gap-2">
@@ -127,7 +101,7 @@ export function SplashWelcome() {
                   className="glass-pill mono-num"
                   style={{ background: "var(--accent-soft)", color: "var(--accent-ink)", fontSize: 11 }}
                 >
-                  v1.2.1
+                  v1.2.2
                 </span>
               </div>
               <p className="text-xs mt-0.5 m-0" style={{ color: "var(--ink-secondary)" }}>
