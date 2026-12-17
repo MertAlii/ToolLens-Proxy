@@ -1,0 +1,169 @@
+"""Client config target resolution, atomic file I/O, backups, and TOML serialization."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+import tomllib
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+from toollens.core.config import read_text_utf8_sig
+
+SUPPORTED_CLIENTS = (
+    "antigravity",
+    "codex",
+    "claude_desktop",
+    "claude_code",
+    "cursor",
+    "vscode",
+    "windsurf",
+)
+
+_TOML_BARE_KEY_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+
+
+@dataclass(frozen=True, slots=True)
+class ClientConfigTarget:
+    """Resolved config file metadata for one AI client."""
+
+    client_name: str
+    path: Path
+    fmt: str  # "json" | "toml"
+    servers_key: str  # "mcpServers" | "servers" | "mcp_servers"
+
+
+def get_client_config_targets(
+    *,
+    home_dir: Path | None = None,
+    appdata_dir: Path | None = None,
+    workspace: Path | None = None,
+    platform: str | None = None,
+    overrides: Mapping[str, Path] | None = None,
+) -> list[ClientConfigTarget]:
+    """Return config paths for all 7 supported MCP clients."""
+    home = (home_dir or Path.home()).expanduser()
+    plat = platform or sys.platform
+    appdata = (
+        appdata_dir.expanduser()
+        if appdata_dir is not None
+        else Path(os.environ.get("APPDATA") or (home / "AppData" / "Roaming")).expanduser()
+    )
+
+    if plat == "win32":
+        claude_desktop_path = appdata / "Claude" / "claude_desktop_config.json"
+        vscode_user_path = appdata / "Code" / "User" / "mcp.json"
+    elif plat == "darwin":
+        claude_desktop_path = home / "Library" / "Application Support" / "Claude" / "claude_desktop_config.json"
+        vscode_user_path = home / "Library" / "Application Support" / "Code" / "User" / "mcp.json"
+    else:
+        claude_desktop_path = home / ".config" / "Claude" / "claude_desktop_config.json"
+        vscode_user_path = home / ".config" / "Code" / "User" / "mcp.json"
+
+    ws = workspace.expanduser() if workspace is not None else None
+    cursor_path = (ws / ".cursor" / "mcp.json") if (ws and (ws / ".cursor" / "mcp.json").exists()) else (home / ".cursor" / "mcp.json")
+    vscode_path = (ws / ".vscode" / "mcp.json") if (ws and (ws / ".vscode" / "mcp.json").exists()) else vscode_user_path
+
+    defaults: dict[str, ClientConfigTarget] = {
+        "antigravity": ClientConfigTarget("antigravity", home / ".gemini" / "antigravity" / "mcp_config.json", "json", "mcpServers"),
+        "codex": ClientConfigTarget("codex", home / ".codex" / "config.toml", "toml", "mcp_servers"),
+        "claude_desktop": ClientConfigTarget("claude_desktop", claude_desktop_path, "json", "mcpServers"),
+        "claude_code": ClientConfigTarget("claude_code", home / ".claude.json", "json", "mcpServers"),
+        "cursor": ClientConfigTarget("cursor", cursor_path, "json", "mcpServers"),
+        "vscode": ClientConfigTarget("vscode", vscode_path, "json", "servers"),
+        "windsurf": ClientConfigTarget("windsurf", home / ".codeium" / "windsurf" / "mcp_config.json", "json", "mcpServers"),
+    }
+    if overrides:
+        for name, custom_path in overrides.items():
+            if name in defaults:
+                t = defaults[name]
+                defaults[name] = ClientConfigTarget(t.client_name, custom_path, t.fmt, t.servers_key)
+    return [defaults[c] for c in SUPPORTED_CLIENTS]
+
+
+def atomic_write_bytes(path: Path, data: bytes) -> None:
+    """Atomically write bytes via pid.uuid.tmp and os.replace."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_name(f"{path.name}.{os.getpid()}.{uuid4().hex}.tmp")
+    try:
+        tmp_path.write_bytes(data)
+        os.replace(tmp_path, path)
+    finally:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+
+
+def create_backup(path: Path) -> Path:
+    """Create a timestamped backup next to the target config file."""
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    bak_path = path.with_name(f"{path.name}.{stamp}.{uuid4().hex[:6]}.bak")
+    bak_path.write_bytes(path.read_bytes())
+    return bak_path
+
+
+def find_latest_backup(path: Path) -> Path | None:
+    """Return the newest timestamped backup for path, if present."""
+    if not path.parent.exists():
+        return None
+    candidates = sorted(path.parent.glob(f"{path.name}.*.bak"))
+    return candidates[-1] if candidates else None
+
+
+def _toml_key(k: str) -> str:
+    return k if _TOML_BARE_KEY_RE.match(k) else json.dumps(k, ensure_ascii=False)
+
+
+def _toml_scalar(val: Any) -> str:
+    if isinstance(val, bool):
+        return "true" if val else "false"
+    if isinstance(val, (int, float)):
+        return str(val)
+    if isinstance(val, str):
+        return json.dumps(val, ensure_ascii=False)
+    if isinstance(val, list):
+        return "[" + ", ".join(_toml_scalar(item) for item in val) + "]"
+    return json.dumps(str(val), ensure_ascii=False)
+
+
+def dump_toml(data: Mapping[str, Any]) -> str:
+    """Serialize nested mappings/scalars into TOML compatible with tomllib."""
+    lines: list[str] = []
+
+    def _emit_table(tbl: Mapping[str, Any], prefix: tuple[str, ...]) -> None:
+        scalars: list[tuple[str, Any]] = []
+        subtables: list[tuple[str, Mapping[str, Any]]] = []
+        for k, v in tbl.items():
+            if isinstance(v, Mapping):
+                subtables.append((str(k), v))
+            else:
+                scalars.append((str(k), v))
+        if prefix and (scalars or not subtables):
+            lines.append(f"[{'.'.join(_toml_key(p) for p in prefix)}]")
+        for k, v in scalars:
+            lines.append(f"{_toml_key(k)} = {_toml_scalar(v)}")
+        if prefix and scalars:
+            lines.append("")
+        for k, sub in subtables:
+            _emit_table(sub, (*prefix, k))
+
+    _emit_table(data, ())
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def load_structured_config(target: ClientConfigTarget) -> tuple[str, dict[str, Any]]:
+    """Read UTF-8-SIG config file and parse JSON or TOML."""
+    raw = read_text_utf8_sig(target.path)
+    if not raw.strip():
+        return raw, {}
+    if target.fmt == "toml":
+        return raw, dict(tomllib.loads(raw))
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise ValueError(f"Expected JSON object in {target.path}")
+    return raw, data
