@@ -129,7 +129,7 @@ export function WindowChrome({
                 color: "var(--muted)",
               }}
             >
-              v2.1
+              v2.2
             </span>
             {!minimal && (
               <span className="hidden sm:inline" style={{ color: "var(--muted)", fontSize: "var(--text-meta)" }}>

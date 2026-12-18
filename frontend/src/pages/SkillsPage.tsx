@@ -1,18 +1,30 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { FolderSearch, Loader2, Puzzle, RefreshCw, Search } from "lucide-react";
+import { FolderSearch, Puzzle, RefreshCw, Search } from "lucide-react";
 import { api } from "../lib/api";
 import { useApp } from "../lib/theme";
 import { useDataCache } from "../lib/dataCache";
+import { pickLocalPath } from "../lib/windowBridge";
 import type { SkillArtifactItem } from "../lib/types";
 import { GlassSurface } from "../components/reactbits/GlassSurface";
+import { InfoTip } from "../components/ui/InfoTip";
 import { MacSelect, type MacSelectOption } from "../components/ui/MacSelect";
 import { MacSegmented } from "../components/ui/MacSegmented";
-import { ClientIcon, MacSquircleIcon } from "../components/ui/Primitives";
-import { SkillsSummaryBar } from "../components/skills/SkillsSummaryBar";
+import { ClientIcon, MacSquircleIcon, ToggleSwitch } from "../components/ui/Primitives";
+import {
+  SkillsCustomPathBar,
+  SkillsScanProgressBanner,
+  SkillsSummaryBar,
+  SkillsUnscannedCard,
+} from "../components/skills/SkillsSummaryBar";
 import { SkillsTable } from "../components/skills/SkillsTable";
 
 type RiskFilter = "all" | "risky" | "safe";
+type KindFilter = "all" | "skills" | "plugins" | "hooks" | "rules" | "scripts";
+
+function getArtifactKind(item: SkillArtifactItem): string {
+  return (item.artifact_kind || item.kind || "skill").toLowerCase();
+}
 
 function isCriticalItem(item: SkillArtifactItem): boolean {
   return item.verdict === "critical_risk" || item.verdict === "high_risk";
@@ -23,20 +35,44 @@ function isSafeItem(item: SkillArtifactItem): boolean {
 }
 
 export function SkillsPage() {
-  const { resolvedLang, openAiWithContext, t } = useApp();
+  const { resolvedLang, settings, updateSettings, openAiWithContext, t } = useApp();
   const { skillsData, setSkillsData, skillsBusy, refreshSkills } = useDataCache();
   const [searchParams] = useSearchParams();
   const tr = resolvedLang === "tr";
 
+  const [cacheChecked, setCacheChecked] = useState(Boolean(skillsData));
+  const [savingWatch, setSavingWatch] = useState(false);
   const [riskFilter, setRiskFilter] = useState<RiskFilter>("risky");
   const [userPickedFilter, setUserPickedFilter] = useState(false);
   const [sourceFilter, setSourceFilter] = useState<string>("all");
-  const [kindFilter, setKindFilter] = useState<string>("all");
+  const [kindFilter, setKindFilter] = useState<KindFilter>("all");
   const [query, setQuery] = useState("");
   const [showCustomBar, setShowCustomBar] = useState(false);
   const [customPath, setCustomPath] = useState("");
   const [scanningPath, setScanningPath] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Load ONLY cached results on mount — never auto-scan when cache is empty & auto_scan_skills is off
+  useEffect(() => {
+    let active = true;
+    if (skillsData) {
+      setCacheChecked(true);
+      return;
+    }
+    api
+      .getCachedSkills()
+      .then((cached) => {
+        if (!active) return;
+        setSkillsData(cached);
+        setCacheChecked(true);
+      })
+      .catch(() => {
+        if (active) setCacheChecked(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [skillsData, setSkillsData]);
 
   useEffect(() => {
     const tab = searchParams.get("tab");
@@ -48,20 +84,25 @@ export function SkillsPage() {
   }, [searchParams]);
 
   const items = skillsData?.items ?? [];
+  const isScanned = Boolean(skillsData?.scanned) || items.length > 0;
 
   const counts = useMemo(() => {
-    let safe = 0;
-    let caution = 0;
-    let critical = 0;
+    let safe = 0, caution = 0, critical = 0, skills = 0, plugins = 0, hooks = 0, rules = 0, scripts = 0;
     for (const item of items) {
       if (isSafeItem(item)) safe += 1;
       else if (isCriticalItem(item)) critical += 1;
       else caution += 1;
+      const kd = getArtifactKind(item);
+      if (kd === "plugin") plugins += 1;
+      else if (kd === "hook") hooks += 1;
+      else if (kd === "rule") rules += 1;
+      else if (kd === "script") scripts += 1;
+      else skills += 1;
     }
-    return { total: items.length, safe, caution, critical, risky: caution + critical };
+    return { total: items.length, safe, caution, critical, risky: caution + critical, skills, plugins, hooks, rules, scripts };
   }, [items]);
 
-  // Smart default: highlight risky items when present, or show all safe items immediately if clean
+  // Smart default: highlight flagged items when present, or show all safe items cleanly when all clear
   useEffect(() => {
     if (!userPickedFilter && counts.total > 0) {
       setRiskFilter(counts.risky > 0 ? "risky" : "all");
@@ -70,7 +111,7 @@ export function SkillsPage() {
 
   const sourceOptions = useMemo<Array<MacSelectOption<string>>>(
     () => [
-      { value: "all", label: tr ? "Kaynak: Tümü" : "Source: All" },
+      { value: "all", label: tr ? "Uygulama: Tümü" : "App: All" },
       { value: "antigravity", label: "Antigravity", icon: <ClientIcon name="antigravity" size={13} /> },
       { value: "claude", label: "Claude Code", icon: <ClientIcon name="claude" size={13} /> },
       { value: "codex", label: "Codex", icon: <ClientIcon name="codex" size={13} /> },
@@ -81,26 +122,49 @@ export function SkillsPage() {
     [tr],
   );
 
-  const filtered = useMemo(() => {
+  const categoryPills: Array<{ key: KindFilter; label: string; count: number }> = [
+    { key: "all", label: tr ? "Tümü" : "All", count: counts.total },
+    { key: "skills", label: "Skills", count: counts.skills },
+    { key: "plugins", label: tr ? "Eklentiler" : "Plugins", count: counts.plugins },
+    { key: "hooks", label: "Hooks", count: counts.hooks },
+    { key: "rules", label: tr ? "Kurallar" : "Rules", count: counts.rules },
+    ...(counts.scripts > 0 ? [{ key: "scripts" as KindFilter, label: tr ? "Betikler" : "Scripts", count: counts.scripts }] : []),
+  ];
+
+  const scopedItems = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const kindTarget = kindFilter === "all" ? null : kindFilter.replace(/s$/, "");
     return items.filter((item) => {
-      const safe = isSafeItem(item);
-      if (riskFilter === "risky" && safe) return false;
-      if (riskFilter === "safe" && !safe) return false;
-      if (sourceFilter !== "all" && !(item.client || "custom").toLowerCase().includes(sourceFilter)) {
-        return false;
-      }
-      const kd = (item.kind || "skill").toLowerCase();
-      if (kindFilter === "plugins" && kd !== "plugin") return false;
-      if (kindFilter === "skills" && kd !== "skill") return false;
-      if (kindFilter === "hooks" && kd !== "hook") return false;
-      if (kindFilter === "rules" && kd !== "rule") return false;
-      if (q && !`${item.name} ${item.path} ${item.client} ${item.kind}`.toLowerCase().includes(q)) {
-        return false;
-      }
-      return true;
+      if (sourceFilter !== "all" && !(item.client || "custom").toLowerCase().includes(sourceFilter)) return false;
+      const kd = getArtifactKind(item);
+      if (kindTarget && kd !== kindTarget) return false;
+      return !q || `${item.name} ${item.path} ${item.client} ${kd}`.toLowerCase().includes(q);
     });
-  }, [items, riskFilter, sourceFilter, kindFilter, query]);
+  }, [items, sourceFilter, kindFilter, query]);
+
+  const scopedSafeCount = useMemo(() => scopedItems.filter(isSafeItem).length, [scopedItems]);
+
+  const filtered = useMemo(
+    () => scopedItems.filter((item) => riskFilter === "all" || (riskFilter === "safe" ? isSafeItem(item) : !isSafeItem(item))),
+    [scopedItems, riskFilter],
+  );
+
+  const handleToggleAutoWatch = async (next: boolean) => {
+    setSavingWatch(true);
+    setError(null);
+    try {
+      await updateSettings({ auto_scan_skills: next });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSavingWatch(false);
+    }
+  };
+
+  const handlePickCustomFolder = async () => {
+    const picked = await pickLocalPath("folder");
+    if (picked) setCustomPath(picked);
+  };
 
   const handleScanCustom = async () => {
     const p = customPath.trim();
@@ -111,35 +175,30 @@ export function SkillsPage() {
       const res = await api.scanSkillPath(p);
       const added: SkillArtifactItem[] = res.items.length
         ? res.items
-        : [
-            {
-              id: `custom:${p}:${Date.now()}`,
-              client: "custom",
-              kind: "skill",
-              name: p.split(/[\\/]/).filter(Boolean).pop() || p,
-              path: p,
-              verdict: "safe",
-              risk_level: "safe",
-              cached: false,
-              scanned_at: new Date().toISOString(),
-              findings: [],
-            },
-          ];
+        : [{
+            id: `custom:${p}:${Date.now()}`,
+            client: "custom",
+            kind: "skill",
+            artifact_kind: "skill",
+            name: p.split(/[\\/]/).filter(Boolean).pop() || p,
+            path: p,
+            verdict: "safe",
+            risk_level: "safe",
+            cached: false,
+            scanned_at: new Date().toISOString(),
+            findings: [],
+          }];
       setSkillsData((prev) => {
         const nextItems = [...added, ...(prev?.items ?? [])];
+        const byKind = (k: string) => nextItems.filter((i) => getArtifactKind(i) === k).length;
         return {
+          scanned: true,
           files_scanned: (prev?.files_scanned ?? 0) + res.files_scanned,
           cached_count: prev?.cached_count ?? 0,
           rescanned_count: (prev?.rescanned_count ?? 0) + added.length,
           scanned_at: new Date().toISOString(),
           items: nextItems,
-          counts: {
-            total: nextItems.length,
-            plugins: nextItems.filter((i) => i.kind === "plugin").length,
-            skills: nextItems.filter((i) => i.kind === "skill").length,
-            hooks: nextItems.filter((i) => i.kind === "hook").length,
-            rules: nextItems.filter((i) => i.kind === "rule").length,
-          },
+          counts: { total: nextItems.length, plugins: byKind("plugin"), skills: byKind("skill"), hooks: byKind("hook"), rules: byKind("rule") },
         };
       });
       setCustomPath("");
@@ -154,28 +213,29 @@ export function SkillsPage() {
   };
 
   const askAi = (item: SkillArtifactItem) => {
+    const kd = getArtifactKind(item);
     openAiWithContext(
       {
         page: "skills",
         title: `${item.name} (${item.client})`,
-        summary: `${item.kind} — ${item.path}`,
+        summary: `${kd} — ${item.path}`,
         data: item,
       },
       tr
-        ? `${item.name} (${item.kind}) için tespit edilen riskleri ve güvenli yapılandırmayı açıkla.`
-        : `Explain the risks detected in ${item.name} (${item.kind}) and how to secure it.`,
+        ? `${item.name} (${kd}) için tespit edilen riskleri sade bir dille açıkla ve ne yapmam gerektiğini söyle.`
+        : `Explain the risks found in ${item.name} (${kd}) in plain English and tell me what I should do.`,
     );
   };
 
   return (
-    <div className="space-y-5">
-      {/* Header with colorful MacSquircleIcon */}
-      <header className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-5 min-w-0 max-w-full">
+      {/* Header with Auto-Watch toggle + InfoTip + Scan CTA */}
+      <header className="flex flex-wrap items-center justify-between gap-3 min-w-0">
         <div className="flex items-center gap-3 min-w-0">
           <MacSquircleIcon icon={Puzzle} tone="violet" size={34} />
           <div className="min-w-0">
             <h1 className="m-0" style={{ color: "var(--fg)", fontWeight: 600 }}>
-              {t("skills.title")}
+              {tr ? "Eklentiler & Skills" : "Plugins & Skills"}
             </h1>
             <p className="m-0 mt-0.5" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
               {t("skills.subtitle")}
@@ -183,7 +243,44 @@ export function SkillsPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
+          {/* Auto-watch new skills/plugins toggle */}
+          <div
+            className="inline-flex items-center gap-2 px-3 h-9 max-w-full"
+            style={{
+              borderRadius: "var(--r-md)",
+              background: "var(--surface)",
+              border: "1px solid var(--border)",
+            }}
+            data-testid="skills-autowatch-box"
+          >
+            <span style={{ fontSize: "var(--text-meta)", color: "var(--fg)", fontWeight: 500 }}>
+              {tr ? "Otomatik izleme" : "Auto-watch"}
+            </span>
+            <InfoTip
+              title={tr ? "Otomatik izleme" : "Auto-watch new skills & plugins"}
+              bullets={
+                tr
+                  ? [
+                      "Açıkken yeni bir eklenti veya skill eklendiğinde ToolLens yalnız yeni/değişen dosyaları otomatik tarar.",
+                      "Kapalıyken yalnızca 'Şimdi Tara' dediğinizde tarama yapılır.",
+                      "Değişmeyen güvenli dosyalar önbellekten anında gösterilir.",
+                    ]
+                  : [
+                      "When on, ToolLens watches for new or modified plugins and skills and scans only changed files.",
+                      "When off, scans only run when you click Scan Now.",
+                      "Unchanged safe items load immediately from cache.",
+                    ]
+              }
+            />
+            <ToggleSwitch
+              checked={Boolean(settings.auto_scan_skills)}
+              disabled={savingWatch}
+              onChange={(next) => void handleToggleAutoWatch(next)}
+              label={tr ? "Yeni eklenti ve skill'leri otomatik izle" : "Auto-watch new plugins and skills"}
+            />
+          </div>
+
           <button
             type="button"
             onClick={() => setShowCustomBar((v) => !v)}
@@ -192,102 +289,33 @@ export function SkillsPage() {
             <FolderSearch className="w-3.5 h-3.5" />
             {t("skills.scanPath")}
           </button>
+
           <button
             type="button"
-            onClick={() => void refreshSkills(true)}
+            onClick={() => void refreshSkills(isScanned)}
             disabled={skillsBusy}
             className="btn-primary"
             data-testid="skills-rescan-btn"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${skillsBusy ? "animate-spin" : ""}`} />
-            {t("skills.rescan")}
+            {skillsBusy
+              ? tr ? "Taranıyor…" : "Scanning…"
+              : isScanned
+                ? t("skills.rescan")
+                : tr ? "Şimdi Tara" : "Scan Now"}
           </button>
         </div>
       </header>
 
       {showCustomBar && (
-        <GlassSurface radius={16} className="p-3">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void handleScanCustom();
-            }}
-            className="flex flex-col sm:flex-row gap-2"
-          >
-            <input
-              type="text"
-              value={customPath}
-              onChange={(e) => setCustomPath(e.target.value)}
-              placeholder={t("skills.customPlaceholder")}
-              className="field flex-1"
-              autoFocus
-            />
-            <button type="submit" disabled={scanningPath || !customPath.trim()} className="btn-primary shrink-0">
-              {scanningPath ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FolderSearch className="w-3.5 h-3.5" />}
-              {t("scan.cta")}
-            </button>
-          </form>
-        </GlassSurface>
+        <SkillsCustomPathBar
+          value={customPath}
+          onChange={setCustomPath}
+          onPickFolder={() => void handlePickCustomFolder()}
+          onSubmit={() => void handleScanCustom()}
+          busy={scanningPath}
+        />
       )}
-
-      {/* SpotlightCard Summary Banner */}
-      <SkillsSummaryBar
-        total={counts.total}
-        safe={counts.safe}
-        caution={counts.caution}
-        critical={counts.critical}
-        cachedCount={skillsData?.cached_count}
-      />
-
-      {/* Frosted Filter Bar (MacSegmented + MacSelect — ZERO raw <select>) */}
-      <GlassSurface radius={16} className="p-3 flex flex-wrap items-center gap-2.5">
-        <div className="relative flex-1 min-w-[180px]">
-          <Search
-            className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-            style={{ color: "var(--muted)" }}
-          />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={tr ? "Ad, yol veya uygulama ara…" : "Filter by name, path, or app…"}
-            className="field !h-8 !pl-8"
-          />
-        </div>
-
-        <MacSegmented<RiskFilter>
-          value={riskFilter}
-          onChange={(next) => {
-            setRiskFilter(next);
-            setUserPickedFilter(true);
-          }}
-          ariaLabel={tr ? "Risk filtresi" : "Risk filter"}
-          options={[
-            { value: "all", label: t("skills.all") },
-            { value: "risky", label: tr ? "Kontrol Gereken" : "To Review" },
-            { value: "safe", label: t("verdict.safe") },
-          ]}
-        />
-
-        <MacSelect
-          value={sourceFilter}
-          options={sourceOptions}
-          onChange={setSourceFilter}
-          ariaLabel={tr ? "Kaynak filtresi" : "Source filter"}
-          className="min-w-[152px]"
-        />
-
-        {kindFilter !== "all" && (
-          <button
-            type="button"
-            onClick={() => setKindFilter("all")}
-            className="btn-ghost !h-8"
-            style={{ fontSize: "var(--text-meta)" }}
-          >
-            {tr ? `Tür: ${kindFilter} ✕` : `Kind: ${kindFilter} ✕`}
-          </button>
-        )}
-      </GlassSurface>
 
       {error && (
         <div
@@ -303,31 +331,110 @@ export function SkillsPage() {
         </div>
       )}
 
-      {filtered.length === 0 ? (
-        <GlassSurface radius={18} className="p-8 text-center space-y-2">
-          <p className="m-0" style={{ color: "var(--muted)", fontSize: "var(--text-body)" }}>
-            {riskFilter === "risky" && counts.safe > 0
-              ? tr
-                ? `İncelenmesi gereken bir sorun yok. Bulunan ${counts.safe} öğenin tamamı güvenli.`
-                : `Nothing flagged. All ${counts.safe} discovered items passed checks.`
-              : t("skills.empty")}
-          </p>
-          {riskFilter === "risky" && counts.safe > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                setRiskFilter("all");
-                setUserPickedFilter(true);
-              }}
-              className="btn-secondary"
-            >
-              {tr ? `Tüm güvenli öğeleri göster (${counts.safe})` : `View all safe items (${counts.safe})`}
-            </button>
+      {skillsBusy && <SkillsScanProgressBanner />}
+
+      {cacheChecked && !isScanned && !skillsBusy ? (
+        <SkillsUnscannedCard onStartScan={() => void refreshSkills(false)} />
+      ) : isScanned ? (
+        <>
+          <SkillsSummaryBar
+            total={counts.total}
+            safe={counts.safe}
+            caution={counts.caution}
+            critical={counts.critical}
+            cachedCount={skillsData?.cached_count}
+          />
+
+          {/* Filter Strip: Category Pills + Search + Risk Segmented + App MacSelect */}
+          <GlassSurface radius={16} className="p-3 space-y-2.5">
+            <div className="flex flex-wrap items-center gap-1.5" data-testid="skills-category-pills">
+              {categoryPills.map((pill) => {
+                const active = kindFilter === pill.key;
+                return (
+                  <button
+                    key={pill.key}
+                    type="button"
+                    onClick={() => {
+                      setKindFilter(pill.key);
+                      setUserPickedFilter(true);
+                    }}
+                    className={active ? "btn-primary !h-7 !px-2.5 tabular-num" : "btn-secondary !h-7 !px-2.5 tabular-num"}
+                    style={{ fontSize: "var(--text-caption)" }}
+                  >
+                    {pill.label} ({pill.count})
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="relative flex-1 min-w-[180px]">
+                <Search
+                  className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  style={{ color: "var(--muted)" }}
+                />
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={tr ? "Ad, yol veya uygulama ara…" : "Filter by name, path, or app…"}
+                  className="field !h-8 !pl-8"
+                />
+              </div>
+
+              <MacSegmented<RiskFilter>
+                value={riskFilter}
+                onChange={(next) => {
+                  setRiskFilter(next);
+                  setUserPickedFilter(true);
+                }}
+                ariaLabel={tr ? "Risk filtresi" : "Risk filter"}
+                options={[
+                  { value: "all", label: t("skills.all") },
+                  { value: "risky", label: tr ? "Kontrol Gereken" : "To Review" },
+                  { value: "safe", label: t("verdict.safe") },
+                ]}
+              />
+
+              <MacSelect
+                value={sourceFilter}
+                options={sourceOptions}
+                onChange={setSourceFilter}
+                ariaLabel={tr ? "Kaynak filtresi" : "Source filter"}
+                className="min-w-0 w-full sm:w-auto sm:min-w-[152px]"
+              />
+            </div>
+          </GlassSurface>
+
+          {filtered.length === 0 ? (
+            <GlassSurface radius={18} className="p-8 text-center space-y-2">
+              <p className="m-0" style={{ color: "var(--muted)", fontSize: "var(--text-body)" }}>
+                {riskFilter === "risky" && scopedSafeCount > 0
+                  ? tr
+                    ? `Bu filtrede incelenecek sorun yok. Eşleşen ${scopedSafeCount} öğenin tamamı güvenli.`
+                    : `Nothing flagged in this view. All ${scopedSafeCount} matching items passed checks.`
+                  : t("skills.empty")}
+              </p>
+              {riskFilter === "risky" && scopedSafeCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRiskFilter("all");
+                    setUserPickedFilter(true);
+                  }}
+                  className="btn-secondary"
+                >
+                  {tr
+                    ? `Güvenli öğeleri göster (${scopedSafeCount})`
+                    : `View safe items (${scopedSafeCount})`}
+                </button>
+              )}
+            </GlassSurface>
+          ) : (
+            <SkillsTable items={filtered} onAskAi={askAi} />
           )}
-        </GlassSurface>
-      ) : (
-        <SkillsTable items={filtered} onAskAi={askAi} />
-      )}
+        </>
+      ) : null}
     </div>
   );
 }

@@ -139,7 +139,7 @@ export function SettingsModal() {
                 </div>
 
                 <div className="hidden sm:block px-2 pt-2" style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>
-                  ToolLens 2.1.0
+                  ToolLens 2.2.0
                 </div>
               </aside>
 

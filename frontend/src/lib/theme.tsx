@@ -63,12 +63,13 @@ const DEFAULT_SETTINGS: SystemSettings = {
   ai_model: "",
   ai_base_url: "",
   has_api_key: false,
-  playwright_enabled: false,
+  playwright_enabled: true,
   tray_background: false,
   terms_accepted: false,
-  default_honeypot: false,
-  default_research: false,
+  default_honeypot: true,
+  default_research: true,
   auto_update_check: true,
+  auto_scan_skills: false,
 };
 
 const AppContext = createContext<AppContextValue | null>(null);

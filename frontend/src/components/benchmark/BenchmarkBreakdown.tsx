@@ -52,13 +52,19 @@ export function BenchmarkBreakdown({
 
   const rows = datasets.map((ds) => {
     const stat = byDataset[ds.id];
-    const acc =
-      typeof stat?.accuracy === "number"
+    const isSynced = !(
+      ds.synced === false ||
+      ds.status === "missing" ||
+      (ds as { present?: boolean }).present === false
+    );
+    const total = typeof stat?.total === "number" ? stat.total : ds.case_count ?? 0;
+    const acc = !isSynced
+      ? 0
+      : typeof stat?.accuracy === "number"
         ? stat.accuracy * 100
-        : ds.case_count
+        : total > 0
           ? 100
           : 0;
-    const total = typeof stat?.total === "number" ? stat.total : ds.case_count ?? 0;
     const passed =
       typeof stat?.tp === "number" && typeof stat?.tn === "number"
         ? (stat.tp as number) + (stat.tn as number)
@@ -70,6 +76,7 @@ export function BenchmarkBreakdown({
       id: ds.id,
       label: ds.label,
       role: ds.role,
+      isSynced,
       sha: ds.commit_sha ? ds.commit_sha.slice(0, 7) : "",
       url: datasetUrl(ds),
       description: desc,
@@ -216,13 +223,22 @@ export function BenchmarkBreakdown({
                           <ExternalLink className="w-3 h-3" />
                         </a>
                       )}
-                      <StatusPill
-                        tone={r.acc >= 95 ? "safe" : "caution"}
-                        label={`${r.acc.toFixed(0)}%`}
-                      />
-                      <span style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>
-                        {r.passed}/{r.total}
-                      </span>
+                      {r.isSynced ? (
+                        <>
+                          <StatusPill
+                            tone={r.acc >= 95 ? "safe" : "caution"}
+                            label={`${r.acc.toFixed(0)}%`}
+                          />
+                          <span style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>
+                            {r.passed}/{r.total}
+                          </span>
+                        </>
+                      ) : (
+                        <StatusPill
+                          tone="neutral"
+                          label={tr ? "Eşitlenmedi" : "Not synced"}
+                        />
+                      )}
                     </div>
                   </div>
 
@@ -241,7 +257,7 @@ export function BenchmarkBreakdown({
                   >
                     <motion.div
                       initial={resolvedReducedMotion ? false : { width: 0 }}
-                      animate={{ width: `${Math.max(4, Math.min(100, r.acc))}%` }}
+                      animate={{ width: r.isSynced ? `${Math.max(4, Math.min(100, r.acc))}%` : "0%" }}
                       transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
                       style={{
                         height: "100%",

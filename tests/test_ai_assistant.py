@@ -364,6 +364,16 @@ async def test_check_provider_api_uses_ssrf_safe_client_and_never_echoes_key() -
     ssrf = await check_provider("custom_openai", base_url="http://169.254.169.254/v1", api_key="k")
     assert ssrf["ok"] is False
 
+    # Missing API key returns clean message without sending HTTP requests
+    for prov in ("openai", "anthropic", "gemini_api"):
+        missing = await check_provider(prov, api_key="")
+        assert missing["ok"] is False
+        assert missing["message"] == "API key is required."
+
+    missing_custom = await check_provider("custom_openai", base_url="https://llm.example.org/v1", api_key="")
+    assert missing_custom["ok"] is False
+    assert missing_custom["message"] == "API key is required."
+
 
 async def test_assistant_passes_saved_settings_key_model_and_base_url(monkeypatch: pytest.MonkeyPatch) -> None:
     from types import SimpleNamespace

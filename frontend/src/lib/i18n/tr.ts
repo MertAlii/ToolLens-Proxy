@@ -6,7 +6,7 @@ export const TR = {
   "nav.scan": "Genel bakış",
   "nav.scanShort": "Genel bakış",
   "nav.guard": "Canlı koruma",
-  "nav.skills": "Eklentiler",
+  "nav.skills": "Eklentiler & Skills",
   "nav.benchmark": "Benchmark",
   "nav.terminal": "Terminal",
   "topbar.dockerReady": "Docker hazır",
@@ -191,7 +191,7 @@ export const TR = {
   "ai.cat.cli": "Yerel CLI",
   "ai.cat.ollama": "Ollama",
   "ai.cat.api": "API",
-  "ai.test": "Doğrula",
+  "ai.test": "Test et",
   "ai.select": "Seç",
   "ai.selected": "Seçili",
   "ai.refreshModels": "Modelleri yenile",
@@ -290,6 +290,14 @@ export const TR = {
   "report.showSchema": "Parametre şemasını göster",
   "report.hideSchema": "Şemayı gizle",
   "report.occurrences": "kez görüldü",
+  "onboard.readPrivacy": "Gizlilik Politikasını Oku",
+  "onboard.readTerms": "Kullanıcı Sözleşmesini Oku",
+  "onboard.autoScanSkills": "Otomatik eklenti ve skill izleme",
+  "overview.wrapAll": "Hepsini Koru",
+  "overview.scanMyPc": "Bilgisayarımı Tara",
+  "overview.scanMyPcSub": "Yerel AI istemcilerinizdeki ve eklentilerinizdeki MCP sunucularını tek tıkla inceleyin.",
+  "scan.pickFolder": "Klasör seç",
+  "scan.pickFile": "Dosya seç",
 } as const;
 
 export type I18nKey = keyof typeof TR;

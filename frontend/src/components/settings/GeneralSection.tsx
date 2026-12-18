@@ -1,5 +1,8 @@
+import { useState } from "react";
 import { useApp } from "../../lib/theme";
+import { getTipCopy } from "../../lib/tipCopy";
 import type { LangOption } from "../../lib/types";
+import { LegalDocsModal, type LegalTab } from "../legal/LegalDocsModal";
 import { FlagIcon, SUPPORTED_LANGUAGES } from "../ui/FlagIcons";
 import { InfoTip } from "../ui/InfoTip";
 import { MacSelect } from "../ui/MacSelect";
@@ -8,7 +11,14 @@ import { UpdateRow } from "./UpdateRow";
 
 export function GeneralSection({ onReplayIntro }: { onReplayIntro: () => void }) {
   const { settings, resolvedLang, updateSettings, t } = useApp();
+  const [legalOpen, setLegalOpen] = useState(false);
+  const [legalTab, setLegalTab] = useState<LegalTab>("privacy");
   const tr = resolvedLang === "tr";
+
+  const openLegal = (tab: LegalTab) => {
+    setLegalTab(tab);
+    setLegalOpen(true);
+  };
 
   return (
     <div className="space-y-4">
@@ -36,7 +46,7 @@ export function GeneralSection({ onReplayIntro }: { onReplayIntro: () => void })
               <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
                 {t("onboard.autoUpdate")}
               </span>
-              <InfoTip text={t("tip.autoUpdate")} />
+              <InfoTip {...getTipCopy("autoUpdate", resolvedLang)} />
             </div>
             <div className="mt-0.5" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
               {tr ? "Açılışta yeni sürüm kontrolü yapar." : "Checks GitHub Releases at startup."}
@@ -52,10 +62,25 @@ export function GeneralSection({ onReplayIntro }: { onReplayIntro: () => void })
         </div>
 
         <SettingRow
+          title={t("onboard.termsTitle")}
+          description={tr ? "Yerel veri saklama ve sorumluluk kapsamını inceleyin." : "Review local storage policy and liability terms."}
+          control={
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button type="button" onClick={() => openLegal("privacy")} className="btn-secondary !h-8 !px-2.5 text-[12px]">
+                {t("onboard.readPrivacy")}
+              </button>
+              <button type="button" onClick={() => openLegal("terms")} className="btn-secondary !h-8 !px-2.5 text-[12px]">
+                {t("onboard.readTerms")}
+              </button>
+            </div>
+          }
+        />
+
+        <SettingRow
           title={t("settings.replayIntro")}
           description={tr ? "İlk açılış karşılama ekranını tekrar açar." : "Re-open the welcome setup experience."}
           control={
-            <button type="button" onClick={onReplayIntro} className="btn-secondary !h-8 !px-3" style={{ fontSize: "var(--text-meta)" }}>
+            <button type="button" onClick={onReplayIntro} className="btn-secondary !h-8 !px-3 text-[12px]">
               {tr ? "Tekrar izle" : "Replay"}
             </button>
           }
@@ -63,6 +88,8 @@ export function GeneralSection({ onReplayIntro }: { onReplayIntro: () => void })
 
         <UpdateRow />
       </div>
+
+      <LegalDocsModal open={legalOpen} initialTab={legalTab} onClose={() => setLegalOpen(false)} />
     </div>
   );
 }

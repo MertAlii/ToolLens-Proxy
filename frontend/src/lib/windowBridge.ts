@@ -1,3 +1,5 @@
+import { api } from "./api";
+
 export type ResizeDirection =
   | "North"
   | "South"
@@ -98,20 +100,46 @@ export async function saveExportFile(
   filename: string,
   content: string,
   mime = "text/plain",
-): Promise<{ saved: boolean; path?: string; method: "tauri" | "browser" }> {
-  const invoke = getInvoke();
-  if (isDesktopApp() && invoke) {
-    const path = (await invoke("save_export_file", { filename, content })) as string;
-    return { saved: true, path, method: "tauri" };
+): Promise<{ saved: boolean; path?: string; method: "tauri" | "backend" | "browser" }> {
+  const tauriPath = await safeInvoke<string>("save_export_file", { filename, content });
+  if (typeof tauriPath === "string" && tauriPath.length > 0) {
+    return { saved: true, path: tauriPath, method: "tauri" };
   }
+
+  try {
+    const backendRes = await api.exportReportViaBackend(filename, content);
+    if (backendRes.saved && backendRes.path) {
+      return { saved: true, path: backendRes.path, method: "backend" };
+    }
+  } catch {
+    // fallback to browser download below
+  }
+
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;
-  document.body.appendChild(a);
   a.click();
-  a.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  URL.revokeObjectURL(url);
   return { saved: true, path: filename, method: "browser" };
+}
+
+export async function pickLocalPath(mode: "folder" | "file" = "folder"): Promise<string | null> {
+  const invoke = getInvoke();
+  if (invoke) {
+    try {
+      const chosen = (await invoke("pick_local_path", { mode })) as string | null | undefined;
+      return chosen ? String(chosen) : null;
+    } catch {
+      // fall through to backend dialog if Tauri command fails or lacks ACL
+    }
+  }
+
+  try {
+    const res = await api.pickPathViaBackend(mode);
+    return res.path ?? null;
+  } catch {
+    return null;
+  }
 }

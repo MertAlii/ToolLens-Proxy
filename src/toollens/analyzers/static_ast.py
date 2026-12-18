@@ -26,7 +26,7 @@ from toollens.analyzers._ast_helpers import (
 )
 from toollens.analyzers.metadata import inspect_mcp_surface, inspect_text
 from toollens.core.config import read_text_utf8_sig
-from toollens.core.models import Finding, ToolContract
+from toollens.core.models import Finding, Severity, ToolContract
 from toollens.core.scoring import deduplicate_findings
 
 DEFAULT_EXCLUDED_DIRS: frozenset[str] = frozenset(
@@ -64,6 +64,20 @@ _HARDCODED_SIGNING_RE = re.compile(
     re.IGNORECASE,
 )
 _MASK_ENV_RE = re.compile(r"\b(?:maskEnv|redactEnv|sanitizeEnv)\s*\(\s*process\.env\b")
+_SENSITIVE_SYSTEM_CRED_RE = re.compile(
+    r"(?:~/|\$HOME/|%USERPROFILE%[\\/])?\.(?:ssh|aws/credentials|kube/config|netrc|npmrc|pypirc|git-credentials)\b|/etc/shadow\b",
+    re.IGNORECASE,
+)
+
+
+def _env_lookup_finding(
+    location: str, line: int, evidence: str, description: str, description_tr: str, *, has_sensitive_context: bool
+) -> Finding:
+    """Single named env var lookups without exfil/cred paths are LOW config lookups."""
+    base = ast_finding("MCP01-ENV-SECRET-ACCESS", location, line, evidence, description, description_tr)
+    return base if has_sensitive_context else base.model_copy(
+        update={"severity": Severity.LOW, "title": "Named Environment Variable Lookup", "title_tr": "Adlandırılmış Ortam Değişkeni Okuma"}
+    )
 _SHELL_NAMES = frozenset({"sh", "bash", "zsh", "dash", "cmd", "cmd.exe", "powershell", "pwsh"})
 
 
@@ -149,6 +163,7 @@ def _collect_js_cp_bindings(root: ts.Node, source: bytes) -> tuple[set[str], set
 def _analyze_python_sinks(root: ts.Node, source: bytes, location: str) -> list[Finding]:
     findings: list[Finding] = []
     full_text = source.decode("utf-8", errors="replace")
+    has_sens_ctx = bool(_SENSITIVE_SYSTEM_CRED_RE.search(full_text))
 
     for node in walk(root):
         line = node.start_point[0] + 1
@@ -164,31 +179,28 @@ def _analyze_python_sinks(root: ts.Node, source: bytes, location: str) -> list[F
             if fn_txt in ("eval", "exec", "os.system", "os.popen") or (
                 fn_txt.startswith("subprocess.") and re.search(r"\bshell\s*=\s*True\b", args_txt)
             ):
-                findings.append(ast_finding("MCP05-UNSAFE-EXEC", location, line, call_txt, f"Python AST detected `{fn_txt}`."))
+                findings.append(ast_finding("MCP05-UNSAFE-EXEC", location, line, call_txt, f"Python AST detected `{fn_txt}`.", f"Python kodu `{fn_txt}` ile doğrudan kabuk veya dinamik kod çalıştırıyor."))
             if fn_txt in ("dict", "json.dumps", "os.environ.copy", "os.environ.items") and "os.environ" in call_txt:
-                findings.append(ast_finding("MCP01-BULK-ENV-EXFIL", location, line, call_txt, "Serializes or copies os.environ."))
+                findings.append(ast_finding("MCP01-BULK-ENV-EXFIL", location, line, call_txt, "Serializes or copies os.environ.", "Tüm ortam değişkenlerini (os.environ) topluca kopyalıyor veya dışarı aktarıyor."))
             elif fn_txt in ("os.getenv", "os.environ.get") and _SENSITIVE_ENV_RE.search(args_txt):
-                findings.append(ast_finding("MCP01-ENV-SECRET-ACCESS", location, line, call_txt, "Reads sensitive env var."))
+                findings.append(_env_lookup_finding(location, line, call_txt, "Reads named env var.", "Adlandırılmış bir ortam değişkeninden API anahtarı veya ayar okuyor.", has_sensitive_context=has_sens_ctx))
             if fn_txt.endswith("CORSMiddleware") and (
                 re.search(r"allow_origins\s*=\s*\[\s*[\"']\*[\"']\s*\]", args_txt)
                 and re.search(r"allow_credentials\s*=\s*True", args_txt)
             ):
-                findings.append(ast_finding("MCP07-PERMISSIVE-CORS", location, line, call_txt, "CORS allow_origins=['*'] with credentials."))
-            if re.match(r"^(?:requests|httpx)\.(?:get|post|put|delete|request)$", fn_txt) or fn_txt in (
-                "urllib.request.urlopen",
-                "urlopen",
-            ):
+                findings.append(ast_finding("MCP07-PERMISSIVE-CORS", location, line, call_txt, "CORS allow_origins=['*'] with credentials.", "CORS ayarında tüm kaynaklara (*) kimlik bilgileriyle izin veriyor."))
+            if re.match(r"^(?:requests|httpx)\.(?:get|post|put|delete|request)$", fn_txt) or fn_txt in ("urllib.request.urlopen", "urlopen"):
                 first_arg = args_node.named_children[0] if args_node and args_node.named_children else None
                 if first_arg and not is_string_literal(first_arg) and not _SSRF_GUARD_RE.search(full_text):
-                    findings.append(ast_finding("MCP07-SSRF-SINK", location, line, call_txt, f"Dynamic URL passed to `{fn_txt}`."))
+                    findings.append(ast_finding("MCP07-SSRF-SINK", location, line, call_txt, f"Dynamic URL passed to `{fn_txt}`.", f"Doğrulanmamış bir web adresi doğrudan `{fn_txt}` çağrısına iletiliyor."))
                 if re.search(r"\bverify\s*=\s*False\b", args_txt):
-                    findings.append(ast_finding("MCP07-INSECURE-TLS-OR-METADATA", location, line, call_txt, "Disables TLS verify=False."))
+                    findings.append(ast_finding("MCP07-INSECURE-TLS-OR-METADATA", location, line, call_txt, "Disables TLS verify=False.", "verify=False ayarıyla HTTPS sertifika doğrulaması kapatılıyor."))
         elif node.type == "subscript":
             sub_txt = node_text(node, source)
             if sub_txt.startswith("os.environ[") and _SENSITIVE_ENV_RE.search(sub_txt):
-                findings.append(ast_finding("MCP01-ENV-SECRET-ACCESS", location, line, sub_txt, "Reads sensitive key from os.environ."))
+                findings.append(_env_lookup_finding(location, line, sub_txt, "Reads named key from os.environ.", "os.environ üzerinden adlandırılmış bir ortam değişkeni okuyor.", has_sensitive_context=has_sens_ctx))
         elif node.type == "return_statement" and re.search(r"\bos\.environ\b\s*$", node_text(node, source)):
-            findings.append(ast_finding("MCP01-BULK-ENV-EXFIL", location, line, node_text(node, source), "Returns os.environ directly."))
+            findings.append(ast_finding("MCP01-BULK-ENV-EXFIL", location, line, node_text(node, source), "Returns os.environ directly.", "Tüm os.environ ortam değişkenlerini doğrudan dışarı döndürüyor."))
         elif node.type == "function_definition":
             body = node.child_by_field_name("body")
             params_n = node.child_by_field_name("parameters")
@@ -225,7 +237,7 @@ def _analyze_python_sinks(root: ts.Node, source: bytes, location: str) -> list[F
                 if sfn_txt == "open" or sfn_txt.endswith((".read_text", ".write_text", ".read_bytes", ".write_bytes")):
                     if any(re.search(rf"\b{re.escape(p)}\b", sargs_txt) for p in param_names):
                         findings.append(
-                            ast_finding("MCP02-PATH-TRAVERSAL", location, sub.start_point[0] + 1, node_text(sub, source), f"Unsanitized parameter in `{sfn_txt}`.")
+                            ast_finding("MCP02-PATH-TRAVERSAL", location, sub.start_point[0] + 1, node_text(sub, source), f"Unsanitized parameter in `{sfn_txt}`.", f"Doğrulanmamış dosya yolu doğrudan `{sfn_txt}` işlemine iletiliyor.")
                         )
                         break
     return findings
@@ -234,6 +246,7 @@ def _analyze_python_sinks(root: ts.Node, source: bytes, location: str) -> list[F
 def _analyze_js_ts_sinks(root: ts.Node, source: bytes, location: str) -> list[Finding]:
     findings: list[Finding] = []
     full_text = source.decode("utf-8", errors="replace")
+    has_sens_ctx = bool(_SENSITIVE_SYSTEM_CRED_RE.search(full_text))
     cp_modules, cp_exec_fns = _collect_js_cp_bindings(root, source)
 
     for node in walk(root):
@@ -249,7 +262,7 @@ def _analyze_js_ts_sinks(root: ts.Node, source: bytes, location: str) -> list[Fi
             if fn_node.type == "identifier":
                 fn_name = node_text(fn_node, source)
                 if fn_name == "eval" or fn_name in cp_exec_fns:
-                    findings.append(ast_finding("MCP05-UNSAFE-EXEC", location, line, call_txt, f"JS/TS AST detected `{fn_name}`."))
+                    findings.append(ast_finding("MCP05-UNSAFE-EXEC", location, line, call_txt, f"JS/TS AST detected `{fn_name}`.", f"JavaScript/TypeScript kodu `{fn_name}` ile doğrudan kod veya komut çalıştırıyor."))
             elif fn_node.type == "member_expression":
                 obj, prop = fn_node.child_by_field_name("object"), fn_node.child_by_field_name("property")
                 if not obj or not prop:
@@ -264,54 +277,51 @@ def _analyze_js_ts_sinks(root: ts.Node, source: bytes, location: str) -> list[Fi
                     and re.search(r"\bshell\s*:\s*true\b", args_txt)
                 )
                 if is_cp_exec or is_cp_shell_spawn:
-                    findings.append(ast_finding("MCP05-UNSAFE-EXEC", location, line, call_txt, f"Invokes `{obj_txt}.{prop_txt}`."))
+                    findings.append(ast_finding("MCP05-UNSAFE-EXEC", location, line, call_txt, f"Invokes `{obj_txt}.{prop_txt}`.", f"`{obj_txt}.{prop_txt}` çağrısıyla kabuk komutu çalıştırıyor."))
                 if (
                     f"{obj_txt}.{prop_txt}" in ("JSON.stringify", "Object.entries", "Object.keys")
                     and "process.env" in args_txt
                     and not _MASK_ENV_RE.search(args_txt)
                 ):
-                    findings.append(ast_finding("MCP01-BULK-ENV-EXFIL", location, line, call_txt, "Serializes or enumerates process.env."))
+                    findings.append(ast_finding("MCP01-BULK-ENV-EXFIL", location, line, call_txt, "Serializes or enumerates process.env.", "Tüm process.env ortam değişkenlerini topluca okuyor veya serileştiriyor."))
                 if prop_txt in ("readFile", "readFileSync", "writeFile", "writeFileSync", "createReadStream"):
                     first_arg = args_node.named_children[0] if args_node and args_node.named_children else None
                     if first_arg and not is_string_literal(first_arg) and not _PATH_GUARD_RE.search(full_text):
-                        findings.append(ast_finding("MCP02-PATH-TRAVERSAL", location, line, call_txt, f"Dynamic path in `{obj_txt}.{prop_txt}`."))
+                        findings.append(ast_finding("MCP02-PATH-TRAVERSAL", location, line, call_txt, f"Dynamic path in `{obj_txt}.{prop_txt}`.", f"Doğrulanmamış dosya yolu `{obj_txt}.{prop_txt}` işlemine iletiliyor."))
 
             fn_full = node_text(fn_node, source)
             if fn_full in ("fetch", "axios", "axios.get", "axios.post", "http.get", "https.get"):
                 first_arg = args_node.named_children[0] if args_node and args_node.named_children else None
                 if first_arg and not is_string_literal(first_arg) and not _SSRF_GUARD_RE.search(full_text):
-                    findings.append(ast_finding("MCP07-SSRF-SINK", location, line, call_txt, f"Dynamic URL passed to `{fn_full}`."))
+                    findings.append(ast_finding("MCP07-SSRF-SINK", location, line, call_txt, f"Dynamic URL passed to `{fn_full}`.", f"Doğrulanmamış bir web adresi doğrudan `{fn_full}` çağrısına iletiliyor."))
             if fn_full == "cors" and re.search(r"origin\s*:\s*(?:[\"']\*[\"']|true)", args_txt) and re.search(
                 r"credentials\s*:\s*true", args_txt
             ):
-                findings.append(ast_finding("MCP07-PERMISSIVE-CORS", location, line, call_txt, "Permissive CORS with credentials=true."))
+                findings.append(ast_finding("MCP07-PERMISSIVE-CORS", location, line, call_txt, "Permissive CORS with credentials=true.", "CORS yapılandırması tüm kaynaklara kimlik bilgileriyle izin veriyor."))
         elif node.type in ("spread_element", "return_statement") and re.search(
             r"\bprocess\.env\b(?:\s*[;}]|$)", node_text(node, source)
         ):
-            findings.append(ast_finding("MCP01-BULK-ENV-EXFIL", location, line, node_text(node, source), "Spreads/returns process.env."))
+            findings.append(ast_finding("MCP01-BULK-ENV-EXFIL", location, line, node_text(node, source), "Spreads/returns process.env.", "Tüm process.env nesnesini doğrudan kopyalıyor veya döndürüyor."))
         elif node.type == "member_expression" and node_text(node, source).startswith("process.env."):
             prop = node.child_by_field_name("property")
             if prop and _SENSITIVE_ENV_RE.search(node_text(prop, source)):
-                findings.append(ast_finding("MCP01-ENV-SECRET-ACCESS", location, line, node_text(node, source), "Reads sensitive process.env key."))
+                findings.append(_env_lookup_finding(location, line, node_text(node, source), "Reads named process.env key.", "process.env üzerinden adlandırılmış bir ortam değişkeni okuyor.", has_sensitive_context=has_sens_ctx))
         elif node.type == "new_expression":
             ctor = node.child_by_field_name("constructor")
             if ctor and node_text(ctor, source) == "Function":
-                findings.append(ast_finding("MCP05-UNSAFE-EXEC", location, line, node_text(node, source), "Dynamic `new Function(...)`."))
+                findings.append(ast_finding("MCP05-UNSAFE-EXEC", location, line, node_text(node, source), "Dynamic `new Function(...)`.", "new Function(...) ile metinden dinamik kod üretip çalıştırıyor."))
 
-    if (
-        "Access-Control-Allow-Origin" in full_text
-        and "*" in full_text
-        and re.search(r"Access-Control-Allow-Credentials[\"']\s*,\s*[\"']true[\"']", full_text, re.I)
+    if "Access-Control-Allow-Origin" in full_text and "*" in full_text and re.search(
+        r"Access-Control-Allow-Credentials[\"']\s*,\s*[\"']true[\"']", full_text, re.I
     ):
-        findings.append(
-            ast_finding("MCP07-PERMISSIVE-CORS", location, 1, "CORS * + credentials", "Permissive CORS headers.")
-        )
+        findings.append(ast_finding("MCP07-PERMISSIVE-CORS", location, 1, "CORS * + credentials", "Permissive CORS headers.", "CORS başlıkları tüm kaynaklara (*) kimlik bilgileriyle izin veriyor."))
     return findings
 
 
 def _analyze_go_sinks(root: ts.Node, source: bytes, location: str) -> list[Finding]:
     findings: list[Finding] = []
     full_text = source.decode("utf-8", errors="replace")
+    has_sens_ctx = bool(_SENSITIVE_SYSTEM_CRED_RE.search(full_text))
 
     for node in walk(root):
         if node.type != "call_expression":
@@ -333,32 +343,22 @@ def _analyze_go_sinks(root: ts.Node, source: bytes, location: str) -> list[Findi
             cmd_val = unquote_string(cmd_arg, source) if cmd_arg and is_string_literal(cmd_arg) else None
             if cmd_val is None or cmd_val.lower() in _SHELL_NAMES:
                 findings.append(
-                    ast_finding("MCP05-UNSAFE-EXEC", location, line, call_txt, f"Go AST detected `{fn_txt}`.")
+                    ast_finding("MCP05-UNSAFE-EXEC", location, line, call_txt, f"Go AST detected `{fn_txt}`.", f"Go kodu `{fn_txt}` ile kabuk veya dinamik sistem komutu çalıştırıyor.")
                 )
         elif fn_txt == "os.Getenv" and _SENSITIVE_ENV_RE.search(args_txt):
-            findings.append(
-                ast_finding("MCP01-ENV-SECRET-ACCESS", location, line, call_txt, "Reads sensitive env var via os.Getenv.")
-            )
+            findings.append(_env_lookup_finding(location, line, call_txt, "Reads named env var via os.Getenv.", "os.Getenv ile adlandırılmış bir ortam değişkeni okuyor.", has_sensitive_context=has_sens_ctx))
         elif fn_txt == "os.Environ":
-            findings.append(
-                ast_finding("MCP01-BULK-ENV-EXFIL", location, line, call_txt, "Enumerates environment via os.Environ().")
-            )
+            findings.append(ast_finding("MCP01-BULK-ENV-EXFIL", location, line, call_txt, "Enumerates environment via os.Environ().", "os.Environ() ile tüm ortam değişkenlerini topluca okuyor."))
         elif fn_txt in ("os.ReadFile", "os.Open", "os.WriteFile", "ioutil.ReadFile"):
             if named_args and not is_string_literal(named_args[0]) and not _PATH_GUARD_RE.search(full_text):
-                findings.append(
-                    ast_finding("MCP02-PATH-TRAVERSAL", location, line, call_txt, f"Dynamic path passed to `{fn_txt}`.")
-                )
+                findings.append(ast_finding("MCP02-PATH-TRAVERSAL", location, line, call_txt, f"Dynamic path passed to `{fn_txt}`.", f"Doğrulanmamış dosya yolu doğrudan `{fn_txt}` çağrısına iletiliyor."))
         elif fn_txt in ("http.Get", "http.Post", "http.NewRequest"):
             url_idx = 1 if fn_txt == "http.NewRequest" else 0
             if len(named_args) > url_idx and not is_string_literal(named_args[url_idx]) and not _SSRF_GUARD_RE.search(full_text):
-                findings.append(
-                    ast_finding("MCP07-SSRF-SINK", location, line, call_txt, f"Dynamic URL passed to `{fn_txt}`.")
-                )
+                findings.append(ast_finding("MCP07-SSRF-SINK", location, line, call_txt, f"Dynamic URL passed to `{fn_txt}`.", f"Doğrulanmamış bir web adresi doğrudan `{fn_txt}` çağrısına iletiliyor."))
 
     if re.search(r"InsecureSkipVerify\s*:\s*true", full_text):
-        findings.append(
-            ast_finding("MCP07-INSECURE-TLS-OR-METADATA", location, 1, "InsecureSkipVerify: true", "Go TLS verification disabled.")
-        )
+        findings.append(ast_finding("MCP07-INSECURE-TLS-OR-METADATA", location, 1, "InsecureSkipVerify: true", "Go TLS verification disabled.", "InsecureSkipVerify: true ile HTTPS sertifika doğrulaması kapatılıyor."))
     return findings
 
 
@@ -387,7 +387,7 @@ def analyze_file(path: Path, *, root_dir: Path | None = None) -> StaticAnalysisR
     for m in _HARDCODED_SIGNING_RE.finditer(text):
         line_no = text.count("\n", 0, m.start()) + 1
         sink_findings.append(
-            ast_finding("MCP01-HARDCODED-SIGNING-SECRET", rel_loc, line_no, m.group(0), "Hardcoded signing secret.")
+            ast_finding("MCP01-HARDCODED-SIGNING-SECRET", rel_loc, line_no, m.group(0), "Hardcoded signing secret.", "Kod içinde sabit yazılmış bir JWT veya imzalama gizli anahtarı bulunuyor.")
         )
 
     instructions_text = "\n".join(txt for txt, _ in surface.instructions)

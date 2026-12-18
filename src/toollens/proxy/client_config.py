@@ -7,6 +7,8 @@ import difflib
 import json
 import os
 import re
+import shutil
+import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -26,18 +28,14 @@ from toollens.proxy._config_io import (
     dump_toml,
     find_latest_backup,
     get_client_config_targets,
+    get_plugin_mcp_targets,
     load_structured_config,
 )
 
 __all__ = [
-    "ClientConfigTarget",
-    "ClientDiscoveryResult",
-    "SUPPORTED_CLIENTS",
-    "WrapOperationResult",
-    "discover_all_client_mcps",
-    "get_client_config_targets",
-    "unwrap_client_config",
-    "wrap_client_config",
+    "ClientConfigTarget", "ClientDiscoveryResult", "PluginMcpEntry", "SUPPORTED_CLIENTS",
+    "WrapOperationResult", "discover_all_client_mcps", "get_client_config_targets",
+    "get_plugin_mcp_targets", "unwrap_client_config", "wrap_client_config",
 ]
 
 _SECRET_KEY_RE = re.compile(
@@ -51,11 +49,27 @@ _PLACEHOLDER_RE = re.compile(
 
 
 @dataclass(slots=True)
+class PluginMcpEntry:
+    """MCP server discovered inside an installed Antigravity or Claude plugin."""
+
+    client_name: str
+    plugin_name: str
+    server_name: str
+    command: str
+    args: tuple[str, ...]
+    url: str
+    config_path: str
+    wrapped: bool
+    wrappable: bool
+
+
+@dataclass(slots=True)
 class ClientDiscoveryResult:
-    """Discovered MCP server configs and security findings across 7 clients."""
+    """Discovered MCP server configs and security findings across 7 clients + plugins."""
 
     configs: list[ClientServerConfig] = field(default_factory=list)
     config_files: list[ClientConfigTarget] = field(default_factory=list)
+    plugin_entries: list[PluginMcpEntry] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
     graph_result: GraphAnalysisResult | None = None
 
@@ -91,6 +105,13 @@ def _iter_server_maps(
     top = data.get(target.servers_key)
     if isinstance(top, dict):
         maps.append(("global", top))
+    elif target.servers_key != "servers" and isinstance(data.get("servers"), dict):
+        maps.append(("global", data["servers"]))
+    elif not maps and data and all(
+        isinstance(v, dict) and any(k in v for k in ("command", "url", "serverUrl", "httpUrl"))
+        for v in data.values()
+    ):
+        maps.append(("global", data))
 
     if target.client_name == "claude_code" and isinstance(data.get("projects"), dict):
         ws_norm = str(workspace.expanduser().resolve()).lower() if workspace else None
@@ -228,6 +249,42 @@ def discover_all_client_mcps(
             result.configs.append(srv_cfg)
             result.findings.extend(srv_findings)
 
+    # Discover installed Antigravity & Claude plugin MCP configs as well.
+    for plugin_name, p_target in get_plugin_mcp_targets(home_dir=home_dir):
+        try:
+            _raw, p_data = load_structured_config(p_target)
+        except Exception:
+            continue
+        p_servers: dict[str, dict[str, Any]] = {}
+        for _scope, srv_map in _iter_server_maps(p_target, p_data, workspace=workspace):
+            for srv_name, cfg in srv_map.items():
+                if isinstance(cfg, dict):
+                    p_servers[str(srv_name)] = cfg
+        for srv_name, cfg in p_servers.items():
+            srv_cfg, srv_findings = _audit_server_entry(
+                client_name=p_target.client_name,
+                server_name=srv_name,
+                cfg=cfg,
+                source_path=p_target.path,
+                home_dir=home_dir,
+            )
+            result.configs.append(srv_cfg)
+            result.findings.extend(srv_findings)
+            wrapped = _is_already_wrapped(srv_cfg.command, srv_cfg.args)
+            result.plugin_entries.append(
+                PluginMcpEntry(
+                    client_name=p_target.client_name,
+                    plugin_name=plugin_name,
+                    server_name=srv_name,
+                    command=srv_cfg.command,
+                    args=srv_cfg.args,
+                    url=srv_cfg.url,
+                    config_path=str(p_target.path),
+                    wrapped=wrapped,
+                    wrappable=bool(srv_cfg.command),
+                )
+            )
+
     if result.configs:
         graph = analyze_cross_server_graph(result.configs)
         result.graph_result = graph
@@ -237,8 +294,25 @@ def discover_all_client_mcps(
     return result
 
 
+def _resolve_toollens_command() -> str:
+    """Resolve the real `toollens` executable path so GUI MCP clients can spawn it reliably."""
+    found = shutil.which("toollens")
+    if found:
+        return found
+    exe_name = "toollens.exe" if sys.platform == "win32" else "toollens"
+    sibling = Path(sys.executable).resolve().with_name(exe_name)
+    if sibling.is_file():
+        return str(sibling)
+    local_app = os.environ.get("LOCALAPPDATA", "").strip()
+    if local_app:
+        installed = Path(local_app) / "Programs" / "ToolLens" / "bin" / "toollens.exe"
+        if installed.is_file():
+            return str(installed)
+    return "toollens"
+
+
 def _is_already_wrapped(cmd: str, args: Sequence[str]) -> bool:
-    base = Path(cmd).name.lower()
+    base = Path(cmd.replace("\\", "/")).name.lower()
     if base in ("toollens", "toollens.exe") and args and args[0] == "proxy":
         return True
     return "python" in base and len(args) >= 3 and args[0] == "-m" and args[1] == "toollens.cli" and args[2] == "proxy"
@@ -256,13 +330,14 @@ def wrap_client_config(
     *,
     policy: str = "enforce",
     apply: bool = False,
-    toollens_bin: str = "toollens",
+    toollens_bin: str | None = None,
     workspace: Path | None = None,
 ) -> WrapOperationResult:
     """Preview unified diff or atomically wrap stdio MCP entries via ToolLens proxy."""
     if not target.path.is_file():
         return WrapOperationResult(target.client_name, target.path, False, False, "")
 
+    resolved_bin = toollens_bin if toollens_bin is not None else _resolve_toollens_command()
     raw_before, data = load_structured_config(target)
     updated = copy.deepcopy(data)
     wrapped_names: list[str] = []
@@ -275,7 +350,7 @@ def wrap_client_config(
             args = [str(a) for a in (cfg.get("args") or [])]
             if not cmd or _is_already_wrapped(cmd, args):
                 continue
-            cfg["command"] = toollens_bin
+            cfg["command"] = resolved_bin
             cfg["args"] = ["proxy", "--server-name", str(srv_name), "--policy", policy, "--", cmd, *args]
             wrapped_names.append(str(srv_name))
 
@@ -301,21 +376,13 @@ def wrap_client_config(
         atomic_write_bytes(target.path, after_text.encode("utf-8"))
 
     return WrapOperationResult(
-        client_name=target.client_name,
-        path=target.path,
-        changed=True,
-        applied=apply,
-        diff=diff,
-        backup_path=backup_path,
-        wrapped_servers=wrapped_names,
+        client_name=target.client_name, path=target.path, changed=True,
+        applied=apply, diff=diff, backup_path=backup_path, wrapped_servers=wrapped_names,
     )
 
 
 def unwrap_client_config(
-    target: ClientConfigTarget,
-    *,
-    apply: bool = True,
-    workspace: Path | None = None,
+    target: ClientConfigTarget, *, apply: bool = True, workspace: Path | None = None,
 ) -> WrapOperationResult:
     """1-click restore from latest timestamped backup, or structurally unwrap commands."""
     if not target.path.is_file():
@@ -325,25 +392,17 @@ def unwrap_client_config(
     latest_bak = find_latest_backup(target.path)
     if latest_bak is not None:
         bak_bytes = latest_bak.read_bytes()
-        diff = "".join(
-            difflib.unified_diff(
-                raw_before.splitlines(keepends=True),
-                bak_bytes.decode("utf-8-sig", errors="replace").splitlines(keepends=True),
-                fromfile=f"a/{target.path.name}",
-                tofile=f"b/{target.path.name} (backup)",
-            )
-        )
+        diff = "".join(difflib.unified_diff(
+            raw_before.splitlines(keepends=True),
+            bak_bytes.decode("utf-8-sig", errors="replace").splitlines(keepends=True),
+            fromfile=f"a/{target.path.name}", tofile=f"b/{target.path.name} (backup)",
+        ))
         if apply:
             atomic_write_bytes(target.path, bak_bytes)
             latest_bak.unlink(missing_ok=True)
         return WrapOperationResult(
-            client_name=target.client_name,
-            path=target.path,
-            changed=True,
-            applied=apply,
-            diff=diff,
-            backup_path=latest_bak,
-            restored_from_backup=True,
+            client_name=target.client_name, path=target.path, changed=True,
+            applied=apply, diff=diff, backup_path=latest_bak, restored_from_backup=True,
         )
 
     _, data = load_structured_config(target)
@@ -361,26 +420,14 @@ def unwrap_client_config(
     if not restored_names:
         return WrapOperationResult(target.client_name, target.path, False, False, "")
 
-    after_text = (
-        dump_toml(updated)
-        if target.fmt == "toml"
-        else json.dumps(updated, indent=2, ensure_ascii=False) + "\n"
-    )
-    diff = "".join(
-        difflib.unified_diff(
-            raw_before.splitlines(keepends=True),
-            after_text.splitlines(keepends=True),
-            fromfile=f"a/{target.path.name}",
-            tofile=f"b/{target.path.name}",
-        )
-    )
+    after_text = dump_toml(updated) if target.fmt == "toml" else json.dumps(updated, indent=2, ensure_ascii=False) + "\n"
+    diff = "".join(difflib.unified_diff(
+        raw_before.splitlines(keepends=True), after_text.splitlines(keepends=True),
+        fromfile=f"a/{target.path.name}", tofile=f"b/{target.path.name}",
+    ))
     if apply:
         atomic_write_bytes(target.path, after_text.encode("utf-8"))
     return WrapOperationResult(
-        client_name=target.client_name,
-        path=target.path,
-        changed=True,
-        applied=apply,
-        diff=diff,
-        wrapped_servers=restored_names,
+        client_name=target.client_name, path=target.path, changed=True,
+        applied=apply, diff=diff, wrapped_servers=restored_names,
     )

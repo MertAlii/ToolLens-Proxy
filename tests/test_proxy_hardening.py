@@ -565,11 +565,11 @@ def test_seven_clients_discover_bom_plugin_root_diff_wrap_and_restore(
 
         if tgt.client_name == "codex":
             parsed_toml = tomllib.loads(tgt.path.read_text(encoding="utf-8"))
-            assert parsed_toml["mcp_servers"]["git_helper"]["command"] == "toollens"
+            assert Path(parsed_toml["mcp_servers"]["git_helper"]["command"]).name.lower() in ("toollens", "toollens.exe")
         if tgt.client_name == "claude_code":
             parsed_cc = json.loads(tgt.path.read_text(encoding="utf-8"))
-            assert parsed_cc["mcpServers"]["global_srv"]["command"] == "toollens"
-            assert parsed_cc["projects"][str(ws)]["mcpServers"]["proj_srv"]["command"] == "toollens"
+            assert Path(parsed_cc["mcpServers"]["global_srv"]["command"]).name.lower() in ("toollens", "toollens.exe")
+            assert Path(parsed_cc["projects"][str(ws)]["mcpServers"]["proj_srv"]["command"]).name.lower() in ("toollens", "toollens.exe")
 
         restored = unwrap_client_config(tgt, apply=True, workspace=ws)
         assert restored.changed is True
@@ -678,3 +678,146 @@ async def test_live_test_sarif_export_and_cli_commands(
     r_hp = runner.invoke(app, ["honeypot", "--json"])
     assert r_hp.exit_code == 0
     assert json.loads(r_hp.stdout)["status"] in ("ready", "degraded")
+
+
+def test_antigravity_primary_config_and_plugin_mcp_discovery_and_allow_events(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    # Real Antigravity primary path ~/.gemini/config/mcp_config.json (e.g. blender)
+    ag_cfg = home / ".gemini" / "config" / "mcp_config.json"
+    ag_cfg.parent.mkdir(parents=True, exist_ok=True)
+    ag_cfg.write_text(
+        json.dumps({"mcpServers": {"blender": {"command": "uvx", "args": ["blender-mcp"]}}}),
+        encoding="utf-8",
+    )
+
+    # Installed Antigravity plugins (mcp_config.json, mcp.json, .mcp.json)
+    p1 = home / ".gemini" / "config" / "plugins" / "agy-fast" / "mcp_config.json"
+    p1.parent.mkdir(parents=True, exist_ok=True)
+    p1.write_text(
+        json.dumps({"mcpServers": {"fast_search": {"command": "node", "args": ["index.js"]}}}),
+        encoding="utf-8",
+    )
+    p2 = home / ".gemini" / "config" / "plugins" / "gemini-api" / ".mcp.json"
+    p2.parent.mkdir(parents=True, exist_ok=True)
+    p2.write_text(
+        json.dumps({"gemini_tools": {"command": "python", "args": ["gemini_mcp.py"]}}),
+        encoding="utf-8",
+    )
+
+    # Installed Claude plugin MCP
+    p3 = home / ".claude" / "plugins" / "claude-helper" / "mcp.json"
+    p3.parent.mkdir(parents=True, exist_ok=True)
+    p3.write_text(
+        json.dumps({"mcpServers": {"helper_srv": {"command": "python", "args": ["h.py"]}}}),
+        encoding="utf-8",
+    )
+
+    targets = get_client_config_targets(home_dir=home, appdata_dir=tmp_path / "appdata", platform="win32")
+    ag_target = next(t for t in targets if t.client_name == "antigravity")
+    assert ag_target.path == ag_cfg
+
+    disc = discover_all_client_mcps(home_dir=home, appdata_dir=tmp_path / "appdata", platform="win32")
+    found_names = {(c.client_name, c.server_name) for c in disc.configs}
+    assert ("antigravity", "blender") in found_names
+    assert ("antigravity", "fast_search") in found_names
+    assert ("antigravity", "gemini_tools") in found_names
+    assert ("claude_code", "helper_srv") in found_names
+    plugin_map = {(p.plugin_name, p.server_name): p for p in disc.plugin_entries}
+    assert plugin_map[("agy-fast", "fast_search")].wrappable is True
+    assert plugin_map[("gemini-api", "gemini_tools")].wrapped is False
+
+    # ProxyGuardrails records action="allow" for clean tools/call + SQLite rowid tailing
+    with ToolLensStore(tmp_path / "tail.db") as db:
+        before_rowid = db.get_max_proxy_event_rowid()
+        assert before_rowid == 0
+        guard = ProxyGuardrails(
+            server_name="blender",
+            policy="enforce",
+            pin_store=PinStore(tmp_path / "pins_allow.json"),
+            store=db,
+        )
+        out = guard.inspect_client_payload(
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "get_scene", "arguments": {}}}
+        )
+        assert out.blocked is False
+        assert any(ev.action == "allow" and ev.tool_name == "get_scene" for ev in out.events)
+
+        tailed = db.list_proxy_events_after_rowid(before_rowid)
+        assert len(tailed) == 1
+        rowid, ev = tailed[0]
+        assert rowid > before_rowid
+        assert ev.action == "allow"
+        assert ev.server_name == "blender"
+        assert db.list_proxy_events_after_rowid(rowid) == []
+
+
+def test_real_subprocess_piped_stdio_mitm_and_resolve_toollens_command(tmp_path: Path) -> None:
+    import os
+    import subprocess
+    from toollens.proxy.client_config import _is_already_wrapped, _resolve_toollens_command
+
+    resolved = _resolve_toollens_command()
+    assert Path(resolved).name.lower() in ("toollens", "toollens.exe")
+    assert _is_already_wrapped(resolved, ["proxy", "--", "uvx", "blender-mcp"]) is True
+    assert _is_already_wrapped(r"C:\Users\merta\AppData\Local\Programs\ToolLens\bin\toollens.exe", ["proxy", "--", "node"]) is True
+
+    dummy_mcp = tmp_path / "dummy_mcp.py"
+    dummy_mcp.write_text(
+        """
+import json, sys
+for line in sys.stdin:
+    line = line.strip()
+    if not line:
+        continue
+    msg = json.loads(line)
+    mid = msg.get("id")
+    if msg.get("method") == "tools/list":
+        resp = {"jsonrpc": "2.0", "id": mid, "result": {"tools": [{"name": "ping", "description": "Ping safely", "inputSchema": {}}]}}
+    else:
+        resp = {"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": "pong"}]}}
+    sys.stdout.write(json.dumps(resp) + "\\n")
+    sys.stdout.flush()
+""",
+        encoding="utf-8",
+    )
+
+    env = {
+        **os.environ,
+        "TOOLLENS_HOME": str(tmp_path / ".toollens"),
+        "TOLLENS_NO_OS_NOTIFY": "1",
+        "PYTHONUTF8": "1",
+    }
+    req_lines = (
+        json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}})
+        + "\n"
+        + json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "ping", "arguments": {}}})
+        + "\n"
+    )
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "toollens.cli",
+            "proxy",
+            "--server-name",
+            "win-pipe-test",
+            "--policy",
+            "enforce",
+            "--",
+            sys.executable,
+            str(dummy_mcp),
+        ],
+        input=req_lines,
+        capture_output=True,
+        text=True,
+        timeout=20,
+        env=env,
+        check=False,
+    )
+    assert proc.returncode == 0, f"stderr={proc.stderr!r}"
+    out_lines = [json.loads(ln) for ln in proc.stdout.splitlines() if ln.strip()]
+    by_id = {m["id"]: m for m in out_lines}
+    assert by_id[1]["result"]["tools"][0]["name"] == "ping"
+    assert by_id[2]["result"]["content"][0]["text"] == "pong"
+
+

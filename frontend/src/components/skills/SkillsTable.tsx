@@ -1,8 +1,19 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Bot, ChevronRight, FileCode2, Puzzle, Webhook, Wrench } from "lucide-react";
+import {
+  AlertTriangle,
+  Bot,
+  ChevronRight,
+  FileCode2,
+  HelpCircle,
+  Puzzle,
+  ShieldCheck,
+  Terminal,
+  Webhook,
+  Wrench,
+} from "lucide-react";
 import { useApp } from "../../lib/theme";
-import type { SkillArtifactItem, Verdict } from "../../lib/types";
+import type { Finding, SkillArtifactItem, Verdict } from "../../lib/types";
 import { AnimatedList } from "../reactbits/AnimatedList";
 import { GlassSurface } from "../reactbits/GlassSurface";
 import {
@@ -12,6 +23,15 @@ import {
   type SquircleTone,
   type StatusTone,
 } from "../ui/Primitives";
+
+type EnrichedSkillItem = SkillArtifactItem & {
+  artifact_kind?: "skill" | "plugin" | "hook" | "rule" | "script" | string;
+};
+
+type EnrichedFinding = Finding & {
+  plain_reason_tr?: string;
+  plain_reason_en?: string;
+};
 
 function verdictTone(verdict: Verdict | string): StatusTone {
   switch (verdict) {
@@ -50,6 +70,7 @@ function kindMeta(kind: string, tr: boolean): { label: string; tone: SquircleTon
   if (k === "plugin") return { label: tr ? "Eklenti" : "Plugin", tone: "violet", icon: Puzzle };
   if (k === "hook") return { label: "Hook", tone: "amber", icon: Webhook };
   if (k === "rule") return { label: tr ? "Kural" : "Rule", tone: "blue", icon: FileCode2 };
+  if (k === "script") return { label: tr ? "Betik" : "Script", tone: "slate", icon: Terminal };
   return { label: "Skill", tone: "emerald", icon: Wrench };
 }
 
@@ -64,6 +85,55 @@ function clientLabel(client: string, tr: boolean): string {
   return tr ? "Özel" : "Custom";
 }
 
+function readPlainReason(f: EnrichedFinding, tr: boolean): string {
+  const meta = (f.metadata ?? {}) as Record<string, unknown>;
+  const trText =
+    f.plain_reason_tr ||
+    (typeof meta.plain_reason_tr === "string" ? meta.plain_reason_tr : "") ||
+    f.description_tr ||
+    f.title_tr ||
+    "";
+  const enText =
+    f.plain_reason_en ||
+    (typeof meta.plain_reason_en === "string" ? meta.plain_reason_en : "") ||
+    f.description ||
+    f.title ||
+    "";
+  if (tr) {
+    return (
+      trText ||
+      enText ||
+      "Bu dosya olağandışı sistem yetkisi veya harici komut çalıştırma kalıbı içeriyor."
+    );
+  }
+  return (
+    enText ||
+    trText ||
+    "This file contains an unusual permission, external command, or instruction pattern."
+  );
+}
+
+function readActionHint(findings: EnrichedFinding[], verdict: Verdict | string, tr: boolean): string {
+  const firstFix = findings
+    .map((f) => (tr ? f.remediation_tr || f.remediation : f.remediation || f.remediation_tr))
+    .find((txt) => Boolean(txt && txt.trim()));
+  if (firstFix && firstFix.trim()) return firstFix.trim();
+  if (verdict === "critical_risk" || verdict === "high_risk") {
+    return tr
+      ? "Bu dosyayı kendiniz eklemediyseniz hemen devre dışı bırakın veya silin. Güvendiğiniz bir kaynaktan geldiyse ne yaptığını aşağıdan Copilot ile kontrol edin."
+      : "If you did not add this file yourself, disable or remove it right away. If it is from a trusted source, review what it runs using Copilot below.";
+  }
+  return tr
+    ? "Bu öğeyi bilerek kurduysanız içeriğine göz atıp onaylayın. Emin değilseniz aşağıdan Copilot'a sorarak sade bir özet alabilirsiniz."
+    : "If you installed this intentionally, skim the file to make sure it matches what you expect. Not sure? Ask Copilot below for a plain breakdown.";
+}
+
+function shortSubPath(fullPath: string): string {
+  const parts = fullPath.replace(/\\/g, "/").split("/").filter(Boolean);
+  if (parts.length <= 1) return "";
+  return parts.slice(-Math.min(4, parts.length)).join("/");
+}
+
 export function SkillsTable({
   items,
   onAskAi,
@@ -74,7 +144,6 @@ export function SkillsTable({
   const { resolvedLang, t } = useApp();
   const tr = resolvedLang === "tr";
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [showFixId, setShowFixId] = useState<string | null>(null);
 
   const verdictLabel = (v: Verdict | string) => {
     if (v === "safe") return t("verdict.safe");
@@ -102,17 +171,20 @@ export function SkillsTable({
       </div>
 
       <AnimatedList className="divide-y divide-[var(--border)]">
-        {items.map((item, idx) => {
+        {items.map((rawItem, idx) => {
+          const item = rawItem as EnrichedSkillItem;
           const rowId = `${item.id || item.path}-${idx}`;
           const isOpen = expandedId === rowId;
           const verdict = item.verdict ?? (item.findings.length > 0 ? "caution" : "safe");
+          const isFlagged = verdict !== "safe" || item.findings.length > 0;
+          const isSevere = verdict === "critical_risk" || verdict === "high_risk";
           const tone = verdictTone(verdict);
-          const km = kindMeta(item.kind, tr);
-          const first = item.findings[0];
-          const remediation = first
-            ? (tr && first.remediation_tr ? first.remediation_tr : first.remediation) || ""
-            : "";
-          const isFixOpen = showFixId === rowId;
+          const effectiveKind = item.artifact_kind || item.kind || "skill";
+          const km = kindMeta(effectiveKind, tr);
+          const findings = item.findings as EnrichedFinding[];
+          const primaryReason = findings[0] ? readPlainReason(findings[0], tr) : "";
+          const actionHint = isFlagged ? readActionHint(findings, verdict, tr) : "";
+          const subPath = shortSubPath(item.path);
 
           return (
             <div key={rowId} data-testid="skill-row">
@@ -121,17 +193,19 @@ export function SkillsTable({
                 onClick={() => setExpandedId(isOpen ? null : rowId)}
                 className="w-full px-4 py-3 grid grid-cols-12 gap-2 items-center text-left border-0 bg-transparent cursor-pointer row-interactive"
               >
-                <div className="col-span-6 sm:col-span-5 flex items-center gap-2.5 min-w-0">
+                <div className="col-span-6 sm:col-span-5 flex items-start gap-2.5 min-w-0">
                   <ChevronRight
-                    className="w-3.5 h-3.5 shrink-0"
+                    className="w-3.5 h-3.5 shrink-0 mt-1"
                     style={{
                       color: "var(--muted)",
                       transform: isOpen ? "rotate(90deg)" : "rotate(0deg)",
                       transition: "transform 160ms var(--ease-out)",
                     }}
                   />
-                  <ClientIcon name={item.client} size={15} />
-                  <div className="min-w-0">
+                  <div className="mt-0.5 shrink-0">
+                    <ClientIcon name={item.client} size={15} />
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
                     <div
                       className="truncate"
                       style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}
@@ -139,12 +213,33 @@ export function SkillsTable({
                     >
                       {item.name}
                     </div>
-                    <div
-                      className="sm:hidden truncate"
-                      style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}
-                    >
-                      {clientLabel(item.client, tr)} · {km.label}
-                    </div>
+                    {subPath && subPath !== item.name && (
+                      <div
+                        className="mono-num truncate"
+                        style={{ fontSize: "0.75rem", color: "var(--muted)" }}
+                        title={item.path}
+                      >
+                        {subPath}
+                      </div>
+                    )}
+                    {isFlagged && primaryReason ? (
+                      <div
+                        className="truncate"
+                        style={{
+                          fontSize: "var(--text-caption)",
+                          color: isSevere ? "var(--critical)" : "var(--caution)",
+                        }}
+                      >
+                        {primaryReason}
+                      </div>
+                    ) : (
+                      <div
+                        className="sm:hidden truncate"
+                        style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}
+                      >
+                        {clientLabel(item.client, tr)} · {km.label}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -157,12 +252,12 @@ export function SkillsTable({
 
                 <div className="col-span-4 sm:col-span-2 flex items-center gap-1.5">
                   <StatusPill tone={tone} label={verdictLabel(verdict)} />
-                  {item.findings.length > 1 && (
+                  {findings.length > 1 && (
                     <span
                       className="mono-num"
                       style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}
                     >
-                      ×{item.findings.length}
+                      ×{findings.length}
                     </span>
                   )}
                 </div>
@@ -185,51 +280,106 @@ export function SkillsTable({
                     className="overflow-hidden"
                   >
                     <div
-                      className="px-4 pb-3.5 pt-2.5 ml-4 sm:ml-6 mr-4 mb-3 space-y-2.5"
+                      className="px-4 pb-3.5 pt-3 ml-4 sm:ml-6 mr-4 mb-3 space-y-3"
                       style={{
                         borderRadius: "var(--r-md)",
                         background: "var(--subtle)",
                         border: "1px solid var(--border)",
                       }}
                     >
-                      {item.findings.length === 0 ? (
-                        <p className="m-0" style={{ fontSize: "var(--text-body)", color: "var(--fg)" }}>
-                          {tr
-                            ? "Bu dosyada şüpheli bir kalıp bulunmadı."
-                            : "No suspicious patterns found in this file."}
-                        </p>
-                      ) : (
-                        <div className="space-y-2">
-                          {item.findings.map((f, fIdx) => {
-                            const fText =
-                              (tr && f.description_tr ? f.description_tr : f.description) ||
-                              (tr && f.title_tr ? f.title_tr : f.title);
-                            return (
-                              <div key={`${f.rule_id}-${fIdx}`} className="flex flex-wrap items-baseline gap-2">
-                                <span
-                                  className="leading-snug break-words"
-                                  style={{ fontSize: "var(--text-body)", color: "var(--fg)" }}
-                                >
-                                  {fText}
-                                </span>
-                                {f.rule_id && (
-                                  <span
-                                    className="mono-num px-1.5 py-0.5 shrink-0"
-                                    style={{
-                                      borderRadius: "var(--r-xs)",
-                                      background: "var(--surface)",
-                                      border: "1px solid var(--border)",
-                                      fontSize: "var(--text-caption)",
-                                      color: "var(--muted)",
-                                    }}
-                                  >
-                                    {f.rule_id}
-                                  </span>
-                                )}
-                              </div>
-                            );
-                          })}
+                      {!isFlagged ? (
+                        <div className="flex items-start gap-2">
+                          <ShieldCheck
+                            className="w-4 h-4 shrink-0 mt-0.5"
+                            style={{ color: "var(--safe)" }}
+                          />
+                          <p className="m-0" style={{ fontSize: "var(--text-body)", color: "var(--fg)" }}>
+                            {tr
+                              ? "Bu dosyada şüpheli bir komut veya gizli yönlendirme bulunmadı."
+                              : "No suspicious commands or hidden instructions were found in this file."}
+                          </p>
                         </div>
+                      ) : (
+                        <>
+                          {/* Plain-language "Why flagged?" card */}
+                          <div
+                            className="p-3 space-y-2"
+                            style={{
+                              borderRadius: "var(--r-sm)",
+                              background: isSevere ? "var(--critical-bg)" : "var(--caution-bg)",
+                              border: "1px solid var(--border)",
+                            }}
+                            data-testid="skill-why-flagged"
+                          >
+                            <div
+                              className="flex items-center gap-1.5"
+                              style={{
+                                fontSize: "var(--text-caption)",
+                                fontWeight: 600,
+                                color: isSevere ? "var(--critical)" : "var(--caution)",
+                              }}
+                            >
+                              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                              {tr ? "Neden riskli?" : "Why flagged?"}
+                            </div>
+
+                            <div className="space-y-2">
+                              {findings.map((f, fIdx) => (
+                                <div key={`${f.rule_id}-${fIdx}`} className="space-y-1">
+                                  <p
+                                    className="m-0 leading-snug break-words"
+                                    style={{ fontSize: "var(--text-body)", color: "var(--fg)" }}
+                                  >
+                                    {readPlainReason(f, tr)}
+                                  </p>
+                                  {f.rule_id && (
+                                    <span
+                                      className="mono-num inline-block px-1.5 py-0.5"
+                                      style={{
+                                        borderRadius: "var(--r-xs)",
+                                        background: "var(--surface)",
+                                        border: "1px solid var(--border)",
+                                        fontSize: "var(--text-caption)",
+                                        color: "var(--muted)",
+                                      }}
+                                    >
+                                      {f.rule_id}
+                                    </span>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+
+                          {/* Plain-language "What should I do?" card */}
+                          <div
+                            className="p-3 space-y-1"
+                            style={{
+                              borderRadius: "var(--r-sm)",
+                              background: "var(--surface)",
+                              border: "1px solid var(--border)",
+                            }}
+                            data-testid="skill-action-hint"
+                          >
+                            <div
+                              className="flex items-center gap-1.5"
+                              style={{
+                                fontSize: "var(--text-caption)",
+                                fontWeight: 600,
+                                color: "var(--fg)",
+                              }}
+                            >
+                              <HelpCircle className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--accent)" }} />
+                              {tr ? "Ne yapmalıyım?" : "What should I do?"}
+                            </div>
+                            <p
+                              className="m-0 leading-snug break-words"
+                              style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}
+                            >
+                              {actionHint}
+                            </p>
+                          </div>
+                        </>
                       )}
 
                       <div
@@ -249,33 +399,7 @@ export function SkillsTable({
                           <Bot className="w-3.5 h-3.5" />
                           {t("report.askAi")}
                         </button>
-                        {remediation && (
-                          <button
-                            type="button"
-                            onClick={() => setShowFixId(isFixOpen ? null : rowId)}
-                            className="btn-secondary !h-7 !px-2.5"
-                            style={{ fontSize: "var(--text-meta)" }}
-                          >
-                            {isFixOpen
-                              ? tr ? "Öneriyi gizle" : "Hide fix"
-                              : tr ? "Nasıl düzeltilir?" : "How to fix"}
-                          </button>
-                        )}
                       </div>
-
-                      {isFixOpen && remediation && (
-                        <div
-                          className="p-2.5 leading-snug"
-                          style={{
-                            borderRadius: "var(--r-sm)",
-                            background: "var(--safe-bg)",
-                            color: "var(--fg)",
-                            fontSize: "var(--text-meta)",
-                          }}
-                        >
-                          {remediation}
-                        </div>
-                      )}
                     </div>
                   </motion.div>
                 )}

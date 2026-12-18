@@ -24,10 +24,11 @@ export function OnboardingScreen() {
     lang: settings.lang,
     theme: settings.theme,
     proxyPolicy: settings.proxy_policy,
-    defaultHoneypot: Boolean(settings.default_honeypot),
+    defaultHoneypot: settings.default_honeypot ?? true,
     defaultResearch: settings.default_research ?? true,
     playwrightEnabled: settings.playwright_enabled ?? true,
     autoUpdateCheck: settings.auto_update_check ?? true,
+    autoScanSkills: Boolean(settings.auto_scan_skills),
     aiProvider: settings.ai_provider || "auto",
     aiPolicy: settings.ai_policy || "balanced",
   });
@@ -56,6 +57,7 @@ export function OnboardingScreen() {
         default_research: draft.defaultResearch,
         playwright_enabled: draft.playwrightEnabled,
         auto_update_check: draft.autoUpdateCheck,
+        auto_scan_skills: draft.autoScanSkills,
         ai_provider: draft.aiProvider,
         ai_policy: draft.aiPolicy,
       });

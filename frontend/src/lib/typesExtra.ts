@@ -1,3 +1,30 @@
+export interface LocalMcpEntry {
+  client_id: string;
+  plugin_name?: string | null;
+  server_name: string;
+  command?: string | null;
+  args?: string[];
+  url?: string | null;
+  config_path?: string | null;
+  wrapped: boolean;
+  wrappable?: boolean;
+}
+
+export interface WrapAllResult {
+  wrapped_clients: string[];
+  wrapped_servers: string[];
+  backups: string[];
+  restart_notice_tr?: string;
+  restart_notice_en?: string;
+}
+
+export interface ScanProgressEvent {
+  stage: string;
+  percent: number;
+  message_tr: string;
+  message_en: string;
+}
+
 export interface AiProviderInfo {
   name: string;
   label?: string;

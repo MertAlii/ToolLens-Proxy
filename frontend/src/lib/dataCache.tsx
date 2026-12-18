@@ -7,6 +7,7 @@ import type {
   Finding,
   GuardStatus,
   LocalClientInfo,
+  LocalMcpEntry,
   PinEntry,
   ProjectItem,
   ProxyEvent,
@@ -28,6 +29,7 @@ interface DataCacheValue {
   guardStatus: GuardStatus | null;
   setGuardStatus: React.Dispatch<React.SetStateAction<GuardStatus | null>>;
   guardClients: LocalClientInfo[];
+  guardServers: LocalMcpEntry[];
   guardPins: PinEntry[];
   setGuardPins: React.Dispatch<React.SetStateAction<PinEntry[]>>;
   guardEvents: ProxyEvent[];
@@ -40,6 +42,7 @@ interface DataCacheValue {
   skillsData: SkillDiscoverResponse | null;
   setSkillsData: React.Dispatch<React.SetStateAction<SkillDiscoverResponse | null>>;
   skillsBusy: boolean;
+  loadCachedSkills: () => Promise<void>;
   refreshSkills: (force?: boolean) => Promise<void>;
 
   benchmarkStatus: BenchmarkStatusResponse | null;
@@ -66,6 +69,7 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [guardStatus, setGuardStatus] = useState<GuardStatus | null>(null);
   const [guardClients, setGuardClients] = useState<LocalClientInfo[]>([]);
+  const [guardServers, setGuardServers] = useState<LocalMcpEntry[]>([]);
   const [guardPins, setGuardPins] = useState<PinEntry[]>([]);
   const [guardEvents, setGuardEvents] = useState<ProxyEvent[]>([]);
   const [trifecta, setTrifecta] = useState<Finding[]>([]);
@@ -116,11 +120,23 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
         });
       }
     }
-    if (clRes.status === "fulfilled") setGuardClients(clRes.value.clients);
+    if (clRes.status === "fulfilled") {
+      setGuardClients(clRes.value.clients);
+      setGuardServers(clRes.value.allServers);
+    }
     if (pinRes.status === "fulfilled") setGuardPins(pinRes.value);
     if (localRes.status === "fulfilled") {
       setTrifecta(localRes.value.trifecta ?? []);
       setShadowing(localRes.value.shadowing ?? []);
+    }
+  }, []);
+
+  const loadCachedSkills = useCallback(async () => {
+    try {
+      const res = await api.getCachedSkills();
+      setSkillsData(res);
+    } catch {
+      // keep cache
     }
   }, []);
 
@@ -160,14 +176,14 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
     void refreshScans();
     void refreshProjects();
     void refreshGuard();
-    void refreshSkills(false);
+    void loadCachedSkills();
     void refreshBenchmark();
     void refreshAiProviders();
     api
       .getSystemLogs(200)
       .then((initial) => setLogs(initial))
       .catch(() => {});
-  }, [refreshScans, refreshGuard, refreshSkills, refreshBenchmark, refreshAiProviders]);
+  }, [refreshScans, refreshProjects, refreshGuard, loadCachedSkills, refreshBenchmark, refreshAiProviders]);
 
   // Single persistent global Guard SSE stream
   useEffect(() => {
@@ -260,6 +276,7 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
       guardStatus,
       setGuardStatus,
       guardClients,
+      guardServers,
       guardPins,
       setGuardPins,
       guardEvents,
@@ -271,6 +288,7 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
       skillsData,
       setSkillsData,
       skillsBusy,
+      loadCachedSkills,
       refreshSkills,
       benchmarkStatus,
       setBenchmarkStatus,
@@ -292,6 +310,7 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
       activeProjectId,
       guardStatus,
       guardClients,
+      guardServers,
       guardPins,
       guardEvents,
       trifecta,
@@ -300,6 +319,7 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
       refreshGuard,
       skillsData,
       skillsBusy,
+      loadCachedSkills,
       refreshSkills,
       benchmarkStatus,
       refreshBenchmark,

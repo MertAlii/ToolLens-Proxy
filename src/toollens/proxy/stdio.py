@@ -197,6 +197,11 @@ class _SyncWriterAdapter:
 async def _open_process_stdio(
     limit: int = MAX_FRAME_BYTES,
 ) -> tuple[Any, Any]:
+    if sys.platform == "win32":
+        return (
+            _ThreadLineReader(sys.stdin.buffer, limit=limit),
+            _SyncWriterAdapter(sys.stdout.buffer),
+        )
     loop = asyncio.get_running_loop()
     try:
         reader = asyncio.StreamReader(limit=limit)

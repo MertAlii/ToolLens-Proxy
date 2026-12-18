@@ -1,12 +1,16 @@
 import { useState } from "react";
-import { Check, Download, ExternalLink, RefreshCw, ShieldAlert } from "lucide-react";
+import { Check, Download, ExternalLink, Loader2, RefreshCw, ShieldAlert } from "lucide-react";
+import { api } from "../../lib/api";
 import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
-import type { AiPolicy, LangOption, ProxyPolicy, ThemeOption } from "../../lib/types";
+import { getTipCopy } from "../../lib/tipCopy";
+import type { AiPolicy, AiTestResult, LangOption, ProxyPolicy, ThemeOption } from "../../lib/types";
+import { LegalDocsModal, type LegalTab } from "../legal/LegalDocsModal";
 import { FlagIcon, SUPPORTED_LANGUAGES } from "../ui/FlagIcons";
 import { InfoTip } from "../ui/InfoTip";
 import { MacSelect } from "../ui/MacSelect";
 import { MacSegmented } from "../ui/MacSegmented";
+import { ProviderLogo } from "../ui/ProviderLogos";
 import { StatusDot, ToggleSwitch } from "../ui/Primitives";
 import { ThemePickerCards } from "../ui/ThemePickerCards";
 
@@ -19,6 +23,7 @@ export interface OnboardingDraft {
   defaultResearch: boolean;
   playwrightEnabled: boolean;
   autoUpdateCheck: boolean;
+  autoScanSkills: boolean;
   aiProvider: string;
   aiPolicy: AiPolicy;
 }
@@ -31,13 +36,20 @@ export function StepWelcomeTerms({
   onChange: (patch: Partial<OnboardingDraft>) => void;
 }) {
   const { t } = useApp();
+  const [legalOpen, setLegalOpen] = useState(false);
+  const [legalTab, setLegalTab] = useState<LegalTab>("privacy");
+
+  const openLegal = (tab: LegalTab) => {
+    setLegalTab(tab);
+    setLegalOpen(true);
+  };
 
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-4">
         <img src="/toollens-logo.png" alt="ToolLens" className="w-14 h-14 rounded-2xl object-cover border border-[var(--border)]" />
         <div>
-          <span className="pill-neutral font-mono text-[11px]">ToolLens v2.1</span>
+          <span className="pill-neutral font-mono text-[11px]">ToolLens v2.2</span>
           <h1 className="mt-1.5 text-[22px] font-semibold tracking-tight text-[var(--fg)]">
             {t("onboard.welcomeTitle")}
           </h1>
@@ -51,6 +63,26 @@ export function StepWelcomeTerms({
           <span>{t("onboard.termsTitle")}</span>
         </div>
         <p className="text-[12px] leading-relaxed text-[var(--muted)]">{t("onboard.termsBody")}</p>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => openLegal("privacy")}
+            className="btn-secondary !h-7 !px-2.5 text-[11.5px]"
+            data-testid="onboarding-read-privacy"
+          >
+            {t("onboard.readPrivacy")}
+          </button>
+          <button
+            type="button"
+            onClick={() => openLegal("terms")}
+            className="btn-secondary !h-7 !px-2.5 text-[11.5px]"
+            data-testid="onboarding-read-terms"
+          >
+            {t("onboard.readTerms")}
+          </button>
+        </div>
+
         <label className="flex items-start gap-2.5 cursor-pointer pt-1">
           <input
             type="checkbox"
@@ -64,6 +96,8 @@ export function StepWelcomeTerms({
           </span>
         </label>
       </div>
+
+      <LegalDocsModal open={legalOpen} initialTab={legalTab} onClose={() => setLegalOpen(false)} />
     </div>
   );
 }
@@ -138,7 +172,7 @@ export function StepGuardDefaults({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <span className="text-[13px] font-medium text-[var(--fg)]">{t("guard.policy")}</span>
-            <InfoTip text={t("tip.guardMode")} />
+            <InfoTip {...getTipCopy("guardMode", resolvedLang)} />
           </div>
           <MacSegmented<ProxyPolicy>
             value={draft.proxyPolicy}
@@ -163,7 +197,7 @@ export function StepGuardDefaults({
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
               <span className="text-[13px] font-medium text-[var(--fg)]">{t("onboard.defaultHoneypot")}</span>
-              <InfoTip text={t("tip.honeypot")} />
+              <InfoTip {...getTipCopy("honeypot", resolvedLang)} />
               <StatusDot
                 tone={docker?.available ? "safe" : "neutral"}
                 label={docker?.available ? t("topbar.dockerReady") : t("topbar.dockerOff")}
@@ -197,7 +231,7 @@ export function StepGuardDefaults({
         <div className="setting-row">
           <div className="flex items-center gap-1.5">
             <span className="text-[13px] font-medium text-[var(--fg)]">{t("onboard.defaultResearch")}</span>
-            <InfoTip text={t("tip.research")} />
+            <InfoTip {...getTipCopy("research", resolvedLang)} />
           </div>
           <ToggleSwitch checked={draft.defaultResearch} onChange={(defaultResearch) => onChange({ defaultResearch })} label={t("onboard.defaultResearch")} />
         </div>
@@ -205,7 +239,7 @@ export function StepGuardDefaults({
         <div className="setting-row">
           <div className="flex items-center gap-1.5">
             <span className="text-[13px] font-medium text-[var(--fg)]">{t("settings.playwright")}</span>
-            <InfoTip text={t("tip.playwright")} />
+            <InfoTip {...getTipCopy("playwright", resolvedLang)} />
           </div>
           <ToggleSwitch checked={draft.playwrightEnabled} onChange={(playwrightEnabled) => onChange({ playwrightEnabled })} label={t("settings.playwright")} />
         </div>
@@ -213,9 +247,17 @@ export function StepGuardDefaults({
         <div className="setting-row">
           <div className="flex items-center gap-1.5">
             <span className="text-[13px] font-medium text-[var(--fg)]">{t("onboard.autoUpdate")}</span>
-            <InfoTip text={t("tip.autoUpdate")} />
+            <InfoTip {...getTipCopy("autoUpdate", resolvedLang)} />
           </div>
           <ToggleSwitch checked={draft.autoUpdateCheck} onChange={(autoUpdateCheck) => onChange({ autoUpdateCheck })} label={t("onboard.autoUpdate")} />
+        </div>
+
+        <div className="setting-row">
+          <div className="flex items-center gap-1.5">
+            <span className="text-[13px] font-medium text-[var(--fg)]">{t("onboard.autoScanSkills")}</span>
+            <InfoTip {...getTipCopy("autoSkills", resolvedLang)} />
+          </div>
+          <ToggleSwitch checked={draft.autoScanSkills} onChange={(autoScanSkills) => onChange({ autoScanSkills })} label={t("onboard.autoScanSkills")} />
         </div>
       </div>
     </div>
@@ -231,13 +273,44 @@ export function StepAiSetup({
 }) {
   const { resolvedLang, t } = useApp();
   const { aiProviders, refreshAiProviders } = useDataCache();
+  const [testing, setTesting] = useState(false);
+  const [testRes, setTestRes] = useState<AiTestResult | null>(null);
   const tr = resolvedLang === "tr";
 
+  const handleTest = async () => {
+    if (testing) return;
+    setTesting(true);
+    setTestRes(null);
+    const targetProvider =
+      draft.aiProvider === "auto"
+        ? (aiProviders.find((p) => p.available)?.name ?? aiProviders[0]?.name ?? "ollama")
+        : draft.aiProvider;
+    try {
+      const res = await api.aiTest({ provider: targetProvider });
+      setTestRes(res);
+    } catch (err) {
+      setTestRes({
+        ok: false,
+        provider: targetProvider,
+        latency_ms: 0,
+        message: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setTesting(false);
+    }
+  };
+
   const providerOptions = [
-    { value: "auto", label: tr ? "Otomatik (mevcut en iyi)" : "Auto (best available)" },
+    { value: "auto", label: tr ? "Otomatik (mevcut en iyi)" : "Auto (best available)", icon: <ProviderLogo name="antigravity" size={14} /> },
     ...aiProviders.map((p) => ({
       value: p.name,
-      label: `${p.label || p.name}${p.available ? (tr ? " — Hazır" : " — Ready") : (tr ? " — Kurulmadı" : " — Missing")}`,
+      label: p.label || p.name,
+      icon: (
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-1.5 h-1.5 rounded-full" style={{ background: p.available ? "#22c55e" : "#ef4444" }} />
+          <ProviderLogo name={p.name} size={14} />
+        </span>
+      ),
     })),
   ];
 
@@ -264,14 +337,43 @@ export function StepAiSetup({
         <div className="setting-row flex-wrap gap-2">
           <div>
             <div className="text-[13px] font-medium text-[var(--fg)]">{tr ? "AI Sağlayıcı" : "AI Provider"}</div>
-            <div className="text-[11.5px] text-[var(--muted)]">{tr ? "Daha sonra Ayarlar > Copilot altından değiştirebilirsiniz." : "You can change or add API keys later in Settings > Copilot."}</div>
+            <div className="text-[11.5px] text-[var(--muted)]">
+              {testRes ? (
+                <span style={{ color: testRes.ok ? "#22c55e" : "#ef4444" }}>
+                  {testRes.ok
+                    ? `✓ ${Math.round(testRes.latency_ms)}ms · ${testRes.provider}`
+                    : tr && /api key is required/i.test(testRes.message)
+                      ? "API anahtarı gerekli."
+                      : testRes.message}
+                </span>
+              ) : tr ? (
+                "Bağlantıyı hemen test edebilir veya Ayarlar > Copilot'tan değiştirebilirsiniz."
+              ) : (
+                "Test connection now or change later in Settings > Copilot."
+              )}
+            </div>
           </div>
-          <MacSelect
-            value={draft.aiProvider}
-            ariaLabel="AI Provider"
-            onChange={(aiProvider) => onChange({ aiProvider })}
-            options={providerOptions}
-          />
+          <div className="flex items-center gap-1.5">
+            <MacSelect
+              value={draft.aiProvider}
+              ariaLabel="AI Provider"
+              onChange={(aiProvider) => {
+                setTestRes(null);
+                onChange({ aiProvider });
+              }}
+              options={providerOptions}
+            />
+            <button
+              type="button"
+              disabled={testing}
+              onClick={() => void handleTest()}
+              className="btn-secondary !h-8 !px-2.5 text-[12px]"
+              data-testid="onboarding-ai-test-btn"
+            >
+              {testing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>{t("ai.test")}</span>
+            </button>
+          </div>
         </div>
 
         <div className="setting-row flex-wrap gap-2">
@@ -293,15 +395,32 @@ export function StepAiSetup({
 
 export function StepSummary({ draft }: { draft: OnboardingDraft }) {
   const { resolvedLang, t } = useApp();
+  const { aiProviders } = useDataCache();
   const tr = resolvedLang === "tr";
 
+  const langLabel = draft.lang === "tr" ? "Türkçe" : draft.lang === "en" ? "English" : tr ? "Sistem (Türkçe)" : "System (English)";
+  const guardLabel: Record<ProxyPolicy, string> = {
+    enforce: tr ? "Engelle (Enforce)" : "Enforce",
+    strict: tr ? "Sıkı (Strict)" : "Strict",
+    audit: tr ? "İzleme (Audit)" : "Audit",
+  };
+  const policyLabel: Record<AiPolicy, string> = {
+    balanced: tr ? "Dengeli" : "Balanced",
+    read_only: tr ? "Salt okunur" : "Read-Only",
+    autonomous: tr ? "Otonom" : "Autonomous",
+  };
+  const providerLabel = draft.aiProvider === "auto"
+    ? (tr ? "Otomatik" : "Auto")
+    : (aiProviders.find((p) => p.name === draft.aiProvider)?.label || draft.aiProvider);
+
   const rows = [
-    { label: t("splash.langLabel"), value: draft.lang.toUpperCase() },
+    { label: t("splash.langLabel"), value: langLabel },
     { label: t("splash.themeLabel"), value: t(`theme.${draft.theme}` as const) },
-    { label: t("guard.policy"), value: draft.proxyPolicy.toUpperCase() },
+    { label: t("guard.policy"), value: guardLabel[draft.proxyPolicy] },
     { label: "Docker Honeypot", value: draft.defaultHoneypot ? (tr ? "Varsayılan açık" : "Default on") : (tr ? "İsteğe bağlı" : "On demand") },
     { label: t("scan.research"), value: draft.defaultResearch ? (tr ? "Açık" : "Enabled") : (tr ? "Kapalı" : "Off") },
-    { label: "Copilot", value: `${draft.aiProvider} (${draft.aiPolicy})` },
+    { label: t("onboard.autoScanSkills"), value: draft.autoScanSkills ? (tr ? "Açık" : "On") : (tr ? "Manuel" : "Manual") },
+    { label: "Copilot", value: `${providerLabel} · ${policyLabel[draft.aiPolicy]}` },
   ];
 
   return (

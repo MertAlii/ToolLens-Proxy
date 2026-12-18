@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import hmac
+import logging
 import os
+from collections.abc import AsyncIterator
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -13,8 +17,12 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 from toollens import __version__
+from toollens.core.store import ToolLensStore
 from toollens.web.routes import ai, benchmark, guard, projects, scans, settings, skills, system
-from toollens.web.state import WebAppState, attach_log_buffer
+from toollens.web.routes._skills_cache import scan_changed_skills_if_needed
+from toollens.web.state import WebAppState, attach_log_buffer, load_web_settings
+
+_log = logging.getLogger("toollens.web.app")
 
 _ALLOWED_HOSTS = ["127.0.0.1", "localhost", "[::1]", "testserver"]
 _LOCAL_ORIGINS = frozenset({"localhost", "127.0.0.1", "::1", "[::1]"})
@@ -56,6 +64,53 @@ def _is_allowed_origin(origin: str) -> bool:
     return host in _LOCAL_ORIGINS
 
 
+async def _poll_proxy_events_loop(app: FastAPI, *, interval: float = 0.5) -> None:
+    """Tail SQLite proxy_events written by external `toollens proxy` processes into SSE broker."""
+    last_rowid = 0
+    web_state: WebAppState = app.state.web
+    try:
+        with ToolLensStore() as store:
+            last_rowid = store.get_max_proxy_event_rowid()
+            for _rid, ev in store.list_recent_proxy_events_with_rowid(limit=200):
+                web_state.mark_published(ev.event_id)
+    except Exception:
+        last_rowid = 0
+
+    while True:
+        await asyncio.sleep(interval)
+        try:
+            with ToolLensStore() as store:
+                current_max = store.get_max_proxy_event_rowid()
+                if current_max < last_rowid:
+                    last_rowid = 0
+                rows = store.list_proxy_events_after_rowid(last_rowid, limit=100)
+                if not rows and current_max > 0:
+                    rows = store.list_recent_proxy_events_with_rowid(limit=50)
+            for rowid, ev in rows:
+                if rowid > last_rowid:
+                    last_rowid = rowid
+                if not web_state.was_published(ev.event_id):
+                    web_state.mark_published(ev.event_id)
+                    web_state.broker.publish(ev)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            _log.debug("proxy event poll skipped: %s", exc)
+
+
+async def _watch_skills_loop(*, interval: float = 5.0) -> None:
+    """Incrementally scan changed skill/plugin files when `auto_scan_skills` is enabled."""
+    while True:
+        await asyncio.sleep(interval)
+        try:
+            if load_web_settings().auto_scan_skills:
+                await asyncio.to_thread(scan_changed_skills_if_needed)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            _log.debug("skills watch tick skipped: %s", exc)
+
+
 def create_app(
     *,
     ipc_token: str | None = None,
@@ -65,7 +120,18 @@ def create_app(
     resolved_token = ipc_token if ipc_token is not None else (os.environ.get("TOLLENS_IPC_TOKEN", "").strip() or None)
     resolved_static = static_dir or (Path(__file__).with_name("static"))
 
-    app = FastAPI(title="ToolLens Local API", version=__version__)
+    @contextlib.asynccontextmanager
+    async def _lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
+        proxy_task = asyncio.create_task(_poll_proxy_events_loop(fastapi_app))
+        skills_task = asyncio.create_task(_watch_skills_loop())
+        try:
+            yield
+        finally:
+            for task in (proxy_task, skills_task):
+                task.cancel()
+            await asyncio.gather(proxy_task, skills_task, return_exceptions=True)
+
+    app = FastAPI(title="ToolLens Local API", version=__version__, lifespan=_lifespan)
     app.state.web = WebAppState(ipc_token=resolved_token)
     attach_log_buffer()
 

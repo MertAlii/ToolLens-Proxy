@@ -229,16 +229,10 @@ class ToolLensStore:
         )
 
         return ScanDelta(
-            target=target,
-            previous_scan_id=previous.scan_id,
-            current_scan_id=current.scan_id,
-            previous_score=previous.score,
-            current_score=current.score,
-            score_delta=score_delta,
-            contract_changed=contract_changed,
-            new_findings=new_findings,
-            resolved_findings=resolved_findings,
-            unchanged_count=unchanged_count,
+            target=target, previous_scan_id=previous.scan_id, current_scan_id=current.scan_id,
+            previous_score=previous.score, current_score=current.score, score_delta=score_delta,
+            contract_changed=contract_changed, new_findings=new_findings,
+            resolved_findings=resolved_findings, unchanged_count=unchanged_count,
         )
 
     def record_proxy_event(self, event: ProxyEvent) -> None:
@@ -259,6 +253,27 @@ class ToolLensStore:
         cur = self._conn.execute(f"DELETE FROM proxy_events WHERE {_SYNTHETIC_WHERE}")
         self._conn.commit()
         return int(cur.rowcount)
+
+    def get_max_proxy_event_rowid(self) -> int:
+        """Return the highest SQLite rowid currently present in proxy_events (0 if empty)."""
+        row = self._conn.execute("SELECT COALESCE(MAX(rowid), 0) FROM proxy_events").fetchone()
+        return int(row[0]) if row else 0
+
+    def list_proxy_events_after_rowid(self, after_rowid: int, *, limit: int = 100) -> list[tuple[int, ProxyEvent]]:
+        """Return real (non-synthetic) proxy events with rowid > after_rowid in ascending order."""
+        rows = self._conn.execute(
+            f"SELECT rowid, event_json FROM proxy_events WHERE rowid > ? AND ({_REAL_ONLY_WHERE}) ORDER BY rowid ASC LIMIT ?",
+            (after_rowid, limit),
+        ).fetchall()
+        return [(int(r["rowid"]), ProxyEvent.model_validate_json(r["event_json"])) for r in rows]
+
+    def list_recent_proxy_events_with_rowid(self, *, limit: int = 50) -> list[tuple[int, ProxyEvent]]:
+        """Return recent real proxy events with rowids (oldest first) to guard against rowid reuse."""
+        rows = self._conn.execute(
+            f"SELECT rowid, event_json FROM proxy_events WHERE {_REAL_ONLY_WHERE} ORDER BY rowid DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        return [(int(r["rowid"]), ProxyEvent.model_validate_json(r["event_json"])) for r in reversed(rows)]
 
     def list_proxy_events(
         self,
@@ -307,14 +322,8 @@ class ToolLensStore:
         return dict(row) if row is not None else None
 
     def upsert_project(
-        self,
-        *,
-        name: str,
-        kind: str,
-        target: str,
-        client_name: str = "",
-        last_scan_id: str | None = None,
-        project_id: str | None = None,
+        self, *, name: str, kind: str, target: str, client_name: str = "",
+        last_scan_id: str | None = None, project_id: str | None = None,
     ) -> dict[str, Any]:
         """Insert or update a project keyed by id or (target, kind)."""
         now = _now_iso()

@@ -29,6 +29,7 @@ export interface SystemSettings {
   default_honeypot: boolean;
   default_research: boolean;
   auto_update_check: boolean;
+  auto_scan_skills: boolean;
 }
 
 export type WebSettings = SystemSettings;
@@ -158,6 +159,9 @@ export interface SkillFinding {
   evidence_tier?: string;
   line?: number | null;
   evidence?: string;
+  artifact_kind?: "skill" | "plugin" | "hook" | "rule" | "script" | string;
+  plain_reason_tr?: string;
+  plain_reason_en?: string;
   metadata?: Record<string, unknown>;
 }
 
@@ -212,12 +216,16 @@ export interface ScanHistoryItem {
 }
 
 export interface LocalClientServer {
+  client_id?: string;
+  plugin_name?: string | null;
   server_name?: string;
   name?: string;
   command?: string;
   args?: string[];
   url?: string;
+  config_path?: string;
   wrapped?: boolean;
+  wrappable?: boolean;
 }
 
 export interface LocalClientInfo {
@@ -252,6 +260,7 @@ export interface GuardStatus {
   pins_count?: number;
   events_count?: number;
   blocked_count?: number;
+  allowed_count?: number;
   recent_events?: ProxyEvent[];
 }
 
@@ -294,6 +303,7 @@ export interface SkillArtifactItem {
   id: string;
   client: string;
   kind: "plugin" | "skill" | "hook" | "rule" | "script" | string;
+  artifact_kind?: "plugin" | "skill" | "hook" | "rule" | "script" | string;
   name: string;
   path: string;
   verdict: Verdict;
@@ -304,6 +314,7 @@ export interface SkillArtifactItem {
 }
 
 export interface SkillDiscoverResponse {
+  scanned?: boolean;
   files_scanned: number;
   cached_count: number;
   rescanned_count: number;

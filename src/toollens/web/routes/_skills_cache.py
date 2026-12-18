@@ -59,11 +59,72 @@ def classify_kind(raw_path: str, section: str = "") -> str:
     sec = section.lower()
     if "hook" in sec or "hooks.json" in low or low.endswith("settings.json"):
         return "hook"
-    if "plugin" in low or "mcp.json" in low or low.endswith("config.toml"):
+    if "plugin" in low or "mcp.json" in low or "mcp_config.json" in low or low.endswith("config.toml"):
         return "plugin"
+    if low.endswith(tuple(_SCRIPT_SUFFIXES)) or low.endswith(tuple(_SHELL_SUFFIXES)):
+        return "script"
     if low.endswith((".md", ".mdc", ".cursorrules", ".windsurfrules")):
         return "skill" if "skill" in low else "rule"
     return "skill"
+
+
+_PLAIN_REASONS: dict[str, tuple[str, str]] = {
+    "MCP01": (
+        "Bu dosya hassas ortam değişkenlerine veya gizli anahtar dosyalarına erişmeye çalışıyor.",
+        "This file tries to access sensitive environment variables or local credential files.",
+    ),
+    "MCP02": (
+        "Bu dosya gereğinden geniş sistem yetkisi veya korumalı alan dışı erişim istiyor.",
+        "This file requests elevated system permissions or sandbox-bypass behavior.",
+    ),
+    "MCP03": (
+        "Bu dosya yapay zekayı gizli talimatlarla yönlendirmeye çalışan metinler içeriyor.",
+        "This file contains hidden instructions that attempt to steer the AI silently.",
+    ),
+    "MCP04": (
+        "Sürümü sabitlenmemiş paket çalıştırıcısı kullanılıyor; her çalıştırmada farklı kod inebilir.",
+        "Uses an unpinned package runner that could pull changed code on future runs.",
+    ),
+    "MCP05": (
+        "Bu dosya doğrudan kabuk veya uzak betik çalıştıran riskli bir komut içeriyor.",
+        "This file runs a shell command or pipes a remote script directly into execution.",
+    ),
+    "MCP06": (
+        "Bu dosya yapay zekanın önceki kurallarını yok saymasını isteyen istem enjeksiyonu içeriyor.",
+        "This file includes prompt-injection text trying to override the assistant's rules.",
+    ),
+    "MCP07": (
+        "Bu dosya TLS doğrulamasını kapatıyor veya dahili ağ/metadata adreslerine yönleniyor.",
+        "This file disables TLS verification or targets internal network/metadata endpoints.",
+    ),
+    "MCP08": (
+        "Bu dosya denetim kayıtlarını kapatmaya veya komut geçmişini silmeye çalışıyor.",
+        "This file tries to disable audit logging or erase command history.",
+    ),
+    "MCP09": (
+        "Bu dosya dışarıdan dinamik araç yüklüyor veya başka bir aracın adını gölgeliyor.",
+        "This file dynamically registers remote tools or shadows another tool's name.",
+    ),
+    "MCP10": (
+        "Bu dosya açık metin API anahtarı, token veya özel anahtar materyali barındırıyor.",
+        "This file contains a plaintext API key, token, or private key.",
+    ),
+}
+
+
+def _enrich_finding(item: dict[str, Any]) -> dict[str, Any]:
+    owasp = str(item.get("owasp_mcp") or "").upper()
+    fallback_tr, fallback_en = _PLAIN_REASONS.get(
+        owasp,
+        (
+            "Bu dosyada manuel inceleme gerektiren bir güvenlik bulgusu tespit edildi.",
+            "This file triggered a security check that warrants manual review.",
+        ),
+    )
+    enriched = dict(item)
+    enriched["plain_reason_tr"] = str(item.get("description_tr") or item.get("title_tr") or fallback_tr)
+    enriched["plain_reason_en"] = str(item.get("description") or item.get("title") or fallback_en)
+    return enriched
 
 
 def is_scannable(path: Path) -> bool:
@@ -113,12 +174,12 @@ def _scan_one(path: Path, now_iso: str, stat: os.stat_result) -> dict[str, Any]:
     for f in res.skill_findings:
         item = f.model_dump(mode="json")
         item["client"], item["kind"] = client, classify_kind(f.skill_path, f.section)
-        findings.append(item)
+        findings.append(_enrich_finding(item))
         sev_pool.append(f)
     for f in res.findings:
         item = f.model_dump(mode="json")
         item["client"], item["kind"] = client, "script"
-        findings.append(item)
+        findings.append(_enrich_finding(item))
         sev_pool.append(f)
     score, verdict = compute_risk_score(sev_pool, files_scanned=max(res.files_scanned, 1))
     verdict_value = "safe" if not findings else verdict.value
@@ -151,6 +212,104 @@ def _enumerate_files(roots: Iterable[Path]) -> list[Path]:
                 seen.add(rp)
                 out.append(rp)
     return out
+
+
+def _format_item(key: str, entry: dict[str, Any], *, cached: bool) -> dict[str, Any]:
+    findings = [_enrich_finding(x) for x in (entry.get("findings") or []) if isinstance(x, dict)]
+    top = max((_SEV_ORDER.get(str(x.get("severity")), 0) for x in findings), default=-1)
+    kind = str(entry.get("kind") or classify_kind(key))
+    verdict = str(entry.get("verdict") or ("safe" if not findings else "caution"))
+    return {
+        "path": key,
+        "client": str(entry.get("client") or classify_client(key)),
+        "kind": kind,
+        "artifact_kind": kind,
+        "name": str(entry.get("name") or _item_name(Path(key))),
+        "verdict": verdict,
+        "risk_level": verdict,
+        "score": entry.get("score"),
+        "finding_count": len(findings),
+        "max_severity": next((k for k, v in _SEV_ORDER.items() if v == top), None),
+        "findings": findings,
+        "cached": cached,
+        "scanned_at": entry.get("scanned_at"),
+    }
+
+
+def _pack_response(
+    items: list[dict[str, Any]],
+    *,
+    cached_count: int,
+    rescanned_count: int,
+    scanned_at: str | None,
+    scanned: bool = True,
+) -> dict[str, Any]:
+    grouped: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
+    skill_findings: list[dict[str, Any]] = []
+    script_findings: list[dict[str, Any]] = []
+    for it in items:
+        grouped[it["client"]][it["kind"]].append(it["path"])
+        for fd in it["findings"]:
+            (script_findings if fd.get("kind") == "script" else skill_findings).append(fd)
+    return {
+        "scanned": scanned,
+        "items": items,
+        "files_scanned": len(items),
+        "cached_count": cached_count,
+        "rescanned_count": rescanned_count,
+        "scanned_at": scanned_at,
+        "discovered_paths": [it["path"] for it in items],
+        "grouped": {c: dict(k) for c, k in grouped.items()},
+        "skill_findings": skill_findings,
+        "findings": script_findings,
+    }
+
+
+def get_cached_skills_only(*, workspace: Path | None = None) -> dict[str, Any]:
+    """Return previously cached skill/plugin verdicts immediately without triggering a scan."""
+    del workspace
+    with _CACHE_LOCK:
+        cache = _load_cache()
+    if not cache:
+        return _pack_response([], cached_count=0, rescanned_count=0, scanned_at=None, scanned=False)
+    items: list[dict[str, Any]] = []
+    latest_scan = ""
+    for key, entry in sorted(cache.items()):
+        if not isinstance(entry, dict):
+            continue
+        if not Path(key).exists():
+            continue
+        latest_scan = max(latest_scan, str(entry.get("scanned_at", "")))
+        items.append(_format_item(key, entry, cached=True))
+    return _pack_response(
+        items,
+        cached_count=len(items),
+        rescanned_count=0,
+        scanned_at=latest_scan or None,
+        scanned=bool(items),
+    )
+
+
+def scan_changed_skills_if_needed(*, workspace: Path | None = None) -> int:
+    """Scan only newly added or modified skill/plugin files when auto_scan_skills is enabled."""
+    roots = discover_skill_and_plugin_roots(workspace=workspace)
+    files = _enumerate_files(roots)
+    with _CACHE_LOCK:
+        cache = _load_cache()
+    needs_scan = False
+    for f in files:
+        entry = cache.get(str(f))
+        try:
+            st = f.stat()
+        except OSError:
+            continue
+        if not isinstance(entry, dict) or entry.get("mtime_ns") != st.st_mtime_ns or entry.get("size") != st.st_size:
+            needs_scan = True
+            break
+    if not needs_scan:
+        return 0
+    res = run_cached_discovery(workspace=workspace, force=False, refresh=True)
+    return int(res.get("rescanned_count", 0))
 
 
 def run_cached_discovery(
@@ -192,24 +351,7 @@ def run_cached_discovery(
                 rescanned_count += 1
                 dirty = True
             latest_scan = max(latest_scan, str(entry.get("scanned_at", "")))
-            findings = entry.get("findings", [])
-            top = max((_SEV_ORDER.get(str(x.get("severity")), 0) for x in findings), default=-1)
-            items.append(
-                {
-                    "path": key,
-                    "client": entry["client"],
-                    "kind": entry["kind"],
-                    "name": entry["name"],
-                    "verdict": entry["verdict"],
-                    "risk_level": entry["verdict"],
-                    "score": entry.get("score"),
-                    "finding_count": len(findings),
-                    "max_severity": next((k for k, v in _SEV_ORDER.items() if v == top), None),
-                    "findings": findings,
-                    "cached": bool(hit),
-                    "scanned_at": entry.get("scanned_at"),
-                }
-            )
+            items.append(_format_item(key, entry, cached=bool(hit)))
         if refresh:
             live = {str(f) for f in files}
             stale = [k for k in cache if k not in live] if not paths else []
@@ -219,22 +361,10 @@ def run_cached_discovery(
         if dirty:
             _save_cache(cache)
 
-    grouped: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
-    skill_findings: list[dict[str, Any]] = []
-    script_findings: list[dict[str, Any]] = []
-    for it in items:
-        grouped[it["client"]][it["kind"]].append(it["path"])
-        for fd in it["findings"]:
-            (script_findings if fd.get("kind") == "script" else skill_findings).append(fd)
-
-    return {
-        "items": items,
-        "files_scanned": len(items),
-        "cached_count": cached_count,
-        "rescanned_count": rescanned_count,
-        "scanned_at": latest_scan or now_iso,
-        "discovered_paths": [it["path"] for it in items],
-        "grouped": {c: dict(k) for c, k in grouped.items()},
-        "skill_findings": skill_findings,
-        "findings": script_findings,
-    }
+    return _pack_response(
+        items,
+        cached_count=cached_count,
+        rescanned_count=rescanned_count,
+        scanned_at=latest_scan or now_iso,
+        scanned=True,
+    )

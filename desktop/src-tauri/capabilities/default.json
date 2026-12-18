@@ -25,6 +25,17 @@
     "core:window:allow-is-maximized",
     "core:window:allow-set-theme",
     "notification:default",
-    "shell:default"
+    "shell:default",
+    "allow-get-backend-info",
+    "allow-set-background-tray",
+    "allow-save-export-file",
+    "allow-pick-local-path",
+    "allow-win-minimize",
+    "allow-win-toggle-maximize",
+    "allow-win-is-maximized",
+    "allow-win-close",
+    "allow-win-start-dragging",
+    "allow-win-start-resize",
+    "allow-win-set-theme"
   ]
 }

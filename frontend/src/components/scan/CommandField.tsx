@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
-import { Folder, Github, Globe, Loader2, Plus, Radar, Settings2, Terminal, Trash2 } from "lucide-react";
+import { FileCode, Folder, FolderOpen, Github, Globe, Loader2, Plus, Radar, Settings2, Terminal, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useApp } from "../../lib/theme";
+import { getTipCopy } from "../../lib/tipCopy";
+import { pickLocalPath } from "../../lib/windowBridge";
 import { InfoTip } from "../ui/InfoTip";
 import { MacSquircleIcon, ToggleSwitch, type SquircleTone } from "../ui/Primitives";
 import { MacBorderBeam } from "../libraries/MacBorderBeam";
@@ -48,8 +50,20 @@ export function CommandField({
 }) {
   const { docker, resolvedLang, t } = useApp();
   const [optionsOpen, setOptionsOpen] = useState(false);
+  const [picking, setPicking] = useState(false);
   const tr = resolvedLang === "tr";
   const detected = useMemo(() => detectTargetKind(target, tr), [target, tr]);
+
+  const handlePick = async (mode: "folder" | "file") => {
+    if (picking || scanning) return;
+    setPicking(true);
+    try {
+      const chosen = await pickLocalPath(mode);
+      if (chosen) onTargetChange(chosen);
+    } finally {
+      setPicking(false);
+    }
+  };
 
   const activeOptsCount =
     (honeypot ? 1 : 0) +
@@ -90,6 +104,30 @@ export function CommandField({
             style={{ fontSize: "var(--text-body)", color: "var(--fg)" }}
             aria-label="Scan target"
           />
+
+          <button
+            type="button"
+            disabled={picking || scanning}
+            onClick={() => void handlePick("folder")}
+            className="btn-ghost !h-8 !w-8 !p-0 shrink-0"
+            title={t("scan.pickFolder")}
+            aria-label={t("scan.pickFolder")}
+            data-testid="scan-pick-folder-btn"
+          >
+            <FolderOpen className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
+            disabled={picking || scanning}
+            onClick={() => void handlePick("file")}
+            className="btn-ghost !h-8 !w-8 !p-0 shrink-0"
+            title={t("scan.pickFile")}
+            aria-label={t("scan.pickFile")}
+            data-testid="scan-pick-file-btn"
+          >
+            <FileCode className="w-4 h-4" />
+          </button>
 
           <button
             type="button"
@@ -139,7 +177,7 @@ export function CommandField({
                     </span>
                   )}
                 </span>
-                <InfoTip text={t("tip.honeypot")} />
+                <InfoTip {...getTipCopy("honeypot", resolvedLang)} />
               </div>
               <ToggleSwitch checked={honeypot} onChange={onHoneypotChange} label={t("scan.honeypot")} />
             </div>
@@ -149,7 +187,7 @@ export function CommandField({
                 <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
                   {t("scan.research")}
                 </span>
-                <InfoTip text={t("tip.research")} />
+                <InfoTip {...getTipCopy("research", resolvedLang)} />
               </div>
               <ToggleSwitch checked={research} onChange={onResearchChange} label={t("scan.research")} />
             </div>

@@ -9,7 +9,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from toollens.web.routes._skills_cache import run_cached_discovery
+from toollens.web.routes._skills_cache import get_cached_skills_only, run_cached_discovery
 
 router = APIRouter(prefix="/api/skills", tags=["skills"])
 
@@ -19,6 +19,13 @@ class SkillScanRequest(BaseModel):
 
     path: str = Field(..., min_length=1)
     force: bool = True
+
+
+@router.get("/cached")
+async def cached_skills(workspace: str | None = None) -> dict[str, Any]:
+    """Return ONLY previously cached skills/plugins immediately without triggering a scan."""
+    ws = Path(workspace) if workspace else None
+    return await asyncio.to_thread(get_cached_skills_only, workspace=ws)
 
 
 @router.get("/discover")

@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { AlertTriangle, Lock, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Lock, ShieldCheck, X } from "lucide-react";
 import { useApp } from "../../lib/theme";
+import { useDataCache } from "../../lib/dataCache";
 import type { Finding, LiveTestResponse, LocalClientInfo, PinEntry, ProxyEvent } from "../../lib/types";
+import type { WrapAllResult } from "../../lib/typesExtra";
 import { SpotlightCard } from "../reactbits/SpotlightCard";
 import { AnimatedList } from "../reactbits/AnimatedList";
 import { ClientIcon, MacSquircleIcon, StatusPill } from "../ui/Primitives";
@@ -20,6 +22,7 @@ export function GuardPanels({
   shadowing,
   onDiff,
   onWrap,
+  onWrapAll,
   onRestore,
   onRevokePin,
 }: {
@@ -33,13 +36,18 @@ export function GuardPanels({
   shadowing: Finding[];
   onDiff: (clientId: string) => Promise<string>;
   onWrap: (clientId: string) => Promise<void>;
+  onWrapAll?: () => Promise<WrapAllResult>;
   onRestore: (clientId: string) => Promise<void>;
   onRevokePin: (serverName: string) => Promise<void>;
 }) {
   const { resolvedLang, t } = useApp();
+  const { guardServers } = useDataCache();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [diffModal, setDiffModal] = useState<{ title: string; diff: string } | null>(null);
+  const [wrapNotice, setWrapNotice] = useState<string | null>(null);
   const tr = resolvedLang === "tr";
+
+  const pluginServers = guardServers.filter((s) => Boolean(s.plugin_name));
 
   const handleDiffClick = async (client: LocalClientInfo) => {
     const id = client.id || client.client_id || client.name;
@@ -70,7 +78,58 @@ export function GuardPanels({
       )}
 
       {activeTab === "clients" && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="space-y-3">
+          {onWrapAll && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[12.5px] text-[var(--muted)]">
+                {tr ? "Tüm yerel istemciler ve eklenti MCP'leri" : "All desktop AI clients & plugin MCPs"}
+              </span>
+              <button
+                type="button"
+                disabled={busyId === "__all__"}
+                onClick={async () => {
+                  setBusyId("__all__");
+                  try {
+                    const res = await onWrapAll();
+                    setWrapNotice(
+                      res.wrapped_servers.length > 0
+                        ? tr
+                          ? `${res.wrapped_clients.length} istemci / ${res.wrapped_servers.length} sunucu korumaya alındı (yedek oluşturuldu). AI uygulamasını yeniden başlatın.`
+                          : `${res.wrapped_clients.length} clients / ${res.wrapped_servers.length} servers wrapped (backup created). Restart affected AI clients.`
+                        : tr
+                          ? "Korunabilir tüm MCP sunucuları zaten korumalı."
+                          : "All wrappable MCP servers are already protected.",
+                    );
+                  } finally {
+                    setBusyId(null);
+                  }
+                }}
+                className="btn-primary !h-8 !px-3 text-[12px]"
+                data-testid="guard-wrap-all-btn"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>{t("overview.wrapAll")}</span>
+              </button>
+            </div>
+          )}
+
+          {wrapNotice && (
+            <div
+              className="px-3.5 py-2.5 rounded-xl flex items-center justify-between gap-2 text-[12.5px]"
+              style={{ background: "var(--safe-bg)", color: "var(--safe)" }}
+              data-testid="guard-wrap-notice"
+            >
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{wrapNotice}</span>
+              </div>
+              <button type="button" onClick={() => setWrapNotice(null)} className="btn-ghost !h-5 !w-5 !p-0">
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {clients.map((c) => {
             const id = c.id || c.client_id || c.name;
             const busy = busyId === id;
@@ -106,7 +165,20 @@ export function GuardPanels({
                   <button type="button" disabled={busy || !detected} onClick={() => void handleDiffClick(c)} className="btn-secondary !h-7 !px-2.5" style={{ fontSize: "var(--text-meta)" }}>
                     {t("guard.diff")}
                   </button>
-                  <button type="button" disabled={busy || !detected} onClick={() => void runClientAction(id, onWrap)} className="btn-primary !h-7 !px-2.5" style={{ fontSize: "var(--text-meta)" }}>
+                  <button
+                    type="button"
+                    disabled={busy || !detected}
+                    onClick={async () => {
+                      await runClientAction(id, onWrap);
+                      setWrapNotice(
+                        tr
+                          ? `${c.label || c.name} ToolLens proxy ile korumaya alındı (yedek oluşturuldu). AI uygulamasını yeniden başlatın.`
+                          : `${c.label || c.name} wrapped with ToolLens proxy (backup created). Restart AI client.`,
+                      );
+                    }}
+                    className="btn-primary !h-7 !px-2.5"
+                    style={{ fontSize: "var(--text-meta)" }}
+                  >
                     {t("guard.wrap")}
                   </button>
                   <button type="button" disabled={busy || !detected} onClick={() => void runClientAction(id, onRestore)} className="btn-ghost !h-7 !px-2" style={{ fontSize: "var(--text-meta)" }}>
@@ -116,6 +188,27 @@ export function GuardPanels({
               </SpotlightCard>
             );
           })}
+          </div>
+
+          {pluginServers.length > 0 && (
+            <SpotlightCard className="p-4 space-y-2" style={{ borderRadius: 16 }}>
+              <div className="text-[13px] font-semibold text-[var(--fg)]">
+                {tr ? "Eklenti MCP Sunucuları" : "Plugin MCP Servers"} ({pluginServers.length})
+              </div>
+              <div className="divide-y divide-[var(--border)]">
+                {pluginServers.map((s, idx) => (
+                  <div key={`${s.plugin_name}:${s.server_name}:${idx}`} className="row !border-b-0 flex-wrap gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <ClientIcon name={s.client_id} size={15} />
+                      <span className="font-medium text-[13px] text-[var(--fg)]">{s.server_name}</span>
+                      <span className="pill-neutral font-mono text-[10.5px]">{s.plugin_name}</span>
+                    </div>
+                    <StatusPill tone={s.wrapped ? "safe" : "caution"} label={s.wrapped ? t("scan.wrappedBadge") : t("scan.unprotected")} />
+                  </div>
+                ))}
+              </div>
+            </SpotlightCard>
+          )}
         </div>
       )}
 

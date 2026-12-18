@@ -69,9 +69,12 @@ def get_client_config_targets(
     ws = workspace.expanduser() if workspace is not None else None
     cursor_path = (ws / ".cursor" / "mcp.json") if (ws and (ws / ".cursor" / "mcp.json").exists()) else (home / ".cursor" / "mcp.json")
     vscode_path = (ws / ".vscode" / "mcp.json") if (ws and (ws / ".vscode" / "mcp.json").exists()) else vscode_user_path
+    ag_primary = home / ".gemini" / "config" / "mcp_config.json"
+    ag_fallback = home / ".gemini" / "antigravity" / "mcp_config.json"
+    antigravity_path = ag_primary if ag_primary.is_file() else ag_fallback
 
     defaults: dict[str, ClientConfigTarget] = {
-        "antigravity": ClientConfigTarget("antigravity", home / ".gemini" / "antigravity" / "mcp_config.json", "json", "mcpServers"),
+        "antigravity": ClientConfigTarget("antigravity", antigravity_path, "json", "mcpServers"),
         "codex": ClientConfigTarget("codex", home / ".codex" / "config.toml", "toml", "mcp_servers"),
         "claude_desktop": ClientConfigTarget("claude_desktop", claude_desktop_path, "json", "mcpServers"),
         "claude_code": ClientConfigTarget("claude_code", home / ".claude.json", "json", "mcpServers"),
@@ -85,6 +88,40 @@ def get_client_config_targets(
                 t = defaults[name]
                 defaults[name] = ClientConfigTarget(t.client_name, custom_path, t.fmt, t.servers_key)
     return [defaults[c] for c in SUPPORTED_CLIENTS]
+
+
+_PLUGIN_MCP_FILENAMES = ("mcp_config.json", "mcp.json", ".mcp.json")
+
+
+def get_plugin_mcp_targets(
+    *,
+    home_dir: Path | None = None,
+) -> list[tuple[str, ClientConfigTarget]]:
+    """Discover installed Antigravity and Claude plugin MCP configs as (plugin_name, target)."""
+    home = (home_dir or Path.home()).expanduser()
+    roots = (
+        ("antigravity", home / ".gemini" / "config" / "plugins"),
+        ("claude_code", home / ".claude" / "plugins"),
+    )
+    found: list[tuple[str, ClientConfigTarget]] = []
+    seen: set[Path] = set()
+    for client_name, plugins_root in roots:
+        if not plugins_root.is_dir():
+            continue
+        for plugin_dir in sorted((p for p in plugins_root.iterdir() if p.is_dir()), key=lambda p: p.name.lower()):
+            for fname in _PLUGIN_MCP_FILENAMES:
+                cand = plugin_dir / fname
+                if cand.is_file():
+                    resolved = cand.resolve()
+                    if resolved not in seen:
+                        seen.add(resolved)
+                        found.append(
+                            (
+                                plugin_dir.name,
+                                ClientConfigTarget(client_name, cand, "json", "mcpServers"),
+                            )
+                        )
+    return found
 
 
 def atomic_write_bytes(path: Path, data: bytes) -> None:

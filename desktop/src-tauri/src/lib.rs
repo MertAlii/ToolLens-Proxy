@@ -127,6 +127,65 @@ fn save_export_file(app: AppHandle, filename: String, content: String) -> Result
     Ok(target_path.to_string_lossy().into_owned())
 }
 
+#[tauri::command]
+fn pick_local_path(mode: String) -> Result<Option<String>, String> {
+    let pick_file = mode.eq_ignore_ascii_case("file");
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        use std::process::{Command, Stdio};
+
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let ps_script = if pick_file {
+            "Add-Type -AssemblyName System.Windows.Forms; \
+             $d = New-Object System.Windows.Forms.OpenFileDialog; \
+             $d.Title = 'Select File for ToolLens'; \
+             $d.Filter = 'All Files (*.*)|*.*'; \
+             if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { \
+               [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; \
+               Write-Output $d.FileName \
+             }"
+        } else {
+            "Add-Type -AssemblyName System.Windows.Forms; \
+             $d = New-Object System.Windows.Forms.FolderBrowserDialog; \
+             $d.Description = 'Select Folder for ToolLens'; \
+             $d.UseDescriptionForTitle = $true; \
+             if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { \
+               [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; \
+               Write-Output $d.SelectedPath \
+             }"
+        };
+
+        let output = Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-STA", "-Command", ps_script])
+            .stdin(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .map_err(|e| format!("Failed to launch native path picker: {e}"))?;
+
+        if !output.status.success() {
+            return Err(format!(
+                "Native path picker exited with status {}",
+                output.status
+            ));
+        }
+
+        let selected = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        if selected.is_empty() {
+            Ok(None)
+        } else {
+            Ok(Some(selected))
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = pick_file;
+        Ok(None)
+    }
+}
+
 fn sanitize_export_filename(raw: &str) -> String {
     let normalized = raw.replace('\\', "/");
     let leaf = Path::new(&normalized)
@@ -312,7 +371,8 @@ pub fn run() {
             win_start_dragging,
             win_start_resize,
             win_set_theme,
-            save_export_file
+            save_export_file,
+            pick_local_path
         ])
         .setup(|app| {
             let backend = Arc::new(

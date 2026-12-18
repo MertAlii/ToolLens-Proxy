@@ -227,7 +227,7 @@ async def check_provider(
         if running:
             return _done(True, f"Ollama daemon running with {len(tags)} model(s).", tags)
         path = find_cli_binary("ollama")
-        return _done(False, "Ollama installed but daemon is stopped." if path else "Ollama not found.", [])
+        return _done(False, "Ollama installed but daemon is stopped." if path else "Ollama is not installed or running.", [])
 
     if provider in LOCAL_CLI_NAMES:
         path = find_cli_binary(provider)
@@ -245,12 +245,31 @@ async def check_provider(
             return _done(True, f"{provider} found at {path}")
 
     if provider in _API_LABELS:
-        key = api_key or (_setting(settings, "ai_api_key") if _setting(settings, "ai_provider") == provider else "")
-        url = base_url or (_setting(settings, "ai_base_url") if _setting(settings, "ai_provider") == provider else "") or None
+        env_key_map = {
+            "openai": os.environ.get("OPENAI_API_KEY", ""),
+            "anthropic": os.environ.get("ANTHROPIC_API_KEY", ""),
+            "gemini_api": os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "",
+            "custom_openai": os.environ.get("OPENAI_API_KEY", ""),
+        }
+        saved_key = _setting(settings, "ai_api_key") if _setting(settings, "ai_provider") == provider else ""
+        key = (api_key if api_key is not None else (saved_key or env_key_map.get(provider, ""))).strip()
+        url = (
+            base_url
+            or (_setting(settings, "ai_base_url") if _setting(settings, "ai_provider") == provider else "")
+            or (
+                os.environ.get("TOOLLENS_CUSTOM_OPENAI_URL") or os.environ.get("OPENAI_BASE_URL") or ""
+                if provider == "custom_openai"
+                else ""
+            )
+        ).strip() or None
+        if provider == "custom_openai" and not url:
+            return _done(False, "Base URL is required.")
+        if not key:
+            return _done(False, "API key is required.")
         try:
             reply = await call_http_provider(
                 provider, [{"role": "user", "content": "Reply with the single word OK."}],
-                base_url=url, api_key=key or None, model=model or None, timeout=20.0, resolver=resolver, transport=transport,
+                base_url=url, api_key=key, model=model or None, timeout=20.0, resolver=resolver, transport=transport,
             )
             return _done(True, f"Connected. Reply: {reply.strip()[:60]}")
         except Exception as exc:

@@ -112,5 +112,8 @@ def compute_risk_score(
             eff_weight = max(finding_weight(item) * (group_factor**idx), 1e-6)
             survival_prob *= 1.0 - eff_weight
 
-    score = min(100.0, max(0.0, (1.0 - survival_prob) * 100.0))
+    raw_score = min(100.0, max(0.0, (1.0 - survival_prob) * 100.0))
+    # Without at least one CRITICAL finding, pure static/heuristic/medium findings never inflate to CRITICAL_RISK.
+    has_critical = any(item.severity == Severity.CRITICAL for item in unique)
+    score = raw_score if has_critical else min(raw_score, 72.0)
     return score, score_to_verdict(score)

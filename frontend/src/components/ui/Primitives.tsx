@@ -1,6 +1,6 @@
 import React from "react";
-import { Terminal } from "lucide-react";
 import { MacSegmented } from "./MacSegmented";
+import { ProviderLogo } from "./ProviderLogos";
 
 export type StatusTone = "neutral" | "safe" | "caution" | "high" | "critical" | "accent";
 export type SquircleTone = "blue" | "emerald" | "violet" | "amber" | "crimson" | "slate";
@@ -199,33 +199,7 @@ export function SettingRow({
   );
 }
 
-const PROVIDER_ICON_MAP: Record<string, string> = {
-  antigravity: "/providers/antigravity.svg",
-  agy: "/providers/antigravity.svg",
-  claude: "/providers/claude.svg",
-  claude_desktop: "/providers/claude.svg",
-  claude_code: "/providers/claude.svg",
-  anthropic: "/providers/anthropic.svg",
-  codex: "/providers/codex.svg",
-  cursor: "/providers/cursor.svg",
-  docker: "/providers/docker.svg",
-  gemini: "/providers/gemini-color.svg",
-  gemini_api: "/providers/gemini-color.svg",
-  groq: "/providers/groq.svg",
-  ollama: "/providers/ollama.svg",
-  openai: "/providers/openai.svg",
-  custom_openai: "/providers/openai.svg",
-  openrouter: "/providers/openrouter.svg",
-};
-
-const MONO_DARK_INVERT_KEYS = ["openai", "codex", "anthropic", "ollama", "cursor", "groq", "openrouter"];
-
 export function ClientIcon({ name, size = 16 }: { name: string; size?: number }) {
-  const key = (name || "").toLowerCase().replace(/[^a-z0-9_]/g, "");
-  const src =
-    PROVIDER_ICON_MAP[key] ||
-    Object.entries(PROVIDER_ICON_MAP).find(([k]) => key.includes(k))?.[1];
-  const isMono = MONO_DARK_INVERT_KEYS.some((k) => key.includes(k));
   const box = size + 8;
 
   return (
@@ -237,24 +211,10 @@ export function ClientIcon({ name, size = 16 }: { name: string; size?: number })
         borderRadius: "var(--r-sm)",
         background: "var(--subtle)",
         border: "1px solid var(--border)",
+        color: "var(--fg)",
       }}
     >
-      {src ? (
-        <img
-          src={src}
-          alt={name}
-          width={size}
-          height={size}
-          className="object-contain"
-          style={{
-            width: size,
-            height: size,
-            filter: isMono ? "var(--mono-icon-filter, none)" : undefined,
-          }}
-        />
-      ) : (
-        <Terminal style={{ width: size, height: size, color: "var(--muted)" }} aria-hidden="true" />
-      )}
+      <ProviderLogo name={name} size={size} />
     </span>
   );
 }

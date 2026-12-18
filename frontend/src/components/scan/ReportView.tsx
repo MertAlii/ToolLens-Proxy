@@ -45,14 +45,15 @@ export function ReportView({ report }: { report: ScanReport }) {
     }
   };
 
-  const highCount = report.findings.filter((f) => f.severity === "critical" || f.severity === "high").length;
+  const critCount = report.findings.filter((f) => f.severity === "critical").length;
+  const highCount = report.findings.filter((f) => f.severity === "high").length;
   const medCount = report.findings.filter((f) => f.severity === "medium").length;
   const summary =
     report.verdict === "insufficient_evidence"
       ? t("report.insufficientHint")
       : tr
-        ? `${highCount} yüksek, ${medCount} orta bulgu · ${report.files_scanned} dosya, ${report.tools_inspected} araç`
-        : `${highCount} high, ${medCount} medium findings · ${report.files_scanned} files, ${report.tools_inspected} tools`;
+        ? `${critCount} kritik, ${highCount} yüksek, ${medCount} orta bulgu · ${report.files_scanned} dosya, ${report.tools_inspected} araç`
+        : `${critCount} critical, ${highCount} high, ${medCount} medium findings · ${report.files_scanned} files, ${report.tools_inspected} tools`;
 
   const askAiAboutReport = () => {
     openAiWithContext(

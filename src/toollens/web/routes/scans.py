@@ -2,22 +2,33 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
+from collections.abc import AsyncIterator
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException, Response
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from toollens.analyzers.orchestrator import scan_target
+from toollens.analyzers.protocol import detect_target
+from toollens.analyzers.static_ast import analyze_file
 from toollens.benchmark.export import export_html, export_json, export_sarif_json
+from toollens.core.hashing import canonical_hash
 from toollens.core.i18n import resolve_lang, verdict_label
-from toollens.core.models import ScanReport
+from toollens.core.models import Finding, ScanReport, ToolContract
+from toollens.core.scoring import compute_risk_score, deduplicate_findings
 from toollens.core.ssrf import SSRFError
 from toollens.core.store import ScanDelta, ToolLensStore
 from toollens.proxy.client_config import discover_all_client_mcps
 from toollens.web.state import load_web_settings
+
+LOCAL_PC_TARGET = "__local_pc__"
+_SCRIPT_EXTS = frozenset({".py", ".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".go"})
 
 router = APIRouter(tags=["scans"])
 
@@ -52,6 +63,8 @@ def _serialize_delta(delta: ScanDelta | None) -> dict[str, Any] | None:
 
 def _derive_project_name(target: str, target_type: str) -> str:
     raw = target.strip()
+    if raw == LOCAL_PC_TARGET or target_type == "local_pc":
+        return "Local PC MCP Audit"
     if target_type in ("github_url", "http_url"):
         parsed = urlparse(raw)
         parts = [p for p in parsed.path.strip("/").split("/") if p]
@@ -63,6 +76,62 @@ def _derive_project_name(target: str, target_type: str) -> str:
         name = Path(raw).name
         return name or raw[:60]
     return raw.split()[0][:60] if raw else "MCP Project"
+
+
+def _run_local_pc_audit() -> ScanReport:
+    """Audit all discovered local AI clients, plugin MCPs, referenced scripts, and toxic flow graph."""
+    disc = discover_all_client_mcps()
+    findings: list[Finding] = list(disc.findings)
+    tools: list[ToolContract] = []
+    counted_files: set[str] = {str(t.path.resolve()) for t in disc.config_files if t.path.is_file()}
+    for p in disc.plugin_entries:
+        p_path = Path(p.config_path)
+        if p_path.is_file():
+            counted_files.add(str(p_path.resolve()))
+
+    script_candidates: set[Path] = set()
+    for srv in disc.configs:
+        for tok in (srv.command, *srv.args):
+            if not tok or tok.startswith("-"):
+                continue
+            cand = Path(tok.strip("\"'")).expanduser()
+            if cand.suffix.lower() in _SCRIPT_EXTS and cand.is_file():
+                script_candidates.add(cand.resolve())
+    for script_path in sorted(script_candidates):
+        counted_files.add(str(script_path))
+        ast_res = analyze_file(script_path, root_dir=script_path.parent)
+        findings.extend(ast_res.findings)
+        tools.extend(ast_res.tools)
+
+    deduped = [f for f in deduplicate_findings(findings) if isinstance(f, Finding)]
+    tools_inspected = max(len(tools), len(disc.configs))
+    score, verdict = compute_risk_score(
+        deduped,
+        files_scanned=len(counted_files),
+        tools_inspected=tools_inspected,
+    )
+    contract_hash = canonical_hash(
+        [{"client": s.client_name, "server": s.server_name, "cmd": s.command, "args": list(s.args), "url": s.url} for s in disc.configs]
+    ) if disc.configs else ""
+    return ScanReport(
+        target=LOCAL_PC_TARGET,
+        target_type="local_pc",
+        score=score,
+        verdict=verdict,
+        files_scanned=len(counted_files),
+        tools_inspected=tools_inspected,
+        contract_hash=contract_hash,
+        findings=deduped,
+        tools=tools,
+        metadata={
+            "target_type": "local_pc",
+            "clients_found": [t.client_name for t in disc.config_files],
+            "servers_found": len(disc.configs),
+            "plugin_servers_found": len(disc.plugin_entries),
+            "trifecta_count": sum(1 for f in deduped if f.rule_id == "MCP02-LETHAL-TRIFECTA"),
+            "shadowing_count": sum(1 for f in deduped if f.rule_id == "MCP09-TOOL-NAME-SHADOWING"),
+        },
+    )
 
 
 def _serialize_report(
@@ -88,17 +157,21 @@ async def create_scan(req: ScanCreateRequest) -> dict[str, Any]:
     use_browser = req.use_browser if req.use_browser is not None else settings.playwright_enabled
     try:
         with ToolLensStore() as store:
-            report = await scan_target(
-                req.target.strip(),
-                headers=req.headers,
-                store=store,
-                persist=True,
-                include_skills=req.include_skills,
-                include_sca=req.include_sca,
-                honeypot=req.honeypot,
-                research=req.research,
-                use_browser=use_browser,
-            )
+            if req.target.strip() == LOCAL_PC_TARGET:
+                report = await asyncio.to_thread(_run_local_pc_audit)
+                store.save_scan(report)
+            else:
+                report = await scan_target(
+                    req.target.strip(),
+                    headers=req.headers,
+                    store=store,
+                    persist=True,
+                    include_skills=req.include_skills,
+                    include_sca=req.include_sca,
+                    honeypot=req.honeypot,
+                    research=req.research,
+                    use_browser=use_browser,
+                )
             delta = store.get_scan_delta(report.target, current_report=report)
             project = store.upsert_project(
                 name=_derive_project_name(report.target, report.target_type),
@@ -111,6 +184,149 @@ async def create_scan(req: ScanCreateRequest) -> dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return _serialize_report(report, delta, lang, project_id=str(project["id"]))
+
+
+def _sse_frame(event_name: str, payload: dict[str, Any]) -> str:
+    return f"event: {event_name}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+
+@router.post("/api/scans/stream")
+async def stream_scan(req: ScanCreateRequest) -> StreamingResponse:
+    """Run unified scan while streaming real stage progress events and final report."""
+    settings = load_web_settings()
+    lang = resolve_lang(config_lang=settings.lang)
+    use_browser = req.use_browser if req.use_browser is not None else settings.playwright_enabled
+    target_str = req.target.strip()
+
+    async def _gen() -> AsyncIterator[str]:
+        if target_str == LOCAL_PC_TARGET:
+            yield _sse_frame("progress", {"stage": "prepare", "percent": 20, "message_tr": "Bilgisayardaki AI istemcileri taranıyor…", "message_en": "Scanning AI clients on this PC…"})
+            audit_task = asyncio.create_task(asyncio.to_thread(_run_local_pc_audit))
+            yield _sse_frame("progress", {"stage": "protocol", "percent": 55, "message_tr": "Eklenti ve MCP yapılandırmaları inceleniyor…", "message_en": "Inspecting plugin and MCP configurations…"})
+            report = await audit_task
+            yield _sse_frame("progress", {"stage": "scoring", "percent": 85, "message_tr": "Çapraz sunucu risk grafiği hesaplanıyor…", "message_en": "Computing cross-server risk graph…"})
+            with ToolLensStore() as store:
+                store.save_scan(report)
+                delta = store.get_scan_delta(report.target, current_report=report)
+                project = store.upsert_project(
+                    name=_derive_project_name(report.target, report.target_type),
+                    kind=report.target_type, target=report.target, last_scan_id=report.scan_id,
+                )
+            yield _sse_frame("complete", {"report": _serialize_report(report, delta, lang, project_id=str(project["id"]))})
+            return
+
+        yield _sse_frame(
+            "progress",
+            {
+                "stage": "prepare",
+                "percent": 15,
+                "message_tr": "Hedef türü algılanıyor ve güvenlik politikaları hazırlanıyor...",
+                "message_en": "Detecting target type and preparing security checks...",
+            },
+        )
+        try:
+            spec = detect_target(target_str)
+        except Exception as exc:
+            yield _sse_frame("error", {"detail": str(exc)})
+            return
+
+        stages: list[tuple[str, int, str, str]] = [
+            (
+                "ast" if spec.target_type in ("directory", "github_url") else "protocol",
+                38,
+                "Kaynak kod AST, OWASP kuralları ve bağımlılıklar inceleniyor..."
+                if spec.target_type in ("directory", "github_url")
+                else "MCP protokol sözleşmesi ve araç tanımları sorgulanıyor...",
+                "Analyzing source AST, OWASP rules, and dependencies..."
+                if spec.target_type in ("directory", "github_url")
+                else "Probing MCP protocol contract and tool definitions...",
+            ),
+        ]
+        if spec.target_type in ("directory", "github_url"):
+            stages.append(
+                (
+                    "protocol",
+                    58,
+                    "Araç sözleşmeleri, şemalar ve gölgeleme desenleri denetleniyor...",
+                    "Inspecting tool contracts, schemas, and shadowing patterns...",
+                )
+            )
+        if req.research:
+            stages.append(
+                (
+                    "research",
+                    72,
+                    "README ve belgeler SSRF-güvenli olarak özetleniyor...",
+                    "Fetching README and documentation safely...",
+                )
+            )
+        if req.honeypot:
+            stages.append(
+                (
+                    "honeypot",
+                    84,
+                    "Docker honeypot korumalı alanı kontrol ediliyor...",
+                    "Checking hardened Docker honeypot sandbox...",
+                )
+            )
+
+        scan_task = asyncio.create_task(
+            scan_target(
+                target_str,
+                headers=req.headers,
+                persist=False,
+                include_skills=req.include_skills,
+                include_sca=req.include_sca,
+                honeypot=req.honeypot,
+                research=req.research,
+                use_browser=use_browser,
+            )
+        )
+
+        for stage_id, pct, msg_tr, msg_en in stages:
+            yield _sse_frame(
+                "progress",
+                {"stage": stage_id, "percent": pct, "message_tr": msg_tr, "message_en": msg_en},
+            )
+            if not scan_task.done():
+                done, _ = await asyncio.wait({scan_task}, timeout=0.15)
+                if done:
+                    break
+
+        try:
+            report = await scan_task
+        except SSRFError as exc:
+            yield _sse_frame("error", {"detail": f"Blocked by SSRF policy: {exc}"})
+            return
+        except ValueError as exc:
+            yield _sse_frame("error", {"detail": str(exc)})
+            return
+        except Exception as exc:
+            yield _sse_frame("error", {"detail": str(exc)})
+            return
+
+        yield _sse_frame(
+            "progress",
+            {
+                "stage": "scoring",
+                "percent": 95,
+                "message_tr": "Risk puanı hesaplanıyor ve proje kaydediliyor...",
+                "message_en": "Computing risk score and saving project...",
+            },
+        )
+        with ToolLensStore() as store:
+            store.save_scan(report)
+            delta = store.get_scan_delta(report.target, current_report=report)
+            project = store.upsert_project(
+                name=_derive_project_name(report.target, report.target_type),
+                kind=report.target_type,
+                target=report.target,
+                last_scan_id=report.scan_id,
+            )
+        serialized = _serialize_report(report, delta, lang, project_id=str(project["id"]))
+        yield _sse_frame("complete", {"report": serialized})
+
+    return StreamingResponse(_gen(), media_type="text/event-stream")
 
 
 @router.get("/api/scans")
@@ -202,6 +418,7 @@ async def list_local_clients() -> dict[str, Any]:
             }
             for s in disc.configs
         ],
+        "plugin_servers": [{**asdict(p), "args": list(p.args)} for p in disc.plugin_entries],
         "findings": [f.model_dump(mode="json") for f in disc.findings],
         "trifecta": trifecta,
         "shadowing": shadowing,

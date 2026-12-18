@@ -6,6 +6,7 @@ import { useDataCache } from "../lib/dataCache";
 import type { LiveTestResponse, ProxyPolicy } from "../lib/types";
 import { PageHeader } from "../components/ui/PageHeader";
 import { InfoTip } from "../components/ui/InfoTip";
+import { getTipCopy } from "../lib/tipCopy";
 import { MacSegmented } from "../components/ui/MacSegmented";
 import { StatusPill } from "../components/ui/Primitives";
 import { SpotlightCard } from "../components/reactbits/SpotlightCard";
@@ -77,8 +78,8 @@ export function GuardPage() {
 
   const activePolicy = guardStatus?.policy || "enforce";
   const protectedServers = guardClients.reduce((sum, c) => sum + (c.wrapped_count ?? 0), 0);
-  const blockedCount = guardEvents.filter((e) => e.action === "block" || e.action === "blocked").length;
-  const allowedCount = Math.max(0, guardEvents.length - blockedCount);
+  const blockedCount = guardStatus?.blocked_count ?? guardEvents.filter((e) => e.action === "block" || e.action === "blocked").length;
+  const allowedCount = guardStatus?.allowed_count ?? Math.max(0, guardEvents.length - blockedCount);
 
   const sparkPts = useMemo(() => {
     const bins = new Array<number>(24).fill(2);
@@ -124,7 +125,7 @@ export function GuardPage() {
                   { value: "strict", label: t("guard.policy.strict") },
                 ]}
               />
-              <InfoTip text={t("tip.guardMode")} />
+              <InfoTip {...getTipCopy("guardMode", resolvedLang)} />
             </div>
             <button type="button" onClick={() => void handleLiveTest()} disabled={testing} className="btn-primary" data-testid="guard-live-test-btn">
               {testing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
@@ -226,6 +227,7 @@ export function GuardPage() {
         shadowing={shadowing}
         onDiff={async (id) => (await api.guardClientDiff(id)).diff || ""}
         onWrap={async (id) => { await api.guardClientWrap(id); await refreshGuard(); }}
+        onWrapAll={async () => { const res = await api.wrapAllClients(activePolicy); await refreshGuard(); return res; }}
         onRestore={async (id) => { await api.guardClientRestore(id); await refreshGuard(); }}
         onRevokePin={handleRevokePin}
       />

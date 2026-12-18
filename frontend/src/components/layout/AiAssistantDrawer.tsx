@@ -6,6 +6,7 @@ import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
 import type { ChatSession } from "../../lib/types";
 import { MacSelect } from "../ui/MacSelect";
+import { ProviderLogo } from "../ui/ProviderLogos";
 import { AgentThinkingOrb } from "../libraries/AgentThinkingOrb";
 import { CopilotVoiceGlow } from "../libraries/CopilotVoiceGlow";
 import { CopilotMessages, type ChatMessage } from "./CopilotMessages";
@@ -13,14 +14,11 @@ import { CopilotMessages, type ChatMessage } from "./CopilotMessages";
 function summarizeToolFallback(output: unknown, status?: string): string {
   if (typeof output === "string") return output.slice(0, 120);
   if (output && typeof output === "object") {
-    const rec = output as Record<string, unknown>;
-    if (typeof rec.error === "string") return rec.error.slice(0, 120);
-    if (typeof rec.verdict === "string") {
-      const total = typeof rec.total_findings === "number" ? rec.total_findings : undefined;
-      return total !== undefined ? `${rec.verdict} · ${total} findings` : rec.verdict;
-    }
-    if (Array.isArray(rec.servers)) return `${rec.servers.length} servers`;
-    if (Array.isArray(rec.scans)) return `${rec.scans.length} scans`;
+    const r = output as Record<string, unknown>;
+    if (typeof r.error === "string") return r.error.slice(0, 120);
+    if (typeof r.verdict === "string") return typeof r.total_findings === "number" ? `${r.verdict} · ${r.total_findings} findings` : r.verdict;
+    if (Array.isArray(r.servers)) return `${r.servers.length} servers`;
+    if (Array.isArray(r.scans)) return `${r.scans.length} scans`;
   }
   return status || "executed";
 }
@@ -130,24 +128,11 @@ export function AiAssistantDrawer() {
 
   const followUps = useMemo(() => {
     const tr = resolvedLang === "tr";
-    if (location.pathname.startsWith("/guard")) {
-      return tr
-        ? ["Son engellenen -32099 / -32098 olayını özetle", "Hangi yerel istemciler henüz korumalı değil?"]
-        : ["Summarize the latest blocked -32099 / -32098 event", "Which local clients are still unprotected?"];
-    }
-    if (location.pathname.startsWith("/skills")) {
-      return tr
-        ? ["Yüksek riskli eklenti ve hook bulgularını açıkla", "Temiz bir SKILL.md için güvenlik kontrol listesi ver"]
-        : ["Explain the highest-risk plugin and hook findings", "Give a security checklist for safe SKILL.md files"];
-    }
-    if (location.pathname.startsWith("/benchmark")) {
-      return tr
-        ? ["Benchmark sonuçlarını özetle", "Yanlış negatif vakaları nasıl azaltabiliriz?"]
-        : ["Summarize the benchmark results", "How can we reduce remaining false negatives?"];
-    }
-    return tr
-      ? ["Bu ekrandaki en kritik MCP risklerini özetle", "Yerel MCP istemcilerimi nasıl güvenli sarabilirim?"]
-      : ["Summarize the top MCP security risks on this screen", "How do I safely wrap my local MCP clients?"];
+    const p = location.pathname;
+    if (p.startsWith("/guard")) return tr ? ["Son engellenen -32099 / -32098 olayını özetle", "Hangi yerel istemciler henüz korumalı değil?"] : ["Summarize the latest blocked -32099 / -32098 event", "Which local clients are still unprotected?"];
+    if (p.startsWith("/skills")) return tr ? ["Yüksek riskli eklenti ve hook bulgularını açıkla", "Temiz bir SKILL.md için güvenlik kontrol listesi ver"] : ["Explain the highest-risk plugin and hook findings", "Give a security checklist for safe SKILL.md files"];
+    if (p.startsWith("/benchmark")) return tr ? ["Benchmark sonuçlarını özetle", "Yanlış negatif vakaları nasıl azaltabiliriz?"] : ["Summarize the benchmark results", "How can we reduce remaining false negatives?"];
+    return tr ? ["Bu ekrandaki en kritik MCP risklerini özetle", "Yerel MCP istemcilerimi nasıl güvenli sarabilirim?"] : ["Summarize the top MCP security risks on this screen", "How do I safely wrap my local MCP clients?"];
   }, [location.pathname, resolvedLang]);
 
   if (!aiOpen) return null;
@@ -282,8 +267,12 @@ export function AiAssistantDrawer() {
   const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant");
   const orbMode = hasError ? "error" : streaming ? (lastAssistant?.text ? "streaming" : "thinking") : "idle";
   const providerOptions = aiProviders.length === 0
-    ? [{ value: "", label: "Auto" }]
-    : aiProviders.map((p) => ({ value: p.name, label: `${p.label || p.name}${p.model ? ` (${p.model})` : ""}` }));
+    ? [{ value: "", label: "Auto", icon: <ProviderLogo name="antigravity" size={14} /> }]
+    : aiProviders.map((p) => ({
+        value: p.name,
+        label: `${p.label || p.name}${p.model ? ` (${p.model})` : ""}`,
+        icon: <ProviderLogo name={p.name} size={14} />,
+      }));
 
   const sessionOptions = [
     ...(activeSessionId ? [] : [{ value: "", label: t("ai.newChat") }]),

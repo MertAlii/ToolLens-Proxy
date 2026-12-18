@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-win-set-theme"
+description = "Enables the win_set_theme command without any pre-configured scope."
+commands.allow = ["win_set_theme"]
+
+[[permission]]
+identifier = "deny-win-set-theme"
+description = "Denies the win_set_theme command without any pre-configured scope."
+commands.deny = ["win_set_theme"]

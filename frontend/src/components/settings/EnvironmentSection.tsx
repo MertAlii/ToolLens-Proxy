@@ -1,11 +1,12 @@
 import { RefreshCw } from "lucide-react";
 import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
+import { getTipCopy } from "../../lib/tipCopy";
 import { InfoTip } from "../ui/InfoTip";
 import { SettingRow, StatusDot, ToggleSwitch } from "../ui/Primitives";
 
 export function EnvironmentSection() {
-  const { settings, updateSettings, docker, dockerChecking, refreshDocker, t } = useApp();
+  const { settings, resolvedLang, updateSettings, docker, dockerChecking, refreshDocker, t } = useApp();
   const { refreshSkills, skillsBusy } = useDataCache();
 
   return (
@@ -16,7 +17,7 @@ export function EnvironmentSection() {
             <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
               Docker Honeypot
             </span>
-            <InfoTip text={t("tip.honeypot")} />
+            <InfoTip {...getTipCopy("honeypot", resolvedLang)} />
           </div>
           <div className="mt-0.5" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
             {docker?.available
@@ -33,8 +34,7 @@ export function EnvironmentSection() {
             type="button"
             onClick={() => void refreshDocker(true)}
             disabled={dockerChecking}
-            className="btn-secondary !h-8 !px-3"
-            style={{ fontSize: "var(--text-meta)" }}
+            className="btn-secondary !h-8 !px-3 text-[12px]"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${dockerChecking ? "animate-spin" : ""}`} />
             <span>{t("splash.checkDocker")}</span>
@@ -48,11 +48,11 @@ export function EnvironmentSection() {
             <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
               {t("onboard.defaultHoneypot")}
             </span>
-            <InfoTip text={t("tip.honeypot")} />
+            <InfoTip {...getTipCopy("honeypot", resolvedLang)} />
           </div>
         </div>
         <ToggleSwitch
-          checked={Boolean(settings.default_honeypot)}
+          checked={settings.default_honeypot ?? true}
           onChange={(default_honeypot) => void updateSettings({ default_honeypot })}
           label={t("onboard.defaultHoneypot")}
         />
@@ -64,7 +64,7 @@ export function EnvironmentSection() {
             <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
               {t("onboard.defaultResearch")}
             </span>
-            <InfoTip text={t("tip.research")} />
+            <InfoTip {...getTipCopy("research", resolvedLang)} />
           </div>
         </div>
         <ToggleSwitch
@@ -80,7 +80,7 @@ export function EnvironmentSection() {
             <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
               {t("settings.playwright")}
             </span>
-            <InfoTip text={t("tip.playwright")} />
+            <InfoTip {...getTipCopy("playwright", resolvedLang)} />
           </div>
           <div className="mt-0.5" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
             {t("settings.playwrightDesc")}
@@ -93,6 +93,22 @@ export function EnvironmentSection() {
         />
       </div>
 
+      <div className="setting-row">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
+              {t("onboard.autoScanSkills")}
+            </span>
+            <InfoTip {...getTipCopy("autoSkills", resolvedLang)} />
+          </div>
+        </div>
+        <ToggleSwitch
+          checked={Boolean(settings.auto_scan_skills)}
+          onChange={(auto_scan_skills) => void updateSettings({ auto_scan_skills })}
+          label={t("onboard.autoScanSkills")}
+        />
+      </div>
+
       <SettingRow
         title={t("settings.cacheRefresh")}
         description={t("settings.cacheRefreshDesc")}
@@ -101,8 +117,7 @@ export function EnvironmentSection() {
             type="button"
             onClick={() => void refreshSkills(true)}
             disabled={skillsBusy}
-            className="btn-secondary !h-8 !px-3"
-            style={{ fontSize: "var(--text-meta)" }}
+            className="btn-secondary !h-8 !px-3 text-[12px]"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${skillsBusy ? "animate-spin" : ""}`} />
             <span>{t("skills.rescan")}</span>

@@ -201,11 +201,15 @@ class ProxyGuardrails:
 
         if findings:
             ev = self._build_event(
-                method=method,
-                tool_name=tool_name,
-                action="audit",
-                reason=f"Audited {method} with {len(findings)} finding(s)",
-                findings=findings,
+                method=method, tool_name=tool_name, action="audit",
+                reason=f"Audited {method} with {len(findings)} finding(s)", findings=findings,
+            )
+            self._emit_event(ev)
+            return msg.payload, None, ev
+        if method == "tools/call":
+            ev = self._build_event(
+                method=method, tool_name=tool_name, action="allow",
+                reason=f"Allowed {method} ({tool_name or 'unknown'}) under policy {self.policy}",
             )
             self._emit_event(ev)
             return msg.payload, None, ev

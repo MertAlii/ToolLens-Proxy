@@ -1,4 +1,5 @@
 import { useApp } from "../../lib/theme";
+import { getTipCopy } from "../../lib/tipCopy";
 import type { ProxyPolicy } from "../../lib/types";
 import { InfoTip } from "../ui/InfoTip";
 import { MacSegmented } from "../ui/MacSegmented";
@@ -28,7 +29,7 @@ export function GuardSection() {
             <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
               {t("guard.policy")}
             </span>
-            <InfoTip text={t("tip.guardMode")} />
+            <InfoTip {...getTipCopy("guardMode", resolvedLang)} />
           </div>
           <div className="mt-0.5" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
             {policyDesc[settings.proxy_policy]}

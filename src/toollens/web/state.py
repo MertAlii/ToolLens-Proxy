@@ -44,9 +44,10 @@ class WebSettings(BaseModel):
     playwright_enabled: bool = False
     tray_background: bool = False
     terms_accepted: bool = False
-    default_honeypot: bool = False
-    default_research: bool = False
+    default_honeypot: bool = True
+    default_research: bool = True
     auto_update_check: bool = True
+    auto_scan_skills: bool = False
 
     def public_dict(self) -> dict[str, Any]:
         """Return settings payload without echoing raw ai_api_key."""
@@ -73,6 +74,7 @@ class WebSettingsPatch(BaseModel):
     default_honeypot: bool | None = None
     default_research: bool | None = None
     auto_update_check: bool | None = None
+    auto_scan_skills: bool | None = None
 
 
 def get_web_settings_path() -> Path:
@@ -192,3 +194,16 @@ class WebAppState:
     ipc_token: str | None = None
     broker: SSEEventBroker = field(default_factory=SSEEventBroker)
     pending_approvals: dict[str, tuple[Any, Any]] = field(default_factory=dict)
+    _published_ids: deque[str] = field(default_factory=lambda: deque(maxlen=1000))
+    _pub_lock: threading.Lock = field(default_factory=threading.Lock)
+
+    def mark_published(self, event_id: str) -> None:
+        """Record an event_id published in-process so cross-process tailer deduplicates it."""
+        with self._pub_lock:
+            if event_id not in self._published_ids:
+                self._published_ids.append(event_id)
+
+    def was_published(self, event_id: str) -> bool:
+        """Return True if event_id was already published to the in-process broker."""
+        with self._pub_lock:
+            return event_id in self._published_ids

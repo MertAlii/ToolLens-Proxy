@@ -56,9 +56,14 @@ export function BenchmarkPage() {
   };
 
   const handleRun = async () => {
+    if (allDatasetsMissing) return;
     setRunning(true);
     setError(null);
     try {
+      if (hasMissingDatasets) {
+        const synced = await api.benchmarkSync();
+        setData((prev) => ({ ...(prev ?? { datasets: {} }), datasets: synced.datasets }));
+      }
       const report = await api.benchmarkRun();
       setData((prev) => ({
         ...(prev ?? { datasets: {} }),
@@ -115,7 +120,21 @@ export function BenchmarkPage() {
   const metrics = latest?.metrics;
   const allCases = (latest?.cases ?? []) as EnrichedCaseRecord[];
 
+  const unsyncedDatasets = useMemo(() => {
+    const explicitMissing = new Set<string>(
+      ((data as { missing_datasets?: string[] } | null)?.missing_datasets ?? []),
+    );
+    return datasets.filter((ds) => {
+      const present = (ds as { present?: boolean }).present;
+      return ds.synced === false || ds.status === "missing" || present === false || explicitMissing.has(ds.id);
+    });
+  }, [data, datasets]);
+
+  const hasMissingDatasets = unsyncedDatasets.length > 0;
+  const allDatasetsMissing = datasets.length > 0 && unsyncedDatasets.length === datasets.length;
+
   const totalSamples = metrics?.total ?? allCases.length;
+  const hasValidResult = Boolean(metrics && totalSamples > 0);
   const precisionPct = metrics ? metrics.precision * 100 : 0;
   const recallPct = metrics ? metrics.recall * 100 : 0;
   const f1Pct = metrics ? metrics.f1 * 100 : 0;
@@ -156,7 +175,14 @@ export function BenchmarkPage() {
           <button
             type="button"
             onClick={() => void handleRun()}
-            disabled={running || syncing}
+            disabled={running || syncing || allDatasetsMissing}
+            title={
+              allDatasetsMissing
+                ? tr
+                  ? "Önce veri setlerini eşitleyin"
+                  : "Sync datasets first"
+                : undefined
+            }
             className="btn-primary"
           >
             {running ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
@@ -164,6 +190,36 @@ export function BenchmarkPage() {
           </button>
         </div>
       </header>
+
+      {hasMissingDatasets && (
+        <div
+          className="py-3 px-4 flex flex-wrap items-center justify-between gap-3"
+          style={{
+            borderRadius: "var(--r-md)",
+            background: "var(--caution-bg)",
+            border: "1px solid var(--border)",
+            color: "var(--fg)",
+            fontSize: "var(--text-meta)",
+          }}
+          role="status"
+          data-testid="benchmark-missing-banner"
+        >
+          <span className="leading-snug">
+            {tr
+              ? "Harici benchmark veri setleri henüz indirilmedi. Gerçek doğruluk testi için önce 'Veri setlerini eşitle' butonuna tıklayın."
+              : "External benchmark datasets are not downloaded yet. Click 'Sync datasets' first to run a real accuracy benchmark."}
+          </span>
+          <button
+            type="button"
+            onClick={() => void handleSync()}
+            disabled={syncing || running}
+            className="btn-secondary !h-8 shrink-0"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />
+            {syncing ? t("bench.syncing") : t("bench.sync")}
+          </button>
+        </div>
+      )}
 
       {exportNotice && (
         <div
@@ -207,7 +263,7 @@ export function BenchmarkPage() {
         </div>
       )}
 
-      {metrics ? (
+      {hasValidResult && metrics ? (
         <>
           {/* Hero SpotlightCard wrapped in MacBorderBeam + MetalSeal + CountUp + ShinyText */}
           <MacBorderBeam
@@ -222,7 +278,7 @@ export function BenchmarkPage() {
                     <div className="flex flex-col items-center justify-center gap-0.5 px-2 py-2">
                       <Award className="w-6 h-6" style={{ color: "var(--accent)" }} />
                       <span className="mono-num text-[10px]" style={{ fontWeight: 600, color: "var(--fg)" }}>
-                        v2.1
+                        v2.2
                       </span>
                     </div>
                   </MetalSeal>
@@ -351,10 +407,36 @@ export function BenchmarkPage() {
           />
         </>
       ) : (
-        <GlassSurface radius={18} className="p-10 text-center">
+        <GlassSurface radius={18} className="p-8 sm:p-10 text-center space-y-3" data-testid="benchmark-empty-state">
           <p className="m-0" style={{ color: "var(--muted)", fontSize: "var(--text-body)" }}>
-            {t("bench.empty")}
+            {allDatasetsMissing
+              ? tr
+                ? "Henüz eşitlenmiş benchmark veri seti yok. Veri setlerini indirdikten sonra testi başlatabilirsiniz."
+                : "No synced benchmark datasets yet. Sync the repositories above before running the evaluation."
+              : t("bench.empty")}
           </p>
+          {datasets.length > 0 && (
+            <div className="flex flex-wrap justify-center gap-2 pt-1">
+              {datasets.map((ds) => {
+                const missing = ds.synced === false || ds.status === "missing" || (ds as { present?: boolean }).present === false;
+                return (
+                  <span
+                    key={ds.id}
+                    className="px-2.5 py-1 mono-num"
+                    style={{
+                      borderRadius: "var(--r-full)",
+                      background: "var(--subtle)",
+                      border: "1px solid var(--border)",
+                      fontSize: "var(--text-caption)",
+                      color: missing ? "var(--caution)" : "var(--safe)",
+                    }}
+                  >
+                    {ds.label}: {missing ? (tr ? "Eşitlenmedi" : "Not synced") : `${ds.case_count ?? 0}`}
+                  </span>
+                );
+              })}
+            </div>
+          )}
         </GlassSurface>
       )}
     </div>

@@ -6,11 +6,15 @@ import asyncio
 import json
 import logging
 import os
+import re
 import shlex
+import subprocess
 import sys
 import time
 from collections.abc import AsyncIterator
-from typing import Any
+from pathlib import Path
+from typing import Any, Literal
+from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
@@ -53,6 +57,81 @@ class UpdateApplyRequest(BaseModel):
     """Optional explicit download URL for POST /api/system/update/apply."""
 
     download_url: str | None = None
+
+
+class ExportFileRequest(BaseModel):
+    """Payload for POST /api/system/export."""
+
+    filename: str = Field(..., min_length=1, max_length=255)
+    content: str
+
+
+class PickPathRequest(BaseModel):
+    """Payload for POST /api/system/pick-path."""
+
+    mode: Literal["folder", "file"] = "folder"
+
+
+_UNSAFE_FILENAME_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]+')
+
+
+def _sanitize_export_filename(raw: str) -> str:
+    leaf = Path(raw.replace("\\", "/")).name
+    cleaned = _UNSAFE_FILENAME_RE.sub("_", leaf).strip(" .")
+    if not cleaned or cleaned in (".", ".."):
+        return "toollens-export.txt"
+    return cleaned[:180]
+
+
+def _pick_path_sync(mode: Literal["folder", "file"]) -> str | None:
+    if sys.platform == "win32":
+        if mode == "folder":
+            ps_script = (
+                "Add-Type -AssemblyName System.Windows.Forms; "
+                "$d = New-Object System.Windows.Forms.FolderBrowserDialog; "
+                "$d.Description = 'Select folder for ToolLens'; "
+                "if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $d.SelectedPath }"
+            )
+        else:
+            ps_script = (
+                "Add-Type -AssemblyName System.Windows.Forms; "
+                "$d = New-Object System.Windows.Forms.OpenFileDialog; "
+                "$d.Title = 'Select file for ToolLens'; "
+                "if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $d.FileName }"
+            )
+        try:
+            res = subprocess.run(
+                ["powershell", "-NoProfile", "-NonInteractive", "-STA", "-Command", ps_script],
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+                **no_window_kwargs(),
+            )
+            chosen = (res.stdout or "").strip()
+            if res.returncode == 0 and chosen:
+                return chosen
+            if res.returncode == 0:
+                return None
+        except Exception:
+            pass
+    try:
+        import tkinter as tk
+        from tkinter import filedialog
+
+        root = tk.Tk()
+        root.withdraw()
+        try:
+            root.attributes("-topmost", True)
+        except Exception:
+            pass
+        try:
+            chosen = filedialog.askdirectory() if mode == "folder" else filedialog.askopenfilename()
+            return chosen.strip() or None
+        finally:
+            root.destroy()
+    except Exception:
+        return None
 
 
 @router.get("/health")
@@ -237,3 +316,28 @@ async def system_apply_update(req: UpdateApplyRequest | None = None) -> dict[str
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Update failed: {exc}") from exc
+
+
+@router.post("/export")
+async def export_to_downloads(req: ExportFileRequest) -> dict[str, Any]:
+    """Save exported report content into ~/Downloads/ToolLens/<safe-filename>."""
+    safe_name = _sanitize_export_filename(req.filename)
+    export_dir = Path.home() / "Downloads" / "ToolLens"
+    export_dir.mkdir(parents=True, exist_ok=True)
+    dest = export_dir / safe_name
+    tmp = dest.with_name(f"{dest.name}.{os.getpid()}.{uuid4().hex}.tmp")
+    try:
+        tmp.write_text(req.content, encoding="utf-8")
+        os.replace(tmp, dest)
+    finally:
+        if tmp.exists():
+            tmp.unlink(missing_ok=True)
+    return {"saved": True, "path": str(dest), "filename": dest.name}
+
+
+@router.post("/pick-path")
+async def pick_local_path(req: PickPathRequest | None = None) -> dict[str, Any]:
+    """Open a native OS folder/file picker dialog and return the chosen path."""
+    mode: Literal["folder", "file"] = req.mode if req is not None else "folder"
+    selected = await asyncio.to_thread(_pick_path_sync, mode)
+    return {"path": selected, "cancelled": not bool(selected)}

@@ -6,7 +6,7 @@ import { useDataCache } from "../../lib/dataCache";
 import type { AiPolicy, AiProviderInfo, AiTestResult } from "../../lib/types";
 import { MacSegmented } from "../ui/MacSegmented";
 import { MacSelect } from "../ui/MacSelect";
-import { SettingRow, StatusPill } from "../ui/Primitives";
+import { ClientIcon, SettingRow } from "../ui/Primitives";
 import { AgentThinkingOrb } from "../libraries/AgentThinkingOrb";
 import { ProviderRow } from "./ProviderRow";
 
@@ -120,38 +120,53 @@ export function AiProviderSection() {
 
       {category === "ollama" && (
         <div className="list-group overflow-hidden">
-          <SettingRow
-            title="Ollama"
-            description={testResults.ollama?.message || (ollamaInfo?.daemon_running ? "Daemon running" : "Local daemon")}
-            control={
-              <div className="flex items-center gap-2">
-                <StatusPill
-                  tone={ollamaInfo?.daemon_running || ollamaInfo?.available ? "safe" : "neutral"}
-                  label={ollamaInfo?.daemon_running ? "Running" : ollamaInfo?.available ? "Ready" : "Offline"}
-                />
-                <button
-                  type="button"
-                  disabled={refreshing}
-                  onClick={async () => { setRefreshing(true); await refreshAiProviders(); setRefreshing(false); }}
-                  className="btn-ghost !h-7 !px-2"
-                  style={{ fontSize: "var(--text-meta)" }}
-                >
-                  <RefreshCw className={`w-3 h-3 ${refreshing ? "animate-spin" : ""}`} />
-                  {t("ai.refreshModels")}
-                </button>
-                <button
-                  type="button"
-                  disabled={testingId === "ollama"}
-                  onClick={() => { selectProvider("ollama"); void handleTest("ollama"); }}
-                  className="btn-secondary !h-7 !px-2.5"
-                  style={{ fontSize: "var(--text-meta)" }}
-                >
-                  {testingId === "ollama" && <AgentThinkingOrb mode="thinking" size={20} />}
-                  {t("ai.test")}
-                </button>
+          <div className="setting-row flex-wrap gap-3">
+            <div className="flex items-center gap-3 min-w-0 flex-1">
+              <ClientIcon name="ollama" size={16} />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{
+                      background: (testResults.ollama ? testResults.ollama.ok : Boolean(ollamaInfo?.daemon_running || ollamaInfo?.available))
+                        ? "#22c55e"
+                        : "#ef4444",
+                    }}
+                  />
+                  <span className="text-[13px] font-medium text-[var(--fg)]">Ollama</span>
+                  {testResults.ollama && (
+                    <span className="text-[11px] font-mono" style={{ color: testResults.ollama.ok ? "#22c55e" : "#ef4444" }}>
+                      {testResults.ollama.ok ? `✓ ${Math.round(testResults.ollama.latency_ms)}ms` : tr ? "Hata" : "Failed"}
+                    </span>
+                  )}
+                </div>
+                <div className="truncate mt-0.5 text-[12px] text-[var(--muted)]">
+                  {testResults.ollama?.message || (ollamaInfo?.daemon_running ? "Daemon running" : "Local daemon")}
+                </div>
               </div>
-            }
-          />
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={refreshing}
+                onClick={async () => { setRefreshing(true); await refreshAiProviders(); setRefreshing(false); }}
+                className="btn-ghost !h-7 !px-2 text-[12px]"
+              >
+                <RefreshCw className={`w-3 h-3 ${refreshing ? "animate-spin" : ""}`} />
+                {t("ai.refreshModels")}
+              </button>
+              <button
+                type="button"
+                disabled={testingId === "ollama"}
+                onClick={() => { selectProvider("ollama"); void handleTest("ollama"); }}
+                className="btn-secondary !h-7 !px-2.5 text-[12px]"
+                data-testid="provider-test-ollama"
+              >
+                {testingId === "ollama" && <AgentThinkingOrb mode="thinking" size={20} />}
+                {t("ai.test")}
+              </button>
+            </div>
+          </div>
           <SettingRow
             title="Model"
             control={
@@ -231,9 +246,9 @@ export function AiProviderSection() {
               onChange={(ai_policy) => void updateSettings({ ai_policy })}
               ariaLabel={t("settings.aiPolicy")}
               options={[
-                { value: "balanced", label: "Balanced (Confirm)" },
-                { value: "read_only", label: "Read-Only" },
-                { value: "autonomous", label: "Autonomous" },
+                { value: "balanced", label: tr ? "Dengeli (Onaylı)" : "Balanced (Confirm)" },
+                { value: "read_only", label: tr ? "Salt okunur" : "Read-Only" },
+                { value: "autonomous", label: tr ? "Otonom" : "Autonomous" },
               ]}
             />
           }

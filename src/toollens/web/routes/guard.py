@@ -16,6 +16,7 @@ from toollens.proxy.client_config import (
     SUPPORTED_CLIENTS,
     discover_all_client_mcps,
     get_client_config_targets,
+    get_plugin_mcp_targets,
     unwrap_client_config,
     wrap_client_config,
 )
@@ -58,11 +59,13 @@ async def guard_status() -> dict[str, Any]:
     with ToolLensStore() as store:
         events = store.list_proxy_events(limit=50)
     blocked = sum(1 for e in events if e.action == "block")
+    allowed = sum(1 for e in events if e.action == "allow")
     return {
         "policy": settings.proxy_policy,
         "pins_count": len(pins),
         "events_count": len(events),
         "blocked_count": blocked,
+        "allowed_count": allowed,
         "recent_events": [e.model_dump(mode="json") for e in events],
     }
 
@@ -78,22 +81,34 @@ async def update_guard_policy(req: PolicyUpdateRequest) -> dict[str, Any]:
 
 @router.get("/clients")
 async def guard_clients(workspace: str | None = None) -> dict[str, Any]:
-    """List all 7 supported clients with config presence, wrapped status, and findings."""
+    """List all 7 supported clients plus installed Antigravity/Claude plugin MCPs."""
     ws = Path(workspace) if workspace else None
     targets = get_client_config_targets(workspace=ws)
     disc = discover_all_client_mcps(workspace=ws)
+    plugin_by_key = {(p.client_name, p.server_name, p.config_path): p.plugin_name for p in disc.plugin_entries}
+
     by_client: dict[str, list[dict[str, Any]]] = {c: [] for c in SUPPORTED_CLIENTS}
+    all_servers: list[dict[str, Any]] = []
     for srv in disc.configs:
-        by_client.setdefault(srv.client_name, []).append(
-            {
-                "server_name": srv.server_name,
-                "command": srv.command,
-                "args": list(srv.args),
-                "url": srv.url,
-                "wrapped": Path(srv.command).name.lower() in ("toollens", "toollens.exe")
-                and bool(srv.args and srv.args[0] == "proxy"),
-            }
+        cmd_base = Path(srv.command).name.lower() if srv.command else ""
+        wrapped = (
+            cmd_base in ("toollens", "toollens.exe") and bool(srv.args and srv.args[0] == "proxy")
+        ) or (
+            "python" in cmd_base and len(srv.args) >= 3 and srv.args[:3] == ("-m", "toollens.cli", "proxy")
         )
+        entry = {
+            "client_id": srv.client_name,
+            "plugin_name": plugin_by_key.get((srv.client_name, srv.server_name, srv.source_path)),
+            "server_name": srv.server_name,
+            "command": srv.command,
+            "args": list(srv.args),
+            "url": srv.url,
+            "config_path": srv.source_path,
+            "wrapped": wrapped,
+            "wrappable": bool(srv.command),
+        }
+        by_client.setdefault(srv.client_name, []).append(entry)
+        all_servers.append(entry)
 
     items = []
     for t in targets:
@@ -103,7 +118,7 @@ async def guard_clients(workspace: str | None = None) -> dict[str, Any]:
                 "client_id": t.client_name,
                 "path": str(t.path),
                 "format": t.fmt,
-                "exists": t.path.is_file(),
+                "exists": t.path.is_file() or bool(servers),
                 "servers": servers,
                 "server_count": len(servers),
                 "wrapped_count": sum(1 for s in servers if s["wrapped"]),
@@ -111,7 +126,49 @@ async def guard_clients(workspace: str | None = None) -> dict[str, Any]:
         )
     return {
         "clients": items,
+        "all_servers": all_servers,
+        "plugin_servers": [s for s in all_servers if s["plugin_name"]],
         "findings": [f.model_dump(mode="json") for f in disc.findings],
+    }
+
+
+@router.post("/clients/wrap-all")
+async def wrap_all_clients(req: ClientActionRequest | None = None) -> dict[str, Any]:
+    """Wrap all existing unprotected client and plugin MCP configs with backups."""
+    ws = Path(req.workspace) if (req and req.workspace) else None
+    policy = req.policy if (req and req.policy) else load_web_settings().proxy_policy
+    targets = [t for t in get_client_config_targets(workspace=ws) if t.path.is_file()]
+    targets.extend(t for _pname, t in get_plugin_mcp_targets() if t.path.is_file())
+
+    wrapped_clients: list[str] = []
+    wrapped_servers: list[str] = []
+    backups: list[str] = []
+    seen_paths: set[Path] = set()
+    for target in targets:
+        resolved = target.path.resolve()
+        if resolved in seen_paths:
+            continue
+        seen_paths.add(resolved)
+        res = wrap_client_config(target, policy=policy, apply=True, workspace=ws)
+        if res.applied and res.wrapped_servers:
+            if res.client_name not in wrapped_clients:
+                wrapped_clients.append(res.client_name)
+            wrapped_servers.extend(res.wrapped_servers)
+            if res.backup_path:
+                backups.append(str(res.backup_path))
+
+    return {
+        "wrapped_clients": wrapped_clients,
+        "wrapped_servers": wrapped_servers,
+        "backups": backups,
+        "restart_notice_tr": (
+            "Koruma etkinleştirildi. Değişikliklerin geçerli olması için etkilenen AI istemcilerini "
+            "(Antigravity, Claude, Codex, Cursor vb.) yeniden başlatın."
+        ),
+        "restart_notice_en": (
+            "Protection enabled. Restart affected AI clients "
+            "(Antigravity, Claude, Codex, Cursor, etc.) for changes to take effect."
+        ),
     }
 
 
@@ -205,6 +262,7 @@ async def trigger_live_test(request: Request) -> dict[str, Any]:
         for ev in res.events
     ]
     for ev in reversed(synthetic_events):
+        request.app.state.web.mark_published(ev.event_id)
         broker.publish(ev)
     return {
         "passed": res.passed,

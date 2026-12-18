@@ -79,7 +79,7 @@ def _make_finding(
 
 
 def test_version_and_models_construction() -> None:
-    assert __version__ == "2.1.0"
+    assert __version__ == "2.2.0"
     assert Verdict.INSUFFICIENT_EVIDENCE == "insufficient_evidence"
 
     tool = ToolContract(
@@ -367,6 +367,24 @@ def test_scoring_diminishing_returns_prevents_unpinned_inflation() -> None:
     assert crit_score is not None
     assert crit_score >= 80.0
     assert crit_verdict == Verdict.CRITICAL_RISK
+
+
+def test_scoring_developer_mcp_without_critical_stays_below_critical_risk() -> None:
+    # Representative developer server (e.g., 4x named env lookup LOW, 19x unpinned runner MEDIUM,
+    # 4x unsafe exec HIGH, 1x path traversal HIGH, 1x SSRF HIGH — zero CRITICAL exploits).
+    findings: list[Finding] = []
+    for idx in range(1, 5):
+        findings.append(_make_finding("MCP01-ENV-SECRET-ACCESS", Severity.LOW, EvidenceTier.AST, f"cfg_{idx}.py", idx))
+        findings.append(_make_finding("MCP05-UNSAFE-EXEC", Severity.HIGH, EvidenceTier.AST, f"exec_{idx}.py", idx))
+    for idx in range(1, 20):
+        findings.append(_make_finding("MCP04-UNPINNED-RUNNER", Severity.MEDIUM, EvidenceTier.SIGNATURE, f"doc_{idx}.md", idx))
+    findings.append(_make_finding("MCP02-PATH-TRAVERSAL", Severity.HIGH, EvidenceTier.AST, "io.py", 10))
+    findings.append(_make_finding("MCP07-SSRF-SINK", Severity.HIGH, EvidenceTier.AST, "net.py", 20))
+
+    score, verdict = compute_risk_score(findings, files_scanned=10, tools_inspected=8)
+    assert score is not None
+    assert score < 75.0
+    assert verdict != Verdict.CRITICAL_RISK
 
 
 def test_ssrf_validate_url_blocks_private_metadata_and_ipv6_mapped() -> None:
