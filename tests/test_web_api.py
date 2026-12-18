@@ -1149,3 +1149,67 @@ async def test_v31_hitl_trifecta_zip_upload_and_skill_benchmark(
         assert r_sb_get.status_code == 200
         assert r_sb_get.json()["cached"] is True
         assert r_sb_get.json()["metrics"]["total"] == 20
+
+
+async def test_stage1_hitl_policy_dlp_mode_remote_wrappable_and_provider_ids(
+    tmp_path: Path,
+    _isolated_home: Path,
+) -> None:
+    """Verify Stage 1 Wave 1B fixes: HITL policy 200, dlp_mode sync, remote wrappable, and AI provider ids."""
+    from toollens.core.config import load_config
+
+    ws = tmp_path / "ws_remote"
+    vs_cfg = ws / ".vscode" / "mcp.json"
+    vs_cfg.parent.mkdir(parents=True)
+    vs_cfg.write_text(
+        json.dumps(
+            {
+                "servers": {
+                    "remote_docs": {"url": "https://mcp.example.com/sse"},
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    web_app = create_app(static_dir=tmp_path / "no_static")
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=web_app), base_url="http://127.0.0.1:8765") as client:
+        # 1) PUT /api/guard/policy accepts "hitl"
+        r_pol = await client.put("/api/guard/policy", json={"policy": "hitl"})
+        assert r_pol.status_code == 200, r_pol.text
+        assert r_pol.json()["policy"] == "hitl"
+
+        # 2) PUT /api/system/settings accepts proxy_policy="hitl" and dlp_mode="redact"
+        r_set = await client.put(
+            "/api/system/settings",
+            json={"proxy_policy": "hitl", "dlp_mode": "redact"},
+        )
+        assert r_set.status_code == 200, r_set.text
+        assert r_set.json()["proxy_policy"] == "hitl"
+        assert r_set.json()["dlp_mode"] == "redact"
+
+        # Persisted in core ToolLensConfig for live proxy --policy auto
+        core_cfg = load_config()
+        assert core_cfg.proxy_policy == "hitl"
+        assert core_cfg.dlp_mode == "redact"
+
+        # 3) GET /api/guard/status returns dlp_mode == "redact"
+        r_st = await client.get("/api/guard/status")
+        assert r_st.status_code == 200
+        assert r_st.json()["policy"] == "hitl"
+        assert r_st.json()["dlp_mode"] == "redact"
+
+        # 4) GET /api/guard/clients marks remote URL entries wrappable=True
+        r_cl = await client.get(f"/api/guard/clients?workspace={ws}")
+        assert r_cl.status_code == 200
+        remote_entries = [s for s in r_cl.json()["all_servers"] if s["server_name"] == "remote_docs"]
+        assert len(remote_entries) == 1
+        assert remote_entries[0]["url"] == "https://mcp.example.com/sse"
+        assert remote_entries[0]["wrappable"] is True
+
+        # 5) GET /api/ai/providers includes "id" matching "name"
+        r_prov = await client.get("/api/ai/providers")
+        assert r_prov.status_code == 200
+        provs = r_prov.json()["providers"]
+        assert len(provs) >= 1
+        assert all(p.get("id") == p.get("name") and bool(p.get("id")) for p in provs)

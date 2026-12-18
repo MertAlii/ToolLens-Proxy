@@ -247,29 +247,35 @@ def _run_live_test(ctx: typer.Context, json_flag: bool) -> None:
 def proxy(
     ctx: typer.Context,
     command: Annotated[Optional[list[str]], typer.Argument(help="Upstream stdio command and args.")] = None,
-    policy: Annotated[str, typer.Option("--policy", help="Proxy policy: enforce|audit|strict.")] = "enforce",
+    policy: Annotated[str, typer.Option("--policy", help="Proxy policy: auto|enforce|audit|strict|hitl.")] = "enforce",
+    dlp_mode: Annotated[Optional[str], typer.Option("--dlp-mode", help="DLP mode: auto|block|redact.")] = None,
     server_name: Annotated[str, typer.Option("--server-name", help="Server identifier for pinning/logs.")] = "default",
     live_test: Annotated[bool, typer.Option("--live-test", help="Run isolated -32099/-32098 live attack test.")] = False,
+    http_bridge: Annotated[Optional[str], typer.Option("--http-bridge", help="Run stdio <-> HTTP/SSE bridge for remote URL.")] = None,
     http_upstream: Annotated[Optional[str], typer.Option("--http-upstream", help="Run HTTP/SSE MITM proxy for URL.")] = None,
     host: Annotated[str, typer.Option("--host", help="Bind host for HTTP/SSE proxy.")] = "127.0.0.1",
     port: Annotated[int, typer.Option("--port", help="Bind port for HTTP/SSE proxy.")] = 8765,
     json_flag: Annotated[bool, typer.Option("--json", help="Emit JSON output (for --live-test).")] = False,
 ) -> None:
-    """Run the ToolLens MCP runtime proxy (stdio MITM, HTTP/SSE, or --live-test)."""
+    """Run the ToolLens MCP runtime proxy (stdio MITM, stdio-HTTP bridge, HTTP/SSE, or --live-test)."""
     if live_test:
         _run_live_test(ctx, json_flag)
         return
+    eff_dlp = dlp_mode if dlp_mode is not None else ("auto" if policy == "auto" else "block")
+    if http_bridge:
+        from toollens.proxy.stdio_http_bridge import run_stdio_http_bridge
 
+        guard = ProxyGuardrails(server_name=server_name if server_name != "default" else http_bridge, policy=policy, dlp_mode=eff_dlp)  # type: ignore[arg-type]
+        raise typer.Exit(code=_run_async(run_stdio_http_bridge(http_bridge, guardrails=guard)))
     if http_upstream:
         import uvicorn
 
-        guard = ProxyGuardrails(server_name=server_name or http_upstream, policy=policy)
+        guard = ProxyGuardrails(server_name=server_name or http_upstream, policy=policy, dlp_mode=eff_dlp)  # type: ignore[arg-type]
         uvicorn.run(create_http_proxy_app(http_upstream, guardrails=guard), host=host, port=port, log_level="info")
         return
-
     if not command:
-        raise typer.BadParameter("Provide a stdio command after '--', --http-upstream, or --live-test.")
-    guard = ProxyGuardrails(server_name=server_name if server_name != "default" else command[0], policy=policy)
+        raise typer.BadParameter("Provide a stdio command after '--', --http-bridge, --http-upstream, or --live-test.")
+    guard = ProxyGuardrails(server_name=server_name if server_name != "default" else command[0], policy=policy, dlp_mode=eff_dlp)  # type: ignore[arg-type]
     raise typer.Exit(code=_run_async(run_stdio_proxy(command[0], command[1:], guardrails=guard)))
 
 
@@ -277,7 +283,7 @@ def proxy(
 def wrap(
     ctx: typer.Context,
     client: Annotated[Optional[str], typer.Option("--client", help=f"Filter client: {', '.join(SUPPORTED_CLIENTS)}")] = None,
-    policy: Annotated[str, typer.Option("--policy", help="Proxy policy for wrapped servers.")] = "enforce",
+    policy: Annotated[str, typer.Option("--policy", help="Proxy policy: auto|enforce|audit|strict|hitl.")] = "auto",
     apply: Annotated[bool, typer.Option("--apply", help="Apply atomic wrap with timestamped backup.")] = False,
     include_remote: Annotated[bool, typer.Option("--include-remote", help="Also wrap remote HTTP/SSE MCP URLs.")] = False,
     workspace: Annotated[Optional[Path], typer.Option("--workspace", help="Workspace directory.")] = None,
@@ -372,22 +378,16 @@ def watch(
 ) -> None:
     """Watch client MCP configs and skill files for risky changes."""
     while True:
-        discovery = discover_all_client_mcps(workspace=workspace)
-        skill_res = scan_skills_and_plugins(workspace=workspace, include_defaults=True)
+        discovery, skill_res = discover_all_client_mcps(workspace=workspace), scan_skills_and_plugins(workspace=workspace, include_defaults=True)
         snapshot = {
-            "client_configs": len(discovery.config_files),
-            "servers_discovered": len(discovery.configs),
-            "client_findings": len(discovery.findings),
-            "skill_files_scanned": skill_res.files_scanned,
+            "client_configs": len(discovery.config_files), "servers_discovered": len(discovery.configs),
+            "client_findings": len(discovery.findings), "skill_files_scanned": skill_res.files_scanned,
             "skill_findings": len(skill_res.skill_findings),
         }
         if _is_json(ctx, json_flag):
             _emit(json.dumps(snapshot, indent=2))
         else:
-            _console.print(
-                f"[watch] clients={snapshot['client_configs']} servers={snapshot['servers_discovered']} "
-                f"findings={snapshot['client_findings'] + snapshot['skill_findings']}"
-            )
+            _console.print(f"[watch] clients={snapshot['client_configs']} servers={snapshot['servers_discovered']} findings={snapshot['client_findings'] + snapshot['skill_findings']}")
         if once:
             break
         time.sleep(max(0.5, interval))

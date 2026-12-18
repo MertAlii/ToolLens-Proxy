@@ -139,7 +139,7 @@ def test_remote_http_sse_wrap_and_unwrap_roundtrip(tmp_path: Path) -> None:
     wrapped_json = json.loads(cfg_path.read_text(encoding="utf-8"))
     remote_entry = wrapped_json["mcpServers"]["remote_docs"]
     assert "url" not in remote_entry
-    assert "--http-upstream" in remote_entry["args"]
+    assert "--http-bridge" in remote_entry["args"]
     assert "https://mcp.example.com/sse" in remote_entry["args"]
     assert "antigravity:remote_docs" in remote_entry["args"]
 

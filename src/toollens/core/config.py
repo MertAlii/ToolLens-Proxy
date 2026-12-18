@@ -11,7 +11,8 @@ from pydantic import BaseModel
 
 ThemeOption = Literal["light", "dark", "system"]
 LangOption = Literal["tr", "en", "system"]
-ProxyPolicy = Literal["enforce", "audit", "strict"]
+ProxyPolicy = Literal["enforce", "audit", "strict", "hitl"]
+DlpMode = Literal["block", "redact"]
 AiPolicy = Literal["balanced", "read_only", "autonomous"]
 
 
@@ -22,6 +23,7 @@ class ToolLensConfig(BaseModel):
     lang: LangOption = "system"
     onboarding_completed: bool = False
     proxy_policy: ProxyPolicy = "enforce"
+    dlp_mode: DlpMode = "block"
     ai_policy: AiPolicy = "balanced"
 
 

@@ -285,7 +285,7 @@ def discover_all_client_mcps(
                     url=srv_cfg.url,
                     config_path=str(p_target.path),
                     wrapped=wrapped,
-                    wrappable=bool(srv_cfg.command),
+                    wrappable=bool(srv_cfg.command or srv_cfg.url),
                 )
             )
 
@@ -299,16 +299,19 @@ def discover_all_client_mcps(
 
 
 def _unwrap_remote_command(cmd: str, args: list[str]) -> str | None:
-    if not _is_already_wrapped(cmd, args) or "--http-upstream" not in args:
+    if not _is_already_wrapped(cmd, args):
         return None
-    idx = args.index("--http-upstream")
-    return args[idx + 1] if idx + 1 < len(args) else None
+    for flag in ("--http-bridge", "--http-upstream"):
+        if flag in args:
+            idx = args.index(flag)
+            return args[idx + 1] if idx + 1 < len(args) else None
+    return None
 
 
 def wrap_client_config(
     target: ClientConfigTarget,
     *,
-    policy: str = "enforce",
+    policy: str = "auto",
     apply: bool = False,
     toollens_bin: str | None = None,
     workspace: Path | None = None,
@@ -347,7 +350,7 @@ def wrap_client_config(
                     cfg.pop(k, None)
                 cfg["command"] = resolved_bin
                 cfg["args"] = [
-                    "proxy", "--http-upstream", remote_url,
+                    "proxy", "--http-bridge", remote_url,
                     "--server-name", namespaced, "--policy", policy,
                 ]
                 wrapped_names.append(str(srv_name))

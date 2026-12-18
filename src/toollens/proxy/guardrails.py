@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal
@@ -59,37 +60,51 @@ class ProxyGuardrails:
         db_path: Path | None = None,
         broker: SSEEventBroker | None = None,
         notify_on_block: bool = True,
-        dlp_mode: Literal["block", "redact"] = "block",
+        dlp_mode: Literal["auto", "block", "redact"] | None = None,
         hitl_enabled: bool = False,
         hitl_store: HitlApprovalStore | None = None,
         hitl_timeout: float = 30.0,
         trifecta_tracker: LiveTrifectaTracker | None = None,
     ) -> None:
         self._auto_policy = policy == "auto"
-        resolved = load_config().proxy_policy if (policy is None or self._auto_policy) else str(policy)
+        cfg = load_config() if (policy is None or self._auto_policy or dlp_mode in (None, "auto")) else None
+        resolved = str(cfg.proxy_policy) if (cfg is not None and (policy is None or self._auto_policy)) else str(policy)
         if resolved not in VALID_POLICIES:
             raise ValueError(f"Unsupported proxy policy: {resolved!r}")
-        if dlp_mode not in ("block", "redact"):
+        eff_dlp_arg = ("auto" if self._auto_policy else "block") if dlp_mode is None else dlp_mode
+        if eff_dlp_arg not in ("auto", "block", "redact"):
             raise ValueError(f"Unsupported dlp_mode: {dlp_mode!r}")
-        self.server_name, self.policy, self.dlp_mode = server_name, str(resolved), dlp_mode
+        self._auto_dlp = eff_dlp_arg == "auto"
+        cfg_dlp = str(getattr(cfg, "dlp_mode", "block")) if cfg is not None else "block"
+        resolved_dlp = cfg_dlp if (self._auto_dlp and cfg_dlp in ("block", "redact")) else (eff_dlp_arg if not self._auto_dlp else "block")
+        self.server_name, self.policy = server_name, resolved
+        self.dlp_mode: Literal["block", "redact"] = "redact" if resolved_dlp == "redact" else "block"
         self.pin_store = pin_store or PinStore()
         self.store, self.db_path = store, db_path
         self.broker = broker or SSEEventBroker()
         self.notify_on_block = notify_on_block
-        self.hitl_enabled = hitl_enabled or (self.policy == "hitl")
-        self.hitl_store = hitl_store
-        self.hitl_timeout = hitl_timeout
+        self._explicit_hitl = bool(hitl_enabled)
+        self.hitl_enabled = self._explicit_hitl or (self.policy == "hitl")
+        self.hitl_store, self.hitl_timeout = hitl_store, hitl_timeout
         self.trifecta_tracker = trifecta_tracker if trifecta_tracker is not None else get_shared_trifecta_tracker()
         self.pending = PendingRequests()
+        self._pending_tool_calls: OrderedDict[tuple[str, str | int], str] = OrderedDict()
         self._session_instructions = ""
         self._last_contract_hash = ""
         self._pending_tools_pages: list[Mapping[str, Any]] = []
 
     def _active_policy(self) -> str:
-        if self._auto_policy:
-            cfg_pol = str(load_config().proxy_policy)
-            if cfg_pol in VALID_POLICIES:
-                self.policy = cfg_pol
+        if self._auto_policy or self._auto_dlp:
+            cfg = load_config()
+            if self._auto_policy:
+                cfg_pol = str(cfg.proxy_policy)
+                if cfg_pol in VALID_POLICIES:
+                    self.policy = cfg_pol
+                    self.hitl_enabled = self._explicit_hitl or (self.policy == "hitl")
+            if self._auto_dlp:
+                cfg_dlp = str(getattr(cfg, "dlp_mode", "block"))
+                if cfg_dlp in ("block", "redact"):
+                    self.dlp_mode = "redact" if cfg_dlp == "redact" else "block"
         return self.policy
 
     def _emit_event(self, event: ProxyEvent) -> None:
@@ -137,27 +152,17 @@ class ProxyGuardrails:
         return block, err, ev
 
     def _try_redact_dlp(
-        self,
-        payload: dict[str, Any],
-        field_key: str,
-        *,
-        method: str,
-        tool_name: str | None,
-        findings: Sequence[Finding],
+        self, payload: dict[str, Any], field_key: str, *, method: str, tool_name: str | None, findings: Sequence[Finding],
     ) -> tuple[dict[str, Any], ProxyEvent] | None:
-        if self.dlp_mode != "redact" or not findings:
-            return None
-        if not all(f.rule_id.startswith("MCP10-DLP-") for f in findings):
+        if self.dlp_mode != "redact" or not findings or not all(f.rule_id.startswith("MCP10-DLP-") for f in findings):
             return None
         redacted_val, changed = redact_dlp_value(payload.get(field_key))
         if not changed:
             return None
-        sanitized = dict(payload)
-        sanitized[field_key] = redacted_val
+        sanitized = {**payload, field_key: redacted_val}
         ev = self._build_event(
             method=method, tool_name=tool_name, action="audit",
-            reason=f"Redacted DLP secret(s) in {method}",
-            findings=findings, metadata={"redacted": True},
+            reason=f"Redacted DLP secret(s) in {method}", findings=findings, metadata={"redacted": True},
         )
         self._emit_event(ev)
         return sanitized, ev
@@ -240,21 +245,16 @@ class ProxyGuardrails:
             )
             self._emit_event(ev)
             return msg.payload, None, ev
-        if method == "tools/call":
-            ev = self._build_event(
-                method=method, tool_name=tool_name, action="allow",
-                reason=f"Allowed {method} ({tool_name or 'unknown'}) under policy {eff_policy}",
-            )
-            self._emit_event(ev)
-            return msg.payload, None, ev
+        if method == "tools/call" and msg.msg_id is not None and tool_name:
+            key = (type(msg.msg_id).__name__, msg.msg_id)
+            self._pending_tool_calls[key] = tool_name
+            self._pending_tool_calls.move_to_end(key)
+            while len(self._pending_tool_calls) > 512:
+                self._pending_tool_calls.popitem(last=False)
         return msg.payload, None, None
 
-    def _inspect_tools_list_response(
-        self,
-        msg: FramedMessage,
-    ) -> tuple[dict[str, Any], ProxyEvent | None]:
-        eff_policy = self._active_policy()
-        result = msg.payload.get("result")
+    def _inspect_tools_list_response(self, msg: FramedMessage) -> tuple[dict[str, Any], ProxyEvent | None]:
+        eff_policy, result = self._active_policy(), msg.payload.get("result")
         if not isinstance(result, Mapping) or not isinstance(result.get("tools"), list):
             return msg.payload, None
 
@@ -287,22 +287,14 @@ class ProxyGuardrails:
 
         if existing_pin is not None and existing_pin.contract_hash != actual_hash:
             check = self.pin_store.verify_or_pin(self.server_name, contract, policy=eff_policy)
-            reason = (
-                f"Rug-Pull contract drift detected for '{self.server_name}' "
-                f"(expected {check.expected_hash[:12]}, got {check.actual_hash[:12]})"
-            )
+            reason = f"Rug-Pull contract drift detected for '{self.server_name}' (expected {check.expected_hash[:12]}, got {check.actual_hash[:12]})"
             finding = make_rug_pull_finding(self.server_name, reason, check.changed_tools)
             blocked, err, ev = self._block_or_audit(
-                msg_id=msg.msg_id, method="tools/list", tool_name=None,
-                code=ERR_RUG_PULL, reason=reason, findings=[finding],
-                contract_hash=actual_hash, metadata={"changed_tools": list(check.changed_tools)},
+                msg_id=msg.msg_id, method="tools/list", tool_name=None, code=ERR_RUG_PULL, reason=reason,
+                findings=[finding], contract_hash=actual_hash, metadata={"changed_tools": list(check.changed_tools)},
             )
             if blocked and err is not None:
-                err["error"]["data"] = {
-                    "expected_hash": check.expected_hash,
-                    "actual_hash": check.actual_hash,
-                    "changed_tools": list(check.changed_tools),
-                }
+                err["error"]["data"] = {"expected_hash": check.expected_hash, "actual_hash": check.actual_hash, "changed_tools": list(check.changed_tools)}
                 return err, ev
             return msg.payload, ev
 
@@ -331,13 +323,8 @@ class ProxyGuardrails:
 
         if check.status == "pinned_tofu" or deduped:
             ev = self._build_event(
-                method="tools/list", tool_name=None,
-                action="audit" if deduped else "pin_tofu",
-                reason=(
-                    f"Audited tools/list with {len(deduped)} finding(s)"
-                    if deduped
-                    else f"TOFU-pinned contract {actual_hash[:12]}"
-                ),
+                method="tools/list", tool_name=None, action="audit" if deduped else "pin_tofu",
+                reason=f"Audited tools/list with {len(deduped)} finding(s)" if deduped else f"TOFU-pinned contract {actual_hash[:12]}",
                 findings=deduped, contract_hash=actual_hash,
             )
             self._emit_event(ev)
@@ -389,19 +376,23 @@ class ProxyGuardrails:
         if method == "tools/list":
             return self._inspect_tools_list_response(msg)
 
-        findings = scan_value_strings(result, location=f"proxy:{self.server_name}:response:{method}")
+        called_tool = (
+            self._pending_tool_calls.pop((type(msg.msg_id).__name__, msg.msg_id), None)
+            if (method == "tools/call" and msg.msg_id is not None) else None
+        )
+        findings = scan_value_strings(result, location=f"proxy:{self.server_name}:response:{method}", tool_name=called_tool)
         self.trifecta_tracker.record_activity(
-            server_name=self.server_name, method=method, tool_name=None,
+            server_name=self.server_name, method=method, tool_name=called_tool,
             payload=result, findings=findings, direction="server_to_client",
         )
         if should_block_findings(findings, eff_policy):
             redacted = self._try_redact_dlp(
-                msg.payload, "result", method=method, tool_name=findings[0].tool_name, findings=findings
+                msg.payload, "result", method=method, tool_name=called_tool or findings[0].tool_name, findings=findings
             )
             if redacted is not None:
-                return redacted[0], redacted[1]
+                return redacted
             _, err, ev = self._block_or_audit(
-                msg_id=msg.msg_id, method=method, tool_name=findings[0].tool_name,
+                msg_id=msg.msg_id, method=method, tool_name=called_tool or findings[0].tool_name,
                 code=ERR_SECURITY_BLOCK, reason=f"Blocked {method} response due to {findings[0].rule_id}",
                 findings=findings,
             )
@@ -409,8 +400,15 @@ class ProxyGuardrails:
 
         if findings:
             ev = self._build_event(
-                method=method, tool_name=findings[0].tool_name, action="audit",
+                method=method, tool_name=called_tool or findings[0].tool_name, action="audit",
                 reason=f"Audited {method} response with {len(findings)} finding(s)", findings=findings,
+            )
+            self._emit_event(ev)
+            return msg.payload, ev
+        if method == "tools/call":
+            ev = self._build_event(
+                method=method, tool_name=called_tool, action="allow",
+                reason=f"Allowed {method} ({called_tool or 'unknown'}) under policy {eff_policy}",
             )
             self._emit_event(ev)
             return msg.payload, ev

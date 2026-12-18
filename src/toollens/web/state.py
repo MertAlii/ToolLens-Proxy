@@ -19,6 +19,7 @@ from pydantic import BaseModel
 
 from toollens.core.config import (
     AiPolicy,
+    DlpMode,
     LangOption,
     ProxyPolicy,
     ThemeOption,
@@ -38,6 +39,7 @@ class WebSettings(BaseModel):
     lang: LangOption = "system"
     onboarding_completed: bool = False
     proxy_policy: ProxyPolicy = "enforce"
+    dlp_mode: DlpMode = "block"
     ai_policy: AiPolicy = "balanced"
     ai_provider: str = ""
     ai_model: str = ""
@@ -65,6 +67,7 @@ class WebSettingsPatch(BaseModel):
     lang: LangOption | None = None
     onboarding_completed: bool | None = None
     proxy_policy: ProxyPolicy | None = None
+    dlp_mode: DlpMode | None = None
     ai_policy: AiPolicy | None = None
     ai_provider: str | None = None
     ai_model: str | None = None
@@ -115,6 +118,7 @@ def save_web_settings(patch: WebSettingsPatch) -> WebSettings:
         lang=next_settings.lang,
         onboarding_completed=next_settings.onboarding_completed,
         proxy_policy=next_settings.proxy_policy,
+        dlp_mode=next_settings.dlp_mode,
         ai_policy=next_settings.ai_policy,
     )
     save_config(core_cfg)

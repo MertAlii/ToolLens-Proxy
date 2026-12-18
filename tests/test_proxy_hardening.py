@@ -736,8 +736,12 @@ def test_antigravity_primary_config_and_plugin_mcp_discovery_and_allow_events(tm
             pin_store=PinStore(tmp_path / "pins_allow.json"),
             store=db,
         )
-        out = guard.inspect_client_payload(
+        req_out = guard.inspect_client_payload(
             {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "get_scene", "arguments": {}}}
+        )
+        assert req_out.blocked is False
+        out = guard.inspect_server_payload(
+            {"jsonrpc": "2.0", "id": 1, "result": {"content": [{"type": "text", "text": "scene ok"}]}}
         )
         assert out.blocked is False
         assert any(ev.action == "allow" and ev.tool_name == "get_scene" for ev in out.events)

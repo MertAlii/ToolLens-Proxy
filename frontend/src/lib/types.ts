@@ -4,6 +4,7 @@ export type ThemeOption = "light" | "dark" | "system";
 export type LangOption = "tr" | "en" | "system";
 export type ResolvedLang = "tr" | "en";
 export type ProxyPolicy = "enforce" | "audit" | "strict" | "hitl";
+export type DlpMode = "block" | "redact";
 export type AiPolicy = "balanced" | "read_only" | "autonomous";
 export type Severity = "critical" | "high" | "medium" | "low" | "info";
 export type Verdict =
@@ -18,6 +19,7 @@ export interface SystemSettings {
   lang: LangOption;
   onboarding_completed: boolean;
   proxy_policy: ProxyPolicy;
+  dlp_mode?: DlpMode;
   ai_policy: AiPolicy;
   ai_provider?: string;
   ai_model?: string;
@@ -257,6 +259,7 @@ export interface LocalClientsResponse {
 
 export interface GuardStatus {
   policy: ProxyPolicy;
+  dlp_mode?: DlpMode;
   pins_count?: number;
   events_count?: number;
   blocked_count?: number;

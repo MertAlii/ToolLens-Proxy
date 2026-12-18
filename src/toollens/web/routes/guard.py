@@ -39,8 +39,9 @@ class PolicyUpdateRequest(BaseModel):
 class ClientActionRequest(BaseModel):
     """Optional workspace/policy override for client diff/wrap/restore."""
 
-    policy: ProxyPolicy | None = None
+    policy: ProxyPolicy | Literal["auto"] | None = None
     workspace: str | None = None
+    include_remote: bool = False
 
 
 class HitlDecisionRequest(BaseModel):
@@ -97,6 +98,7 @@ async def guard_status() -> dict[str, Any]:
     trifecta_alerts = sum(1 for e in events if _is_trifecta_event(e))
     return {
         "policy": settings.proxy_policy,
+        "dlp_mode": settings.dlp_mode,
         "pins_count": len(pins),
         "events_count": len(events),
         "blocked_count": blocked,
@@ -108,7 +110,7 @@ async def guard_status() -> dict[str, Any]:
 
 @router.put("/policy")
 async def update_guard_policy(req: PolicyUpdateRequest) -> dict[str, Any]:
-    """Persist updated proxy policy (enforce|audit|strict)."""
+    """Persist updated proxy policy (enforce|audit|strict|hitl)."""
     if req.policy not in VALID_POLICIES:
         raise HTTPException(status_code=400, detail=f"Unsupported policy: {req.policy}")
     updated = save_web_settings(WebSettingsPatch(proxy_policy=req.policy))
@@ -141,7 +143,7 @@ async def guard_clients(workspace: str | None = None) -> dict[str, Any]:
             "url": srv.url,
             "config_path": srv.source_path,
             "wrapped": wrapped,
-            "wrappable": bool(srv.command),
+            "wrappable": bool(srv.command or srv.url),
         }
         by_client.setdefault(srv.client_name, []).append(entry)
         all_servers.append(entry)
@@ -172,7 +174,8 @@ async def guard_clients(workspace: str | None = None) -> dict[str, Any]:
 async def wrap_all_clients(req: ClientActionRequest | None = None) -> dict[str, Any]:
     """Wrap all existing unprotected client and plugin MCP configs with backups."""
     ws = Path(req.workspace) if (req and req.workspace) else None
-    policy = req.policy if (req and req.policy) else load_web_settings().proxy_policy
+    policy = req.policy if (req and req.policy) else "auto"
+    include_remote = bool(req.include_remote) if req else False
     targets = [t for t in get_client_config_targets(workspace=ws) if t.path.is_file()]
     targets.extend(t for _pname, t in get_plugin_mcp_targets() if t.path.is_file())
 
@@ -185,7 +188,13 @@ async def wrap_all_clients(req: ClientActionRequest | None = None) -> dict[str, 
         if resolved in seen_paths:
             continue
         seen_paths.add(resolved)
-        res = wrap_client_config(target, policy=policy, apply=True, workspace=ws)
+        res = wrap_client_config(
+            target,
+            policy=policy,
+            apply=True,
+            workspace=ws,
+            include_remote=include_remote,
+        )
         if res.applied and res.wrapped_servers:
             if res.client_name not in wrapped_clients:
                 wrapped_clients.append(res.client_name)
@@ -240,11 +249,12 @@ async def unwrap_all_clients(req: ClientActionRequest | None = None) -> dict[str
 async def diff_client(client_id: str, req: ClientActionRequest | None = None) -> dict[str, Any]:
     """Preview unified diff for wrapping a client's MCP config."""
     ws = Path(req.workspace) if (req and req.workspace) else None
-    policy = req.policy if (req and req.policy) else load_web_settings().proxy_policy
+    policy = req.policy if (req and req.policy) else "auto"
+    include_remote = bool(req.include_remote) if req else False
     target = _resolve_target(client_id, req.workspace if req else None)
     if not target.path.is_file():
         raise HTTPException(status_code=404, detail=f"Config file does not exist: {target.path}")
-    res = wrap_client_config(target, policy=policy, apply=False, workspace=ws)
+    res = wrap_client_config(target, policy=policy, apply=False, workspace=ws, include_remote=include_remote)
     return {
         "client_id": res.client_name,
         "path": str(res.path),
@@ -256,13 +266,14 @@ async def diff_client(client_id: str, req: ClientActionRequest | None = None) ->
 
 @router.post("/clients/{client_id}/wrap")
 async def wrap_client(client_id: str, req: ClientActionRequest | None = None) -> dict[str, Any]:
-    """Atomically backup and wrap a client's stdio MCP entries with ToolLens proxy."""
+    """Atomically backup and wrap a client's stdio/remote MCP entries with ToolLens proxy."""
     ws = Path(req.workspace) if (req and req.workspace) else None
-    policy = req.policy if (req and req.policy) else load_web_settings().proxy_policy
+    policy = req.policy if (req and req.policy) else "auto"
+    include_remote = bool(req.include_remote) if req else False
     target = _resolve_target(client_id, req.workspace if req else None)
     if not target.path.is_file():
         raise HTTPException(status_code=404, detail=f"Config file does not exist: {target.path}")
-    res = wrap_client_config(target, policy=policy, apply=True, workspace=ws)
+    res = wrap_client_config(target, policy=policy, apply=True, workspace=ws, include_remote=include_remote)
     return {
         "client_id": res.client_name,
         "path": str(res.path),

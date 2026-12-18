@@ -1,7 +1,7 @@
 import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
 import { getTipCopy } from "../../lib/tipCopy";
-import type { ProxyPolicy } from "../../lib/types";
+import type { DlpMode, ProxyPolicy } from "../../lib/types";
 import { InfoTip } from "../ui/InfoTip";
 import { MacSegmented } from "../ui/MacSegmented";
 import { SettingRow, ToggleSwitch } from "../ui/Primitives";
@@ -10,6 +10,7 @@ export function GuardSection() {
   const { settings, updateSettings, resolvedLang, t } = useApp();
   const { setGuardStatus } = useDataCache();
   const tr = resolvedLang === "tr";
+  const currentDlpMode: DlpMode = settings.dlp_mode === "redact" ? "redact" : "block";
 
   const policyDesc: Record<ProxyPolicy, string> = {
     enforce: tr
@@ -24,6 +25,15 @@ export function GuardSection() {
     hitl: tr
       ? "Riskli araç çağrılarını bekletip sizden İzin Ver / Reddet onayı ister."
       : "Pauses risky tool calls and prompts you to Allow or Deny in real time.",
+  };
+
+  const dlpDesc: Record<DlpMode, string> = {
+    block: tr
+      ? "Sızan API anahtarı veya PII içeren yanıtları tamamen engeller (-32098)."
+      : "Blocks tool responses containing leaked API keys or PII (-32098).",
+    redact: tr
+      ? "Yanıtı kesmeden hassas sırları [REDACTED:DLP] ile maskeler."
+      : "Masks leaked secrets in-place with [REDACTED:DLP] without dropping the response.",
   };
 
   return (
@@ -53,6 +63,34 @@ export function GuardSection() {
               { value: "strict", label: t("guard.policy.strict") },
               { value: "audit", label: t("guard.policy.audit") },
               { value: "hitl", label: t("guard.policy.hitl") },
+            ]}
+          />
+        </div>
+      </div>
+
+      <div className="setting-row flex-wrap gap-3">
+        <div className="min-w-0 flex-1">
+          <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
+            {tr ? "DLP / Sır Koruması" : "DLP / Secret Handling"}
+          </span>
+          <div className="mt-0.5" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
+            {dlpDesc[currentDlpMode]}
+          </div>
+        </div>
+        <div className="shrink-0">
+          <MacSegmented<DlpMode>
+            value={currentDlpMode}
+            onChange={(dlp_mode) => {
+              setGuardStatus((prev) => ({
+                ...(prev ?? { policy: settings.proxy_policy }),
+                dlp_mode,
+              }));
+              void updateSettings({ dlp_mode });
+            }}
+            ariaLabel={tr ? "DLP / Sır Koruması" : "DLP / Secret Handling"}
+            options={[
+              { value: "block", label: tr ? "Engelle" : "Block" },
+              { value: "redact", label: tr ? "PII Maskele" : "Redact PII" },
             ]}
           />
         </div>
