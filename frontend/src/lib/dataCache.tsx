@@ -1,5 +1,6 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api, getIpcToken } from "./api";
+import type { ChatMessage } from "../components/layout/CopilotMessages";
 import type {
   AiProviderInfo,
   BackendLogEntry,
@@ -59,6 +60,13 @@ interface DataCacheValue {
 
   terminalOpen: boolean;
   setTerminalOpen: React.Dispatch<React.SetStateAction<boolean>>;
+
+  copilotMessages: ChatMessage[];
+  setCopilotMessages: React.Dispatch<React.SetStateAction<ChatMessage[]>>;
+  copilotStreaming: boolean;
+  setCopilotStreaming: React.Dispatch<React.SetStateAction<boolean>>;
+  copilotSessionId: string;
+  setCopilotSessionId: React.Dispatch<React.SetStateAction<string>>;
 }
 
 const DataCacheContext = createContext<DataCacheValue | null>(null);
@@ -83,7 +91,15 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
 
   const [logs, setLogs] = useState<BackendLogEntry[]>([]);
   const [logsPaused, setLogsPaused] = useState(false);
+  const logsPausedRef = useRef(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
+  const [copilotMessages, setCopilotMessages] = useState<ChatMessage[]>([]);
+  const [copilotStreaming, setCopilotStreaming] = useState(false);
+  const [copilotSessionId, setCopilotSessionId] = useState("");
+
+  useEffect(() => {
+    logsPausedRef.current = logsPaused;
+  }, [logsPaused]);
 
   const refreshScans = useCallback(async () => {
     try {
@@ -196,10 +212,29 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
       try {
         const parsed = JSON.parse(raw) as ProxyEvent;
         if (!parsed?.event_id) return;
+        let isNew = false;
         setGuardEvents((prev) => {
           if (prev.some((e) => e.event_id === parsed.event_id)) return prev;
+          isNew = true;
           return [parsed, ...prev].slice(0, 100);
         });
+        const isSynthetic = Boolean(parsed.metadata?.synthetic) || parsed.server_name === "live-test-server";
+        if (isNew && !isSynthetic) {
+          const act = (parsed.action || "").toLowerCase();
+          const isBlock = act === "block" || act === "blocked" || act === "deny";
+          const isAllow = act === "allow" || act === "allowed";
+          if (isBlock || isAllow) {
+            setGuardStatus((prev) => {
+              if (!prev) return prev;
+              return {
+                ...prev,
+                events_count: (prev.events_count ?? 0) + 1,
+                blocked_count: (prev.blocked_count ?? 0) + (isBlock ? 1 : 0),
+                allowed_count: (prev.allowed_count ?? 0) + (isAllow ? 1 : 0),
+              };
+            });
+          }
+        }
       } catch {
         // ignore keepalive
       }
@@ -238,16 +273,16 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
     try {
       es = new EventSource(url);
       es.addEventListener("log_line", (ev) => {
-        if (!logsPaused) ingest((ev as MessageEvent).data);
+        if (!logsPausedRef.current) ingest((ev as MessageEvent).data);
       });
       es.onmessage = (m) => {
-        if (!logsPaused) ingest(m.data);
+        if (!logsPausedRef.current) ingest(m.data);
       };
     } catch {
       // ignore if backend lacks log stream
     }
     return () => es?.close();
-  }, [logsPaused]);
+  }, []);
 
   // Global Ctrl+J shortcut to toggle macOS Console/Terminal drawer
   useEffect(() => {
@@ -301,6 +336,12 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
       clearLogs,
       terminalOpen,
       setTerminalOpen,
+      copilotMessages,
+      setCopilotMessages,
+      copilotStreaming,
+      setCopilotStreaming,
+      copilotSessionId,
+      setCopilotSessionId,
     }),
     [
       scans,
@@ -329,6 +370,9 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
       logsPaused,
       clearLogs,
       terminalOpen,
+      copilotMessages,
+      copilotStreaming,
+      copilotSessionId,
     ],
   );
 

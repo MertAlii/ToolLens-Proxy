@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -46,10 +45,6 @@ async def run_live_proxy_attack_test(
     disable_os_notify: bool = True,
 ) -> LiveTestResult:
     """Run an isolated self-test triggering -32099 Rug-Pull, -32098 Injection/DLP, and SSE."""
-    prev_notify = os.environ.get("TOLLENS_NO_OS_NOTIFY")
-    if disable_os_notify:
-        os.environ["TOLLENS_NO_OS_NOTIFY"] = "1"
-
     temp_ctx = tempfile.TemporaryDirectory(prefix="toollens_live_") if work_dir is None else None
     base_dir = Path(temp_ctx.name) if temp_ctx is not None else work_dir
     assert base_dir is not None
@@ -66,7 +61,7 @@ async def run_live_proxy_attack_test(
                     pin_store=pin_store,
                     store=store,
                     broker=broker,
-                    notify_on_block=True,
+                    notify_on_block=not disable_os_notify,
                 )
 
                 # 1) Clean tools/list -> TOFU pin
@@ -203,8 +198,3 @@ async def run_live_proxy_attack_test(
     finally:
         if temp_ctx is not None:
             temp_ctx.cleanup()
-        if disable_os_notify:
-            if prev_notify is None:
-                os.environ.pop("TOLLENS_NO_OS_NOTIFY", None)
-            else:
-                os.environ["TOLLENS_NO_OS_NOTIFY"] = prev_notify

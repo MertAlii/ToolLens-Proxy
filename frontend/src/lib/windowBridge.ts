@@ -96,6 +96,10 @@ export async function winSetTheme(theme: "light" | "dark" | "system"): Promise<v
   }
 }
 
+export async function winSetBackgroundTray(enabled: boolean): Promise<void> {
+  await safeInvoke("set_background_tray", { enabled });
+}
+
 export async function saveExportFile(
   filename: string,
   content: string,

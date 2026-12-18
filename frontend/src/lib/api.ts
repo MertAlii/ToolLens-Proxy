@@ -278,13 +278,15 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   aiConfirm: (approvalId: string, approved: boolean) =>
-    requestJson<{ reply?: string; thoughts?: string[]; tool_records?: Array<Record<string, unknown>> }>(
-      "/api/ai/confirm",
-      {
-        method: "POST",
-        body: JSON.stringify({ approval_id: approvalId, approved }),
-      },
-    ),
+    requestJson<{
+      reply?: string;
+      thoughts?: string[];
+      tool_records?: Array<{ tool_name?: string; status?: string; summary?: string; output?: unknown }>;
+      pending_approval?: { approval_id: string; tool_name?: string; arguments?: Record<string, unknown> } | null;
+    }>("/api/ai/confirm", {
+      method: "POST",
+      body: JSON.stringify({ approval_id: approvalId, approved }),
+    }),
 };
 
 export { streamAiChat } from "./aiStream";

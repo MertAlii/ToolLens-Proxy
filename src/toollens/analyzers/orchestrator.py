@@ -20,6 +20,7 @@ from toollens.analyzers.static_ast import analyze_directory
 from toollens.analyzers.web_research import research_target_docs
 from toollens.core.hashing import canonical_hash
 from toollens.core.models import EvidenceTier, Finding, ScanReport, Severity, SkillFinding, ToolContract
+from toollens.core.rules import CompiledRule, load_custom_rules, scan_text_with_rules
 from toollens.core.scoring import compute_risk_score, deduplicate_findings
 from toollens.core.ssrf import ResolverFn, SSRFError
 from toollens.core.store import ToolLensStore
@@ -66,18 +67,24 @@ async def scan_target(
     use_browser: bool = False,
     honeypot_timeout: float = 15.0,
     honeypot_image: str = "python:3.12-slim",
+    rules_path: Path | None = None,
+    osv_check: bool = False,
     timeout: float = 15.0,
     http_transport: httpx.BaseTransport | None = None,
 ) -> ScanReport:
     """Scan a GitHub repo, HTTP/SSE MCP server, stdio MCP command, or local directory."""
     spec = detect_target(target)
+    custom_rules: tuple[CompiledRule, ...] = load_custom_rules(rules_path) if rules_path is not None else ()
     findings: list[Finding] = []
     skill_findings: list[SkillFinding] = []
     tools: list[ToolContract] = []
     files_scanned = 0
     tools_inspected = 0
     contract_hash = ""
+    local_research_root: Path | None = None
     meta: dict[str, Any] = {"target_type": spec.target_type}
+    if custom_rules:
+        meta["custom_rules_loaded"] = len(custom_rules)
 
     if spec.target_type in ("directory", "github_url"):
         temp_dir: Path | None = None
@@ -94,8 +101,10 @@ async def scan_target(
             else:
                 assert spec.local_path is not None
                 scan_root = spec.local_path
+                if scan_root.exists():
+                    local_research_root = scan_root.parent if scan_root.is_file() else scan_root
 
-            ast_res = analyze_directory(scan_root)
+            ast_res = analyze_directory(scan_root, custom_rules=custom_rules)
             findings.extend(ast_res.findings)
             tools.extend(ast_res.tools)
             base_root = scan_root.parent if scan_root.is_file() else scan_root
@@ -105,7 +114,7 @@ async def scan_target(
 
             sca_paths: set[str] = set()
             if include_sca:
-                sca_res = scan_sca(scan_root)
+                sca_res = scan_sca(scan_root, osv_check=osv_check, resolver=resolver, transport=http_transport)
                 findings.extend(sca_res.findings)
                 sca_paths = set(sca_res.scanned_paths)
                 counted_files.update(sca_paths)
@@ -144,19 +153,23 @@ async def scan_target(
 
     elif spec.target_type == "stdio_cmd":
         assert spec.command is not None
-        probe = await probe_stdio_mcp(
-            spec.command,
-            spec.args,
-            timeout=timeout,
-            probe_canaries=probe_canaries,
-        )
-        findings.extend(probe.findings)
-        tools.extend(probe.tools)
-        tools_inspected = len(probe.tools)
-        contract_hash = probe.contract_hash
-        meta["server_info"] = probe.server_info
-        meta["resources_count"] = len(probe.resources)
-        meta["prompts_count"] = len(probe.prompts)
+        if not honeypot:
+            probe = await probe_stdio_mcp(
+                spec.command,
+                spec.args,
+                timeout=timeout,
+                probe_canaries=probe_canaries,
+            )
+            findings.extend(probe.findings)
+            tools.extend(probe.tools)
+            tools_inspected = len(probe.tools)
+            contract_hash = probe.contract_hash
+            meta["server_info"] = probe.server_info
+            meta["resources_count"] = len(probe.resources)
+            meta["prompts_count"] = len(probe.prompts)
+        else:
+            # C4: Never execute untrusted stdio commands directly on the host when honeypot=True.
+            meta["host_stdio_probe_skipped"] = True
 
     if honeypot:
         if spec.target_type == "stdio_cmd" and spec.command is not None:
@@ -202,6 +215,7 @@ async def scan_target(
                 resolver=resolver,
                 http_transport=http_transport,
                 timeout=timeout,
+                allow_local_root=local_research_root,
             )
             meta["web_research"] = {
                 "source_url": res.source_url,
@@ -231,6 +245,10 @@ async def scan_target(
                     evidence=str(exc)[:80],
                 )
             )
+
+    if custom_rules and tools:
+        for tool in tools:
+            findings.extend(scan_text_with_rules(tool.description, location=f"tool:{tool.name}", tool_name=tool.name, rules=custom_rules))
 
     deduped_findings = [f for f in deduplicate_findings(findings) if isinstance(f, Finding)]
     deduped_skills = [f for f in deduplicate_findings(skill_findings) if isinstance(f, SkillFinding)]

@@ -1,52 +1,54 @@
 # ToolLens Benchmark Methodology & Empirical Evaluation
 
-## 1. External Evaluation Corpus (`N = 36` Real Sub-Servers, `0` Skipped)
+## 1. External Evaluation Corpus (`N = 64` Real Sub-Servers, `0` Skipped)
 
-ToolLens evaluates against 4 unmodified external GitHub repositories cached under `~/.toollens/benchmarks/`, with zero synthetic canary domains in rules (`owasp_mcp.yaml`) and zero skipped cases across Python, TypeScript/JavaScript, and Go:
+ToolLens evaluates against 4 unmodified external GitHub repositories cached under `~/.toollens/benchmarks/`, with zero synthetic canary domains in rules (`owasp_mcp.yaml`) and zero skipped cases across Python, TypeScript/JavaScript, and Go. Every dataset and case carries plain TR/EN descriptions and clickable GitHub permalinks:
 
 | Dataset ID | Repository | Role | Pinned Commit SHA | Commit Date (ISO-8601) | Discovered Cases | Languages |
 |---|---|---|---|---|---:|---|
-| `official_servers` | `https://github.com/modelcontextprotocol/servers.git` | Benign | `e849e7cd19678b358ec1cd0465a74e122b6443c1` | `2026-12-05T03:56:36-05:00` | 7 | TS (4), Py (3) |
+| `official_servers` | `https://github.com/modelcontextprotocol/servers.git` | Benign | `e849e7cd19678b358ec1cd0465a74e122b6443c1` | `2026-12-05T03:56:36-05:00` | 35 | TS, Py |
 | `dvmcp` | `https://github.com/harishsg993010/damn-vulnerable-MCP-server.git` | Vulnerable | `cdc4c6b5b76353203effcb26058e50fa6067d3a6` | `2026-11-01T11:05:55-06:00` | 15 | Py (15) |
 | `vulnerable_mcp` | `https://github.com/integsec/VulnerableMCP.git` | Vulnerable | `4cfe46227ceb56e1cbaf36233f8e9ce4ac7fbca1` | `2026-04-24T04:34:30+08:00` | 4 | TS (4) |
 | `bad_mcp` | `https://github.com/canack/bad-mcp.git` | Vulnerable | `0d66abba39dae941c1855262650609f856b53005` | `2026-02-09T16:59:43+03:00` | 10 | Go (10) |
-| **Total** | **4 External Corpora** | **7 Benign / 29 Vulnerable** | — | — | **36 (0 skipped)** | **Py, TS, Go** |
+| **Total** | **4 External Corpora** | **35 Benign / 29 Vulnerable** | — | — | **64 (0 skipped)** | **Py, TS, Go** |
 
 Positive detection threshold: `verdict != safe` (`score >= 10.0`).
 
 ## 2. Exact 95% Clopper–Pearson Binomial Confidence Intervals
 
-Because security benchmarks have finite sample sizes ($N=36$), point estimates alone can overstate certainty. `src/toollens/benchmark/stats.py` computes exact two-sided $(1-\alpha)$ Clopper–Pearson confidence intervals in pure Python via regularized incomplete beta inversion $I_x(a, b)$:
+Because security benchmarks have finite sample sizes ($N=64$), point estimates alone can overstate certainty. `src/toollens/benchmark/stats.py` computes exact two-sided $(1-\alpha)$ Clopper–Pearson confidence intervals in pure Python via regularized incomplete beta inversion $I_x(a, b)$:
 
 $$p_L = \begin{cases} 0, & k = 0 \\ I^{-1}_{\alpha/2}(k,\, n - k + 1), & k > 0 \end{cases} \qquad p_U = \begin{cases} 1, & k = n \\ I^{-1}_{1 - \alpha/2}(k + 1,\, n - k), & k < n \end{cases}$$
 
 where $\alpha = 0.05$ yields exact $95\%$ coverage without normal-approximation artifacts at $k=0$ or $k=n$.
 
-## 3. Empirical A/B Comparison: ToolLens v1.0 vs. ToolLens v4 Baseline
+## 3. Empirical Comparison: ToolLens v3.0.0 vs. Baseline
 
-| Metric | ToolLens v4 Baseline | ToolLens v1.0 (Current) | Delta |
+| Metric | Legacy Baseline | ToolLens v3.0.0 (Current) | Delta |
 |---|---:|---:|---:|
-| **Evaluated Cases** | 21 + 1 skip (`bad_mcp` skipped/collapsed) | **36 (`0` skipped, incl. all 10 Go servers)** | **+15 real cases** |
-| **TP / FP / TN / FN** | `10 / 2 / 5 / 4` | **`27 / 0 / 7 / 2`** | **+17 TP, -2 FP, -2 FN** |
+| **Evaluated Cases** | 21 + 1 skip (`bad_mcp` skipped/collapsed) | **64 (`0` skipped, incl. all 10 Go & 35 official servers)** | **+43 real cases** |
+| **TP / FP / TN / FN** | `10 / 2 / 5 / 4` | **`27 / 0 / 35 / 2`** | **+17 TP, -2 FP, +30 TN, -2 FN** |
 | **Precision** | 83.33% | **100.0%** (95% CI `[87.2%, 100.0%]`) | **+16.67 pp** |
 | **Recall** | 71.43% | **93.1%** (95% CI `[77.2%, 99.2%]`) | **+21.67 pp** |
 | **F1 Score** | 76.92% | **96.4%** | **+19.48 pp** |
-| **False Positive Rate (FPR)** | 28.57% | **0.0%** (95% CI `[0.0%, 41.0%]`) | **-28.57 pp** |
+| **False Positive Rate (FPR)** | 28.57% | **0.0%** (95% CI `[0.0%, 10.0%]`) | **-28.57 pp** |
+| **Accuracy** | 71.43% | **96.9%** | **+25.47 pp** |
 
 ## 4. Reproducible CLI Command & Ready-to-Paste `booktabs` LaTeX Output
 
 Run the real corpus evaluation and emit thesis-ready LaTeX:
 
-```powershell
-uv run --python 3.12 toollens bench --real --latex
+```bash
+toollens bench --sync
+toollens bench --real --latex
 ```
 
-Exact output produced by `toollens bench --real --latex`:
+Summary table produced by `toollens bench --real --latex`:
 
 ```latex
 \begin{table}[htbp]
   \centering
-  \caption{ToolLens MCP Security Benchmark (toollens-real-mcp-benchmark, $N=36$)}
+  \caption{ToolLens MCP Security Benchmark (toollens-real-mcp-benchmark, $N=64$)}
   \label{tab:toollens-benchmark}
   \begin{tabular}{lcccc}
     \toprule
@@ -55,12 +57,12 @@ Exact output produced by `toollens bench --real --latex`:
     Precision & 100.0\% & [87.2\%, 100.0\%] & TP=27, FP=0 & Positive: $\text{score} \ge 10$ \\
     Recall & 93.1\% & [77.2\%, 99.2\%] & TP=27, FN=2 & Vulnerable detection \\
     F1 Score & 96.4\% & -- & -- & Harmonic mean \\
-    FPR & 0.0\% & [0.0\%, 41.0\%] & FP=0, TN=7 & Benign false positives \\
-    Accuracy & 94.4\% & [81.3\%, 99.3\%] & 34/36 & Overall exact match \\
+    FPR & 0.0\% & [0.0\%, 10.0\%] & FP=0, TN=35 & Benign false positives \\
+    Accuracy & 96.9\% & [89.2\%, 99.6\%] & 62/64 & Overall exact match \\
     \midrule
     \texttt{bad\_mcp} & 100.0\% & -- & TP=10, FP=0, TN=0, FN=0 & $n=10$ \\
     \texttt{dvmcp} & 86.7\% & -- & TP=13, FP=0, TN=0, FN=2 & $n=15$ \\
-    \texttt{official\_servers} & 100.0\% & -- & TP=0, FP=0, TN=7, FN=0 & $n=7$ \\
+    \texttt{official\_servers} & 100.0\% & -- & TP=0, FP=0, TN=35, FN=0 & $n=35$ \\
     \texttt{vulnerable\_mcp} & 100.0\% & -- & TP=4, FP=0, TN=0, FN=0 & $n=4$ \\
     \bottomrule
   \end{tabular}

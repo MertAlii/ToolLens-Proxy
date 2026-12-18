@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ArrowLeft, Puzzle, Radar, ShieldAlert, ShieldCheck } from "lucide-react";
 import { api, streamScan } from "../lib/api";
+import { ScanStreamServerError } from "../lib/scanStream";
 import { useApp } from "../lib/theme";
 import { useDataCache } from "../lib/dataCache";
 import type { ProjectItem, ScanReport } from "../lib/types";
@@ -93,11 +94,20 @@ export function ScanPage() {
       let res: ScanReport;
       try {
         res = await streamScan(reqPayload, setScanProgress);
-      } catch {
+      } catch (streamErr) {
+        if (streamErr instanceof ScanStreamServerError) {
+          throw streamErr;
+        }
         res = await api.createScan(reqPayload);
       }
       setReport(res);
-      const pid = projectId || activeProjectId;
+      const activeProj = activeProjectId ? projects.find((p) => p.id === activeProjectId) : undefined;
+      const pid =
+        projectId ??
+        (activeProj && activeProj.target.trim().toLowerCase() === value.toLowerCase() ? activeProj.id : undefined);
+      if (!pid && activeProjectId && value !== "__local_pc__") {
+        setActiveProjectId(null);
+      }
       if (pid) {
         const existing = projects.find((p) => p.id === pid);
         void api

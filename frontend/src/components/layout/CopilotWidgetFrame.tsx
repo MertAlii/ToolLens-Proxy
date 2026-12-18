@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Check, Copy, Maximize2, Minimize2 } from "lucide-react";
 import { useApp } from "../../lib/theme";
 
@@ -42,7 +42,7 @@ const THEME_VARS: Record<"light" | "dark", Record<string, string>> = {
 export function sanitizeWidgetHtml(raw: string): string {
   return raw
     .replace(/<script[\s\S]*?<\/script>/gi, "")
-    .replace(/<\/?(?:iframe|object|embed|form|link|meta|base)[^>]*>/gi, "")
+    .replace(/<\/?(?:iframe|object|embed|form|link|meta|base|script)[^>]*>/gi, "")
     .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
     .replace(/(?:javascript|vbscript)\s*:/gi, "")
     .replace(/@(?:import|font-face)\b[^;]*(?:;|$)/gi, "")
@@ -50,19 +50,18 @@ export function sanitizeWidgetHtml(raw: string): string {
     .replace(/https?:\/\/[^\s"'<>)]+/gi, "");
 }
 
-function buildWidgetSrcDoc(id: string, html: string, theme: "light" | "dark"): string {
+function buildWidgetSrcDoc(html: string, theme: "light" | "dark"): string {
   const vars = THEME_VARS[theme];
   const cssVars = Object.entries(vars)
     .map(([k, v]) => `${k}:${v};`)
     .join("");
-  const escapedId = JSON.stringify(id);
   const safeHtml = sanitizeWidgetHtml(html);
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:;" />
 <style>
 :root{
   ${cssVars}
@@ -80,32 +79,12 @@ code,pre,.mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums;}
 </head>
 <body>
 <div id="tl-root">${safeHtml}</div>
-<script>
-(function(){
-  var id=${escapedId};
-  var lastH=0;
-  function send(){
-    var root=document.getElementById("tl-root");
-    var h=root?Math.ceil(root.getBoundingClientRect().height):Math.max(document.documentElement.scrollHeight||0,document.body.scrollHeight||0);
-    if(h>0 && Math.abs(h-lastH)>1){
-      lastH=h;
-      parent.postMessage({type:"toollens-widget-height",id:id,height:h},"*");
-    }
-  }
-  if(typeof ResizeObserver!=="undefined"){
-    new ResizeObserver(send).observe(document.body);
-  }
-  window.addEventListener("load",send);
-  setTimeout(send,30);
-  setTimeout(send,180);
-})();
-</script>
 </body>
 </html>`;
 }
 
 export function CopilotWidgetFrame({
-  id,
+  id: _id,
   title,
   html,
 }: {
@@ -114,34 +93,15 @@ export function CopilotWidgetFrame({
   html: string;
 }) {
   const { resolvedTheme, resolvedLang } = useApp();
-  const [height, setHeight] = useState(140);
   const [expanded, setExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const srcDoc = useMemo(
-    () => buildWidgetSrcDoc(id, html, resolvedTheme),
-    [id, html, resolvedTheme],
+    () => buildWidgetSrcDoc(html, resolvedTheme),
+    [html, resolvedTheme],
   );
 
-  useEffect(() => {
-    const onMessage = (e: MessageEvent) => {
-      if (
-        e.data &&
-        typeof e.data === "object" &&
-        e.data.type === "toollens-widget-height" &&
-        e.data.id === id &&
-        typeof e.data.height === "number"
-      ) {
-        const clamped = Math.max(64, Math.min(640, Math.ceil(e.data.height)));
-        setHeight(clamped);
-      }
-    };
-    window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
-  }, [id]);
-
-  const maxCap = expanded ? 640 : 380;
-  const frameHeight = Math.min(height, maxCap);
+  const frameHeight = expanded ? 480 : 260;
   const label = title || (resolvedLang === "tr" ? "Güvenlik Bloğu" : "Security Widget");
 
   const copyHtml = () => {
@@ -156,7 +116,7 @@ export function CopilotWidgetFrame({
       <div className="flex items-center justify-between gap-2 px-0.5">
         <span
           className="text-[12px] truncate"
-          style={{ color: "var(--ink-muted)", fontWeight: 500 }}
+          style={{ color: "var(--muted)", fontWeight: 500 }}
         >
           {label}
         </span>
@@ -165,35 +125,33 @@ export function CopilotWidgetFrame({
             type="button"
             onClick={copyHtml}
             className="inline-flex items-center justify-center w-5 h-5 rounded-[5px] border-0 bg-transparent cursor-pointer"
-            style={{ color: "var(--ink-muted)" }}
+            style={{ color: "var(--muted)" }}
             aria-label={resolvedLang === "tr" ? "HTML Kopyala" : "Copy HTML"}
             title={resolvedLang === "tr" ? "HTML Kopyala" : "Copy HTML"}
           >
             {copied ? <Check className="w-3 h-3" style={{ color: "var(--safe)" }} /> : <Copy className="w-3 h-3" />}
           </button>
-          {height > 380 && (
-            <button
-              type="button"
-              onClick={() => setExpanded((v) => !v)}
-              className="inline-flex items-center justify-center w-5 h-5 rounded-[5px] border-0 bg-transparent cursor-pointer"
-              style={{ color: "var(--ink-muted)" }}
-              aria-label={expanded ? "Compact widget" : "Expand widget"}
-              title={expanded ? (resolvedLang === "tr" ? "Daralt" : "Compact") : (resolvedLang === "tr" ? "Tamamını göster" : "Show full")}
-            >
-              {expanded ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            className="inline-flex items-center justify-center w-5 h-5 rounded-[5px] border-0 bg-transparent cursor-pointer"
+            style={{ color: "var(--muted)" }}
+            aria-label={expanded ? "Compact widget" : "Expand widget"}
+            title={expanded ? (resolvedLang === "tr" ? "Daralt" : "Compact") : (resolvedLang === "tr" ? "Genişlet" : "Expand")}
+          >
+            {expanded ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
+          </button>
         </div>
       </div>
 
       <iframe
-        sandbox="allow-scripts"
+        sandbox=""
         srcDoc={srcDoc}
         title={label}
         className="w-full border-0 block"
         style={{
           height: `${frameHeight}px`,
-          transition: "height 160ms var(--ease-enter)",
+          transition: "height 160ms var(--ease-out)",
           background: "transparent",
         }}
       />

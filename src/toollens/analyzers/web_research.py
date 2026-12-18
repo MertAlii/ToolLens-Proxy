@@ -217,39 +217,36 @@ async def research_target_docs(
     resolver: ResolverFn | None = None,
     http_transport: httpx.BaseTransport | None = None,
     timeout: float = 10.0,
+    allow_local_root: Path | None = None,
 ) -> WebResearchResult:
-    """Safely fetch and summarize target README/docs without treating content as instructions."""
+    """Safely fetch and summarize target README/docs without treating content as instructions.
+
+    Blocks arbitrary local filesystem paths unless `allow_local_root` is explicitly supplied
+    by an internal scan orchestrator for a validated local scan directory.
+    """
     raw = (target_url_or_repo or "").strip()
     if not raw:
         raise ValueError("Research target must not be empty.")
 
-    # Local filesystem path support (no network)
     if "://" not in raw or _WINDOWS_ABS_RE.match(raw):
-        local_path = Path(raw).expanduser()
+        if allow_local_root is None:
+            raise SSRFError("Blocked local filesystem path in web research; only public http(s) URLs are allowed.")
+        root_resolved = allow_local_root.expanduser().resolve()
+        local_path = Path(raw).expanduser().resolve()
+        try:
+            local_path.relative_to(root_resolved)
+        except ValueError as exc:
+            raise SSRFError("Blocked local path outside validated scan root.") from exc
         if local_path.is_dir():
             for candidate in ("README.md", "readme.md", "SKILL.md"):
                 doc_file = local_path / candidate
                 if doc_file.is_file():
                     title, summary = extract_safe_plain_text(read_text_utf8_sig(doc_file))
-                    return WebResearchResult(
-                        target=raw,
-                        source_url=str(doc_file),
-                        summary=summary,
-                        title=title,
-                    )
+                    return WebResearchResult(target=raw, source_url=str(doc_file), summary=summary, title=title)
         elif local_path.is_file():
             title, summary = extract_safe_plain_text(read_text_utf8_sig(local_path))
-            return WebResearchResult(
-                target=raw,
-                source_url=str(local_path),
-                summary=summary,
-                title=title,
-            )
-        return WebResearchResult(
-            target=raw,
-            source_url=raw,
-            summary="No local README/documentation found.",
-        )
+            return WebResearchResult(target=raw, source_url=str(local_path), summary=summary, title=title)
+        return WebResearchResult(target=raw, source_url=raw, summary="No local README/documentation found.")
 
     candidates = _resolve_candidate_urls(raw)
     fallback_reason = ""

@@ -11,7 +11,7 @@
     <meta property="og:title" content="ToolLens — Local-First MCP Security Workbench &amp; Runtime Guard" />
     <meta
       property="og:description"
-      content="100% Precision, 93.1% Recall, 0.0% FPR across 36 real MCP servers. Windows Setup Wizard, macOS 27 UI, and OWASP MCP01-MCP10 coverage."
+      content="100% Precision, 93.1% Recall, 0.0% FPR across 64 real MCP servers. Windows Setup Wizard, cross-platform desktop & web workspace, and OWASP MCP Top 10:2025 coverage."
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://mertalii.github.io/ToolLens-Proxy/" />
@@ -71,7 +71,7 @@
           <div class="hero-header">
             <a href="#download" class="announcement-pill">
               <span class="hero-dot" aria-hidden="true"></span>
-              <span data-i18n="hero.badge">ToolLens v2.2.0 · Windows Setup + macOS 27 UI →</span>
+              <span data-i18n="hero.badge">ToolLens v3.0.0 · Desktop App, CLI &amp; Runtime Proxy →</span>
             </a>
 
             <h1 class="hero-title" data-i18n-html="hero.title">
@@ -85,7 +85,7 @@
 
             <div class="hero-cta-row">
               <a href="#download" class="btn-pill btn-filled" data-i18n="hero.ctaPrimary">
-                Download v2.2.0 Setup
+                Download v3.0.0 Setup
               </a>
               <a
                 href="https://github.com/MertAlii/ToolLens-Proxy"
@@ -104,7 +104,7 @@
             <article class="artifact-card">
               <div>
                 <div class="artifact-kicker">
-                  <span data-i18n="art1.kicker">Empirical Benchmark · N=36</span>
+                  <span data-i18n="art1.kicker">Empirical Benchmark · N=64</span>
                   <span class="mono">0 skipped</span>
                 </div>
                 <h2 class="artifact-title" data-i18n="art1.title">Real-World MCP Evaluation</h2>
@@ -113,7 +113,7 @@
                 <thead>
                   <tr>
                     <th data-i18n="art1.colMetric">Metric</th>
-                    <th class="num" data-i18n="art1.colValue">v1.0+</th>
+                    <th class="num" data-i18n="art1.colValue">v3.0</th>
                     <th class="num">95% CI</th>
                   </tr>
                 </thead>
@@ -136,7 +136,7 @@
                   <tr>
                     <td>FPR (Benign)</td>
                     <td class="num metric-good">0.0%</td>
-                    <td class="num">[0.0%, 41.0%]</td>
+                    <td class="num">[0.0%, 10.0%]</td>
                   </tr>
                 </tbody>
               </table>
@@ -297,12 +297,12 @@
                 Parses Python, TypeScript, JavaScript, and Go MCP servers into canonical ToolContracts, routing every description, schema, and handler literal through OWASP MCP01-MCP10 rules.
               </p>
               <ul class="arch-bullets" id="arch-panel-bullets">
-                <li>100.0% Precision and 0.0% FPR across 36 external MCP servers</li>
+                <li>100.0% Precision and 0.0% FPR across 64 external MCP servers</li>
                 <li>Distinguishes RegExp.exec() from real child_process.exec() sinks</li>
                 <li>Canonicalizes ANSI, zero-width, BiDi, Tag chars, and Cyrillic/Greek homoglyphs</li>
               </ul>
             </div>
-            <pre class="arch-code"><code id="arch-panel-code">$ toollens scan ./mcp-server --sarif -o report.sarif
+            <pre class="arch-code"><code id="arch-panel-code">$ toollens scan ./mcp-server --fail-on high --format sarif -o report.sarif
 Verdict: Critical Risk | Score: 86.2 / 100
 Tools: 4 | Files: 12 | Findings: 2
   [CRITICAL] MCP03-HIDDEN-INSTRUCTION (server.py:42)
@@ -351,14 +351,14 @@ Tools: 4 | Files: 12 | Findings: 2
             <article class="download-card">
               <div>
                 <span class="ghost-tag">WINDOWS 10/11 · X64</span>
-                <h3 data-i18n="dl.winTitle">ToolLens-Setup-2.2.0-x64.exe</h3>
+                <h3 data-i18n="dl.winTitle">ToolLens-Setup-3.0.0-x64.exe</h3>
                 <p data-i18n="dl.winBody">
                   Next → Next → Finish Windows Setup Wizard bundling the Tauri v2 desktop app, standalone backend sidecar, and global `toollens` CLI on PATH.
                 </p>
               </div>
               <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
                 <a
-                  href="https://github.com/MertAlii/ToolLens-Proxy/releases/download/v2.2.0/ToolLens-Setup-2.2.0-x64.exe"
+                  href="https://github.com/MertAlii/ToolLens-Proxy/releases/download/v3.0.0/ToolLens-Setup-3.0.0-x64.exe"
                   target="_blank"
                   rel="noopener noreferrer"
                   class="btn-pill btn-filled"
@@ -417,7 +417,7 @@ Tools: 4 | Files: 12 | Findings: 2
               <li><a href="https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/architecture.md" target="_blank" rel="noopener noreferrer">Architecture</a></li>
               <li><a href="https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/owasp-mcp-matrix.md" target="_blank" rel="noopener noreferrer">OWASP MCP01–10</a></li>
               <li><a href="https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/benchmark-methodology.md" target="_blank" rel="noopener noreferrer">Benchmark</a></li>
-              <li><a href="https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/jury-defense-demo.md" target="_blank" rel="noopener noreferrer">Demo Script</a></li>
+              <li><a href="https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/releases/v3.0.0.md" target="_blank" rel="noopener noreferrer" data-i18n="footer.releaseNotes">v3.0.0 Release Notes</a></li>
             </ul>
           </div>
 
@@ -441,8 +441,8 @@ Tools: 4 | Files: 12 | Findings: 2
         </div>
 
         <div class="footer-bottom">
-          <span>ToolLens v2.2.0 · Mert Ali Alkan</span>
-          <span>100% Local · OWASP MCP Top 10 · SARIF 2.1.0</span>
+          <span data-i18n="footer.academic">ToolLens v3.0.0 · Developed as a graduation thesis project at Sivas Cumhuriyet University</span>
+          <span>100% Local · OWASP MCP Top 10:2025 · SARIF 2.1.0</span>
         </div>
       </div>
     </footer>

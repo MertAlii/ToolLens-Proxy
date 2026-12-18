@@ -6,12 +6,17 @@ import asyncio
 import json
 import os
 import sys
+from collections import deque
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from toollens.proxy.framing import MAX_FRAME_BYTES
 from toollens.proxy.guardrails import ERR_INVALID_FRAME, ProxyGuardrails
 from toollens.core.subprocess_util import no_window_kwargs
+
+
+class _OversizedFrameConsumedError(ValueError):
+    """Raised when an oversized frame already consumed its trailing newline."""
 
 
 async def _read_line_bounded(
@@ -21,15 +26,19 @@ async def _read_line_bounded(
     """Read one newline-delimited JSON-RPC frame up to max_bytes, failing closed on overrun."""
     try:
         line = await reader.readline()
+    except _OversizedFrameConsumedError:
+        raise ValueError(f"Stdio frame exceeds maximum size ({max_bytes} bytes)")
     except (asyncio.LimitOverrunError, ValueError):
         # Drain the rest of the oversized frame until newline or EOF.
         while True:
             try:
                 chunk = await reader.readuntil(b"\n")
-                if chunk.endswith(b"\n"):
+                if not chunk or chunk.endswith(b"\n"):
                     break
             except asyncio.LimitOverrunError:
-                await reader.read(65536)
+                discarded = await reader.read(65536)
+                if not discarded:
+                    break
             except asyncio.IncompleteReadError:
                 break
         raise ValueError(f"Stdio frame exceeds maximum size ({max_bytes} bytes)")
@@ -53,11 +62,12 @@ async def _write_frame(
 async def _drain_stderr(
     stderr: asyncio.StreamReader | None,
     on_stderr: Callable[[str], None] | None = None,
+    max_lines: int = 500,
 ) -> list[str]:
-    """Concurrently drain child stderr so pipe buffers never deadlock."""
-    lines: list[str] = []
+    """Concurrently drain child stderr into a bounded ring buffer so pipes never deadlock or OOM."""
+    lines: deque[str] = deque(maxlen=max_lines)
     if stderr is None:
-        return lines
+        return []
     while True:
         try:
             raw = await stderr.readline()
@@ -72,7 +82,7 @@ async def _drain_stderr(
         else:
             sys.stderr.write(text + "\n")
             sys.stderr.flush()
-    return lines
+    return list(lines)
 
 
 async def run_stdio_proxy_streams(
@@ -152,10 +162,20 @@ async def run_stdio_proxy_streams(
                 if reply_bytes is not None:
                     await _write_frame(client_writer, client_lock, reply_bytes)
 
-    await asyncio.gather(
-        pump_client_to_upstream(),
-        pump_upstream_to_client(),
-    )
+    c2u_task = asyncio.create_task(pump_client_to_upstream())
+    u2c_task = asyncio.create_task(pump_upstream_to_client())
+    try:
+        done, pending = await asyncio.wait(
+            {c2u_task, u2c_task},
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        if u2c_task in done and c2u_task in pending:
+            c2u_task.cancel()
+        await asyncio.gather(c2u_task, u2c_task, return_exceptions=True)
+    finally:
+        for task in (c2u_task, u2c_task):
+            if not task.done():
+                task.cancel()
 
 
 class _ThreadLineReader:
@@ -168,27 +188,53 @@ class _ThreadLineReader:
     async def readline(self) -> bytes:
         line = await asyncio.to_thread(self._stream.readline, self._limit + 1)
         if len(line) > self._limit:
-            raise ValueError(f"Stdio frame exceeds maximum size ({self._limit} bytes)")
+            if line.endswith(b"\n"):
+                raise _OversizedFrameConsumedError(
+                    f"Stdio frame exceeds maximum size ({self._limit} bytes)"
+                )
+            raise asyncio.LimitOverrunError(
+                f"Stdio frame exceeds maximum size ({self._limit} bytes)",
+                len(line),
+            )
         return line
 
     async def readuntil(self, sep: bytes = b"\n") -> bytes:
-        return await asyncio.to_thread(self._stream.readline)
+        chunk_limit = min(self._limit + 1, 65536)
+        chunk = await asyncio.to_thread(self._stream.readline, chunk_limit)
+        if not chunk:
+            raise asyncio.IncompleteReadError(b"", len(sep))
+        if not chunk.endswith(sep):
+            if len(chunk) >= chunk_limit:
+                raise asyncio.LimitOverrunError(
+                    "Separator not found within bounded chunk", len(chunk)
+                )
+            raise asyncio.IncompleteReadError(chunk, len(sep))
+        return chunk
 
     async def read(self, n: int = -1) -> bytes:
-        return await asyncio.to_thread(self._stream.read, n)
+        bounded = self._limit if n < 0 else min(n, self._limit)
+        return await asyncio.to_thread(self._stream.read, bounded)
 
 
 class _SyncWriterAdapter:
-    """Minimal StreamWriter-compatible adapter wrapping sys.stdout.buffer."""
+    """Minimal StreamWriter-compatible adapter wrapping sys.stdout.buffer off the event loop."""
 
     def __init__(self, stream: Any) -> None:
         self._stream = stream
+        self._pending: list[bytes] = []
 
     def write(self, data: bytes) -> None:
-        self._stream.write(data)
+        self._pending.append(data)
+
+    def _write_and_flush(self, payload: bytes) -> None:
+        if payload:
+            self._stream.write(payload)
+        self._stream.flush()
 
     async def drain(self) -> None:
-        await asyncio.to_thread(self._stream.flush)
+        payload = b"".join(self._pending)
+        self._pending.clear()
+        await asyncio.to_thread(self._write_and_flush, payload)
 
     def write_eof(self) -> None:
         pass

@@ -1,4 +1,5 @@
 import { useApp } from "../../lib/theme";
+import { useDataCache } from "../../lib/dataCache";
 import { getTipCopy } from "../../lib/tipCopy";
 import type { ProxyPolicy } from "../../lib/types";
 import { InfoTip } from "../ui/InfoTip";
@@ -7,6 +8,7 @@ import { SettingRow, ToggleSwitch } from "../ui/Primitives";
 
 export function GuardSection() {
   const { settings, updateSettings, resolvedLang, t } = useApp();
+  const { setGuardStatus } = useDataCache();
   const tr = resolvedLang === "tr";
 
   const policyDesc: Record<ProxyPolicy, string> = {
@@ -38,7 +40,10 @@ export function GuardSection() {
         <div className="shrink-0">
           <MacSegmented<ProxyPolicy>
             value={settings.proxy_policy}
-            onChange={(proxy_policy) => void updateSettings({ proxy_policy })}
+            onChange={(proxy_policy) => {
+              setGuardStatus((prev) => ({ ...(prev ?? { policy: proxy_policy }), policy: proxy_policy }));
+              void updateSettings({ proxy_policy });
+            }}
             ariaLabel={t("guard.policy")}
             options={[
               { value: "enforce", label: t("guard.policy.enforce") },

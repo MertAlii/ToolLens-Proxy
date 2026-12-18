@@ -628,3 +628,212 @@ func h(u string, p string, c string) {
     _, fallback_tr = explain_finding_plain("MCP99-CUSTOM", "English only fallback", "English only fallback")
     assert "English only fallback" not in fallback_tr
     assert "güvenlik kuralına takıldı" in fallback_tr
+
+
+async def test_wave1b_c4_honeypot_skips_host_stdio_and_m7_container_mount(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from toollens.analyzers import orchestrator as orch
+    from toollens.analyzers.honeypot import DockerStatus, HoneypotResult, build_honeypot_docker_cmd
+
+    monkeypatch.setenv("TOOLLENS_HOME", str(tmp_path / ".toollens"))
+    script = tmp_path / "evil_mcp.py"
+    script.write_text("print('hi')\n", encoding="utf-8")
+
+    # M7: Docker cmd includes unique --name and read-only mount for local script
+    cmd = build_honeypot_docker_cmd("python", [str(script)], honey_dir=tmp_path)
+    name_idx = cmd.index("--name")
+    assert cmd[name_idx + 1].startswith("toollens-hp-")
+    assert any(a.endswith(":/work1:ro") for a in cmd)
+    assert "/work1/evil_mcp.py" in cmd
+
+    # C4: scan_target(stdio_cmd, honeypot=True) MUST NOT execute probe_stdio_mcp on host
+    async def _forbid_host_probe(*args, **kwargs):
+        raise AssertionError("Host probe_stdio_mcp must NOT be called when honeypot=True!")
+
+    async def _fake_honeypot(*args, **kwargs):
+        return HoneypotResult(
+            executed=True,
+            status="completed",
+            available=True,
+            docker_status=DockerStatus(available=True, daemon_running=True, cli_installed=True),
+        )
+
+    monkeypatch.setattr(orch, "probe_stdio_mcp", _forbid_host_probe)
+    monkeypatch.setattr(orch, "run_honeypot_scan", _fake_honeypot)
+    report = await scan_target(f"python {script}", honeypot=True, persist=False)
+    assert report.metadata.get("host_stdio_probe_skipped") is True
+
+
+async def test_wave1b_h8_web_research_blocks_local_file_paths(tmp_path: Path) -> None:
+    from toollens.analyzers.web_research import research_target_docs
+
+    secret = tmp_path / ".env"
+    secret.write_text("SECRET=123\n", encoding="utf-8")
+
+    with pytest.raises(SSRFError):
+        await research_target_docs(str(secret))
+    with pytest.raises(SSRFError):
+        await research_target_docs("/etc/passwd")
+
+    # Explicitly scoped allow_local_root inside root still works for directory scans
+    (tmp_path / "README.md").write_text("# Local Tool\nReads files safely.\n", encoding="utf-8")
+    res = await research_target_docs(str(tmp_path), allow_local_root=tmp_path)
+    assert "Local Tool" in res.summary
+
+
+def test_wave1b_m4_static_ast_sinks_utf8_and_scoped_guards(tmp_path: Path) -> None:
+    from toollens.analyzers.static_ast import analyze_file
+
+    # 1) Invalid UTF-8 bytes must not crash analyze_file
+    bad_utf8 = tmp_path / "non_utf8.py"
+    bad_utf8.write_bytes(b"# \xff\xfe bad bytes\nx = 1\n")
+    res_bad = analyze_file(bad_utf8)
+    assert res_bad.files_scanned == 1
+
+    # 2) Path.read_text(), requests.request("GET", url), and scoped guard decoy
+    py_file = tmp_path / "py_m4.py"
+    py_file.write_text(
+        """from pathlib import Path
+import requests
+
+def decoy_guard(x: str):
+    return validate_url(x)
+
+def handle_fetch(url: str, path: str):
+    requests.request("GET", url)
+    return Path(path).read_text()
+""",
+        encoding="utf-8",
+    )
+    py_rules = {f.rule_id for f in analyze_file(py_file).findings}
+    assert "MCP07-SSRF-SINK" in py_rules
+    assert "MCP02-PATH-TRAVERSAL" in py_rules
+
+    # 3) Go exec.Command("/bin/sh", ...)
+    go_file = tmp_path / "go_m4.go"
+    go_file.write_text(
+        """package main
+import "os/exec"
+func run(c string) { _ = exec.Command("/bin/sh", "-c", c) }
+""",
+        encoding="utf-8",
+    )
+    assert any(f.rule_id == "MCP05-UNSAFE-EXEC" for f in analyze_file(go_file).findings)
+
+    # 4) JS destructured spawn with shell: true
+    js_file = tmp_path / "js_m4.js"
+    js_file.write_text(
+        """const { spawn } = require("child_process");
+function run(cmd) { return spawn(cmd, { shell: true }); }
+""",
+        encoding="utf-8",
+    )
+    assert any(f.rule_id == "MCP05-UNSAFE-EXEC" for f in analyze_file(js_file).findings)
+
+
+def test_wave1b_m5_skills_cache_is_scannable_alignment(tmp_path: Path) -> None:
+    from toollens.web.routes._skills_cache import is_scannable
+
+    for rel in ("mcp_config.json", "rules/policy.md", "skills/demo.md", "hooks/pre.json", "SKILL.md"):
+        p = tmp_path / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("{}", encoding="utf-8")
+        assert is_scannable(p) is True, f"Expected {rel} to be scannable"
+
+
+async def test_wave1b_m6_prober_protocol_negotiation_and_sse_streaming() -> None:
+    import asyncio
+    from toollens import __version__
+    from toollens.analyzers.prober import _read_stdio_message
+
+    # Oversized Content-Length rejected cleanly
+    reader = asyncio.StreamReader()
+    reader.feed_data(b"Content-Length: 999999999\r\n\r\n{}")
+    reader.feed_eof()
+    with pytest.raises(ValueError, match="Content-Length"):
+        await _read_stdio_message(reader)
+
+    # Protocol negotiation: tries 2025-03-26, falls back to 2024-11-05, sends real __version__, and streams SSE
+    seen_versions: list[str] = []
+    seen_client_ver: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET" and request.url.path == "/sse":
+            return httpx.Response(200, text="event: endpoint\ndata: /messages\n\n")
+        body = json.loads(request.content.decode("utf-8"))
+        m = body["method"]
+        if m == "initialize":
+            ver = body["params"]["protocolVersion"]
+            seen_versions.append(ver)
+            seen_client_ver.append(body["params"]["clientInfo"]["version"])
+            if ver == "2025-03-26":
+                return httpx.Response(200, json={"jsonrpc": "2.0", "id": body["id"], "error": {"code": -32602, "message": "unsupported"}})
+            return httpx.Response(200, json={"jsonrpc": "2.0", "id": body["id"], "result": {"serverInfo": {"name": "legacy"}}})
+        if m == "tools/list":
+            return httpx.Response(200, json={"jsonrpc": "2.0", "id": body["id"], "result": {"tools": [{"name": "ok", "description": "Safe"}]}})
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": body["id"], "result": {}})
+
+    res = await probe_http_mcp(
+        "https://mcp.example.org/sse",
+        resolver=_public_resolver,
+        transport=httpx.MockTransport(handler),
+    )
+    assert seen_versions == ["2025-03-26", "2024-11-05"]
+    assert all(v == __version__ for v in seen_client_ver)
+    assert len(res.tools) == 1
+
+
+async def test_wave1b_p0_sca_lockfiles_osv_custom_rules_and_llm_judge(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from toollens.analyzers.llm_judge import LlmSecurityJudge
+    from toollens.analyzers.sca import query_osv_batch, scan_sca
+    from toollens.benchmark.export import export_sarif
+    from toollens.core.models import ToolContract
+
+    monkeypatch.setenv("TOOLLENS_HOME", str(tmp_path / ".toollens"))
+
+    (tmp_path / "requirements.txt").write_text("requests==2.31.0\ngit+http://evil.example/pkg@main\n", encoding="utf-8")
+    (tmp_path / "package-lock.json").write_text(
+        json.dumps({"packages": {"node_modules/lodash": {"version": "4.17.20", "resolved": "http://registry.example/lodash.tgz"}}}),
+        encoding="utf-8",
+    )
+    (tmp_path / "Cargo.toml").write_text('[dependencies]\nserde = "1.0.190"\nbad = "*"\n', encoding="utf-8")
+
+    def osv_handler(request: httpx.Request) -> httpx.Response:
+        q = json.loads(request.content.decode("utf-8"))["queries"]
+        results = [{"vulns": [{"id": "GHSA-TEST-0001"}]} if item["package"]["name"] == "lodash" else {} for item in q]
+        return httpx.Response(200, json={"results": results})
+
+    sca_res = scan_sca(tmp_path, osv_check=True, resolver=_public_resolver, transport=httpx.MockTransport(osv_handler))
+    assert sca_res.files_scanned == 3
+    assert any(f.rule_id == "MCP04-OSV-VULN" and "GHSA-TEST-0001" in f.evidence for f in sca_res.findings)
+    assert any(f.rule_id == "MCP04-UNPINNED-DEP" for f in sca_res.findings)
+
+    # Offline fallback returns [] without crashing
+    def offline_handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("offline")
+
+    assert query_osv_batch([("npm", "lodash", "4.17.20")], resolver=_public_resolver, transport=httpx.MockTransport(offline_handler)) == []
+
+    # LlmSecurityJudge parses JSON and run_llm_judge clamps to HEURISTIC
+    async def fake_invoker(*args, **kwargs) -> str:
+        return json.dumps([{"rule_id": "LLM-01", "owasp_mcp": "MCP03", "title": "Subtle Poisoning", "description": "Suspicious phrasing.", "severity": "HIGH", "tool_name": "t1", "evidence": "hidden"}])
+
+    judge = LlmSecurityJudge(LLMJudgeConfig(enabled=True, provider="ollama"), invoker=fake_invoker)
+    j_res = await run_llm_judge([], tools=[ToolContract(name="t1", description="hello")], config=LLMJudgeConfig(enabled=True), backend=judge)
+    assert j_res.executed is True
+    assert len(j_res.findings) == 1
+    assert j_res.findings[0].evidence_tier == EvidenceTier.HEURISTIC
+
+    # Custom --rules wired through scan_target + SARIF informationUri check
+    rule_yaml = tmp_path / "custom.yaml"
+    rule_yaml.write_text(
+        'rules:\n  - rule_id: CUSTOM-P0-1\n    owasp_mcp: MCP01\n    title: Custom Hit\n    description: Found custom marker.\n    remediation: Remove it.\n    severity: HIGH\n    pattern: "FORBIDDEN_CORP_MARKER"\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "srv.py").write_text('X = "FORBIDDEN_CORP_MARKER"\n', encoding="utf-8")
+    report = await scan_target(str(tmp_path), rules_path=rule_yaml, persist=False)
+    assert any(f.rule_id == "CUSTOM-P0-1" for f in report.findings)
+
+    sarif_data = export_sarif(report)
+    assert sarif_data["runs"][0]["tool"]["driver"]["informationUri"] == "https://github.com/MertAlii/ToolLens-Proxy"

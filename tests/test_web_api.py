@@ -187,7 +187,8 @@ async def test_guard_policy_clients_pins_live_test_and_sse_stream(tmp_path: Path
 
         r_rest = await client.post("/api/guard/clients/vscode/restore", json={"workspace": str(ws)})
         assert r_rest.status_code == 200
-        assert r_rest.json()["restored_from_backup"] is True
+        assert r_rest.json()["changed"] is True
+        assert r_rest.json()["applied"] is True
 
         # Pins list + delete
         r_pins = await client.get("/api/guard/pins")
@@ -899,3 +900,120 @@ async def test_local_pc_audit_and_proxy_tailer_rowid_reuse_streaming(
 
 
 
+
+
+async def test_v3_web_security_hardening_cors_terminal_export_updater_confirm_and_logs(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import time
+    from toollens.ai.assistant import AiAssistant, AssistantTurnResult, PendingToolApproval
+    from toollens.web.state import get_log_buffer
+
+    monkeypatch.setenv("TOOLLENS_HOME", str(tmp_path / ".toollens"))
+    monkeypatch.setenv("TOOLLENS_ALLOWED_HOSTS", "custom.local")
+    web_app = create_app(ipc_token="sec-tok-999", static_dir=tmp_path / "no_static")
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=web_app),
+        base_url="http://127.0.0.1:8765",
+    ) as client:
+        # [H6] CORS preflight OPTIONS bypasses IPC token check for valid local Origin
+        r_opt = await client.options(
+            "/api/system/health",
+            headers={
+                "Origin": "http://localhost:5173",
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+        assert r_opt.status_code in (200, 204)
+
+        # GET without token still returns 401
+        assert (await client.get("/api/system/health")).status_code == 401
+
+        hdrs = {"X-ToolLens-Token": "sec-tok-999"}
+
+        # [M22] TOOLLENS_ALLOWED_HOSTS allows custom host
+        r_host = await client.get("/api/system/health", headers={**hdrs, "Host": "custom.local"})
+        assert r_host.status_code == 200
+
+        # [M10] LogRingBuffer redacts ?token= secrets
+        entry = get_log_buffer().append("INFO", "uvicorn.access", "GET /api/guard/events/stream?token=sec-tok-999 HTTP/1.1")
+        assert "sec-tok-999" not in entry["message"]
+        assert "token=***" in entry["message"]
+
+        # [C3] POST /api/system/update/apply rejects non-official GitHub URL
+        r_upd = await client.post(
+            "/api/system/update/apply",
+            headers=hdrs,
+            json={"download_url": "https://github.com/attacker/fake/releases/download/v1/setup.exe"},
+        )
+        assert r_upd.status_code == 400
+
+        # [C4 & H7] Web terminal blocks attached short flags, mutating pins, and stdio_cmd scans
+        for bad_cmd in (
+            "scan -o/tmp/out.json .",
+            "scan -f .",
+            "pins clear",
+            "pins remove demo",
+            'scan "python -c print(1)"',
+        ):
+            r_bad = await client.post("/api/system/terminal/run", headers=hdrs, json={"command": bad_cmd})
+            assert r_bad.status_code == 400, f"Expected 400 for {bad_cmd!r}, got {r_bad.status_code}"
+
+        # [L1] Export blocks unsafe extensions and >10 MiB payloads
+        for bad_name in ("payload.exe", "run.bat", "evil.ps1", "script.js"):
+            r_ext = await client.post(
+                "/api/system/export",
+                headers=hdrs,
+                json={"filename": bad_name, "content": "hello"},
+            )
+            assert r_ext.status_code == 400
+
+        r_big = await client.post(
+            "/api/system/export",
+            headers=hdrs,
+            json={"filename": "huge.txt", "content": "a" * (10 * 1024 * 1024 + 5)},
+        )
+        assert r_big.status_code == 413
+
+        # [L1] Invalid lang returns HTTP 400 (never 500)
+        r_lang = await client.post(
+            "/api/ai/chat",
+            headers=hdrs,
+            json={"prompt": "hi", "lang": "xx-invalid", "stream": False},
+        )
+        assert r_lang.status_code == 400
+
+        # [M8] POST /api/ai/confirm persists post-approval turn & prunes stale approvals
+        r_sess = await client.post("/api/ai/sessions", headers=hdrs, json={"title": "Approval Test"})
+        sid = r_sess.json()["id"]
+
+        async def _fake_resolve(self: Any, pending: Any, *, approved: bool, **_k: Any) -> AssistantTurnResult:
+            return AssistantTurnResult(reply_text="Post-approval reply persisted.", provider_used="mock")
+
+        monkeypatch.setattr(AiAssistant, "resolve_approval", _fake_resolve)
+        asst = AiAssistant(provider="mock", policy="balanced")
+        pending = PendingToolApproval(approval_id="appr-1", tool_name="reset_pin", arguments={"server_name": "s"}, reason="confirm")
+        stale = PendingToolApproval(approval_id="appr-stale", tool_name="reset_pin", arguments={}, reason="old")
+        web_app.state.web.pending_approvals["appr-1"] = (asst, pending, sid, time.monotonic())
+        web_app.state.web.pending_approvals["appr-stale"] = (asst, stale, sid, time.monotonic() - 900.0)
+
+        r_conf = await client.post("/api/ai/confirm", headers=hdrs, json={"approval_id": "appr-1", "approved": True})
+        assert r_conf.status_code == 200
+        assert r_conf.json()["session_id"] == sid
+        assert "appr-stale" not in web_app.state.web.pending_approvals
+
+        r_msgs = await client.get(f"/api/ai/sessions/{sid}/messages", headers=hdrs)
+        assert r_msgs.status_code == 200
+        assert any("Post-approval reply persisted." in m["content"] for m in r_msgs.json()["messages"])
+
+        # [M14] POST /api/guard/clients/unwrap-all unwraps wrapped workspace config
+        ws = tmp_path / "ws_unwrap"
+        vs_cfg = ws / ".vscode" / "mcp.json"
+        vs_cfg.parent.mkdir(parents=True)
+        vs_cfg.write_text(json.dumps({"servers": {"demo": {"command": "python", "args": ["s.py"]}}}), encoding="utf-8")
+        assert (await client.post("/api/guard/clients/vscode/wrap", headers=hdrs, json={"workspace": str(ws)})).status_code == 200
+        r_unw = await client.post("/api/guard/clients/unwrap-all", headers=hdrs, json={"workspace": str(ws)})
+        assert r_unw.status_code == 200
+        assert r_unw.json()["count"] >= 1

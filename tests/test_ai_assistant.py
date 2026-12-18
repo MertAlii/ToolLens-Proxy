@@ -201,19 +201,33 @@ async def test_assistant_policy_gates_balanced_vs_read_only(
     assert pins.get_pin("demo-srv") is None
 
 
-async def test_assistant_search_docs_normal_and_ssrf_blocked(tmp_path: Path) -> None:
-    doc_dir = tmp_path / "doc_repo"
-    doc_dir.mkdir()
-    (doc_dir / "README.md").write_text(
-        "# Demo MCP\nReads project notes safely.\n<script>alert(1)</script>\n",
-        encoding="utf-8",
-    )
+async def test_assistant_search_docs_normal_and_ssrf_blocked(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from toollens.analyzers.web_research import WebResearchResult
+
+    async def _fake_research(url: str, **_kwargs: Any) -> WebResearchResult:
+        if "169.254.169.254" in url:
+            raise SSRFError("Blocked metadata IP")
+        return WebResearchResult(
+            target=url,
+            source_url=url,
+            title="Demo MCP",
+            summary="Reads project notes safely.",
+            trusted=False,
+            status_code=200,
+        )
+
+    monkeypatch.setattr("toollens.ai.assistant.research_target_docs", _fake_research)
+    local_secret = (tmp_path / ".env").as_posix()
 
     turns = iter(
         [
-            f'<tool_call>{{"name":"search_docs","arguments":{{"target_url":"{doc_dir.as_posix()}"}}}}</tool_call>',
+            '<tool_call>{"name":"search_docs","arguments":{"target_url":"https://docs.example.org/mcp"}}</tool_call>',
+            f'<tool_call>{{"name":"search_docs","arguments":{{"target_url":"{local_secret}"}}}}</tool_call>',
             '<tool_call>{"name":"search_docs","arguments":{"target_url":"http://169.254.169.254/latest/meta-data/"}}</tool_call>',
-            "Summary complete; metadata URL blocked.",
+            "Summary complete; local file and metadata URL blocked.",
         ]
     )
 
@@ -222,15 +236,16 @@ async def test_assistant_search_docs_normal_and_ssrf_blocked(tmp_path: Path) -> 
 
     assistant = AiAssistant(policy="read_only", provider_fn=doc_model)
     res = await assistant.ask("Summarize docs and check metadata URL")
-    assert len(res.tool_records) == 2
+    assert len(res.tool_records) == 3
 
-    ok_rec, ssrf_rec = res.tool_records[0], res.tool_records[1]
+    ok_rec, local_rec, ssrf_rec = res.tool_records
     assert ok_rec.status == "executed"
     assert ok_rec.output["blocked"] is False
     assert "Reads project notes safely" in ok_rec.output["summary"]
-    assert "alert(1)" not in ok_rec.output["summary"]
 
-    assert ssrf_rec.status == "executed"
+    assert local_rec.output["blocked"] is True
+    assert "http://" in local_rec.output["error"]
+
     assert ssrf_rec.output["blocked"] is True
     assert "error" in ssrf_rec.output
 
@@ -625,3 +640,157 @@ async def test_copilot_generative_prompt_compact_get_report_and_tool_summary(
 
 
 
+
+
+async def test_v3_batbadbut_cmd_stdin_and_provider_url_openai_tool_fixes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncio
+    from toollens.ai.discovery import (
+        format_openai_messages,
+        normalize_anthropic_url,
+        normalize_gemini_url,
+        resolve_safe_cli_exec,
+    )
+    from toollens.ai.providers import ProviderInfo, invoke_provider
+
+    # [C5] .cmd wrapper without resolvable JS forces stdin (prompt NEVER placed in argv)
+    fake_cmd = tmp_path / "gemini.cmd"
+    fake_cmd.write_text("@echo off\r\n", encoding="utf-8")
+    prefix, is_batch = resolve_safe_cli_exec(str(fake_cmd))
+    assert is_batch is True
+    assert prefix == [str(fake_cmd)]
+
+    captured: dict[str, Any] = {}
+
+    class _FakeStdin:
+        def __init__(self) -> None:
+            self.data = bytearray()
+
+        def write(self, b: bytes) -> None:
+            self.data.extend(b)
+
+        async def drain(self) -> None:
+            return None
+
+        def close(self) -> None:
+            return None
+
+    class _FakeStdout:
+        async def read(self) -> bytes:
+            return b"SAFE_OUT"
+
+    class _FakeProc:
+        def __init__(self) -> None:
+            self.stdin = _FakeStdin()
+            self.stdout = _FakeStdout()
+            self.stderr = None
+
+        async def wait(self) -> int:
+            return 0
+
+    proc_inst = _FakeProc()
+
+    async def _fake_exec(*cmd: str, **kwargs: Any) -> _FakeProc:
+        captured["cmd"] = list(cmd)
+        captured["stdin"] = kwargs.get("stdin")
+        return proc_inst
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", _fake_exec)
+    dangerous_prompt = "hello & calc.exe | %TEMP% ^ !OS!"
+    out = await run_cli_provider("gemini", dangerous_prompt, executable=str(fake_cmd))
+    assert out == "SAFE_OUT"
+    assert dangerous_prompt not in " ".join(captured["cmd"])
+    assert captured["stdin"] == asyncio.subprocess.PIPE
+    assert proc_inst.stdin.data.decode("utf-8") == dangerous_prompt
+
+    # [H15] Base URL normalization for Anthropic & Gemini
+    assert normalize_anthropic_url("https://api.anthropic.com") == "https://api.anthropic.com/v1/messages"
+    assert normalize_anthropic_url("https://api.anthropic.com/v1") == "https://api.anthropic.com/v1/messages"
+    assert (
+        normalize_gemini_url("https://generativelanguage.googleapis.com", "gemini-2.5-flash")
+        == "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+    )
+
+    # [H16] OpenAI multi-turn tool messages include matching assistant.tool_calls + tool_call_id
+    oai_msgs = format_openai_messages(
+        [
+            {"role": "user", "content": "check"},
+            {"role": "assistant", "content": "running"},
+            {"role": "tool", "name": "list_local_mcps", "tool_call_id": "call_abc", "arguments": {}, "content": "{}"},
+        ],
+        "sys",
+    )
+    assert oai_msgs[2]["role"] == "assistant"
+    assert oai_msgs[2]["tool_calls"][0]["id"] == "call_abc"
+    assert oai_msgs[3]["role"] == "tool"
+    assert oai_msgs[3]["tool_call_id"] == "call_abc"
+
+    # [H14] "auto" provider resolves to first available detected provider
+    monkeypatch.setattr(
+        "toollens.ai.providers.discover_providers",
+        lambda *_a, **_k: [ProviderInfo(name="claude", kind="cli", available=True, category="cli")],
+    )
+    called_cli: list[str] = []
+
+    async def _fake_cli(name: str, _prompt: str, **_k: Any) -> str:
+        called_cli.append(name)
+        return "auto-ok"
+
+    monkeypatch.setattr("toollens.ai.providers.run_cli_provider", _fake_cli)
+    assert await invoke_provider("auto", [{"role": "user", "content": "hi"}]) == "auto-ok"
+    assert called_cli == ["claude"]
+
+
+async def test_v3_assistant_stdio_scan_approval_and_tool_exception_isolation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # [C4] scan_target on executable stdio command requires approval in balanced mode & blocked in read_only
+    turns_bal = iter(
+        ['<tool_call>{"name":"scan_target","arguments":{"target":"python -c print(1)"}}</tool_call>']
+    )
+
+    async def _model_bal(_p: str, _m: list[dict[str, Any]], _s: str) -> str:
+        return next(turns_bal)
+
+    bal = AiAssistant(policy="balanced", provider_fn=_model_bal)
+    res_bal = await bal.ask("scan stdio")
+    assert res_bal.pending_approval is not None
+    assert res_bal.pending_approval.tool_name == "scan_target"
+    assert res_bal.tool_records[0].status == "pending_approval"
+
+    turns_ro = iter(
+        [
+            '<tool_call>{"name":"scan_target","arguments":{"target":"python -c print(1)"}}</tool_call>',
+            "Blocked stdio scan.",
+        ]
+    )
+
+    async def _model_ro(_p: str, _m: list[dict[str, Any]], _s: str) -> str:
+        return next(turns_ro)
+
+    ro = AiAssistant(policy="read_only", provider_fn=_model_ro)
+    res_ro = await ro.ask("scan stdio")
+    assert res_ro.tool_records[0].status == "denied_read_only"
+
+    # [M8] Failing tool exception does not crash the chat turn
+    def _explode(*_a: Any, **_k: Any) -> Any:
+        raise RuntimeError("boom-tool")
+
+    monkeypatch.setattr("toollens.ai.assistant.discover_all_client_mcps", _explode)
+    turns_err = iter(
+        [
+            '<tool_call>{"name":"list_local_mcps","arguments":{}}</tool_call>',
+            "Recovered from tool failure.",
+        ]
+    )
+
+    async def _model_err(_p: str, _m: list[dict[str, Any]], _s: str) -> str:
+        return next(turns_err)
+
+    err_asst = AiAssistant(policy="balanced", provider_fn=_model_err)
+    res_err = await err_asst.ask("list clients")
+    assert res_err.tool_records[0].status == "error"
+    assert "boom-tool" in res_err.tool_records[0].output["error"]
+    assert "Recovered" in res_err.reply_text

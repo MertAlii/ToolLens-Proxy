@@ -10,32 +10,37 @@ import { ProviderLogo } from "../ui/ProviderLogos";
 import { AgentThinkingOrb } from "../libraries/AgentThinkingOrb";
 import { CopilotVoiceGlow } from "../libraries/CopilotVoiceGlow";
 import { CopilotMessages, type ChatMessage } from "./CopilotMessages";
-
-function summarizeToolFallback(output: unknown, status?: string): string {
-  if (typeof output === "string") return output.slice(0, 120);
-  if (output && typeof output === "object") {
-    const r = output as Record<string, unknown>;
-    if (typeof r.error === "string") return r.error.slice(0, 120);
-    if (typeof r.verdict === "string") return typeof r.total_findings === "number" ? `${r.verdict} · ${r.total_findings} findings` : r.verdict;
-    if (Array.isArray(r.servers)) return `${r.servers.length} servers`;
-    if (Array.isArray(r.scans)) return `${r.scans.length} scans`;
-  }
-  return status || "executed";
-}
+import {
+  applyAiStreamEvent,
+  applyConfirmResponse,
+  buildPageContextString,
+  getFollowUpPrompts,
+} from "./copilotHelpers";
 
 export function AiAssistantDrawer() {
   const { aiOpen, setAiOpen, aiContext, aiInitialPrompt, clearAiInitialPrompt, resolvedLang, settings, t } = useApp();
-  const { aiProviders, refreshAiProviders, activeProjectId, projects, refreshProjects } = useDataCache();
+  const {
+    aiProviders,
+    refreshAiProviders,
+    activeProjectId,
+    projects,
+    refreshProjects,
+    copilotMessages: messages,
+    setCopilotMessages: setMessages,
+    copilotStreaming: streaming,
+    setCopilotStreaming: setStreaming,
+    copilotSessionId: activeSessionId,
+    setCopilotSessionId: setActiveSessionId,
+  } = useDataCache();
   const location = useLocation();
 
   const [expanded, setExpanded] = useState(false);
   const [followUpsOpen, setFollowUpsOpen] = useState(true);
-  const [selectedProvider, setSelectedProvider] = useState(settings.ai_provider || "");
+  const [selectedProvider, setSelectedProvider] = useState(
+    settings.ai_provider && settings.ai_provider !== "auto" ? settings.ai_provider : "",
+  );
   const [sessions, setSessions] = useState<ChatSession[]>([]);
-  const [activeSessionId, setActiveSessionId] = useState<string>("");
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
-  const [streaming, setStreaming] = useState(false);
   const [hasError, setHasError] = useState(false);
   const [openThoughts, setOpenThoughts] = useState<Record<string, boolean>>({});
   const abortRef = useRef<AbortController | null>(null);
@@ -83,17 +88,19 @@ export function AiAssistantDrawer() {
   }, [aiOpen, aiProviders.length, refreshAiProviders]);
 
   useEffect(() => {
-    if (!aiOpen) return;
+    if (!aiOpen || streaming) return;
     let cancelled = false;
     void loadSessions(effectiveProjectId).then((list) => {
       if (cancelled) return;
       if (list.length > 0) {
-        const firstId = list[0].id;
-        setActiveSessionId(firstId);
-        void loadSessionMessages(firstId);
-      } else {
+        const keepCurrent = activeSessionId && list.some((s) => s.id === activeSessionId);
+        const targetId = keepCurrent ? activeSessionId : list[0].id;
+        if (!keepCurrent || messages.length === 0) {
+          setActiveSessionId(targetId);
+          void loadSessionMessages(targetId);
+        }
+      } else if (messages.length === 0) {
         setActiveSessionId("");
-        setMessages([]);
       }
     });
     return () => {
@@ -126,14 +133,10 @@ export function AiAssistantDrawer() {
     return t("nav.scanShort");
   }, [location.pathname, t]);
 
-  const followUps = useMemo(() => {
-    const tr = resolvedLang === "tr";
-    const p = location.pathname;
-    if (p.startsWith("/guard")) return tr ? ["Son engellenen -32099 / -32098 olayını özetle", "Hangi yerel istemciler henüz korumalı değil?"] : ["Summarize the latest blocked -32099 / -32098 event", "Which local clients are still unprotected?"];
-    if (p.startsWith("/skills")) return tr ? ["Yüksek riskli eklenti ve hook bulgularını açıkla", "Temiz bir SKILL.md için güvenlik kontrol listesi ver"] : ["Explain the highest-risk plugin and hook findings", "Give a security checklist for safe SKILL.md files"];
-    if (p.startsWith("/benchmark")) return tr ? ["Benchmark sonuçlarını özetle", "Yanlış negatif vakaları nasıl azaltabiliriz?"] : ["Summarize the benchmark results", "How can we reduce remaining false negatives?"];
-    return tr ? ["Bu ekrandaki en kritik MCP risklerini özetle", "Yerel MCP istemcilerimi nasıl güvenli sarabilirim?"] : ["Summarize the top MCP security risks on this screen", "How do I safely wrap my local MCP clients?"];
-  }, [location.pathname, resolvedLang]);
+  const followUps = useMemo(
+    () => getFollowUpPrompts(location.pathname, resolvedLang),
+    [location.pathname, resolvedLang],
+  );
 
   if (!aiOpen) return null;
 
@@ -188,13 +191,11 @@ export function AiAssistantDrawer() {
     abortRef.current = ctrl;
 
     try {
-      const pageCtxStr = aiContext
-        ? `${aiContext.page}${aiContext.title ? ` | ${aiContext.title}` : ""}${aiContext.summary ? ` | ${aiContext.summary}` : ""}`
-        : location.pathname;
+      const pageCtxStr = buildPageContextString(aiContext, location.pathname);
       await streamAiChat(
         {
           prompt,
-          provider: selectedProvider || undefined,
+          provider: selectedProvider && selectedProvider !== "auto" ? selectedProvider : undefined,
           page_context: pageCtxStr,
           target: aiContext?.target,
           lang: resolvedLang,
@@ -207,30 +208,9 @@ export function AiAssistantDrawer() {
             void loadSessions(effectiveProjectId);
             void refreshProjects();
           }
+          if (ev.type === "error") setHasError(true);
           setMessages((prev) =>
-            prev.map((m) => {
-              if (m.id !== assistantId) return m;
-              if (ev.type === "thought") return { ...m, thought: (m.thought || "") + (ev.text || "") };
-              if (ev.type === "text") return { ...m, text: m.text + (ev.text || "") };
-              if (ev.type === "approval_required" && ev.approval_id) {
-                if ((m.approvals || []).some((a) => a.approval_id === ev.approval_id)) return m;
-                return {
-                  ...m,
-                  approvals: [...(m.approvals || []), { approval_id: ev.approval_id, tool_name: ev.tool_name || "tool_call", arguments: ev.arguments || {}, status: "pending" }],
-                };
-              }
-              if (ev.type === "tool_result") {
-                return {
-                  ...m,
-                  toolCalls: [...(m.toolCalls || []), { tool_name: ev.tool_name || "tool", status: ev.status || "executed", summary: ev.summary || summarizeToolFallback(ev.output, ev.status), output: ev.output }],
-                };
-              }
-              if (ev.type === "error") {
-                setHasError(true);
-                return { ...m, text: m.text + `\n[${t("common.error")}] ${ev.reason || ev.text || "Error"}` };
-              }
-              return m;
-            }),
+            prev.map((m) => (m.id === assistantId ? applyAiStreamEvent(m, ev, t("common.error")) : m)),
           );
         },
         ctrl.signal,
@@ -249,18 +229,14 @@ export function AiAssistantDrawer() {
     try {
       const res = await api.aiConfirm(approvalId, approved);
       setMessages((prev) =>
-        prev.map((m) =>
-          m.id !== msgId
-            ? m
-            : {
-                ...m,
-                text: res.reply ? (m.text ? `${m.text}\n\n${res.reply}` : res.reply) : m.text,
-                approvals: (m.approvals || []).map((a) => (a.approval_id === approvalId ? { ...a, status: approved ? "approved" : "rejected", result: res.reply } : a)),
-              },
-        ),
+        prev.map((m) => (m.id === msgId ? applyConfirmResponse(m, approvalId, approved, res) : m)),
       );
-    } catch {
-      // ignore
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setHasError(true);
+      setMessages((prev) =>
+        prev.map((m) => (m.id === msgId ? { ...m, text: `${m.text}\n[${t("common.error")}] ${msg}` } : m)),
+      );
     }
   };
 

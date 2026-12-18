@@ -12,6 +12,7 @@ from uuid import uuid4
 from toollens.ai.copilot_prompt import render_copilot_system_prompt
 from toollens.ai.providers import StreamEvent, StreamTagParser, discover_providers, invoke_provider
 from toollens.analyzers.orchestrator import scan_target as run_scan_target
+from toollens.analyzers.protocol import detect_target
 from toollens.analyzers.skills_plugins import scan_skills_and_plugins
 from toollens.analyzers.web_research import research_target_docs
 from toollens.core.config import AiPolicy
@@ -157,20 +158,43 @@ class AiAssistant:
         self.approval_callback = approval_callback
         self.max_tool_rounds = max_tool_rounds
         self.settings = settings
-        self.provider = provider or self._pick_default_provider(settings)
+        raw_prov = (provider or "").strip()
+        self.provider = raw_prov if (raw_prov and raw_prov.lower() != "auto") else self._pick_default_provider(settings)
         self.history: list[dict[str, Any]] = []
         self._system_prompt = _build_system_prompt(lang, policy)
 
     @staticmethod
     def _pick_default_provider(settings: Any = None) -> str:
-        saved = str(getattr(settings, "ai_provider", "") or "") if settings is not None else ""
+        saved = str(getattr(settings, "ai_provider", "") or "").strip()
         providers = discover_providers(settings=settings)
-        if saved and any(p.name == saved and p.available for p in providers):
+        if saved and saved.lower() != "auto" and any(p.name == saved and p.available for p in providers):
             return saved
         for p in providers:
             if p.available:
                 return p.name
         return ""
+
+    def _requires_approval_or_block(self, name: str, args: dict[str, Any]) -> str | None:
+        """Return a reason string if the tool call is mutating or executes an arbitrary stdio command."""
+        if name in MUTATING_TOOLS:
+            return f"Mutating tool '{name}' requires confirmation in balanced mode."
+        if name == "scan_target":
+            target = str(args.get("target") or self.workspace or ".").strip()
+            try:
+                spec = detect_target(target)
+            except Exception:
+                return None
+            if spec.target_type == "stdio_cmd":
+                return f"Scanning executable stdio command '{target[:80]}' requires confirmation."
+        return None
+
+    async def _safe_execute_tool(self, name: str, args: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        """Execute a tool safely, converting unexpected exceptions into structured error dicts."""
+        try:
+            out = await self._execute_tool(name, args)
+            return ("error" if isinstance(out, dict) and out.get("error") and name not in READ_ONLY_TOOLS else "executed"), out
+        except Exception as exc:
+            return "error", {"error": f"Tool '{name}' failed: {exc}"}
 
     async def _execute_tool(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         if name == "scan_target":
@@ -216,7 +240,13 @@ class AiAssistant:
                     ]
                 }
         if name == "search_docs":
-            url = str(args.get("target_url") or "")
+            url = str(args.get("target_url") or "").strip()
+            if not url.lower().startswith(("http://", "https://")):
+                return {
+                    "blocked": True,
+                    "target": url,
+                    "error": "search_docs only accepts http:// or https:// URLs; local file paths are blocked.",
+                }
             try:
                 res = await research_target_docs(url, use_browser=bool(args.get("use_browser", False)))
             except SSRFError as exc:
@@ -254,7 +284,7 @@ class AiAssistant:
     async def _call_model(self) -> str:
         if self.provider_fn is not None:
             return await self.provider_fn(self.provider or "mock", list(self.history), self._system_prompt)
-        if not self.provider:
+        if not self.provider or self.provider.strip().lower() == "auto":
             avail = [p.name for p in discover_providers(settings=self.settings) if p.available]
             if not avail:
                 msg = (
@@ -307,24 +337,26 @@ class AiAssistant:
 
             for tc in tool_calls:
                 tname, targs = tc.tool_name, tc.arguments
+                call_id = f"call_{uuid4().hex[:12]}"
                 if tname not in READ_ONLY_TOOLS and tname not in MUTATING_TOOLS:
                     out = {"error": f"Unknown tool '{tname}'"}
                     result.tool_records.append(ToolExecutionRecord(tname, targs, "error", out))
-                    self.history.append({"role": "tool", "name": tname, "content": json.dumps(out)})
+                    self.history.append({"role": "tool", "name": tname, "tool_call_id": call_id, "arguments": targs, "content": json.dumps(out)})
                     continue
 
-                if tname in MUTATING_TOOLS:
+                gate_reason = self._requires_approval_or_block(tname, targs)
+                if gate_reason is not None:
                     if self.policy == "read_only":
                         out = {"error": f"Tool '{tname}' blocked by read_only policy."}
                         result.tool_records.append(ToolExecutionRecord(tname, targs, "denied_read_only", out))
-                        self.history.append({"role": "tool", "name": tname, "content": json.dumps(out)})
+                        self.history.append({"role": "tool", "name": tname, "tool_call_id": call_id, "arguments": targs, "content": json.dumps(out)})
                         continue
                     if self.policy == "balanced":
                         pending = PendingToolApproval(
                             approval_id=uuid4().hex[:12],
                             tool_name=tname,
                             arguments=targs,
-                            reason=f"Mutating tool '{tname}' requires confirmation in balanced mode.",
+                            reason=gate_reason,
                         )
                         if self.approval_callback is None:
                             result.pending_approval = pending
@@ -335,12 +367,12 @@ class AiAssistant:
                         if not approved:
                             out = {"status": "denied_by_user", "tool": tname}
                             result.tool_records.append(ToolExecutionRecord(tname, targs, "denied_user", out))
-                            self.history.append({"role": "tool", "name": tname, "content": json.dumps(out)})
+                            self.history.append({"role": "tool", "name": tname, "tool_call_id": call_id, "arguments": targs, "content": json.dumps(out)})
                             continue
 
-                out = await self._execute_tool(tname, targs)
-                result.tool_records.append(ToolExecutionRecord(tname, targs, "executed", out))
-                self.history.append({"role": "tool", "name": tname, "content": json.dumps(out)})
+                status, out = await self._safe_execute_tool(tname, targs)
+                result.tool_records.append(ToolExecutionRecord(tname, targs, status, out))
+                self.history.append({"role": "tool", "name": tname, "tool_call_id": call_id, "arguments": targs, "content": json.dumps(out)})
         return result
 
     async def ask(
@@ -373,8 +405,9 @@ class AiAssistant:
             res.tool_records.insert(0, ToolExecutionRecord(pending.tool_name, pending.arguments, "denied_user", out))
             return res
 
-        out = await self._execute_tool(pending.tool_name, pending.arguments)
-        self.history.append({"role": "tool", "name": pending.tool_name, "content": json.dumps(out)})
+        status, out = await self._safe_execute_tool(pending.tool_name, pending.arguments)
+        call_id = f"call_{uuid4().hex[:12]}"
+        self.history.append({"role": "tool", "name": pending.tool_name, "tool_call_id": call_id, "arguments": pending.arguments, "content": json.dumps(out)})
         res = await self._continue_loop(on_event=on_event)
-        res.tool_records.insert(0, ToolExecutionRecord(pending.tool_name, pending.arguments, "executed", out))
+        res.tool_records.insert(0, ToolExecutionRecord(pending.tool_name, pending.arguments, status, out))
         return res

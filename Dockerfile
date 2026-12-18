@@ -16,7 +16,9 @@ FROM python:3.12-slim AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
-    TOLLENS_DIR=/home/toollens/.toollens
+    TOOLLENS_HOME=/home/toollens/.toollens \
+    TOOLLENS_ALLOWED_HOSTS="*"
+# Set TOOLLENS_IPC_TOKEN=<secret> at container runtime to enforce X-ToolLens-Token on /api/*.
 
 WORKDIR /app
 

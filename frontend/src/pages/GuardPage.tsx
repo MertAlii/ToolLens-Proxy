@@ -16,7 +16,7 @@ import { MacBorderBeam } from "../components/libraries/MacBorderBeam";
 import { GuardPanels, type GuardTab } from "../components/guard/GuardPanels";
 
 export function GuardPage() {
-  const { resolvedLang, t } = useApp();
+  const { resolvedLang, updateSettings, t } = useApp();
   const {
     guardStatus, setGuardStatus, guardClients, guardPins, setGuardPins,
     guardEvents, setGuardEvents, trifecta, shadowing, sseConnected, refreshGuard,
@@ -33,6 +33,7 @@ export function GuardPage() {
     try {
       await api.setGuardPolicy(policy);
       setGuardStatus((prev) => ({ ...(prev ?? { policy }), policy }));
+      void updateSettings({ proxy_policy: policy });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -226,7 +227,11 @@ export function GuardPage() {
         trifecta={trifecta}
         shadowing={shadowing}
         onDiff={async (id) => (await api.guardClientDiff(id)).diff || ""}
-        onWrap={async (id) => { await api.guardClientWrap(id); await refreshGuard(); }}
+        onWrap={async (id) => {
+          const res = await api.guardClientWrap(id);
+          await refreshGuard();
+          return res;
+        }}
         onWrapAll={async () => { const res = await api.wrapAllClients(activePolicy); await refreshGuard(); return res; }}
         onRestore={async (id) => { await api.guardClientRestore(id); await refreshGuard(); }}
         onRevokePin={handleRevokePin}

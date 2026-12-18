@@ -41,22 +41,42 @@ class PendingRequests:
             raise ValueError("max_size must be >= 1")
         self.max_size = max_size
         self._map: OrderedDict[tuple[str, str | int], str] = OrderedDict()
+        self._completed: OrderedDict[tuple[str, str | int], str] = OrderedDict()
 
     def __len__(self) -> int:
         return len(self._map)
 
     def record(self, req_id: str | int, method: str) -> None:
-        """Record an outgoing request id -> method, evicting oldest if at capacity."""
+        """Record an outgoing request id -> method, protecting in-flight tools/list from eviction."""
         key = _id_cache_key(req_id)
+        self._completed.pop(key, None)
         if key in self._map:
             self._map.move_to_end(key)
         self._map[key] = method
         while len(self._map) > self.max_size:
-            self._map.popitem(last=False)
+            evict_key = next(
+                (k for k, m in self._map.items() if m != "tools/list"),
+                None,
+            )
+            if evict_key is not None:
+                del self._map[evict_key]
+            else:
+                self._map.popitem(last=False)
 
     def pop_method(self, resp_id: str | int) -> str | None:
-        """Pop and return the originating method for a response id, if tracked."""
-        return self._map.pop(_id_cache_key(resp_id), None)
+        """Pop and return the originating method for a response id, marking it completed."""
+        key = _id_cache_key(resp_id)
+        method = self._map.pop(key, None)
+        if method is not None:
+            self._completed[key] = method
+            self._completed.move_to_end(key)
+            while len(self._completed) > self.max_size:
+                self._completed.popitem(last=False)
+        return method
+
+    def is_duplicate_response(self, resp_id: str | int) -> bool:
+        """Return True if a response for resp_id was already consumed."""
+        return _id_cache_key(resp_id) in self._completed
 
     def peek_method(self, resp_id: str | int) -> str | None:
         """Return originating method without removing it."""
@@ -174,6 +194,10 @@ def _inspect_single_message(
     correlated_method: str | None = None
     if direction == "server_to_client" and msg_id is not None:
         correlated_method = pending.pop_method(msg_id)
+        if correlated_method is None and pending.is_duplicate_response(msg_id):
+            raise FramingError(
+                f"Duplicate JSON-RPC response for already-completed id: {msg_id!r}"
+            )
 
     msg_copy = copy.deepcopy(raw_msg)
     smuggled = False

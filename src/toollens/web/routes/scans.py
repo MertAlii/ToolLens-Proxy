@@ -373,7 +373,10 @@ async def export_scan(
     lang: str | None = None,
 ) -> Response:
     """Export a saved scan report in SARIF 2.1.0, JSON, or standalone HTML format."""
-    eff_lang = resolve_lang(lang_override=lang, config_lang=load_web_settings().lang)
+    try:
+        eff_lang = resolve_lang(lang_override=lang, config_lang=load_web_settings().lang)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     with ToolLensStore() as store:
         rep = store.get_scan(scan_id)
     if rep is None:

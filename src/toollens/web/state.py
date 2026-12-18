@@ -5,7 +5,9 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import threading
+import time
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -129,6 +131,14 @@ def save_web_settings(patch: WebSettingsPatch) -> WebSettings:
     return next_settings
 
 
+_TOKEN_QUERY_RE = re.compile(r"([?&](?:token|api_key|key)=)[^&\s\"']+", re.IGNORECASE)
+
+
+def redact_log_secrets(message: str) -> str:
+    """Redact sensitive query params (such as ?token=...) before storing logs."""
+    return _TOKEN_QUERY_RE.sub(r"\1***", message)
+
+
 class LogRingBuffer(logging.Handler):
     """Thread-safe in-memory ring buffer of the most recent backend log records."""
 
@@ -147,8 +157,9 @@ class LogRingBuffer(logging.Handler):
         self.append(record.levelname, record.name, message, record.created)
 
     def append(self, level: str, logger_name: str, message: str, created: float | None = None) -> dict[str, Any]:
-        """Append a log entry and return it."""
+        """Append a log entry (with sensitive query tokens redacted) and return it."""
         ts = datetime.fromtimestamp(created, timezone.utc) if created else datetime.now(timezone.utc)
+        safe_msg = redact_log_secrets(message)
         with self._buf_lock:
             self._counter += 1
             entry = {
@@ -156,7 +167,7 @@ class LogRingBuffer(logging.Handler):
                 "ts": ts.isoformat(),
                 "level": level,
                 "logger": logger_name,
-                "message": message,
+                "message": safe_msg,
             }
             self._entries.append(entry)
         return entry
@@ -193,9 +204,21 @@ class WebAppState:
 
     ipc_token: str | None = None
     broker: SSEEventBroker = field(default_factory=SSEEventBroker)
-    pending_approvals: dict[str, tuple[Any, Any]] = field(default_factory=dict)
+    pending_approvals: dict[str, tuple[Any, ...]] = field(default_factory=dict)
     _published_ids: deque[str] = field(default_factory=lambda: deque(maxlen=1000))
     _pub_lock: threading.Lock = field(default_factory=threading.Lock)
+
+    def prune_stale_approvals(self, ttl_seconds: float = 600.0) -> int:
+        """Drop pending_approvals older than ttl_seconds; return number removed."""
+        now = time.monotonic()
+        stale = [
+            aid
+            for aid, entry in self.pending_approvals.items()
+            if len(entry) >= 4 and (now - float(entry[3])) > ttl_seconds
+        ]
+        for aid in stale:
+            self.pending_approvals.pop(aid, None)
+        return len(stale)
 
     def mark_published(self, event_id: str) -> None:
         """Record an event_id published in-process so cross-process tailer deduplicates it."""

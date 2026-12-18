@@ -13,8 +13,8 @@ import { ProviderRow } from "./ProviderRow";
 const CLI_IDS = ["agy", "claude", "codex", "gemini"] as const;
 const API_PRESETS = [
   { id: "openai", label: "OpenAI", defaultModel: "gpt-4.1-mini", defaultUrl: "https://api.openai.com/v1" },
-  { id: "anthropic", label: "Anthropic", defaultModel: "claude-sonnet-4-20250514", defaultUrl: "https://api.anthropic.com" },
-  { id: "gemini_api", label: "Gemini API", defaultModel: "gemini-2.5-flash", defaultUrl: "https://generativelanguage.googleapis.com" },
+  { id: "anthropic", label: "Anthropic", defaultModel: "claude-sonnet-4-20250514", defaultUrl: "https://api.anthropic.com/v1/messages" },
+  { id: "gemini_api", label: "Gemini API", defaultModel: "gemini-2.5-flash", defaultUrl: "https://generativelanguage.googleapis.com/v1beta" },
   { id: "custom_openai", label: "Custom OpenAI", defaultModel: "", defaultUrl: "" },
 ] as const;
 
@@ -111,7 +111,11 @@ export function AiProviderSection() {
                 testing={testingId === id}
                 testResult={testResults[id]}
                 onTest={() => void handleTest(id)}
-                onSelect={() => selectProvider(id)}
+                onSelect={() => {
+                  setAiModel("");
+                  setAiBaseUrl("");
+                  selectProvider(id, "", "");
+                }}
               />
             );
           })}
@@ -204,8 +208,8 @@ export function AiProviderSection() {
                 testResult={testResults[preset.id]}
                 onTest={() => void handleTest(preset.id)}
                 onSelect={() => {
-                  const nextModel = aiModel || preset.defaultModel;
-                  const nextUrl = preset.defaultUrl || aiBaseUrl;
+                  const nextModel = preset.defaultModel;
+                  const nextUrl = preset.defaultUrl;
                   setAiModel(nextModel);
                   setAiBaseUrl(nextUrl);
                   selectProvider(preset.id, nextModel, nextUrl);

@@ -16,6 +16,7 @@ from toollens.analyzers.skills_plugins import (
     _RULE_FILES,
     _SCRIPT_SUFFIXES,
     _SHELL_SUFFIXES,
+    _is_scannable_skill_file,
     _iter_scannable_files,
     discover_skill_and_plugin_roots,
     scan_skills_and_plugins,
@@ -128,15 +129,8 @@ def _enrich_finding(item: dict[str, Any]) -> dict[str, Any]:
 
 
 def is_scannable(path: Path) -> bool:
-    """Return True if skills_plugins would analyze this file by name/suffix."""
-    name, suffix = path.name.lower(), path.suffix.lower()
-    return (
-        name in _RULE_FILES
-        or name in _JSON_NAMES
-        or suffix == ".mdc"
-        or suffix in _SHELL_SUFFIXES
-        or suffix in _SCRIPT_SUFFIXES
-    )
+    """Return True if skills_plugins would analyze this file by name/suffix/folder."""
+    return _is_scannable_skill_file(path)
 
 
 def _load_cache() -> dict[str, Any]:

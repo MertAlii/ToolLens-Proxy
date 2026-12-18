@@ -189,11 +189,14 @@ export function SkillsPage() {
             findings: [],
           }];
       setSkillsData((prev) => {
-        const nextItems = [...added, ...(prev?.items ?? [])];
+        const norm = (s: string) => s.replace(/\\/g, "/").toLowerCase();
+        const addedKeys = new Set(added.map((a) => norm(a.path)));
+        const existing = (prev?.items ?? []).filter((it) => !addedKeys.has(norm(it.path)));
+        const nextItems = [...added, ...existing];
         const byKind = (k: string) => nextItems.filter((i) => getArtifactKind(i) === k).length;
         return {
           scanned: true,
-          files_scanned: (prev?.files_scanned ?? 0) + res.files_scanned,
+          files_scanned: nextItems.length,
           cached_count: prev?.cached_count ?? 0,
           rescanned_count: (prev?.rescanned_count ?? 0) + added.length,
           scanned_at: new Date().toISOString(),

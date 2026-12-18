@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import AsyncIterator, Mapping
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 from fastapi import FastAPI, Request, Response
@@ -55,24 +55,22 @@ async def _read_request_body_bounded(
     return b"".join(chunks)
 
 
-def _forward_headers(headers: Mapping[str, str]) -> dict[str, str]:
-    out = {
-        k: v
-        for k, v in headers.items()
-        if k.lower() not in _HOP_BY_HOP_HEADERS
-    }
-    out.setdefault("content-type", "application/json")
+def _forward_headers(headers: Mapping[str, str], *, default_ct: str | None = "application/json") -> dict[str, str]:
+    out = {k: v for k, v in headers.items() if k.lower() not in _HOP_BY_HOP_HEADERS}
+    if default_ct is not None:
+        out.setdefault("content-type", default_ct)
     return out
 
 
 def _read_bounded_sync_response(
     client: httpx.Client,
+    method: str,
     url: str,
-    body: bytes,
+    body: bytes | None,
     headers: dict[str, str],
     max_bytes: int,
 ) -> tuple[int, dict[str, str], bytes]:
-    with client.stream("POST", url, content=body, headers=headers) as resp:
+    with client.stream(method, url, content=body, headers=headers) as resp:
         chunks: list[bytes] = []
         total = 0
         for part in resp.iter_bytes():
@@ -85,12 +83,13 @@ def _read_bounded_sync_response(
 
 async def _read_bounded_async_response(
     client: httpx.AsyncClient,
+    method: str,
     url: str,
-    body: bytes,
+    body: bytes | None,
     headers: dict[str, str],
     max_bytes: int,
 ) -> tuple[int, dict[str, str], bytes]:
-    async with client.stream("POST", url, content=body, headers=headers) as resp:
+    async with client.stream(method, url, content=body, headers=headers) as resp:
         chunks: list[bytes] = []
         total = 0
         async for part in resp.aiter_bytes():
@@ -101,21 +100,50 @@ async def _read_bounded_async_response(
         return resp.status_code, dict(resp.headers), b"".join(chunks)
 
 
+def _inspect_sse_event_block(block: str, guardrails: ProxyGuardrails) -> str:
+    """Inspect one SSE event block (supporting multi-line data: fields) through guardrails."""
+    if not block.strip():
+        return ""
+    meta_lines: list[str] = []
+    data_parts: list[str] = []
+    for raw_line in block.splitlines():
+        if raw_line.startswith("data:"):
+            part = raw_line[5:]
+            data_parts.append(part[1:] if part.startswith(" ") else part)
+        else:
+            meta_lines.append(raw_line)
+    if not data_parts:
+        return "\n".join(meta_lines) + "\n\n"
+
+    joined = "\n".join(data_parts).strip()
+    if not joined or joined == "[DONE]":
+        return "\n".join([*meta_lines, *(f"data: {p}" for p in data_parts)]) + "\n\n"
+
+    outcome = guardrails.inspect_server_bytes(joined.encode("utf-8"))
+    wire = outcome.forward_payload if outcome.forward_payload is not None else outcome.local_reply
+    if wire is None:
+        return ""
+    out_lines = [*meta_lines, f"data: {json.dumps(wire, ensure_ascii=False)}"]
+    return "\n".join(out_lines) + "\n\n"
+
+
 def _inspect_sse_payload(raw_bytes: bytes, guardrails: ProxyGuardrails) -> bytes:
-    """Inspect JSON-RPC data: lines inside an upstream text/event-stream response."""
-    text = raw_bytes.decode("utf-8", errors="replace")
-    out_lines: list[str] = []
-    for line in text.splitlines():
-        if line.startswith("data:"):
-            data_str = line[5:].strip()
-            if data_str and data_str != "[DONE]":
-                outcome = guardrails.inspect_server_bytes(data_str.encode("utf-8"))
-                wire = outcome.forward_payload or outcome.local_reply
-                if wire is not None:
-                    out_lines.append(f"data: {json.dumps(wire, ensure_ascii=False)}")
-                    continue
-        out_lines.append(line)
-    return ("\n".join(out_lines) + "\n").encode("utf-8")
+    """Inspect all SSE event blocks inside an upstream text/event-stream payload."""
+    text = raw_bytes.decode("utf-8", errors="replace").replace("\r\n", "\n")
+    blocks = text.split("\n\n")
+    out_parts = [_inspect_sse_event_block(b, guardrails) for b in blocks if b.strip()]
+    return "".join(out_parts).encode("utf-8")
+
+
+def _bad_gateway(exc: Exception) -> JSONResponse:
+    return JSONResponse(
+        {
+            "jsonrpc": "2.0",
+            "id": None,
+            "error": {"code": ERR_INVALID_FRAME, "message": f"Upstream HTTP error: {exc}"},
+        },
+        status_code=502,
+    )
 
 
 def create_http_proxy_app(
@@ -127,6 +155,7 @@ def create_http_proxy_app(
     transport: httpx.BaseTransport | httpx.AsyncBaseTransport | None = None,
     allow_private_upstream: bool = False,
     max_frame_bytes: int = MAX_FRAME_BYTES,
+    dlp_mode: Literal["block", "redact"] = "block",
 ) -> FastAPI:
     """Create a FastAPI MITM MCP HTTP/SSE proxy enforcing framing + guardrails."""
     if transport is None and not allow_private_upstream:
@@ -134,42 +163,107 @@ def create_http_proxy_app(
     else:
         validated_url = upstream_url
 
-    active_guardrails = guardrails or ProxyGuardrails(server_name=validated_url)
+    active_guardrails = guardrails or ProxyGuardrails(server_name=validated_url, dlp_mode=dlp_mode)
     app = FastAPI(title="ToolLens HTTP/SSE MCP Proxy")
 
     async def _forward_upstream(
-        fwd_bytes: bytes,
+        method: str,
+        fwd_bytes: bytes | None,
         req_headers: dict[str, str],
     ) -> tuple[int, dict[str, str], bytes]:
         if isinstance(transport, httpx.AsyncBaseTransport):
             async with httpx.AsyncClient(
-                follow_redirects=False,
-                timeout=timeout,
-                transport=transport,
+                follow_redirects=False, timeout=timeout, transport=transport
             ) as async_client:
                 return await _read_bounded_async_response(
-                    async_client,
-                    validated_url,
-                    fwd_bytes,
-                    req_headers,
-                    max_frame_bytes,
+                    async_client, method, validated_url, fwd_bytes, req_headers, max_frame_bytes
                 )
 
         def _sync_call() -> tuple[int, dict[str, str], bytes]:
             with safe_http_client(
-                follow_redirects=False,
-                timeout=timeout,
-                transport=transport,
+                follow_redirects=False, timeout=timeout, transport=transport
             ) as sync_client:
                 return _read_bounded_sync_response(
-                    sync_client,
-                    validated_url,
-                    fwd_bytes,
-                    req_headers,
-                    max_frame_bytes,
+                    sync_client, method, validated_url, fwd_bytes, req_headers, max_frame_bytes
                 )
 
         return await asyncio.to_thread(_sync_call)
+
+    async def _stream_upstream_sse(req_headers: dict[str, str]) -> AsyncIterator[bytes]:
+        buf = ""
+        if isinstance(transport, httpx.AsyncBaseTransport):
+            try:
+                async with httpx.AsyncClient(
+                    follow_redirects=False, timeout=timeout, transport=transport
+                ) as async_client:
+                    async with async_client.stream("GET", validated_url, headers=req_headers) as resp:
+                        async for text_chunk in resp.aiter_text():
+                            buf += text_chunk.replace("\r\n", "\n")
+                            while "\n\n" in buf:
+                                block, buf = buf.split("\n\n", 1)
+                                inspected = _inspect_sse_event_block(block, active_guardrails)
+                                if inspected:
+                                    yield inspected.encode("utf-8")
+                            if len(buf.encode("utf-8")) > max_frame_bytes:
+                                break
+                        if buf.strip():
+                            inspected = _inspect_sse_event_block(buf, active_guardrails)
+                            if inspected:
+                                yield inspected.encode("utf-8")
+            except httpx.HTTPError as exc:
+                err_json = json.dumps(
+                    {"jsonrpc": "2.0", "id": None, "error": {"code": ERR_INVALID_FRAME, "message": str(exc)}}
+                )
+                yield f"event: error\ndata: {err_json}\n\n".encode("utf-8")
+            return
+
+        # Sync transport fallback: stream line-by-line via queue off the event loop.
+        loop = asyncio.get_running_loop()
+        q: asyncio.Queue[bytes | None] = asyncio.Queue(maxsize=64)
+
+        def _worker() -> None:
+            local_buf = ""
+            try:
+                with safe_http_client(
+                    follow_redirects=False, timeout=timeout, transport=transport
+                ) as sync_client:
+                    with sync_client.stream("GET", validated_url, headers=req_headers) as resp:
+                        for text_chunk in resp.iter_text():
+                            local_buf += text_chunk.replace("\r\n", "\n")
+                            while "\n\n" in local_buf:
+                                block, local_buf = local_buf.split("\n\n", 1)
+                                inspected = _inspect_sse_event_block(block, active_guardrails)
+                                if inspected:
+                                    asyncio.run_coroutine_threadsafe(
+                                        q.put(inspected.encode("utf-8")), loop
+                                    ).result(timeout=5.0)
+                            if len(local_buf.encode("utf-8")) > max_frame_bytes:
+                                break
+                        if local_buf.strip():
+                            inspected = _inspect_sse_event_block(local_buf, active_guardrails)
+                            if inspected:
+                                asyncio.run_coroutine_threadsafe(
+                                    q.put(inspected.encode("utf-8")), loop
+                                ).result(timeout=5.0)
+            except httpx.HTTPError as exc:
+                err_json = json.dumps(
+                    {"jsonrpc": "2.0", "id": None, "error": {"code": ERR_INVALID_FRAME, "message": str(exc)}}
+                )
+                asyncio.run_coroutine_threadsafe(
+                    q.put(f"event: error\ndata: {err_json}\n\n".encode("utf-8")), loop
+                ).result(timeout=5.0)
+            finally:
+                asyncio.run_coroutine_threadsafe(q.put(None), loop).result(timeout=5.0)
+
+        worker_task = asyncio.create_task(asyncio.to_thread(_worker))
+        try:
+            while True:
+                item = await q.get()
+                if item is None:
+                    break
+                yield item
+        finally:
+            await worker_task
 
     @app.get("/health")
     async def health() -> dict[str, str]:
@@ -189,6 +283,30 @@ def create_http_proxy_app(
 
         return StreamingResponse(_gen(), media_type="text/event-stream")
 
+    @app.get("/mcp")
+    @app.get("/messages")
+    async def mcp_get_sse(request: Request) -> StreamingResponse:
+        headers = _forward_headers(request.headers, default_ct=None)
+        headers.setdefault("accept", "text/event-stream")
+        return StreamingResponse(
+            _stream_upstream_sse(headers),
+            media_type="text/event-stream",
+        )
+
+    @app.delete("/mcp")
+    @app.delete("/")
+    @app.delete("/messages")
+    async def mcp_delete(request: Request) -> Response:
+        try:
+            status_code, resp_headers, resp_bytes = await _forward_upstream(
+                "DELETE", None, _forward_headers(request.headers, default_ct=None)
+            )
+        except (ValueError, httpx.HTTPError) as exc:
+            return _bad_gateway(exc)
+        session_header = resp_headers.get("mcp-session-id")
+        extra_headers = {"Mcp-Session-Id": session_header} if session_header else {}
+        return Response(content=resp_bytes, status_code=status_code, headers=extra_headers)
+
     @app.post("/mcp")
     @app.post("/")
     @app.post("/messages")
@@ -197,11 +315,7 @@ def create_http_proxy_app(
             raw_body = await _read_request_body_bounded(request, max_frame_bytes)
         except ValueError as exc:
             return JSONResponse(
-                {
-                    "jsonrpc": "2.0",
-                    "id": None,
-                    "error": {"code": ERR_INVALID_FRAME, "message": str(exc)},
-                },
+                {"jsonrpc": "2.0", "id": None, "error": {"code": ERR_INVALID_FRAME, "message": str(exc)}},
                 status_code=413,
             )
 
@@ -217,18 +331,10 @@ def create_http_proxy_app(
         fwd_bytes = json.dumps(client_outcome.forward_payload, ensure_ascii=False).encode("utf-8")
         try:
             status_code, resp_headers, resp_bytes = await _forward_upstream(
-                fwd_bytes,
-                _forward_headers(request.headers),
+                "POST", fwd_bytes, _forward_headers(request.headers)
             )
-        except ValueError as exc:
-            return JSONResponse(
-                {
-                    "jsonrpc": "2.0",
-                    "id": None,
-                    "error": {"code": ERR_INVALID_FRAME, "message": str(exc)},
-                },
-                status_code=502,
-            )
+        except (ValueError, httpx.HTTPError) as exc:
+            return _bad_gateway(exc)
 
         content_type = resp_headers.get("content-type", "application/json").lower()
         session_header = resp_headers.get("mcp-session-id")
@@ -244,14 +350,28 @@ def create_http_proxy_app(
             )
 
         if not resp_bytes.strip():
+            if client_outcome.local_reply is not None:
+                return JSONResponse(content=client_outcome.local_reply, status_code=200, headers=extra_headers)
             return Response(status_code=status_code, headers=extra_headers)
 
         server_outcome = active_guardrails.inspect_server_bytes(resp_bytes)
-        wire = server_outcome.forward_payload or server_outcome.local_reply
-        if client_outcome.local_reply is not None and isinstance(wire, list):
-            wire = [*wire, *client_outcome.local_reply] if isinstance(
-                client_outcome.local_reply, list
-            ) else [*wire, client_outcome.local_reply]
+        wire: Any = (
+            server_outcome.forward_payload
+            if server_outcome.forward_payload is not None
+            else server_outcome.local_reply
+        )
+        if client_outcome.local_reply is not None:
+            local_items = (
+                client_outcome.local_reply
+                if isinstance(client_outcome.local_reply, list)
+                else [client_outcome.local_reply]
+            )
+            if wire is None:
+                wire = local_items
+            elif isinstance(wire, list):
+                wire = [*wire, *local_items]
+            else:
+                wire = [wire, *local_items]
         return JSONResponse(
             content=wire,
             status_code=200 if server_outcome.blocked else status_code,

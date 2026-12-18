@@ -8,10 +8,141 @@ use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 #[cfg(target_os = "windows")]
+use std::os::windows::io::AsRawHandle;
+#[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
+
+#[cfg(unix)]
+use std::os::unix::process::CommandExt as UnixCommandExt;
 
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+#[cfg(target_os = "windows")]
+mod win_job {
+    use std::ffi::c_void;
+    use std::mem::{size_of, zeroed};
+    use std::ptr::null_mut;
+
+    type Handle = *mut c_void;
+    const JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS: u32 = 9;
+    const JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE: u32 = 0x0000_2000;
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct IoCounters {
+        read_operation_count: u64,
+        write_operation_count: u64,
+        other_operation_count: u64,
+        read_transfer_count: u64,
+        write_transfer_count: u64,
+        other_transfer_count: u64,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct JobObjectBasicLimitInformation {
+        per_process_user_time_limit: i64,
+        per_job_user_time_limit: i64,
+        limit_flags: u32,
+        minimum_working_set_size: usize,
+        maximum_working_set_size: usize,
+        active_process_limit: u32,
+        affinity: usize,
+        priority_class: u32,
+        scheduling_class: u32,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct JobObjectExtendedLimitInformation {
+        basic_limit_information: JobObjectBasicLimitInformation,
+        io_info: IoCounters,
+        process_memory_limit: usize,
+        job_memory_limit: usize,
+        peak_process_memory_used: usize,
+        peak_job_memory_used: usize,
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn CreateJobObjectW(lp_job_attributes: *mut c_void, lp_name: *const u16) -> Handle;
+        fn SetInformationJobObject(
+            h_job: Handle,
+            job_object_info_class: u32,
+            lp_job_object_info: *const c_void,
+            cb_job_object_info_length: u32,
+        ) -> i32;
+        fn AssignProcessToJobObject(h_job: Handle, h_process: Handle) -> i32;
+        fn TerminateJobObject(h_job: Handle, u_exit_code: u32) -> i32;
+        fn CloseHandle(h_object: Handle) -> i32;
+    }
+
+    pub struct JobGuard(Handle);
+
+    // Win32 job handles are kernel objects safe to close/terminate from another thread under Mutex.
+    unsafe impl Send for JobGuard {}
+
+    impl JobGuard {
+        pub fn new_kill_on_close() -> Option<Self> {
+            unsafe {
+                let handle = CreateJobObjectW(null_mut(), null_mut());
+                if handle.is_null() {
+                    return None;
+                }
+                let mut info: JobObjectExtendedLimitInformation = zeroed();
+                info.basic_limit_information.limit_flags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+                let ok = SetInformationJobObject(
+                    handle,
+                    JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS,
+                    &info as *const _ as *const c_void,
+                    size_of::<JobObjectExtendedLimitInformation>() as u32,
+                );
+                if ok == 0 {
+                    CloseHandle(handle);
+                    return None;
+                }
+                Some(Self(handle))
+            }
+        }
+
+        pub fn assign_process(&self, process_handle: *mut c_void) -> bool {
+            unsafe { AssignProcessToJobObject(self.0, process_handle) != 0 }
+        }
+
+        pub fn terminate(&self) {
+            unsafe {
+                let _ = TerminateJobObject(self.0, 1);
+            }
+        }
+    }
+
+    impl Drop for JobGuard {
+        fn drop(&mut self) {
+            unsafe {
+                let _ = CloseHandle(self.0);
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+mod unix_proc {
+    extern "C" {
+        fn kill(pid: i32, sig: i32) -> i32;
+    }
+
+    pub const SIGTERM: i32 = 15;
+    pub const SIGKILL: i32 = 9;
+
+    pub fn kill_process_group(pgid: u32, signal: i32) {
+        if pgid > 0 && pgid <= i32::MAX as u32 {
+            unsafe {
+                let _ = kill(-(pgid as i32), signal);
+            }
+        }
+    }
+}
 
 /// Running local ToolLens FastAPI backend process managed by the desktop shell.
 pub struct BackendHandle {
@@ -19,6 +150,8 @@ pub struct BackendHandle {
     pub token: String,
     pub mode: String,
     child: Mutex<Option<Child>>,
+    #[cfg(target_os = "windows")]
+    job: Mutex<Option<win_job::JobGuard>>,
 }
 
 struct LaunchSpec {
@@ -34,37 +167,61 @@ impl BackendHandle {
     /// 2) Local `.venv` binary or `toollens` on `PATH`
     /// 3) `uv run --python 3.12 toollens serve`
     pub fn spawn() -> Result<Self, String> {
-        let port = pick_free_port()?;
         let token = Uuid::new_v4().to_string();
-        let candidates = resolve_launch_candidates(port, &token);
+        let mut last_errors = Vec::new();
 
-        if candidates.is_empty() {
-            return Err(
-                "No ToolLens backend launcher found (checked sidecar, .venv/PATH toollens, and uv)"
-                    .to_string(),
-            );
-        }
+        for _attempt in 0..3 {
+            let listener = TcpListener::bind("127.0.0.1:0")
+                .map_err(|e| format!("Failed to allocate local TCP port: {e}"))?;
+            let port = listener
+                .local_addr()
+                .map_err(|e| format!("Failed to read bound port: {e}"))?
+                .port();
 
-        let mut errors = Vec::new();
-        for spec in candidates {
-            match spawn_candidate(&spec, &token) {
-                Ok(child) => {
-                    return Ok(Self {
-                        port,
-                        token,
-                        mode: spec.label.to_string(),
-                        child: Mutex::new(Some(child)),
-                    });
-                }
-                Err(err) => {
-                    errors.push(format!("{}: {err}", spec.label));
+            let candidates = resolve_launch_candidates(port);
+            if candidates.is_empty() {
+                return Err(
+                    "No ToolLens backend launcher found (checked sidecar, .venv/PATH toollens, and uv)"
+                        .to_string(),
+                );
+            }
+
+            // Release the ephemeral listener immediately before spawn to minimize port TOCTOU window.
+            drop(listener);
+
+            let mut attempt_errors = Vec::new();
+            for spec in candidates {
+                match spawn_candidate(&spec, &token) {
+                    Ok(child) => {
+                        #[cfg(target_os = "windows")]
+                        let job = {
+                            let guard = win_job::JobGuard::new_kill_on_close();
+                            if let Some(ref j) = guard {
+                                let _ = j.assign_process(child.as_raw_handle());
+                            }
+                            Mutex::new(guard)
+                        };
+
+                        return Ok(Self {
+                            port,
+                            token,
+                            mode: spec.label.to_string(),
+                            child: Mutex::new(Some(child)),
+                            #[cfg(target_os = "windows")]
+                            job,
+                        });
+                    }
+                    Err(err) => {
+                        attempt_errors.push(format!("{}: {err}", spec.label));
+                    }
                 }
             }
+            last_errors = attempt_errors;
         }
 
         Err(format!(
             "Failed to start ToolLens backend via all launchers: {}",
-            errors.join("; ")
+            last_errors.join("; ")
         ))
     }
 
@@ -112,10 +269,25 @@ impl BackendHandle {
         }
     }
 
-    /// Terminate the managed backend child process cleanly.
+    /// Terminate the managed backend process tree cleanly (including PyInstaller child workers).
     pub fn shutdown(&self) {
+        #[cfg(target_os = "windows")]
+        if let Ok(mut job_guard) = self.job.lock() {
+            if let Some(job) = job_guard.take() {
+                job.terminate();
+                drop(job);
+            }
+        }
+
         if let Ok(mut guard) = self.child.lock() {
             if let Some(mut child) = guard.take() {
+                #[cfg(unix)]
+                {
+                    let pid = child.id();
+                    unix_proc::kill_process_group(pid, unix_proc::SIGTERM);
+                    std::thread::sleep(Duration::from_millis(120));
+                    unix_proc::kill_process_group(pid, unix_proc::SIGKILL);
+                }
                 let _ = child.kill();
                 let _ = child.wait();
             }
@@ -138,32 +310,20 @@ impl Drop for BackendHandle {
     }
 }
 
-fn pick_free_port() -> Result<u16, String> {
-    let listener = TcpListener::bind("127.0.0.1:0")
-        .map_err(|e| format!("Failed to allocate local TCP port: {e}"))?;
-    let port = listener
-        .local_addr()
-        .map_err(|e| format!("Failed to read bound port: {e}"))?
-        .port();
-    drop(listener);
-    Ok(port)
-}
-
-fn serve_args(port: u16, token: &str) -> Vec<String> {
+fn serve_args(port: u16) -> Vec<String> {
+    // IPC token is passed strictly via TOLLENS_IPC_TOKEN env var, never via CLI argv.
     vec![
         "serve".to_string(),
         "--host".to_string(),
         "127.0.0.1".to_string(),
         "--port".to_string(),
         port.to_string(),
-        "--ipc-token".to_string(),
-        token.to_string(),
     ]
 }
 
-fn resolve_launch_candidates(port: u16, token: &str) -> Vec<LaunchSpec> {
+fn resolve_launch_candidates(port: u16) -> Vec<LaunchSpec> {
     let mut specs = Vec::new();
-    let args = serve_args(port, token);
+    let args = serve_args(port);
 
     // 1) Bundled PyInstaller sidecar next to executable or in binaries/
     if let Some(sidecar) = find_bundled_sidecar() {
@@ -219,6 +379,44 @@ fn resolve_launch_candidates(port: u16, token: &str) -> Vec<LaunchSpec> {
     specs
 }
 
+fn host_arch_os_prefix() -> &'static str {
+    #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+    {
+        "toollens-backend-x86_64-pc-windows-"
+    }
+    #[cfg(all(target_os = "windows", target_arch = "aarch64"))]
+    {
+        "toollens-backend-aarch64-pc-windows-"
+    }
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        "toollens-backend-aarch64-apple-darwin"
+    }
+    #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+    {
+        "toollens-backend-x86_64-apple-darwin"
+    }
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    {
+        "toollens-backend-x86_64-unknown-linux-"
+    }
+    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+    {
+        "toollens-backend-aarch64-unknown-linux-"
+    }
+    #[cfg(not(any(
+        all(target_os = "windows", target_arch = "x86_64"),
+        all(target_os = "windows", target_arch = "aarch64"),
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(target_os = "macos", target_arch = "x86_64"),
+        all(target_os = "linux", target_arch = "x86_64"),
+        all(target_os = "linux", target_arch = "aarch64"),
+    )))]
+    {
+        "toollens-backend-"
+    }
+}
+
 fn find_bundled_sidecar() -> Option<PathBuf> {
     let exe_dir = env::current_exe().ok()?.parent()?.to_path_buf();
     let mut search_dirs = vec![exe_dir.clone(), exe_dir.join("binaries")];
@@ -231,6 +429,7 @@ fn find_bundled_sidecar() -> Option<PathBuf> {
     } else {
         &["toollens-backend"]
     };
+    let target_prefix = host_arch_os_prefix();
 
     for dir in &search_dirs {
         for name in exact_names {
@@ -239,24 +438,29 @@ fn find_bundled_sidecar() -> Option<PathBuf> {
                 return Some(candidate);
             }
         }
-        // Check target-triple suffixed sidecars (e.g. toollens-backend-x86_64-pc-windows-msvc.exe)
+        // Match strictly against current OS/arch target triple prefix (sorted for determinism)
         if let Ok(entries) = std::fs::read_dir(dir) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if !path.is_file() {
-                    continue;
-                }
-                if let Some(fname) = path.file_name().and_then(|s| s.to_str()) {
-                    let matches_prefix = fname.starts_with("toollens-backend-");
+            let mut matches: Vec<PathBuf> = entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|path| {
+                    if !path.is_file() {
+                        return false;
+                    }
+                    let Some(fname) = path.file_name().and_then(|s| s.to_str()) else {
+                        return false;
+                    };
                     let matches_ext = if cfg!(windows) {
                         fname.ends_with(".exe")
                     } else {
                         !fname.ends_with(".exe")
                     };
-                    if matches_prefix && matches_ext {
-                        return Some(path);
-                    }
-                }
+                    fname.starts_with(target_prefix) && matches_ext
+                })
+                .collect();
+            matches.sort();
+            if let Some(best) = matches.into_iter().next() {
+                return Some(best);
             }
         }
     }
@@ -338,6 +542,11 @@ fn spawn_candidate(spec: &LaunchSpec, token: &str) -> Result<Child, String> {
     #[cfg(target_os = "windows")]
     {
         cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    #[cfg(unix)]
+    {
+        cmd.process_group(0);
     }
 
     cmd.spawn()

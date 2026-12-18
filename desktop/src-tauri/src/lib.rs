@@ -12,6 +12,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::window::Color;
 use tauri::{AppHandle, Manager, RunEvent, Theme, Url, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tauri_runtime::ResizeDirection;
+use tokio::sync::Notify;
 
 use crate::backend::BackendHandle;
 
@@ -20,6 +21,7 @@ struct DesktopState {
     tray_close_enabled: AtomicBool,
     quitting: AtomicBool,
     shutdown: Arc<AtomicBool>,
+    shutdown_notify: Arc<Notify>,
 }
 
 #[derive(Serialize)]
@@ -128,9 +130,14 @@ fn save_export_file(app: AppHandle, filename: String, content: String) -> Result
 }
 
 #[tauri::command]
-fn pick_local_path(mode: String) -> Result<Option<String>, String> {
+async fn pick_local_path(mode: String) -> Result<Option<String>, String> {
     let pick_file = mode.eq_ignore_ascii_case("file");
+    tauri::async_runtime::spawn_blocking(move || pick_local_path_blocking(pick_file))
+        .await
+        .map_err(|e| format!("Path picker task failed: {e}"))?
+}
 
+fn pick_local_path_blocking(pick_file: bool) -> Result<Option<String>, String> {
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
@@ -165,21 +172,58 @@ fn pick_local_path(mode: String) -> Result<Option<String>, String> {
             .map_err(|e| format!("Failed to launch native path picker: {e}"))?;
 
         if !output.status.success() {
-            return Err(format!(
-                "Native path picker exited with status {}",
-                output.status
-            ));
+            return Err(format!("Native path picker exited with status {}", output.status));
         }
-
         let selected = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        if selected.is_empty() {
-            Ok(None)
-        } else {
-            Ok(Some(selected))
-        }
+        return Ok(if selected.is_empty() { None } else { Some(selected) });
     }
 
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
+    {
+        use std::process::{Command, Stdio};
+        let script = if pick_file {
+            "POSIX path of (choose file with prompt \"Select File for ToolLens\")"
+        } else {
+            "POSIX path of (choose folder with prompt \"Select Folder for ToolLens\")"
+        };
+        let output = Command::new("osascript")
+            .args(["-e", script])
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| format!("Failed to launch macOS picker: {e}"))?;
+        if !output.status.success() {
+            return Ok(None);
+        }
+        let selected = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        return Ok(if selected.is_empty() { None } else { Some(selected) });
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        use std::process::{Command, Stdio};
+        let zenity_args: &[&str] = if pick_file {
+            &["--file-selection", "--title=Select File for ToolLens"]
+        } else {
+            &["--file-selection", "--directory", "--title=Select Folder for ToolLens"]
+        };
+        if let Ok(output) = Command::new("zenity").args(zenity_args).stdin(Stdio::null()).output() {
+            if output.status.success() {
+                let s = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                return Ok(if s.is_empty() { None } else { Some(s) });
+            }
+            return Ok(None);
+        }
+        let kdialog_arg = if pick_file { "--getopenfilename" } else { "--getexistingdirectory" };
+        if let Ok(output) = Command::new("kdialog").args([kdialog_arg, "."]).stdin(Stdio::null()).output() {
+            if output.status.success() {
+                let s = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                return Ok(if s.is_empty() { None } else { Some(s) });
+            }
+        }
+        return Ok(None);
+    }
+
+    #[cfg(not(any(target_os = "windows", unix)))]
     {
         let _ = pick_file;
         Ok(None)
@@ -220,7 +264,6 @@ fn apply_native_vibrancy(window: &WebviewWindow, dark: Option<bool>) {
     if is_light {
         let _ = window.set_background_color(Some(Color(250, 250, 250, 255)));
     } else {
-        // Keep AMOLED dark mode pure pitch-black without navy/blue vibrancy wash
         let _ = window.set_background_color(Some(Color(0, 0, 0, 255)));
     }
 
@@ -252,6 +295,49 @@ fn apply_native_vibrancy(window: &WebviewWindow, dark: Option<bool>) {
     }
 }
 
+fn open_external_url(url: &Url) {
+    let raw = url.as_str();
+    if !matches!(url.scheme(), "https" | "http") {
+        return;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        use std::process::{Command, Stdio};
+        let _ = Command::new("rundll32")
+            .args(["url.dll,FileProtocolHandler", raw])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(0x0800_0000)
+            .spawn();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("open").arg(raw).spawn();
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let _ = std::process::Command::new("xdg-open").arg(raw).spawn();
+    }
+}
+
+fn is_allowed_webview_url(url: &Url, allowed_port: u16) -> bool {
+    match url.scheme() {
+        "tauri" | "about" => true,
+        "http" | "https" => {
+            let host = url.host_str().unwrap_or("");
+            if host == "tauri.localhost" {
+                return true;
+            }
+            url.scheme() == "http"
+                && host == "127.0.0.1"
+                && url.port_or_known_default() == Some(allowed_port)
+        }
+        _ => false,
+    }
+}
+
 fn show_and_focus_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -267,6 +353,13 @@ fn navigate_main(app: &AppHandle, route_path: &str) {
     if let (Some(window), Ok(url)) = (app.get_webview_window("main"), Url::parse(&target)) {
         let _ = window.navigate(url);
     }
+}
+
+fn signal_shutdown(state: &DesktopState) {
+    state.quitting.store(true, Ordering::SeqCst);
+    state.shutdown.store(true, Ordering::SeqCst);
+    state.shutdown_notify.notify_waiters();
+    state.backend.shutdown();
 }
 
 fn build_system_tray(app: &AppHandle) -> tauri::Result<()> {
@@ -286,10 +379,7 @@ fn build_system_tray(app: &AppHandle) -> tauri::Result<()> {
             "guard_status" => navigate_main(app, "/guard"),
             "quick_scan" => navigate_main(app, "/"),
             "quit" => {
-                let state = app.state::<DesktopState>();
-                state.quitting.store(true, Ordering::SeqCst);
-                state.shutdown.store(true, Ordering::SeqCst);
-                state.backend.shutdown();
+                signal_shutdown(&app.state::<DesktopState>());
                 app.exit(0);
             }
             _ => {}
@@ -313,15 +403,25 @@ fn build_system_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-fn build_main_window(app: &AppHandle, token: &str) -> tauri::Result<WebviewWindow> {
+fn build_main_window(app: &AppHandle, token: &str, allowed_port: u16) -> tauri::Result<WebviewWindow> {
     let token_json = serde_json::to_string(token).unwrap_or_else(|_| "\"\"".to_string());
     let init_script = format!(
         "window.__TOLLENS_TOKEN__ = {token_json}; window.__TOLLENS_DESKTOP__ = true;"
     );
 
+    let nav_guard = move |url: &Url| -> bool {
+        if is_allowed_webview_url(url, allowed_port) {
+            true
+        } else {
+            open_external_url(url);
+            false
+        }
+    };
+
     let window = if let Some(win_cfg) = app.config().app.windows.first() {
         WebviewWindowBuilder::from_config(app, win_cfg)?
             .initialization_script(&init_script)
+            .on_navigation(nav_guard)
             .build()?
     } else {
         WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default())
@@ -333,6 +433,7 @@ fn build_main_window(app: &AppHandle, token: &str) -> tauri::Result<WebviewWindo
             .shadow(true)
             .transparent(true)
             .initialization_script(&init_script)
+            .on_navigation(nav_guard)
             .build()?
     };
 
@@ -379,20 +480,23 @@ pub fn run() {
                 BackendHandle::spawn().map_err(|e| std::io::Error::other(e))?,
             );
             let shutdown = Arc::new(AtomicBool::new(false));
+            let shutdown_notify = Arc::new(Notify::new());
 
             app.manage(DesktopState {
                 backend: Arc::clone(&backend),
-                tray_close_enabled: AtomicBool::new(true),
+                tray_close_enabled: AtomicBool::new(false),
                 quitting: AtomicBool::new(false),
                 shutdown: Arc::clone(&shutdown),
+                shutdown_notify: Arc::clone(&shutdown_notify),
             });
 
             let handle = app.handle().clone();
-            let window = build_main_window(&handle, &backend.token)?;
+            let window = build_main_window(&handle, &backend.token, backend.port)?;
             build_system_tray(&handle)?;
 
             let startup_backend = Arc::clone(&backend);
             let startup_shutdown = Arc::clone(&shutdown);
+            let startup_notify = Arc::clone(&shutdown_notify);
             let startup_handle = handle.clone();
 
             tauri::async_runtime::spawn(async move {
@@ -407,10 +511,12 @@ pub fn run() {
                             base_url,
                             startup_backend.token.clone(),
                             startup_shutdown,
+                            startup_notify,
                         );
                     }
                     Err(err) => {
-                        let escaped = serde_json::to_string(&err).unwrap_or_else(|_| "\"Backend failed\"".into());
+                        let escaped = serde_json::to_string(&err)
+                            .unwrap_or_else(|_| "\"Backend failed\"".into());
                         let _ = window.eval(&format!(
                             "var el = document.getElementById('status'); if (el) el.textContent = {escaped};"
                         ));
@@ -425,10 +531,7 @@ pub fn run() {
 
     app.run(|app_handle, event| match event {
         RunEvent::ExitRequested { .. } | RunEvent::Exit => {
-            let state = app_handle.state::<DesktopState>();
-            state.quitting.store(true, Ordering::SeqCst);
-            state.shutdown.store(true, Ordering::SeqCst);
-            state.backend.shutdown();
+            signal_shutdown(&app_handle.state::<DesktopState>());
         }
         _ => {}
     });

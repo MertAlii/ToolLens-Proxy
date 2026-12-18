@@ -238,19 +238,25 @@ def _build_cli_invocation(
     *,
     extra_args: Sequence[str] = (),
     model: str | None = None,
+    is_batch: bool = False,
 ) -> tuple[list[str], bool]:
-    """Return (argv_args, use_stdin) for each supported local AI CLI."""
+    """Return (argv_args, use_stdin) for each supported local AI CLI.
+
+    When `is_batch` is True (.cmd/.bat on Windows), NEVER pass untrusted prompt text
+    in argv (BatBadBut CVE-2024-24576 mitigation) — pass strictly via stdin.
+    """
     if extra_args:
         return list(extra_args), True
     if cli_name == "agy":
-        safe_prompt = _truncate_agy_prompt(prompt)
-        return ["--disable-slash-commands", "--output-format", "text", f"-p={safe_prompt}"], False
+        if is_batch:
+            return ["--disable-slash-commands", "--output-format", "text"], True
+        return ["--disable-slash-commands", "--output-format", "text", f"-p={_truncate_agy_prompt(prompt)}"], False
     if cli_name == "claude":
         return ["-p", "--output-format", "text"], True
     if cli_name == "codex":
         return ["exec", "-"], True
     if cli_name == "gemini":
-        return ["-p", prompt], False
+        return ([], True) if is_batch else (["-p", prompt], False)
     if cli_name == "ollama":
         return ["run", model or os.environ.get("TOOLLENS_OLLAMA_MODEL", "llama3.2")], True
     return [], True
@@ -266,14 +272,17 @@ async def run_cli_provider(
     timeout: float = 90.0,
 ) -> str:
     """Invoke a local CLI provider using non-interactive flags and safe timeout handling."""
-    from toollens.ai.discovery import find_cli_binary
+    from toollens.ai.discovery import find_cli_binary, resolve_safe_cli_exec
 
     exe = executable or find_cli_binary(cli_name) or shutil.which(cli_name) or cli_name
-    args, use_stdin = _build_cli_invocation(cli_name, prompt, extra_args=extra_args, model=model)
+    cmd_prefix, is_batch = resolve_safe_cli_exec(exe)
+    args, use_stdin = _build_cli_invocation(
+        cli_name, prompt, extra_args=extra_args, model=model, is_batch=is_batch
+    )
 
     proc_env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
     proc = await asyncio.create_subprocess_exec(
-        exe, *args,
+        *cmd_prefix, *args,
         stdin=asyncio.subprocess.PIPE if use_stdin else asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
         **no_window_kwargs(), env=proc_env,
@@ -321,6 +330,8 @@ def _call_http_sync(
     resolver: ResolverFn | None = None,
     transport: httpx.BaseTransport | None = None,
 ) -> str:
+    from toollens.ai.discovery import format_openai_messages, normalize_anthropic_url, normalize_gemini_url
+
     env = os.environ
     with safe_http_client(follow_redirects=False, timeout=timeout, transport=transport) as client:
         if provider in ("openai", "custom_openai"):
@@ -328,56 +339,38 @@ def _call_http_sync(
                 base_url
                 or (env.get("TOOLLENS_CUSTOM_OPENAI_URL") or env.get("OPENAI_BASE_URL") if provider == "custom_openai" else "")
                 or "https://api.openai.com/v1/chat/completions"
-            )
-            if url.rstrip("/").endswith("/v1"):
-                url = url.rstrip("/") + "/chat/completions"
+            ).strip().rstrip("/")
+            if url.endswith("/v1"):
+                url += "/chat/completions"
             validated = validate_url(url, resolver=resolver)
             key = api_key or env.get("OPENAI_API_KEY", "")
-            hdrs = {"Content-Type": "application/json"}
-            if key:
-                hdrs["Authorization"] = f"Bearer {key}"
-            msgs = ([{"role": "system", "content": system_prompt}] if system_prompt else []) + [dict(m) for m in messages]
-            body = {"model": model or "gpt-4o-mini", "messages": msgs}
+            hdrs = {"Content-Type": "application/json", **({"Authorization": f"Bearer {key}"} if key else {})}
+            body = {"model": model or "gpt-4o-mini", "messages": format_openai_messages(messages, system_prompt)}
             resp = safe_fetch(validated, method="POST", client=client, resolver=resolver, headers=hdrs, json=body)
             resp.raise_for_status()
             return str(resp.json()["choices"][0]["message"]["content"])
 
         if provider == "anthropic":
-            url = validate_url(base_url or "https://api.anthropic.com/v1/messages", resolver=resolver)
+            url = validate_url(normalize_anthropic_url(base_url), resolver=resolver)
             key = api_key or env.get("ANTHROPIC_API_KEY", "")
             hdrs = {"Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01"}
-            norm_msgs = merge_consecutive_tool_messages(messages)
-            body: dict[str, Any] = {"model": model or "claude-3-5-sonnet-latest", "max_tokens": 2048, "messages": norm_msgs}
+            body: dict[str, Any] = {"model": model or "claude-3-5-sonnet-latest", "max_tokens": 2048, "messages": merge_consecutive_tool_messages(messages)}
             if system_prompt:
                 body["system"] = system_prompt
             resp = safe_fetch(url, method="POST", client=client, resolver=resolver, headers=hdrs, json=body)
             resp.raise_for_status()
-            parts = resp.json().get("content") or []
-            return "\n".join(str(p.get("text", "")) for p in parts if isinstance(p, dict))
+            return "\n".join(str(p.get("text", "")) for p in (resp.json().get("content") or []) if isinstance(p, dict))
 
         if provider == "gemini_api":
             gem_model = model or env.get("TOOLLENS_GEMINI_MODEL", "gemini-2.5-flash")
             key = api_key or env.get("GEMINI_API_KEY") or env.get("GOOGLE_API_KEY") or ""
-            url = validate_url(
-                base_url or f"https://generativelanguage.googleapis.com/v1beta/models/{gem_model}:generateContent",
-                resolver=resolver,
-            )
-            norm_msgs = merge_consecutive_tool_messages(messages)
+            url = validate_url(normalize_gemini_url(base_url, gem_model), resolver=resolver)
             contents = [
                 {"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"]}]}
-                for m in norm_msgs
+                for m in merge_consecutive_tool_messages(messages)
             ]
-            body = {"contents": contents}
-            if system_prompt:
-                body["systemInstruction"] = {"parts": [{"text": system_prompt}]}
-            resp = safe_fetch(
-                url,
-                method="POST",
-                client=client,
-                resolver=resolver,
-                headers={"Content-Type": "application/json", "x-goog-api-key": key},
-                json=body,
-            )
+            body = {"contents": contents, **({"systemInstruction": {"parts": [{"text": system_prompt}]}} if system_prompt else {})}
+            resp = safe_fetch(url, method="POST", client=client, resolver=resolver, headers={"Content-Type": "application/json", "x-goog-api-key": key}, json=body)
             resp.raise_for_status()
             cands = resp.json().get("candidates") or []
             parts = ((cands[0].get("content") or {}).get("parts") or []) if cands else []
@@ -419,18 +412,24 @@ async def invoke_provider(
     timeout: float = 90.0,
 ) -> str:
     """Invoke a local CLI (stdin/flag), Ollama (/api/chat), or an SSRF-safe HTTP provider."""
-    if provider == "ollama":
+    eff = (provider or "").strip()
+    if not eff or eff.lower() == "auto":
+        avail = [p.name for p in discover_providers() if p.available]
+        if not avail:
+            raise RuntimeError("No available AI provider detected.")
+        eff = avail[0]
+    if eff == "ollama":
         from toollens.ai.discovery import call_ollama
 
         return await call_ollama(
             messages, model=model, host=base_url, system_prompt=system_prompt, timeout=max(timeout, 120.0), resolver=resolver
         )
-    if provider in LOCAL_CLI_NAMES:
+    if eff in LOCAL_CLI_NAMES:
         lines = [f"[SYSTEM]\n{system_prompt}"] if system_prompt else []
         lines += [f"[{str(m.get('role', 'user')).upper()}]\n{m.get('content', '')}" for m in messages]
-        return await run_cli_provider(provider, "\n\n".join(lines), model=model, timeout=timeout)
+        return await run_cli_provider(eff, "\n\n".join(lines), model=model, timeout=timeout)
     return await call_http_provider(
-        provider, messages,
+        eff, messages,
         system_prompt=system_prompt, base_url=base_url, api_key=api_key,
         model=model, resolver=resolver, transport=transport, timeout=timeout,
     )

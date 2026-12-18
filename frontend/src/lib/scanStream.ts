@@ -1,5 +1,13 @@
 import type { ScanProgressEvent, ScanReport } from "./types";
 
+export class ScanStreamServerError extends Error {
+  readonly serverError = true;
+  constructor(message: string) {
+    super(message);
+    this.name = "ScanStreamServerError";
+  }
+}
+
 function getHeaders(): Record<string, string> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (typeof window !== "undefined" && typeof window.__TOLLENS_TOKEN__ === "string") {
@@ -67,10 +75,10 @@ export async function streamScan(
           finalReport = parsed as unknown as ScanReport;
         }
       } else if (eventName === "error") {
-        throw new Error(String(parsed.detail || parsed.error || "Scan failed"));
+        throw new ScanStreamServerError(String(parsed.detail || parsed.error || "Scan failed"));
       }
     } catch (err) {
-      if (eventName === "error" || (err instanceof Error && err.message && !err.message.includes("JSON"))) {
+      if (err instanceof ScanStreamServerError) {
         throw err;
       }
     }

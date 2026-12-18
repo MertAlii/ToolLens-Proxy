@@ -8,10 +8,12 @@ use serde::Deserialize;
 use serde_json::Value;
 use tauri::AppHandle;
 use tauri_plugin_notification::NotificationExt;
+use tokio::sync::Notify;
 
 const CODE_RUG_PULL: i64 = -32099;
 const CODE_SECURITY_BLOCK: i64 = -32098;
 const MAX_SEEN_IDS: usize = 256;
+const MAX_SSE_BUFFER_BYTES: usize = 1024 * 1024; // 1 MiB safety cap
 
 #[derive(Debug, Deserialize)]
 struct ProxyEventPayload {
@@ -27,6 +29,8 @@ struct ProxyEventPayload {
     action: String,
     #[serde(default)]
     reason: String,
+    #[serde(default)]
+    synthetic: bool,
     #[serde(default)]
     metadata: Value,
 }
@@ -62,12 +66,13 @@ impl SeenEvents {
 }
 
 /// Spawn a background Tokio task streaming `/api/guard/events/stream` and firing
-/// instant native OS notifications on -32099 Rug-Pull and -32098 Injection/DLP blocks.
+/// instant native OS notifications on real -32099 Rug-Pull and -32098 Injection/DLP blocks.
 pub fn spawn_sse_monitor(
     app: AppHandle,
     base_url: String,
     token: String,
     shutdown: Arc<AtomicBool>,
+    shutdown_notify: Arc<Notify>,
 ) {
     tauri::async_runtime::spawn(async move {
         let client = match reqwest::Client::builder()
@@ -83,25 +88,35 @@ pub fn spawn_sse_monitor(
         let mut backoff_secs = 1u64;
 
         while !shutdown.load(Ordering::Relaxed) {
-            let resp = client
-                .get(&url)
-                .header("X-ToolLens-Token", &token)
-                .header("Accept", "text/event-stream")
-                .send()
-                .await;
+            let send_fut = tokio::time::timeout(
+                Duration::from_secs(10),
+                client
+                    .get(&url)
+                    .header("X-ToolLens-Token", &token)
+                    .header("Accept", "text/event-stream")
+                    .send(),
+            );
 
-            match resp {
-                Ok(response) if response.status().is_success() => {
+            let resp_opt = tokio::select! {
+                _ = shutdown_notify.notified() => break,
+                res = send_fut => res.ok().and_then(|r| r.ok()),
+            };
+
+            if let Some(response) = resp_opt {
+                if response.status().is_success() {
                     backoff_secs = 1;
-                    consume_sse_stream(&app, response, &shutdown, &mut seen).await;
+                    consume_sse_stream(&app, response, &shutdown, &shutdown_notify, &mut seen)
+                        .await;
                 }
-                _ => {}
             }
 
             if shutdown.load(Ordering::Relaxed) {
                 break;
             }
-            tokio::time::sleep(Duration::from_secs(backoff_secs)).await;
+            tokio::select! {
+                _ = shutdown_notify.notified() => break,
+                _ = tokio::time::sleep(Duration::from_secs(backoff_secs)) => {}
+            }
             backoff_secs = (backoff_secs * 2).min(8);
         }
     });
@@ -111,48 +126,82 @@ async fn consume_sse_stream(
     app: &AppHandle,
     response: reqwest::Response,
     shutdown: &Arc<AtomicBool>,
+    shutdown_notify: &Arc<Notify>,
     seen: &mut SeenEvents,
 ) {
     let mut stream = response.bytes_stream();
-    let mut buffer = String::new();
+    let mut raw_buf: Vec<u8> = Vec::with_capacity(4096);
+
+    while !shutdown.load(Ordering::Relaxed) {
+        let next_chunk = tokio::select! {
+            _ = shutdown_notify.notified() => break,
+            chunk = tokio::time::timeout(Duration::from_secs(60), stream.next()) => {
+                match chunk {
+                    Ok(Some(Ok(bytes))) => bytes,
+                    Ok(Some(Err(_))) | Ok(None) => break,
+                    Err(_) => continue, // idle heartbeat timeout; keep listening while alive
+                }
+            }
+        };
+
+        if raw_buf.len().saturating_add(next_chunk.len()) > MAX_SSE_BUFFER_BYTES {
+            // Drop oversized malformed buffer cleanly without unbounded RAM growth
+            raw_buf.clear();
+            continue;
+        }
+        raw_buf.extend_from_slice(&next_chunk);
+
+        while let Some((event_end, sep_len)) = find_sse_event_boundary(&raw_buf) {
+            // Decode complete SSE event block as UTF-8 so multi-byte chars (e.g. Turkish) never split
+            let event_bytes: Vec<u8> = raw_buf.drain(..event_end).collect();
+            raw_buf.drain(..sep_len);
+            let block = String::from_utf8_lossy(&event_bytes);
+            process_sse_block(app, &block, seen);
+        }
+    }
+}
+
+fn find_sse_event_boundary(buf: &[u8]) -> Option<(usize, usize)> {
+    let mut i = 0;
+    while i + 1 < buf.len() {
+        if buf[i] == b'\n' && buf[i + 1] == b'\n' {
+            return Some((i, 2));
+        }
+        if i + 3 < buf.len()
+            && buf[i] == b'\r'
+            && buf[i + 1] == b'\n'
+            && buf[i + 2] == b'\r'
+            && buf[i + 3] == b'\n'
+        {
+            return Some((i, 4));
+        }
+        i += 1;
+    }
+    None
+}
+
+fn process_sse_block(app: &AppHandle, block: &str, seen: &mut SeenEvents) {
     let mut current_event = String::new();
     let mut data_lines: Vec<String> = Vec::new();
 
-    while !shutdown.load(Ordering::Relaxed) {
-        let Some(chunk_res) = stream.next().await else {
-            break;
-        };
-        let Ok(chunk) = chunk_res else {
-            break;
-        };
-
-        buffer.push_str(&String::from_utf8_lossy(&chunk));
-
-        while let Some(newline_idx) = buffer.find('\n') {
-            let line = buffer[..newline_idx].trim_end_matches('\r').to_string();
-            buffer.drain(..=newline_idx);
-
-            if line.is_empty() {
-                if !data_lines.is_empty() {
-                    let payload = data_lines.join("\n");
-                    if current_event.is_empty() || current_event == "proxy_event" {
-                        handle_proxy_event(app, &payload, seen);
-                    }
-                    data_lines.clear();
-                }
-                current_event.clear();
-                continue;
-            }
-
-            if line.starts_with(':') {
-                continue;
-            }
-            if let Some(ev_name) = line.strip_prefix("event:") {
-                current_event = ev_name.trim().to_string();
-            } else if let Some(data_part) = line.strip_prefix("data:") {
-                data_lines.push(data_part.trim_start().to_string());
-            }
+    for raw_line in block.split('\n') {
+        let line = raw_line.trim_end_matches('\r');
+        if line.is_empty() || line.starts_with(':') {
+            continue;
         }
+        if let Some(ev_name) = line.strip_prefix("event:") {
+            current_event = ev_name.trim().to_string();
+        } else if let Some(data_part) = line.strip_prefix("data:") {
+            data_lines.push(data_part.trim_start().to_string());
+        }
+    }
+
+    if data_lines.is_empty() {
+        return;
+    }
+    if current_event.is_empty() || current_event == "proxy_event" {
+        let payload = data_lines.join("\n");
+        handle_proxy_event(app, &payload, seen);
     }
 }
 
@@ -160,6 +209,19 @@ fn handle_proxy_event(app: &AppHandle, raw_json: &str, seen: &mut SeenEvents) {
     let Ok(ev) = serde_json::from_str::<ProxyEventPayload>(raw_json) else {
         return;
     };
+
+    // Never fire native OS notifications for synthetic live-test simulations
+    let is_synthetic = ev.synthetic
+        || ev.server_name.eq_ignore_ascii_case("live-test-server")
+        || ev
+            .metadata
+            .get("synthetic")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+    if is_synthetic {
+        return;
+    }
+
     if !seen.insert_if_new(&ev.event_id) {
         return;
     }

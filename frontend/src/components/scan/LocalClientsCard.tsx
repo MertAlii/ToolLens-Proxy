@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CheckCircle2, Radar, Shield, ShieldCheck, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Radar, Shield, ShieldCheck, X } from "lucide-react";
 import { api } from "../../lib/api";
 import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
@@ -30,6 +30,19 @@ const APP_LABEL: Record<string, string> = {
   vscode: "VS Code",
 };
 
+function quoteIfSpaces(token: string): string {
+  if (!token) return "";
+  if (/\s/.test(token) && !/^".*"$/.test(token) && !/^'.*'$/.test(token)) {
+    return `"${token}"`;
+  }
+  return token;
+}
+
+function buildCommandString(command?: string | null, args?: string[]): string {
+  if (!command) return "";
+  return [quoteIfSpaces(command), ...(args ?? []).map(quoteIfSpaces)].filter(Boolean).join(" ").trim();
+}
+
 export function LocalClientsCard({
   clients,
   highlighted = false,
@@ -44,13 +57,13 @@ export function LocalClientsCard({
   const navigate = useNavigate();
   const [wrappingId, setWrappingId] = useState<string | null>(null);
   const [wrappingAll, setWrappingAll] = useState(false);
-  const [wrapNotice, setWrapNotice] = useState<string | null>(null);
+  const [wrapNotice, setWrapNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const tr = resolvedLang === "tr";
 
   const rows = useMemo<DiscoveredMcpRow[]>(() => {
     if (guardServers.length > 0) {
       return guardServers.map((s, idx) => {
-        const cmd = s.command ? [s.command, ...(s.args ?? [])].join(" ").trim() : "";
+        const cmd = buildCommandString(s.command, s.args);
         const target = cmd || s.url || s.config_path || "";
         return {
           key: `${s.client_id}:${s.plugin_name || ""}:${s.server_name}:${idx}`,
@@ -72,7 +85,7 @@ export function LocalClientsCard({
       const clientLabel = c.label || c.name;
       for (const s of c.servers ?? []) {
         const sName = s.server_name || s.name || clientLabel;
-        const cmd = s.command ? [s.command, ...(s.args ?? [])].join(" ").trim() : "";
+        const cmd = buildCommandString(s.command, s.args);
         const target = cmd || s.url || c.config_path || c.path || "";
         if (!target) continue;
         out.push({
@@ -95,14 +108,30 @@ export function LocalClientsCard({
 
   const handleWrap = async (clientId: string) => {
     setWrappingId(clientId);
+    setWrapNotice(null);
     try {
-      await api.guardClientWrap(clientId);
+      const res = await api.guardClientWrap(clientId);
       await refreshGuard();
-      setWrapNotice(
-        tr
-          ? `${APP_LABEL[clientId] || clientId} ToolLens proxy ile korumaya alındı (yedek oluşturuldu). Canlı korumanın başlaması için ilgili AI uygulamasını yeniden başlatın.`
-          : `${APP_LABEL[clientId] || clientId} wrapped with ToolLens proxy (backup created). Restart that AI client so live protection takes effect.`,
-      );
+      if (res.changed || res.applied) {
+        setWrapNotice({
+          ok: true,
+          text: tr
+            ? `${APP_LABEL[clientId] || clientId} ToolLens proxy ile korumaya alındı (yedek oluşturuldu). Canlı korumanın başlaması için ilgili AI uygulamasını yeniden başlatın.`
+            : `${APP_LABEL[clientId] || clientId} wrapped with ToolLens proxy (backup created). Restart that AI client so live protection takes effect.`,
+        });
+      } else {
+        setWrapNotice({
+          ok: false,
+          text: tr
+            ? `${APP_LABEL[clientId] || clientId} yapılandırmasında değiştirilecek sarılabilir sunucu bulunamadı. Eklenti MCP'leri için "Hepsini Koru" seçeneğini kullanın.`
+            : `No wrappable servers changed in ${APP_LABEL[clientId] || clientId}. Use "Protect All" for plugin MCP configs.`,
+        });
+      }
+    } catch (err) {
+      setWrapNotice({
+        ok: false,
+        text: err instanceof Error ? err.message : String(err),
+      });
     } finally {
       setWrappingId(null);
     }
@@ -110,20 +139,28 @@ export function LocalClientsCard({
 
   const handleWrapAll = async () => {
     setWrappingAll(true);
+    setWrapNotice(null);
     try {
       const res = await api.wrapAllClients(settings.proxy_policy);
       await refreshGuard();
       const cCount = res.wrapped_clients.length;
       const sCount = res.wrapped_servers.length;
-      setWrapNotice(
-        sCount > 0
-          ? tr
-            ? `${cCount} istemci / ${sCount} MCP sunucusu ToolLens proxy ile korumaya alındı (yedek oluşturuldu). Canlı korumanın başlaması için ilgili AI uygulamalarını yeniden başlatın.`
-            : `${cCount} clients / ${sCount} MCP servers wrapped with ToolLens proxy (backup created). Restart affected AI clients for live guard to take effect.`
-          : tr
-            ? "Korunabilir tüm yerel MCP sunucuları zaten ToolLens proxy ile sarılı."
-            : "All wrappable local MCP servers are already protected.",
-      );
+      setWrapNotice({
+        ok: true,
+        text:
+          sCount > 0
+            ? tr
+              ? `${cCount} istemci / ${sCount} MCP sunucusu ToolLens proxy ile korumaya alındı (yedek oluşturuldu). Canlı korumanın başlaması için ilgili AI uygulamalarını yeniden başlatın.`
+              : `${cCount} clients / ${sCount} MCP servers wrapped with ToolLens proxy (backup created). Restart affected AI clients for live guard to take effect.`
+            : tr
+              ? "Korunabilir tüm yerel MCP sunucuları zaten ToolLens proxy ile sarılı."
+              : "All wrappable local MCP servers are already protected.",
+      });
+    } catch (err) {
+      setWrapNotice({
+        ok: false,
+        text: err instanceof Error ? err.message : String(err),
+      });
     } finally {
       setWrappingAll(false);
     }
@@ -165,12 +202,15 @@ export function LocalClientsCard({
       {wrapNotice && (
         <div
           className="px-3 py-2 rounded-xl flex items-start justify-between gap-2 text-[12px]"
-          style={{ background: "var(--safe-bg)", color: "var(--safe)" }}
+          style={{
+            background: wrapNotice.ok ? "var(--safe-bg)" : "var(--critical-bg)",
+            color: wrapNotice.ok ? "var(--safe)" : "var(--critical)",
+          }}
           data-testid="wrap-success-banner"
         >
           <div className="flex items-start gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{wrapNotice}</span>
+            {wrapNotice.ok ? <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" /> : <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />}
+            <span>{wrapNotice.text}</span>
           </div>
           <button type="button" onClick={() => setWrapNotice(null)} className="btn-ghost !h-5 !w-5 !p-0 shrink-0" aria-label={t("common.close")}>
             <X className="w-3 h-3" />

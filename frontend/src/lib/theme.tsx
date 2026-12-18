@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import { resolveLang, translate, type I18nKey } from "./i18n";
-import { winSetTheme } from "./windowBridge";
+import { winSetBackgroundTray, winSetTheme } from "./windowBridge";
 import type {
   AiContextPayload,
   DockerStatus,
@@ -51,6 +51,8 @@ interface AppContextValue {
   openAiWithContext: (ctx: AiContextPayload, prompt?: string) => void;
   aiInitialPrompt: string;
   clearAiInitialPrompt: () => void;
+  updateAvailable: boolean;
+  latestVersion: string | null;
 }
 
 const DEFAULT_SETTINGS: SystemSettings = {
@@ -116,6 +118,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [aiOpen, setAiOpen] = useState(false);
   const [aiContext, setAiContext] = useState<AiContextPayload | null>(null);
   const [aiInitialPrompt, setAiInitialPrompt] = useState("");
+  const [updateAvailable, setUpdateAvailable] = useState(false);
+  const [latestVersion, setLatestVersion] = useState<string | null>(null);
   const [docker, setDocker] = useState<DockerStatus | null>(null);
   const [dockerChecking, setDockerChecking] = useState(false);
   const [uiScale, setUiScaleState] = useState<UiScale>(readInitialUiScale);
@@ -200,6 +204,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const merged: SystemSettings = { ...DEFAULT_SETTINGS, ...remote };
       setSettings(merged);
       setShowSplash(!merged.onboarding_completed || !merged.terms_accepted);
+      void winSetBackgroundTray(Boolean(merged.tray_background));
+      if (merged.auto_update_check) {
+        api.checkUpdate().then((upd) => {
+          if (!active) return;
+          if (upd.update_available && upd.latest_version) {
+            setUpdateAvailable(true);
+            setLatestVersion(upd.latest_version);
+          }
+        }).catch(() => {});
+      }
       try {
         localStorage.setItem("toollens.onboarding_completed", merged.onboarding_completed ? "true" : "false");
         localStorage.setItem("toollens.terms_accepted", merged.terms_accepted ? "true" : "false");
@@ -220,6 +234,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     if (typeof patch.terms_accepted === "boolean") {
       try { localStorage.setItem("toollens.terms_accepted", patch.terms_accepted ? "true" : "false"); } catch { /* ignore */ }
+    }
+    if (typeof patch.tray_background === "boolean") {
+      void winSetBackgroundTray(patch.tray_background);
     }
     try {
       const saved = await api.updateSettings(patch);
@@ -251,6 +268,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       docker, dockerChecking, refreshDocker,
       showSplash, setShowSplash, settingsOpen, setSettingsOpen, settingsTab, openSettings,
       aiOpen, setAiOpen, aiContext, openAiWithContext, aiInitialPrompt, clearAiInitialPrompt,
+      updateAvailable, latestVersion,
     }),
     [
       settings, settingsLoaded, resolvedTheme, resolvedLang,
@@ -260,6 +278,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       docker, dockerChecking, refreshDocker,
       showSplash, settingsOpen, settingsTab, openSettings,
       aiOpen, aiContext, openAiWithContext, aiInitialPrompt, clearAiInitialPrompt,
+      updateAvailable, latestVersion,
     ],
   );
 

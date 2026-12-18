@@ -110,7 +110,7 @@ Artboard SplashLens (320×320)
 
 ### Kopyalanabilir prompt
 ```text
-Design a Rive artboard named "SplashLens" (320×320, rendered at 160px and 20px) for ToolLens, a desktop MCP security scanner whose identity is a "precision optical security instrument" in Apple macOS craft.
+Design a Rive artboard named "SplashLens" (320×320, rendered at 160px and 20px) for ToolLens, a desktop MCP security scanner whose identity is a "precision optical security instrument" in clean minimalist craft.
 
 SUBJECT: The front view of a precision camera lens with a mechanical iris aperture.
 - Housing: a thin machined ring (Ø288, 3px stroke in {border}) with a subtle inner radial gradient from {surface} to {bg}. Around it, a focus scale of 60 hairline ticks (1×8px; every 5th tick 1×14px) in {muted} at 70% opacity, plus a small {accent} index triangle at 12 o'clock.

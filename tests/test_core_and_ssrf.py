@@ -79,7 +79,7 @@ def _make_finding(
 
 
 def test_version_and_models_construction() -> None:
-    assert __version__ == "2.2.0"
+    assert __version__ == "3.0.0"
     assert Verdict.INSUFFICIENT_EVIDENCE == "insufficient_evidence"
 
     tool = ToolContract(
@@ -606,3 +606,125 @@ def test_i18n_locale_detection_and_lang_override(monkeypatch: pytest.MonkeyPatch
     finding = _make_finding()
     assert localize_finding(finding, lang="en") == ("Test finding", "Desc EN", "Fix EN")
     assert localize_finding(finding, lang="tr") == ("Test bulgusu", "Açıklama TR", "Düzeltme TR")
+
+
+async def test_wave1b_updater_c3_official_pin_and_sha256_verification(tmp_path: Path) -> None:
+    import hashlib
+    from toollens.core.updater import (
+        MIN_INSTALLER_BYTES,
+        OFFICIAL_RELEASE_PREFIX,
+        _download_installer_sync,
+        apply_windows_update,
+    )
+
+    payload = b"MZ" + (b"X" * MIN_INSTALLER_BYTES)
+    good_sha = hashlib.sha256(payload).hexdigest()
+    asset_url = f"{OFFICIAL_RELEASE_PREFIX}v3.0.0/ToolLens-Setup.exe"
+    sums_url = f"{OFFICIAL_RELEASE_PREFIX}v3.0.0/SHA256SUMS.txt"
+
+    # Rejects arbitrary/third-party GitHub repos (C3)
+    with pytest.raises(SSRFError):
+        await apply_windows_update(
+            "https://github.com/attacker/evil/releases/download/v1/ToolLens-Setup.exe",
+            expected_sha256=good_sha,
+            resolver=_public_resolver,
+        )
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("SHA256SUMS.txt"):
+            return httpx.Response(200, text=f"{good_sha}  ToolLens-Setup.exe\n")
+        return httpx.Response(200, content=payload)
+
+    transport = httpx.MockTransport(_handler)
+    no_sums_transport = httpx.MockTransport(
+        lambda req: httpx.Response(404) if req.url.path.endswith("SHA256SUMS.txt") else httpx.Response(200, content=payload)
+    )
+    # Fail closed when checksum is missing (no expected_sha256 and SHA256SUMS.txt unavailable)
+    with pytest.raises(ValueError, match="SHA256SUMS"):
+        _download_installer_sync(asset_url, _public_resolver, no_sums_transport, 10.0)
+
+    # Fail closed on SHA-256 mismatch
+    with pytest.raises(ValueError, match="mismatch"):
+        _download_installer_sync(asset_url, _public_resolver, transport, 10.0, expected_sha256="0" * 64)
+
+    # Succeeds when verified against SHA256SUMS.txt
+    dest = _download_installer_sync(asset_url, _public_resolver, transport, 10.0, sha256_url=sums_url)
+    assert dest.is_file()
+    assert hashlib.sha256(dest.read_bytes()).hexdigest() == good_sha
+
+
+def test_wave1b_ssrf_h5_peer_ip_verification_and_rebinding_block() -> None:
+    from toollens.core.ssrf import _verify_response_peer_ip, validate_url_with_ips
+
+    url, ips = validate_url_with_ips("https://api.example.org/v1", resolver=_public_resolver)
+    assert url == "https://api.example.org/v1"
+    assert ips == ("93.184.216.34",)
+
+    class _FakeStream:
+        def __init__(self, peer_ip: str) -> None:
+            self._ip = peer_ip
+
+        def get_extra_info(self, key: str):
+            return (self._ip, 443) if key == "server_addr" else None
+
+    # Public peer matching validated IP passes
+    ok_resp = httpx.Response(200, extensions={"network_stream": _FakeStream("93.184.216.34")})
+    _verify_response_peer_ip(ok_resp, ips)
+
+    # Rebound to loopback/private IP is blocked
+    bad_priv = httpx.Response(200, extensions={"network_stream": _FakeStream("127.0.0.1")})
+    with pytest.raises(SSRFError, match="non-public"):
+        _verify_response_peer_ip(bad_priv, ips)
+
+    # Rebound to a different unvalidated IP is blocked
+    bad_other = httpx.Response(200, extensions={"network_stream": _FakeStream("1.1.1.1")})
+    with pytest.raises(SSRFError, match="does not match validated DNS"):
+        _verify_response_peer_ip(bad_other, ips)
+
+
+def test_wave1b_store_m3_chronological_delta_and_l1_upsert_project(tmp_path: Path) -> None:
+    from datetime import datetime, timedelta, timezone
+
+    base = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+    with ToolLensStore(tmp_path / "m3.db") as store:
+        r1 = ScanReport(scan_id="s1", target="./app", timestamp=base, verdict=Verdict.SAFE, risk_score=0.0, files_scanned=1)
+        r2 = ScanReport(scan_id="s2", target="./app", timestamp=base + timedelta(minutes=5), verdict=Verdict.CAUTION, risk_score=30.0, files_scanned=1)
+        r3 = ScanReport(scan_id="s3", target="./app", timestamp=base + timedelta(minutes=10), verdict=Verdict.HIGH_RISK, risk_score=70.0, files_scanned=1)
+        for r in (r1, r2, r3):
+            store.save_scan(r)
+
+        # Delta for r2 MUST compare against r1 (older), NEVER against r3 (newer)
+        delta = store.get_scan_delta("./app", current_report=r2)
+        assert delta is not None
+        assert delta.previous_scan_id == "s1"
+        assert delta.current_scan_id == "s2"
+
+        # L1: upsert_project with same (target, kind) and different project_id must not raise IntegrityError
+        p1 = store.upsert_project(project_id="id-a", target="./app", kind="directory", name="First")
+        p2 = store.upsert_project(project_id="id-b", target="./app", kind="directory", name="Updated")
+        assert p2["id"] == p1["id"]
+        assert p2["name"] == "Updated"
+
+
+def test_wave1b_custom_yaml_rules_loading(tmp_path: Path) -> None:
+    from toollens.core.rules import load_custom_rules
+
+    rule_file = tmp_path / "org_rules.yaml"
+    rule_file.write_text(
+        """rules:
+  - rule_id: ORG-001-SECRET-MARKER
+    owasp_mcp: MCP01
+    title: Internal Secret Marker
+    description: Custom org secret marker detected.
+    remediation: Remove internal marker.
+    severity: HIGH
+    pattern: "ACME_INTERNAL_TOKEN_[0-9]{4}"
+""",
+        encoding="utf-8",
+    )
+    loaded_single = load_custom_rules(rule_file)
+    loaded_dir = load_custom_rules(tmp_path)
+    assert len(loaded_single) == 1
+    assert len(loaded_dir) == 1
+    hits = scan_text_with_rules("key = ACME_INTERNAL_TOKEN_9876", location="app.py", rules=loaded_single)
+    assert [h.rule_id for h in hits] == ["ORG-001-SECRET-MARKER"]

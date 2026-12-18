@@ -7,9 +7,7 @@ import difflib
 import json
 import os
 import re
-import shutil
-import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -29,13 +27,16 @@ from toollens.proxy._config_io import (
     find_latest_backup,
     get_client_config_targets,
     get_plugin_mcp_targets,
+    is_already_wrapped as _is_already_wrapped,
     load_structured_config,
+    resolve_toollens_command as _resolve_toollens_command,
+    unwrap_command as _unwrap_command,
 )
 
 __all__ = [
     "ClientConfigTarget", "ClientDiscoveryResult", "PluginMcpEntry", "SUPPORTED_CLIENTS",
     "WrapOperationResult", "discover_all_client_mcps", "get_client_config_targets",
-    "get_plugin_mcp_targets", "unwrap_client_config", "wrap_client_config",
+    "get_plugin_mcp_targets", "unwrap_all_clients", "unwrap_client_config", "wrap_client_config",
 ]
 
 _SECRET_KEY_RE = re.compile(
@@ -232,22 +233,25 @@ def discover_all_client_mcps(
         except Exception:
             continue
 
-        merged_servers: dict[str, dict[str, Any]] = {}
-        for _scope, srv_map in _iter_server_maps(target, data, workspace=workspace):
+        seen_names: set[str] = set()
+        for scope, srv_map in _iter_server_maps(target, data, workspace=workspace):
             for srv_name, cfg in srv_map.items():
-                if isinstance(cfg, dict):
-                    merged_servers[str(srv_name)] = cfg
-
-        for srv_name, cfg in merged_servers.items():
-            srv_cfg, srv_findings = _audit_server_entry(
-                client_name=target.client_name,
-                server_name=srv_name,
-                cfg=cfg,
-                source_path=target.path,
-                home_dir=home_dir,
-            )
-            result.configs.append(srv_cfg)
-            result.findings.extend(srv_findings)
+                if not isinstance(cfg, dict):
+                    continue
+                display_name = str(srv_name)
+                if display_name in seen_names and scope.startswith("project:"):
+                    proj_tag = Path(scope[8:]).name or scope[8:]
+                    display_name = f"{srv_name}@{proj_tag}"
+                seen_names.add(display_name)
+                srv_cfg, srv_findings = _audit_server_entry(
+                    client_name=target.client_name,
+                    server_name=display_name,
+                    cfg=cfg,
+                    source_path=target.path,
+                    home_dir=home_dir,
+                )
+                result.configs.append(srv_cfg)
+                result.findings.extend(srv_findings)
 
     # Discover installed Antigravity & Claude plugin MCP configs as well.
     for plugin_name, p_target in get_plugin_mcp_targets(home_dir=home_dir):
@@ -294,37 +298,6 @@ def discover_all_client_mcps(
     return result
 
 
-def _resolve_toollens_command() -> str:
-    """Resolve the real `toollens` executable path so GUI MCP clients can spawn it reliably."""
-    found = shutil.which("toollens")
-    if found:
-        return found
-    exe_name = "toollens.exe" if sys.platform == "win32" else "toollens"
-    sibling = Path(sys.executable).resolve().with_name(exe_name)
-    if sibling.is_file():
-        return str(sibling)
-    local_app = os.environ.get("LOCALAPPDATA", "").strip()
-    if local_app:
-        installed = Path(local_app) / "Programs" / "ToolLens" / "bin" / "toollens.exe"
-        if installed.is_file():
-            return str(installed)
-    return "toollens"
-
-
-def _is_already_wrapped(cmd: str, args: Sequence[str]) -> bool:
-    base = Path(cmd.replace("\\", "/")).name.lower()
-    if base in ("toollens", "toollens.exe") and args and args[0] == "proxy":
-        return True
-    return "python" in base and len(args) >= 3 and args[0] == "-m" and args[1] == "toollens.cli" and args[2] == "proxy"
-
-
-def _unwrap_command(cmd: str, args: Sequence[str]) -> tuple[str, list[str]] | None:
-    if not _is_already_wrapped(cmd, args) or "--" not in args:
-        return None
-    orig = list(args)[list(args).index("--") + 1 :]
-    return (orig[0], orig[1:]) if orig else None
-
-
 def wrap_client_config(
     target: ClientConfigTarget,
     *,
@@ -342,7 +315,7 @@ def wrap_client_config(
     updated = copy.deepcopy(data)
     wrapped_names: list[str] = []
 
-    for _scope, srv_map in _iter_server_maps(target, updated, workspace=workspace):
+    for scope, srv_map in _iter_server_maps(target, updated, workspace=workspace):
         for srv_name, cfg in srv_map.items():
             if not isinstance(cfg, dict):
                 continue
@@ -350,8 +323,12 @@ def wrap_client_config(
             args = [str(a) for a in (cfg.get("args") or [])]
             if not cmd or _is_already_wrapped(cmd, args):
                 continue
+            namespaced = f"{target.client_name}:{srv_name}"
+            if scope.startswith("project:"):
+                proj_tag = Path(scope[8:]).name or scope[8:]
+                namespaced = f"{target.client_name}:{proj_tag}:{srv_name}"
             cfg["command"] = resolved_bin
-            cfg["args"] = ["proxy", "--server-name", str(srv_name), "--policy", policy, "--", cmd, *args]
+            cfg["args"] = ["proxy", "--server-name", namespaced, "--policy", policy, "--", cmd, *args]
             wrapped_names.append(str(srv_name))
 
     if not wrapped_names:
@@ -382,28 +359,33 @@ def wrap_client_config(
 
 
 def unwrap_client_config(
-    target: ClientConfigTarget, *, apply: bool = True, workspace: Path | None = None,
+    target: ClientConfigTarget,
+    *,
+    apply: bool = True,
+    workspace: Path | None = None,
+    restore_backup: bool = False,
 ) -> WrapOperationResult:
-    """1-click restore from latest timestamped backup, or structurally unwrap commands."""
+    """Surgically unwrap ToolLens proxy wrappers in-place (preserving edits), or restore raw .bak."""
     if not target.path.is_file():
         return WrapOperationResult(target.client_name, target.path, False, False, "")
 
     raw_before = read_text_utf8_sig(target.path)
-    latest_bak = find_latest_backup(target.path)
-    if latest_bak is not None:
-        bak_bytes = latest_bak.read_bytes()
-        diff = "".join(difflib.unified_diff(
-            raw_before.splitlines(keepends=True),
-            bak_bytes.decode("utf-8-sig", errors="replace").splitlines(keepends=True),
-            fromfile=f"a/{target.path.name}", tofile=f"b/{target.path.name} (backup)",
-        ))
-        if apply:
-            atomic_write_bytes(target.path, bak_bytes)
-            latest_bak.unlink(missing_ok=True)
-        return WrapOperationResult(
-            client_name=target.client_name, path=target.path, changed=True,
-            applied=apply, diff=diff, backup_path=latest_bak, restored_from_backup=True,
-        )
+    if restore_backup:
+        latest_bak = find_latest_backup(target.path)
+        if latest_bak is not None:
+            bak_bytes = latest_bak.read_bytes()
+            diff = "".join(difflib.unified_diff(
+                raw_before.splitlines(keepends=True),
+                bak_bytes.decode("utf-8-sig", errors="replace").splitlines(keepends=True),
+                fromfile=f"a/{target.path.name}", tofile=f"b/{target.path.name} (backup)",
+            ))
+            if apply:
+                atomic_write_bytes(target.path, bak_bytes)
+                latest_bak.unlink(missing_ok=True)
+            return WrapOperationResult(
+                client_name=target.client_name, path=target.path, changed=True,
+                applied=apply, diff=diff, backup_path=latest_bak, restored_from_backup=True,
+            )
 
     _, data = load_structured_config(target)
     updated = copy.deepcopy(data)
@@ -431,3 +413,30 @@ def unwrap_client_config(
         client_name=target.client_name, path=target.path, changed=True,
         applied=apply, diff=diff, wrapped_servers=restored_names,
     )
+
+
+def unwrap_all_clients(
+    *,
+    home_dir: Path | None = None,
+    appdata_dir: Path | None = None,
+    workspace: Path | None = None,
+    platform: str | None = None,
+    overrides: Mapping[str, Path] | None = None,
+    apply: bool = True,
+    restore_backup: bool = False,
+    include_plugins: bool = True,
+) -> list[WrapOperationResult]:
+    """Unwrap all discovered client configs and (optionally) wrapped plugin MCP configs."""
+    targets = list(
+        get_client_config_targets(
+            home_dir=home_dir, appdata_dir=appdata_dir,
+            workspace=workspace, platform=platform, overrides=overrides,
+        )
+    )
+    if include_plugins:
+        targets.extend(t for _, t in get_plugin_mcp_targets(home_dir=home_dir))
+    return [
+        unwrap_client_config(t, apply=apply, workspace=workspace, restore_backup=restore_backup)
+        for t in targets
+        if t.path.is_file()
+    ]

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, Lock, ShieldCheck, X } from "lucide-react";
 import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
@@ -35,7 +35,7 @@ export function GuardPanels({
   trifecta: Finding[];
   shadowing: Finding[];
   onDiff: (clientId: string) => Promise<string>;
-  onWrap: (clientId: string) => Promise<void>;
+  onWrap: (clientId: string) => Promise<{ applied?: boolean; changed?: boolean } | void>;
   onWrapAll?: () => Promise<WrapAllResult>;
   onRestore: (clientId: string) => Promise<void>;
   onRevokePin: (serverName: string) => Promise<void>;
@@ -44,8 +44,22 @@ export function GuardPanels({
   const { guardServers } = useDataCache();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [diffModal, setDiffModal] = useState<{ title: string; diff: string } | null>(null);
-  const [wrapNotice, setWrapNotice] = useState<string | null>(null);
+  const [wrapNotice, setWrapNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const tr = resolvedLang === "tr";
+
+  useEffect(() => {
+    if (!diffModal) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        setDiffModal(null);
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [diffModal]);
 
   const pluginServers = guardServers.filter((s) => Boolean(s.plugin_name));
 
@@ -91,15 +105,19 @@ export function GuardPanels({
                   setBusyId("__all__");
                   try {
                     const res = await onWrapAll();
-                    setWrapNotice(
-                      res.wrapped_servers.length > 0
-                        ? tr
-                          ? `${res.wrapped_clients.length} istemci / ${res.wrapped_servers.length} sunucu korumaya alındı (yedek oluşturuldu). AI uygulamasını yeniden başlatın.`
-                          : `${res.wrapped_clients.length} clients / ${res.wrapped_servers.length} servers wrapped (backup created). Restart affected AI clients.`
-                        : tr
-                          ? "Korunabilir tüm MCP sunucuları zaten korumalı."
-                          : "All wrappable MCP servers are already protected.",
-                    );
+                    setWrapNotice({
+                      ok: true,
+                      text:
+                        res.wrapped_servers.length > 0
+                          ? tr
+                            ? `${res.wrapped_clients.length} istemci / ${res.wrapped_servers.length} sunucu korumaya alındı (yedek oluşturuldu). AI uygulamasını yeniden başlatın.`
+                            : `${res.wrapped_clients.length} clients / ${res.wrapped_servers.length} servers wrapped (backup created). Restart affected AI clients.`
+                          : tr
+                            ? "Korunabilir tüm MCP sunucuları zaten korumalı."
+                            : "All wrappable MCP servers are already protected.",
+                    });
+                  } catch (err) {
+                    setWrapNotice({ ok: false, text: err instanceof Error ? err.message : String(err) });
                   } finally {
                     setBusyId(null);
                   }
@@ -116,12 +134,15 @@ export function GuardPanels({
           {wrapNotice && (
             <div
               className="px-3.5 py-2.5 rounded-xl flex items-center justify-between gap-2 text-[12.5px]"
-              style={{ background: "var(--safe-bg)", color: "var(--safe)" }}
+              style={{
+                background: wrapNotice.ok ? "var(--safe-bg)" : "var(--critical-bg)",
+                color: wrapNotice.ok ? "var(--safe)" : "var(--critical)",
+              }}
               data-testid="guard-wrap-notice"
             >
               <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>{wrapNotice}</span>
+                {wrapNotice.ok ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
+                <span>{wrapNotice.text}</span>
               </div>
               <button type="button" onClick={() => setWrapNotice(null)} className="btn-ghost !h-5 !w-5 !p-0">
                 <X className="w-3 h-3" />
@@ -169,12 +190,30 @@ export function GuardPanels({
                     type="button"
                     disabled={busy || !detected}
                     onClick={async () => {
-                      await runClientAction(id, onWrap);
-                      setWrapNotice(
-                        tr
-                          ? `${c.label || c.name} ToolLens proxy ile korumaya alındı (yedek oluşturuldu). AI uygulamasını yeniden başlatın.`
-                          : `${c.label || c.name} wrapped with ToolLens proxy (backup created). Restart AI client.`,
-                      );
+                      setBusyId(id);
+                      setWrapNotice(null);
+                      try {
+                        const res = await onWrap(id);
+                        if (!res || res.changed || res.applied) {
+                          setWrapNotice({
+                            ok: true,
+                            text: tr
+                              ? `${c.label || c.name} ToolLens proxy ile korumaya alındı (yedek oluşturuldu). AI uygulamasını yeniden başlatın.`
+                              : `${c.label || c.name} wrapped with ToolLens proxy (backup created). Restart AI client.`,
+                          });
+                        } else {
+                          setWrapNotice({
+                            ok: false,
+                            text: tr
+                              ? `${c.label || c.name} yapılandırmasında sarılacak yeni sunucu bulunamadı.`
+                              : `No new wrappable servers changed in ${c.label || c.name}.`,
+                          });
+                        }
+                      } catch (err) {
+                        setWrapNotice({ ok: false, text: err instanceof Error ? err.message : String(err) });
+                      } finally {
+                        setBusyId(null);
+                      }
                     }}
                     className="btn-primary !h-7 !px-2.5"
                     style={{ fontSize: "var(--text-meta)" }}
@@ -278,6 +317,9 @@ export function GuardPanels({
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
           style={{ background: "var(--backdrop)" }}
           onClick={(e) => { if (e.target === e.currentTarget) setDiffModal(null); }}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${diffModal.title} Diff`}
         >
           <div className="tl-modal modal-enter w-full max-w-[680px] max-h-[82vh] flex flex-col overflow-hidden">
             <div className="px-5 py-3 flex items-center justify-between" style={{ borderBottom: "1px solid var(--border)" }}>

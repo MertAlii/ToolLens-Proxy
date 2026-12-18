@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
+import re
 import shutil
 import time
 from collections.abc import Mapping, Sequence
@@ -38,7 +40,86 @@ _API_LABELS = {
     "gemini_api": "Google Gemini API",
     "custom_openai": "Custom OpenAI-compatible",
 }
-_WIN_EXTS = (".cmd", ".exe", ".bat", "")
+_WIN_EXTS = (".exe", ".cmd", ".bat", "")
+_NPM_SHIM_JS_RE = re.compile(r'"%(?:dp0|~dp0)%\\([^"\r\n]+\.(?:c?m?js))"', re.IGNORECASE)
+
+
+def resolve_safe_cli_exec(exe: str) -> tuple[list[str], bool]:
+    """Resolve a CLI executable safely, avoiding Windows .cmd/.bat BatBadBut (CVE-2024-24576).
+
+    Returns (cmd_prefix, is_batch_script). If `exe` is an npm `.cmd` shim whose
+    backing JS entrypoint and `node` binary exist, invokes `[node, script.js]` directly
+    without cmd.exe. Otherwise flags `is_batch_script=True` so callers pass prompts
+    strictly via stdin (never argv).
+    """
+    low = exe.strip().lower()
+    if not low.endswith((".cmd", ".bat")):
+        return [exe], False
+    p = Path(exe)
+    if p.is_file():
+        # Prefer sibling .exe if present alongside .cmd shim
+        sib_exe = p.with_suffix(".exe")
+        if sib_exe.is_file():
+            return [str(sib_exe)], False
+        try:
+            content = p.read_text(encoding="utf-8", errors="replace")
+            m = _NPM_SHIM_JS_RE.search(content)
+            if m:
+                rel_js = m.group(1).replace("\\", os.sep)
+                js_path = (p.parent / rel_js).resolve()
+                node_bin = shutil.which("node") or shutil.which("node.exe")
+                if js_path.is_file() and node_bin:
+                    return [node_bin, str(js_path)], False
+        except OSError:
+            pass
+    return [exe], True
+
+
+def format_openai_messages(messages: Sequence[Mapping[str, Any]], system_prompt: str) -> list[dict[str, Any]]:
+    """Format messages for OpenAI/Custom OpenAI ensuring valid tool_calls + tool_call_id pairing."""
+    out: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}] if system_prompt else []
+    idx = 0
+    for raw in messages:
+        role = str(raw.get("role") or "user")
+        if role == "tool":
+            idx += 1
+            cid = str(raw.get("tool_call_id") or f"call_{idx}")
+            tname = str(raw.get("name") or raw.get("tool_name") or "tool")
+            targs = raw.get("arguments")
+            arg_str = json.dumps(targs) if isinstance(targs, dict) else "{}"
+            call_obj = {"id": cid, "type": "function", "function": {"name": tname, "arguments": arg_str}}
+            if out and out[-1].get("role") == "assistant":
+                tcs = list(out[-1].get("tool_calls") or [])
+                if not any(tc.get("id") == cid for tc in tcs):
+                    tcs.append(call_obj)
+                    out[-1]["tool_calls"] = tcs
+            else:
+                out.append({"role": "assistant", "content": "", "tool_calls": [call_obj]})
+            out.append({"role": "tool", "tool_call_id": cid, "content": str(raw.get("content") or "")})
+        else:
+            entry: dict[str, Any] = {"role": role, "content": str(raw.get("content") or "")}
+            if role == "assistant" and isinstance(raw.get("tool_calls"), list):
+                entry["tool_calls"] = list(raw["tool_calls"])
+            out.append(entry)
+    return out
+
+
+def normalize_anthropic_url(base_url: str | None) -> str:
+    raw = (base_url or "https://api.anthropic.com/v1/messages").strip().rstrip("/")
+    if raw.endswith("/messages"):
+        return raw
+    return f"{raw}/messages" if raw.endswith("/v1") else f"{raw}/v1/messages"
+
+
+def normalize_gemini_url(base_url: str | None, model: str) -> str:
+    raw = (base_url or f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent").strip().rstrip("/")
+    if ":generateContent" in raw:
+        return raw
+    if raw.endswith(("/v1beta", "/v1")):
+        return f"{raw}/models/{model}:generateContent"
+    if raw.endswith("/models"):
+        return f"{raw}/{model}:generateContent"
+    return f"{raw}/v1beta/models/{model}:generateContent"
 
 
 def _setting(settings: Any, name: str) -> str:

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { api } from "../../lib/api";
 import { useApp } from "../../lib/theme";
@@ -12,6 +12,27 @@ export function ReportView({ report }: { report: ScanReport }) {
   const [exporting, setExporting] = useState<string | null>(null);
   const [exportNote, setExportNote] = useState<{ ok: boolean; text: string } | null>(null);
   const tr = resolvedLang === "tr";
+
+  const mergedFindings = useMemo<Finding[]>(() => {
+    const base = report.findings ?? [];
+    const skillItems: Finding[] = (report.skill_findings ?? []).map((sf) => ({
+      rule_id: sf.rule_id,
+      owasp_mcp: sf.owasp_mcp,
+      title: sf.title,
+      title_tr: sf.title_tr,
+      description: sf.description,
+      description_tr: sf.description_tr,
+      remediation: sf.remediation,
+      remediation_tr: sf.remediation_tr,
+      severity: sf.severity,
+      evidence_tier: sf.evidence_tier,
+      location: sf.skill_path || sf.location,
+      line: sf.line,
+      evidence: sf.evidence,
+      metadata: sf.metadata,
+    }));
+    return [...base, ...skillItems];
+  }, [report.findings, report.skill_findings]);
 
   const handleExport = async (format: "sarif" | "json" | "html") => {
     setExporting(format);
@@ -45,9 +66,9 @@ export function ReportView({ report }: { report: ScanReport }) {
     }
   };
 
-  const critCount = report.findings.filter((f) => f.severity === "critical").length;
-  const highCount = report.findings.filter((f) => f.severity === "high").length;
-  const medCount = report.findings.filter((f) => f.severity === "medium").length;
+  const critCount = mergedFindings.filter((f) => f.severity === "critical").length;
+  const highCount = mergedFindings.filter((f) => f.severity === "high").length;
+  const medCount = mergedFindings.filter((f) => f.severity === "medium").length;
   const summary =
     report.verdict === "insufficient_evidence"
       ? t("report.insufficientHint")
@@ -60,8 +81,14 @@ export function ReportView({ report }: { report: ScanReport }) {
       {
         page: "scan-report",
         title: report.target,
-        summary: `Verdict=${report.verdict}, Score=${report.score}, Findings=${report.findings.length}`,
-        data: { target: report.target, verdict: report.verdict, score: report.score, findings: report.findings.slice(0, 10) },
+        target: report.target,
+        summary: `Verdict=${report.verdict}, Score=${report.score}, Findings=${mergedFindings.length}`,
+        data: {
+          target: report.target,
+          verdict: report.verdict,
+          score: report.score,
+          findings: mergedFindings.slice(0, 10),
+        },
       },
       tr
         ? `Bu tarama raporundaki (${report.target}) en kritik riskleri ve öncelikli çözüm adımlarını özetle.`
@@ -71,8 +98,16 @@ export function ReportView({ report }: { report: ScanReport }) {
 
   const askAiAboutFinding = (f: Finding) => {
     openAiWithContext(
-      { page: "finding", title: `${f.rule_id} (${f.severity})`, summary: f.title, data: f },
-      tr ? `${f.rule_id} (${f.title}) bulgusunu açıkla ve güvenli kod düzeltmesi öner.` : `Explain finding ${f.rule_id} (${f.title}) and suggest a secure fix.`,
+      {
+        page: "finding",
+        title: `${f.rule_id} (${f.severity})`,
+        target: report.target,
+        summary: f.title,
+        data: f,
+      },
+      tr
+        ? `${f.rule_id} (${f.title}) bulgusunu açıkla ve güvenli kod düzeltmesi öner.`
+        : `Explain finding ${f.rule_id} (${f.title}) and suggest a secure fix.`,
     );
   };
 
@@ -119,7 +154,7 @@ export function ReportView({ report }: { report: ScanReport }) {
         </div>
       )}
 
-      <FindingsTable findings={report.findings} tools={report.tools ?? []} onAskAi={askAiAboutFinding} />
+      <FindingsTable findings={mergedFindings} tools={report.tools ?? []} onAskAi={askAiAboutFinding} />
     </div>
   );
 }

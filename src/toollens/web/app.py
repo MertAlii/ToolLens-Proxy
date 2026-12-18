@@ -64,38 +64,70 @@ def _is_allowed_origin(origin: str) -> bool:
     return host in _LOCAL_ORIGINS
 
 
+def _resolve_allowed_hosts() -> list[str]:
+    hosts = list(_ALLOWED_HOSTS)
+    extra = os.environ.get("TOOLLENS_ALLOWED_HOSTS", "").strip()
+    if extra:
+        for item in extra.split(","):
+            h = item.strip()
+            if h and h not in hosts:
+                hosts.append(h)
+    return hosts
+
+
+def _poll_step_sync(store: ToolLensStore, last_rowid: int) -> tuple[int, list[tuple[int, Any]]]:
+    """Run one SQLite poll tick on a persistent worker-thread store connection."""
+    current_max = store.get_max_proxy_event_rowid()
+    if current_max < last_rowid:
+        last_rowid = 0
+    rows = store.list_proxy_events_after_rowid(last_rowid, limit=100)
+    if not rows and current_max > 0:
+        rows = store.list_recent_proxy_events_with_rowid(limit=50)
+    return last_rowid, rows
+
+
 async def _poll_proxy_events_loop(app: FastAPI, *, interval: float = 0.5) -> None:
     """Tail SQLite proxy_events written by external `toollens proxy` processes into SSE broker."""
-    last_rowid = 0
     web_state: WebAppState = app.state.web
-    try:
-        with ToolLensStore() as store:
-            last_rowid = store.get_max_proxy_event_rowid()
-            for _rid, ev in store.list_recent_proxy_events_with_rowid(limit=200):
-                web_state.mark_published(ev.event_id)
-    except Exception:
-        last_rowid = 0
+    store: ToolLensStore | None = None
+    last_rowid = 0
 
-    while True:
-        await asyncio.sleep(interval)
+    def _init_store() -> tuple[ToolLensStore, int, list[str]]:
+        s = ToolLensStore()
+        max_rid = s.get_max_proxy_event_rowid()
+        ids = [ev.event_id for _rid, ev in s.list_recent_proxy_events_with_rowid(limit=200)]
+        return s, max_rid, ids
+
+    try:
         try:
-            with ToolLensStore() as store:
-                current_max = store.get_max_proxy_event_rowid()
-                if current_max < last_rowid:
-                    last_rowid = 0
-                rows = store.list_proxy_events_after_rowid(last_rowid, limit=100)
-                if not rows and current_max > 0:
-                    rows = store.list_recent_proxy_events_with_rowid(limit=50)
-            for rowid, ev in rows:
-                if rowid > last_rowid:
-                    last_rowid = rowid
-                if not web_state.was_published(ev.event_id):
-                    web_state.mark_published(ev.event_id)
-                    web_state.broker.publish(ev)
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:
-            _log.debug("proxy event poll skipped: %s", exc)
+            store, last_rowid, initial_ids = await asyncio.to_thread(_init_store)
+            for eid in initial_ids:
+                web_state.mark_published(eid)
+        except Exception:
+            store, last_rowid = None, 0
+
+        while True:
+            await asyncio.sleep(interval)
+            try:
+                if store is None:
+                    store, last_rowid, initial_ids = await asyncio.to_thread(_init_store)
+                    for eid in initial_ids:
+                        web_state.mark_published(eid)
+                    continue
+                last_rowid, rows = await asyncio.to_thread(_poll_step_sync, store, last_rowid)
+                for rowid, ev in rows:
+                    if rowid > last_rowid:
+                        last_rowid = rowid
+                    if not web_state.was_published(ev.event_id):
+                        web_state.mark_published(ev.event_id)
+                        web_state.broker.publish(ev)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                _log.debug("proxy event poll skipped: %s", exc)
+    finally:
+        if store is not None:
+            await asyncio.to_thread(store.close)
 
 
 async def _watch_skills_loop(*, interval: float = 5.0) -> None:
@@ -117,7 +149,12 @@ def create_app(
     static_dir: Path | None = None,
 ) -> FastAPI:
     """Create the local-only ToolLens FastAPI app with security middleware and SPA serving."""
-    resolved_token = ipc_token if ipc_token is not None else (os.environ.get("TOLLENS_IPC_TOKEN", "").strip() or None)
+    env_token = (
+        os.environ.get("TOOLLENS_IPC_TOKEN", "").strip()
+        or os.environ.get("TOLLENS_IPC_TOKEN", "").strip()
+        or None
+    )
+    resolved_token = ipc_token if ipc_token is not None else env_token
     resolved_static = static_dir or (Path(__file__).with_name("static"))
 
     @contextlib.asynccontextmanager
@@ -135,7 +172,7 @@ def create_app(
     app.state.web = WebAppState(ipc_token=resolved_token)
     attach_log_buffer()
 
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=_ALLOWED_HOSTS)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=_resolve_allowed_hosts())
     app.add_middleware(
         CORSMiddleware,
         allow_origin_regex=r"^(https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?|tauri://localhost|https?://tauri\.localhost)$",
@@ -149,6 +186,10 @@ def create_app(
         origin = request.headers.get("origin")
         if origin and not _is_allowed_origin(origin):
             return JSONResponse({"detail": "Origin not allowed"}, status_code=403)
+
+        # Allow CORS preflight OPTIONS requests through before checking IPC token.
+        if request.method == "OPTIONS":
+            return await call_next(request)  # type: ignore[operator]
 
         token = app.state.web.ipc_token
         if token and request.url.path.startswith("/api/"):

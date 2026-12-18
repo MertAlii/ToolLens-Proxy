@@ -5,9 +5,10 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import sys
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -163,31 +164,48 @@ def _toml_scalar(val: Any) -> str:
         return str(val)
     if isinstance(val, str):
         return json.dumps(val, ensure_ascii=False)
+    if isinstance(val, Mapping):
+        inner = ", ".join(f"{_toml_key(str(k))} = {_toml_scalar(v)}" for k, v in val.items())
+        return "{ " + inner + " }"
     if isinstance(val, list):
         return "[" + ", ".join(_toml_scalar(item) for item in val) + "]"
     return json.dumps(str(val), ensure_ascii=False)
 
 
+def _is_array_of_tables(val: Any) -> bool:
+    return isinstance(val, list) and len(val) > 0 and all(isinstance(item, Mapping) for item in val)
+
+
 def dump_toml(data: Mapping[str, Any]) -> str:
-    """Serialize nested mappings/scalars into TOML compatible with tomllib."""
+    """Serialize nested mappings, arrays-of-tables, and scalars into valid TOML."""
     lines: list[str] = []
 
-    def _emit_table(tbl: Mapping[str, Any], prefix: tuple[str, ...]) -> None:
+    def _emit_table(tbl: Mapping[str, Any], prefix: tuple[str, ...], *, is_array_item: bool = False) -> None:
         scalars: list[tuple[str, Any]] = []
         subtables: list[tuple[str, Mapping[str, Any]]] = []
+        array_tables: list[tuple[str, list[Mapping[str, Any]]]] = []
         for k, v in tbl.items():
             if isinstance(v, Mapping):
                 subtables.append((str(k), v))
+            elif _is_array_of_tables(v):
+                array_tables.append((str(k), list(v)))
             else:
                 scalars.append((str(k), v))
-        if prefix and (scalars or not subtables):
-            lines.append(f"[{'.'.join(_toml_key(p) for p in prefix)}]")
+        if prefix:
+            header = ".".join(_toml_key(p) for p in prefix)
+            if is_array_item:
+                lines.append(f"[[{header}]]")
+            elif scalars or (not subtables and not array_tables):
+                lines.append(f"[{header}]")
         for k, v in scalars:
             lines.append(f"{_toml_key(k)} = {_toml_scalar(v)}")
-        if prefix and scalars:
+        if prefix and (scalars or is_array_item):
             lines.append("")
         for k, sub in subtables:
             _emit_table(sub, (*prefix, k))
+        for k, items in array_tables:
+            for item in items:
+                _emit_table(item, (*prefix, k), is_array_item=True)
 
     _emit_table(data, ())
     return "\n".join(lines).rstrip() + "\n"
@@ -204,3 +222,36 @@ def load_structured_config(target: ClientConfigTarget) -> tuple[str, dict[str, A
     if not isinstance(data, dict):
         raise ValueError(f"Expected JSON object in {target.path}")
     return raw, data
+
+
+def resolve_toollens_command() -> str:
+    """Resolve the real `toollens` executable path so GUI MCP clients can spawn it reliably."""
+    found = shutil.which("toollens")
+    if found:
+        return found
+    exe_name = "toollens.exe" if sys.platform == "win32" else "toollens"
+    sibling = Path(sys.executable).resolve().with_name(exe_name)
+    if sibling.is_file():
+        return str(sibling)
+    local_app = os.environ.get("LOCALAPPDATA", "").strip()
+    if local_app:
+        installed = Path(local_app) / "Programs" / "ToolLens" / "bin" / "toollens.exe"
+        if installed.is_file():
+            return str(installed)
+    return "toollens"
+
+
+def is_already_wrapped(cmd: str, args: Sequence[str]) -> bool:
+    """Return True if a command/args pair is already wrapped by `toollens proxy`."""
+    base = Path(cmd.replace("\\", "/")).name.lower()
+    if base in ("toollens", "toollens.exe") and args and args[0] == "proxy":
+        return True
+    return "python" in base and len(args) >= 3 and args[0] == "-m" and args[1] == "toollens.cli" and args[2] == "proxy"
+
+
+def unwrap_command(cmd: str, args: Sequence[str]) -> tuple[str, list[str]] | None:
+    """Extract the original (command, args) from a `toollens proxy ... -- <cmd> <args>` wrapper."""
+    if not is_already_wrapped(cmd, args) or "--" not in args:
+        return None
+    orig = list(args)[list(args).index("--") + 1 :]
+    return (orig[0], orig[1:]) if orig else None

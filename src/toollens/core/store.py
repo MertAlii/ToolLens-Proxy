@@ -191,26 +191,23 @@ class ToolLensStore:
             ).fetchall()
         return [ScanReport.model_validate_json(r["report_json"]) for r in rows]
 
-    def get_scan_delta(
-        self,
-        target: str,
-        current_report: ScanReport | None = None,
-    ) -> ScanDelta | None:
-        """Compute finding and score delta against the prior scan for a target."""
-        history = self.list_scans(target=target, limit=2 if current_report is None else 5)
+    def get_scan_delta(self, target: str, current_report: ScanReport | None = None) -> ScanDelta | None:
+        """Compute finding and score delta against the immediately preceding scan for a target."""
         if current_report is None:
+            history = self.list_scans(target=target, limit=2)
             if len(history) < 2:
                 return None
-            current = history[0]
-            previous = history[1]
+            current, previous = history[0], history[1]
         else:
             current = current_report
-            previous = next(
-                (item for item in history if item.scan_id != current.scan_id),
-                None,
-            )
-            if previous is None:
+            row = self._conn.execute(
+                "SELECT report_json FROM scans WHERE target = ? AND scan_id != ? AND timestamp < ? "
+                "ORDER BY timestamp DESC, rowid DESC LIMIT 1",
+                (target, current.scan_id, current.timestamp.isoformat()),
+            ).fetchone()
+            if row is None:
                 return None
+            previous = ScanReport.model_validate_json(row["report_json"])
 
         prev_map = {finding_dedup_key(f): f for f in previous.findings}
         curr_map = {finding_dedup_key(f): f for f in current.findings}
@@ -330,11 +327,13 @@ class ToolLensStore:
         existing = (
             self._conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
             if project_id
-            else self._conn.execute(
+            else None
+        )
+        if existing is None:
+            existing = self._conn.execute(
                 "SELECT * FROM projects WHERE target = ? AND kind = ?",
                 (target, kind),
             ).fetchone()
-        )
         if existing is not None:
             pid = str(existing["id"])
             next_name = name.strip() or str(existing["name"])

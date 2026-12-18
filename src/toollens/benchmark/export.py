@@ -116,7 +116,7 @@ def export_sarif(report: ScanReport, *, lang: str | None = None) -> dict[str, An
                     "driver": {
                         "name": "ToolLens",
                         "version": __version__,
-                        "informationUri": "https://github.com/toollens/toollens",
+                        "informationUri": "https://github.com/MertAlii/ToolLens-Proxy",
                         "rules": list(rules_by_id.values()),
                     }
                 },

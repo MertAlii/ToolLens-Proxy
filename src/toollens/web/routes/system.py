@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 
 from toollens import __version__
 from toollens.analyzers.honeypot import check_docker_status
+from toollens.analyzers.protocol import detect_target
 from toollens.core.config import get_db_path, get_pins_path, get_toollens_dir
 from toollens.core.i18n import resolve_lang
 from toollens.core.rules import get_default_rules
@@ -43,7 +44,11 @@ _log = logging.getLogger("toollens.web.terminal")
 TERMINAL_ALLOWED_SUBCOMMANDS = frozenset(
     {"doctor", "scan", "skills", "pins", "bench", "wrap", "ai", "watch", "--version", "--help"}
 )
-_TERMINAL_FORBIDDEN_FLAGS = frozenset({"--apply", "--out", "-o"})
+_TERMINAL_FORBIDDEN_FLAGS = frozenset({"--apply", "--out", "--output", "--force", "--rules", "-o", "-f"})
+_TERMINAL_FORBIDDEN_PINS_ACTIONS = frozenset({"clear", "remove", "delete", "reset"})
+_OFFICIAL_RELEASE_PREFIX = "https://github.com/MertAlii/ToolLens-Proxy/releases/download/"
+_EXPORT_ALLOWED_EXTS = frozenset({".json", ".sarif", ".html", ".md", ".csv", ".tex", ".txt"})
+_EXPORT_MAX_BYTES = 10 * 1024 * 1024  # 10 MiB
 TERMINAL_TIMEOUT_SECONDS = 45.0
 
 
@@ -223,12 +228,32 @@ def parse_terminal_command(raw: str) -> list[str]:
         tokens = tokens[1:]
     if not tokens:
         raise HTTPException(status_code=400, detail="Empty command")
-    if tokens[0] not in TERMINAL_ALLOWED_SUBCOMMANDS:
+    sub = tokens[0]
+    if sub not in TERMINAL_ALLOWED_SUBCOMMANDS:
         allowed = ", ".join(sorted(TERMINAL_ALLOWED_SUBCOMMANDS))
-        raise HTTPException(status_code=400, detail=f"Subcommand not allowed: {tokens[0]!r}. Allowed: {allowed}")
-    bad = [t for t in tokens[1:] if t.split("=", 1)[0] in _TERMINAL_FORBIDDEN_FLAGS]
-    if bad:
-        raise HTTPException(status_code=400, detail=f"Flag not allowed in web terminal: {bad[0]}")
+        raise HTTPException(status_code=400, detail=f"Subcommand not allowed: {sub!r}. Allowed: {allowed}")
+    for tok in tokens[1:]:
+        flag = tok.split("=", 1)[0]
+        if flag in _TERMINAL_FORBIDDEN_FLAGS or (
+            tok.startswith("-") and not tok.startswith("--") and tok[:2] in ("-o", "-f")
+        ):
+            raise HTTPException(status_code=400, detail=f"Flag not allowed in web terminal: {tok}")
+    if sub == "pins":
+        for tok in tokens[1:]:
+            if tok.lower() in _TERMINAL_FORBIDDEN_PINS_ACTIONS:
+                raise HTTPException(status_code=400, detail=f"Mutating pins action not allowed in web terminal: {tok}")
+    if sub == "scan":
+        positionals = [tok for tok in tokens[1:] if not tok.startswith("-")]
+        for target_arg in positionals:
+            try:
+                spec = detect_target(target_arg)
+            except Exception:
+                continue
+            if spec.target_type == "stdio_cmd":
+                raise HTTPException(
+                    status_code=400,
+                    detail="Executable stdio commands are not allowed in web terminal scan.",
+                )
     return tokens
 
 
@@ -298,9 +323,15 @@ async def system_check_update() -> dict[str, Any]:
 
 @router.post("/update/apply")
 async def system_apply_update(req: UpdateApplyRequest | None = None) -> dict[str, Any]:
-    """Download and silently apply a verified GitHub Windows installer update."""
+    """Download and silently apply a verified official GitHub Windows installer update."""
     download_url = (req.download_url or "").strip() if req else ""
-    if not download_url:
+    if download_url:
+        if not download_url.startswith(_OFFICIAL_RELEASE_PREFIX):
+            raise HTTPException(
+                status_code=400,
+                detail="Only official MertAlii/ToolLens-Proxy GitHub release URLs are permitted.",
+            )
+    else:
         status = await check_for_update()
         if not status.update_available or not status.download_url:
             raise HTTPException(
@@ -321,13 +352,23 @@ async def system_apply_update(req: UpdateApplyRequest | None = None) -> dict[str
 @router.post("/export")
 async def export_to_downloads(req: ExportFileRequest) -> dict[str, Any]:
     """Save exported report content into ~/Downloads/ToolLens/<safe-filename>."""
+    encoded = req.content.encode("utf-8")
+    if len(encoded) > _EXPORT_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="Export content exceeds 10 MiB limit.")
     safe_name = _sanitize_export_filename(req.filename)
+    ext = Path(safe_name).suffix.lower()
+    if ext not in _EXPORT_ALLOWED_EXTS:
+        allowed = ", ".join(sorted(_EXPORT_ALLOWED_EXTS))
+        raise HTTPException(
+            status_code=400,
+            detail=f"Export file extension {ext or '<none>'!r} not allowed. Allowed: {allowed}",
+        )
     export_dir = Path.home() / "Downloads" / "ToolLens"
     export_dir.mkdir(parents=True, exist_ok=True)
     dest = export_dir / safe_name
     tmp = dest.with_name(f"{dest.name}.{os.getpid()}.{uuid4().hex}.tmp")
     try:
-        tmp.write_text(req.content, encoding="utf-8")
+        tmp.write_bytes(encoded)
         os.replace(tmp, dest)
     finally:
         if tmp.exists():

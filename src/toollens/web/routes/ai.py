@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import AsyncIterator
 from dataclasses import asdict
 from typing import Any
@@ -239,10 +240,15 @@ async def test_ai_provider(req: AiTestRequest) -> dict[str, Any]:
 @router.post("/chat")
 async def ai_chat(req: AiChatRequest, request: Request) -> Any:
     """Run AI Security Assistant turn with SSE streaming or JSON response."""
+    request.app.state.web.prune_stale_approvals(ttl_seconds=600.0)
     settings = load_web_settings()
-    eff_lang = resolve_lang(lang_override=req.lang, config_lang=settings.lang)
+    try:
+        eff_lang = resolve_lang(lang_override=req.lang, config_lang=settings.lang)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     eff_policy = req.policy or settings.ai_policy
-    eff_provider = req.provider or settings.ai_provider or None
+    raw_prov = (req.provider or settings.ai_provider or "").strip()
+    eff_provider = None if (not raw_prov or raw_prov.lower() == "auto") else raw_prov
     assistant = AiAssistant(provider=eff_provider, policy=eff_policy, lang=eff_lang, settings=settings)
 
     raw_prompt = req.prompt.strip()
@@ -261,6 +267,8 @@ async def ai_chat(req: AiChatRequest, request: Request) -> Any:
             request.app.state.web.pending_approvals[res.pending_approval.approval_id] = (
                 assistant,
                 res.pending_approval,
+                session_id,
+                time.monotonic(),
             )
         return _serialize_turn(res, session_id=session_id)
 
@@ -291,6 +299,8 @@ async def ai_chat(req: AiChatRequest, request: Request) -> Any:
             request.app.state.web.pending_approvals[res.pending_approval.approval_id] = (
                 assistant,
                 res.pending_approval,
+                session_id,
+                time.monotonic(),
             )
             yield _format_sse(
                 "approval_required",
@@ -312,13 +322,22 @@ async def ai_chat(req: AiChatRequest, request: Request) -> Any:
 @router.post("/confirm")
 async def confirm_ai_tool(req: AiConfirmRequest, request: Request) -> dict[str, Any]:
     """Approve or deny a paused mutating tool call in balanced policy mode."""
+    request.app.state.web.prune_stale_approvals(ttl_seconds=600.0)
     approvals = request.app.state.web.pending_approvals
     entry = approvals.pop(req.approval_id, None)
     if entry is None:
         raise HTTPException(status_code=404, detail=f"Unknown or expired approval_id: {req.approval_id}")
 
-    assistant, pending = entry
+    assistant, pending = entry[0], entry[1]
+    session_id: str | None = entry[2] if len(entry) >= 3 else None
     res = await assistant.resolve_approval(pending, approved=req.approved)
+    if session_id:
+        _persist_assistant_turn(session_id, res)
     if res.pending_approval is not None:
-        approvals[res.pending_approval.approval_id] = (assistant, res.pending_approval)
-    return _serialize_turn(res)
+        approvals[res.pending_approval.approval_id] = (
+            assistant,
+            res.pending_approval,
+            session_id,
+            time.monotonic(),
+        )
+    return _serialize_turn(res, session_id=session_id)

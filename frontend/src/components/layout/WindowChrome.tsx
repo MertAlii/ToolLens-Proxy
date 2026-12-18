@@ -34,7 +34,7 @@ export function WindowChrome({
   onOpenMobileNav?: () => void;
   minimal?: boolean;
 }) {
-  const { aiOpen, setAiOpen, openSettings, t } = useApp();
+  const { aiOpen, setAiOpen, openSettings, updateAvailable, t } = useApp();
   const location = useLocation();
   const desktop = isDesktopApp();
   const [maximized, setMaximized] = useState(false);
@@ -129,7 +129,7 @@ export function WindowChrome({
                 color: "var(--muted)",
               }}
             >
-              v2.2
+              v3.0
             </span>
             {!minimal && (
               <span className="hidden sm:inline" style={{ color: "var(--muted)", fontSize: "var(--text-meta)" }}>
@@ -164,11 +164,18 @@ export function WindowChrome({
 
               <button
                 type="button"
-                onClick={() => openSettings()}
-                className="btn-ghost !h-7 !w-7 !p-0"
+                onClick={() => openSettings(updateAvailable ? "updates" : undefined)}
+                className="btn-ghost !h-7 !w-7 !p-0 relative"
                 aria-label={t("topbar.settings")}
               >
                 <Settings className="w-3.5 h-3.5" />
+                {updateAvailable && (
+                  <span
+                    className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full"
+                    style={{ background: "var(--accent)" }}
+                    aria-label="Update available"
+                  />
+                )}
               </button>
             </>
           )}

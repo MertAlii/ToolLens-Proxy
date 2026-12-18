@@ -15,7 +15,7 @@ import {
 
 export function OnboardingScreen() {
   const { settings, updateSettings, setShowSplash, resolvedReducedMotion, t } = useApp();
-  const { refreshAiProviders, refreshGuard, refreshProjects } = useDataCache();
+  const { aiProviders, refreshAiProviders, refreshGuard, refreshProjects } = useDataCache();
   const [step, setStep] = useState(0);
   const [saving, setSaving] = useState(false);
 
@@ -47,6 +47,10 @@ export function OnboardingScreen() {
     if (!draft.termsAccepted || saving) return;
     setSaving(true);
     try {
+      const resolvedProvider =
+        draft.aiProvider && draft.aiProvider !== "auto"
+          ? draft.aiProvider
+          : (aiProviders.find((p) => p.available)?.name ?? "");
       await updateSettings({
         terms_accepted: true,
         onboarding_completed: true,
@@ -58,7 +62,7 @@ export function OnboardingScreen() {
         playwright_enabled: draft.playwrightEnabled,
         auto_update_check: draft.autoUpdateCheck,
         auto_scan_skills: draft.autoScanSkills,
-        ai_provider: draft.aiProvider,
+        ai_provider: resolvedProvider,
         ai_policy: draft.aiPolicy,
       });
       try {

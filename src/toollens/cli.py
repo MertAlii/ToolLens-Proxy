@@ -17,6 +17,7 @@ from rich.console import Console
 from rich.table import Table
 
 from toollens import __version__
+from toollens.analyzers.llm_judge import LLMJudgeConfig
 from toollens.analyzers.orchestrator import scan_target
 from toollens.analyzers.skills_plugins import scan_skills_and_plugins
 from toollens.benchmark.export import export_html, export_json, export_sarif_json
@@ -32,6 +33,9 @@ from toollens.cli_extras import (
 )
 from toollens.core.config import load_config
 from toollens.core.i18n import localize_finding, resolve_lang, t, verdict_label
+from toollens.core.models import Finding, Verdict
+from toollens.core.rules import load_custom_rules, scan_text_with_rules
+from toollens.core.scoring import compute_risk_score, deduplicate_findings
 from toollens.proxy.client_config import (
     SUPPORTED_CLIENTS,
     discover_all_client_mcps,
@@ -44,6 +48,14 @@ from toollens.proxy.http_proxy import create_http_proxy_app
 from toollens.proxy.live_test import run_live_proxy_attack_test
 from toollens.proxy.pins import PinStore
 from toollens.proxy.stdio import run_stdio_proxy
+
+_VERDICT_RANK = {
+    Verdict.SAFE: 0,
+    Verdict.CAUTION: 1,
+    Verdict.HIGH_RISK: 2,
+    Verdict.CRITICAL_RISK: 3,
+}
+_FAIL_ON_MAP = {"safe": 0, "caution": 1, "high": 2, "high_risk": 2, "critical": 3, "critical_risk": 3}
 
 app = typer.Typer(
     name="toollens",
@@ -108,6 +120,37 @@ def root_callback(
         raise typer.Exit()
 
 
+def _apply_custom_rules(report: Any, target: str, rules_path: Path) -> None:
+    """Apply user-supplied YAML rules to local target files and inspected tool contracts."""
+    custom = load_custom_rules(rules_path)
+    if not custom:
+        return
+    extra: list[Finding] = []
+    t_path = Path(target).expanduser()
+    if t_path.is_file():
+        files = [t_path]
+    elif t_path.is_dir():
+        files = [p for p in t_path.rglob("*") if p.is_file() and p.stat().st_size <= 2 * 1024 * 1024][:500]
+    else:
+        files = []
+    for fpath in files:
+        try:
+            text = fpath.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        extra.extend(scan_text_with_rules(text, location=str(fpath), rules=custom))
+    for tool in getattr(report, "tools", ()):
+        if getattr(tool, "description", ""):
+            extra.extend(scan_text_with_rules(tool.description, location=f"tool:{tool.name}", tool_name=tool.name, rules=custom))
+    if extra:
+        report.findings = [f for f in deduplicate_findings([*report.findings, *extra]) if isinstance(f, Finding)]
+        score, verdict = compute_risk_score(
+            [*report.findings, *report.skill_findings],
+            files_scanned=report.files_scanned, tools_inspected=report.tools_inspected,
+        )
+        report.score, report.verdict = score, verdict
+
+
 @app.command()
 def scan(
     ctx: typer.Context,
@@ -115,17 +158,28 @@ def scan(
     sarif: Annotated[bool, typer.Option("--sarif", help="Export SARIF 2.1.0 report.")] = False,
     html_out: Annotated[bool, typer.Option("--html", help="Export standalone HTML report.")] = False,
     json_flag: Annotated[bool, typer.Option("--json", help="Export JSON report.")] = False,
+    fmt: Annotated[Optional[str], typer.Option("--format", help="Output format: table|json|sarif|html.")] = None,
     out: Annotated[Optional[Path], typer.Option("--out", "-o", help="Write report to file.")] = None,
     lang: Annotated[Optional[str], typer.Option("--lang", help="Language override (tr|en).")] = None,
     no_persist: Annotated[bool, typer.Option("--no-persist", help="Do not save scan to SQLite store.")] = False,
     no_skills: Annotated[bool, typer.Option("--no-skills", help="Skip skill/plugin scanning.")] = False,
     no_sca: Annotated[bool, typer.Option("--no-sca", help="Skip SCA manifest scanning.")] = False,
-    honeypot: Annotated[bool, typer.Option("--honeypot", help="Run hardened Docker honeypot probe when supported.")] = False,
-    research: Annotated[bool, typer.Option("--research", help="Safely fetch and summarize target README/docs.")] = False,
-    browser: Annotated[bool, typer.Option("--browser", help="Use guarded Playwright rendering for --research.")] = False,
+    honeypot: Annotated[bool, typer.Option("--honeypot", help="Run hardened Docker honeypot probe.")] = False,
+    research: Annotated[bool, typer.Option("--research", help="Safely fetch target README/docs.")] = False,
+    browser: Annotated[bool, typer.Option("--browser", help="Use Playwright rendering for --research.")] = False,
     header: Annotated[Optional[list[str]], typer.Option("--header", "-H", help="HTTP header KEY=VALUE.")] = None,
+    fail_on: Annotated[Optional[str], typer.Option("--fail-on", help="Exit 1 if verdict >= safe|caution|high|critical.")] = None,
+    rules: Annotated[Optional[Path], typer.Option("--rules", help="Custom YAML rules file or directory.")] = None,
+    llm_judge: Annotated[bool, typer.Option("--llm-judge", help="Enable opt-in LLM semantic security judge.")] = False,
 ) -> None:
     """Scan an MCP server, repository, local directory, or endpoint."""
+    threshold = None
+    if fail_on is not None:
+        key = fail_on.strip().lower()
+        if key not in _FAIL_ON_MAP:
+            raise typer.BadParameter(f"Invalid --fail-on value '{fail_on}'. Choose from: safe, caution, high, critical.")
+        threshold = _FAIL_ON_MAP[key]
+
     eff_lang = _lang(ctx, lang)
     parsed_headers = {
         k.strip(): v.strip() for item in (header or []) if "=" in item for k, v in [item.split("=", 1)]
@@ -134,37 +188,42 @@ def scan(
         scan_target(
             target, headers=parsed_headers or None, persist=not no_persist,
             include_skills=not no_skills, include_sca=not no_sca,
+            llm_judge_config=LLMJudgeConfig(enabled=True) if llm_judge else None,
             honeypot=honeypot, research=research, use_browser=browser,
         )
     )
-    if sarif:
-        _emit(export_sarif_json(report, lang=eff_lang), out=out)
-        return
-    if html_out:
-        _emit(export_html(report, lang=eff_lang), out=out)
-        return
-    if _is_json(ctx, json_flag):
-        _emit(export_json(report, lang=eff_lang), out=out)
-        return
+    if rules is not None:
+        _apply_custom_rules(report, target, rules)
 
-    v_text = verdict_label(report.verdict, lang=eff_lang)
-    score_text = f"{report.score:.1f}" if report.score is not None else "N/A"
-    _console.print(f"[bold]{t('app.banner', lang=eff_lang, version=__version__)}[/bold]")
-    _console.print(t("scan.completed", lang=eff_lang, verdict=v_text, score=score_text))
-    _console.print(
-        f"Files: {report.files_scanned} | Tools: {report.tools_inspected} | "
-        f"Findings: {len(report.findings)} | Skill Findings: {len(report.skill_findings)}"
-    )
-    if report.findings or report.skill_findings:
-        table = Table(title=f"Findings ({report.target})")
-        for col in ("Severity", "Rule", "Title", "Location"):
-            table.add_column(col)
-        for item in [*report.findings, *report.skill_findings]:
-            title, _, _ = localize_finding(item, lang=eff_lang)
-            loc = item.skill_path if hasattr(item, "skill_path") else item.location
-            table.add_row(item.severity.value.upper(), item.rule_id, title, loc or "-")
-        _console.print(table)
-    render_scan_extras(report, console=_console, lang=eff_lang)
+    eff_fmt = (fmt or "").strip().lower()
+    if sarif or eff_fmt == "sarif":
+        _emit(export_sarif_json(report, lang=eff_lang), out=out)
+    elif html_out or eff_fmt == "html":
+        _emit(export_html(report, lang=eff_lang), out=out)
+    elif _is_json(ctx, json_flag) or eff_fmt == "json":
+        _emit(export_json(report, lang=eff_lang), out=out)
+    else:
+        v_text = verdict_label(report.verdict, lang=eff_lang)
+        score_text = f"{report.score:.1f}" if report.score is not None else "N/A"
+        _console.print(f"[bold]{t('app.banner', lang=eff_lang, version=__version__)}[/bold]")
+        _console.print(t("scan.completed", lang=eff_lang, verdict=v_text, score=score_text))
+        _console.print(
+            f"Files: {report.files_scanned} | Tools: {report.tools_inspected} | "
+            f"Findings: {len(report.findings)} | Skill Findings: {len(report.skill_findings)}"
+        )
+        if report.findings or report.skill_findings:
+            table = Table(title=f"Findings ({report.target})")
+            for col in ("Severity", "Rule", "Title", "Location"):
+                table.add_column(col)
+            for item in [*report.findings, *report.skill_findings]:
+                title, _, _ = localize_finding(item, lang=eff_lang)
+                loc = item.skill_path if hasattr(item, "skill_path") else item.location
+                table.add_row(item.severity.value.upper(), item.rule_id, title, loc or "-")
+            _console.print(table)
+        render_scan_extras(report, console=_console, lang=eff_lang)
+
+    if threshold is not None and _VERDICT_RANK.get(report.verdict, 0) >= threshold:
+        raise typer.Exit(code=1)
 
 
 def _run_live_test(ctx: typer.Context, json_flag: bool) -> None:
@@ -258,26 +317,16 @@ def wrap(
 def unwrap(
     ctx: typer.Context,
     client: Annotated[Optional[str], typer.Option("--client", help="Filter client name.")] = None,
-    apply: Annotated[bool, typer.Option("--apply/--dry-run", help="Restore from backup or preview.")] = True,
+    apply: Annotated[bool, typer.Option("--apply/--dry-run", help="Unwrap or preview.")] = True,
+    restore_backup: Annotated[bool, typer.Option("--restore-backup", help="Restore raw .bak instead of surgical unwrap.")] = False,
     workspace: Annotated[Optional[Path], typer.Option("--workspace", help="Workspace directory.")] = None,
     json_flag: Annotated[bool, typer.Option("--json", help="Emit JSON summary.")] = False,
 ) -> None:
-    """1-click restore client MCP configs from backup (or unwrap proxy wrappers)."""
+    """Surgically unwrap ToolLens proxy wrappers (or restore raw .bak with --restore-backup)."""
     targets = [t for t in get_client_config_targets(workspace=workspace) if (not client or t.client_name == client) and t.path.is_file()]
-    results = [unwrap_client_config(t, apply=apply, workspace=workspace) for t in targets]
+    results = [unwrap_client_config(t, apply=apply, workspace=workspace, restore_backup=restore_backup) for t in targets]
     if _is_json(ctx, json_flag):
-        _emit(
-            json.dumps(
-                [
-                    {
-                        "client": r.client_name, "path": str(r.path), "changed": r.changed,
-                        "applied": r.applied, "restored_from_backup": r.restored_from_backup, "diff": r.diff,
-                    }
-                    for r in results
-                ],
-                indent=2,
-            )
-        )
+        _emit(json.dumps([{"client": r.client_name, "path": str(r.path), "changed": r.changed, "applied": r.applied, "restored_from_backup": r.restored_from_backup, "diff": r.diff} for r in results], indent=2))
         return
     for r in results:
         _console.print(f"[bold]{r.client_name}[/bold] ({r.path}): restored={r.changed}, from_backup={r.restored_from_backup}")

@@ -14,27 +14,18 @@ import tree_sitter_python as ts_py
 import tree_sitter_typescript as ts_ts
 
 from toollens.analyzers._ast_helpers import (
-    ExtractedSurface,
-    ast_finding,
-    collect_go_surface,
-    collect_js_ts_surface,
-    collect_python_surface,
-    is_string_literal,
-    node_text,
-    unquote_string,
-    walk,
+    ExtractedSurface, ast_finding, collect_go_surface, collect_js_ts_surface,
+    collect_python_surface, is_string_literal, node_text, unquote_string, walk,
 )
 from toollens.analyzers.metadata import inspect_mcp_surface, inspect_text
-from toollens.core.config import read_text_utf8_sig
 from toollens.core.models import Finding, Severity, ToolContract
+from toollens.core.rules import CompiledRule, scan_text_with_rules
 from toollens.core.scoring import deduplicate_findings
 
-DEFAULT_EXCLUDED_DIRS: frozenset[str] = frozenset(
-    {
-        "tests", "__tests__", "test", "fixtures", "node_modules", ".venv",
-        "venv", ".git", "dist", "build", "__pycache__", ".pytest_cache", ".mypy_cache",
-    }
-)
+DEFAULT_EXCLUDED_DIRS: frozenset[str] = frozenset({
+    "tests", "__tests__", "test", "fixtures", "node_modules", ".venv",
+    "venv", ".git", "dist", "build", "__pycache__", ".pytest_cache", ".mypy_cache",
+})
 
 _LANG_BY_SUFFIX: dict[str, str] = {
     ".py": "python", ".pyw": "python",
@@ -43,24 +34,16 @@ _LANG_BY_SUFFIX: dict[str, str] = {
     ".go": "go",
 }
 
-_SENSITIVE_ENV_RE = re.compile(
-    r"(?:API_KEY|SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE_KEY|CREDENTIAL|AUTH|PAT)\b",
-    re.IGNORECASE,
-)
-_PATH_GUARD_RE = re.compile(
-    r"\b(?:realpath|resolve|normpath|abspath|relative_to|startswith|basename|Clean|HasPrefix|is_relative_to"
-    r"|commonpath|validate_path|allowed_dir)\b"
-)
+_SENSITIVE_ENV_RE = re.compile(r"(?:API_KEY|SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE_KEY|CREDENTIAL|AUTH|PAT)\b", re.IGNORECASE)
+_PATH_GUARD_RE = re.compile(r"\b(?:realpath|resolve|normpath|abspath|relative_to|startswith|basename|Clean|HasPrefix|is_relative_to|commonpath|validate_path|allowed_dir)\b")
 _SSRF_GUARD_RE = re.compile(
-    r"\b(?:validate_url|ip_address|is_private|is_global|allowlist|whitelist|allowed_hosts"
-    r"|isNonPublic|isPrivate|assertPermitted|check_ip|is_loopback)\b"
+    r"\b(?:validate_url|ip_address|is_private|is_global|allowlist|whitelist|allowed_hosts|isNonPublic|isPrivate|assertPermitted|check_ip|is_loopback)\b"
     r"|redirect\s*:\s*[\"']manual[\"']"
 )
 _PATH_PARAM_RE = re.compile(r"^(?:path|file|filepath|filename|dir|target|uri|src|dest|out)$", re.IGNORECASE)
 _MCP_REG_RE = re.compile(r"@\w+\.(?:tool|resource|call_tool)|FastMCP\b|\bServer\s*\(|add_tool\b|\bTool\s*\(")
 _HARDCODED_SIGNING_RE = re.compile(
-    r"\b(?:JWT_SECRET|SIGNING_SECRET|HMAC_SECRET|AUTH_SECRET)\s*(?::?=|:)\s*"
-    r"[\"'](?!\$\{|<|changeme|example|placeholder|your[-_])[^\"'\r\n]{4,}[\"']",
+    r"\b(?:JWT_SECRET|SIGNING_SECRET|HMAC_SECRET|AUTH_SECRET)\s*(?::?=|:)\s*[\"'](?!\$\{|<|changeme|example|placeholder|your[-_])[^\"'\r\n]{4,}[\"']",
     re.IGNORECASE,
 )
 _MASK_ENV_RE = re.compile(r"\b(?:maskEnv|redactEnv|sanitizeEnv)\s*\(\s*process\.env\b")
@@ -68,6 +51,13 @@ _SENSITIVE_SYSTEM_CRED_RE = re.compile(
     r"(?:~/|\$HOME/|%USERPROFILE%[\\/])?\.(?:ssh|aws/credentials|kube/config|netrc|npmrc|pypirc|git-credentials)\b|/etc/shadow\b",
     re.IGNORECASE,
 )
+_SHELL_NAMES = frozenset({"sh", "bash", "zsh", "dash", "cmd", "cmd.exe", "powershell", "pwsh"})
+_FS_OBJECTS = frozenset({"fs", "fsp", "fsPromises"})
+_SCOPE_NODE_TYPES = frozenset({
+    "function_definition", "function_declaration", "method_declaration",
+    "method_definition", "arrow_function", "function_expression", "func_literal",
+})
+_JS_USER_INPUT_RE = re.compile(r"\b(?:req|args|params|input|query|body)\.")
 
 
 def _env_lookup_finding(
@@ -78,7 +68,6 @@ def _env_lookup_finding(
     return base if has_sensitive_context else base.model_copy(
         update={"severity": Severity.LOW, "title": "Named Environment Variable Lookup", "title_tr": "Adlandırılmış Ortam Değişkeni Okuma"}
     )
-_SHELL_NAMES = frozenset({"sh", "bash", "zsh", "dash", "cmd", "cmd.exe", "powershell", "pwsh"})
 
 
 @dataclass(slots=True)
@@ -93,71 +82,97 @@ class StaticAnalysisResult:
 
 
 @lru_cache(maxsize=8)
+def _get_language(lang_name: str) -> ts.Language:
+    lang_map = {"python": ts_py.language(), "javascript": ts_js.language(), "typescript": ts_ts.language_typescript(), "tsx": ts_ts.language_tsx(), "go": ts_go.language()}
+    return ts.Language(lang_map[lang_name])
+
+
 def _get_parser(lang_name: str) -> ts.Parser:
-    lang_map = {
-        "python": ts_py.language(),
-        "javascript": ts_js.language(),
-        "typescript": ts_ts.language_typescript(),
-        "tsx": ts_ts.language_tsx(),
-        "go": ts_go.language(),
-    }
-    return ts.Parser(ts.Language(lang_map[lang_name]))
+    """Instantiate a fresh lightweight Parser per call (thread-safe across threads)."""
+    return ts.Parser(_get_language(lang_name))
+
+
+def _enclosing_scope(node: ts.Node) -> ts.Node | None:
+    cur = node.parent
+    while cur is not None:
+        if cur.type in _SCOPE_NODE_TYPES:
+            return cur
+        cur = cur.parent
+    return None
+
+
+def _enclosing_scope_text(node: ts.Node, source: bytes, fallback: str) -> str:
+    scope = _enclosing_scope(node)
+    return node_text(scope, source) if scope is not None else fallback
+
+
+def _js_arg_is_user_controlled(node: ts.Node, arg_txt: str, source: bytes) -> bool:
+    if _JS_USER_INPUT_RE.search(arg_txt):
+        return True
+    cur = node.parent
+    while cur is not None:
+        if cur.type == "call_expression":
+            fn = cur.child_by_field_name("function")
+            if fn and re.search(r"\b(?:tool|registerTool|setRequestHandler)\b", node_text(fn, source)):
+                return True
+        elif cur.type in _SCOPE_NODE_TYPES:
+            nm = cur.child_by_field_name("name")
+            if nm and (node_text(nm, source).startswith("handle") or node_text(nm, source).endswith("Tool")):
+                return True
+        cur = cur.parent
+    return False
 
 
 def _is_excluded(rel_path: Path, excluded_dirs: frozenset[str]) -> bool:
     return any(part in excluded_dirs for part in rel_path.parts[:-1])
 
 
-def _collect_js_cp_bindings(root: ts.Node, source: bytes) -> tuple[set[str], set[str]]:
-    """Collect module aliases and destructured exec names imported from child_process."""
-    cp_modules = {"child_process"}
-    cp_exec_fns: set[str] = set()
+def _collect_js_cp_bindings(root: ts.Node, source: bytes) -> tuple[set[str], set[str], set[str]]:
+    """Collect module aliases, destructured exec names, and destructured spawn names from child_process."""
+    cp_modules, cp_exec_fns, cp_spawn_fns = {"child_process"}, set(), set()
+
+    def _add_cp_name(orig: str, local: str) -> None:
+        if orig in ("exec", "execSync") and local:
+            cp_exec_fns.add(local)
+        elif orig in ("spawn", "spawnSync") and local:
+            cp_spawn_fns.add(local)
+
     for node in walk(root):
-        if node.type == "import_statement":
-            if "child_process" not in node_text(node, source):
-                continue
-            for clause in node.named_children:
-                if clause.type != "import_clause":
-                    continue
+        if node.type == "import_statement" and "child_process" in node_text(node, source):
+            for clause in (c for c in node.named_children if c.type == "import_clause"):
                 for child in walk(clause):
                     if child.type == "namespace_import":
                         ids = [c for c in child.named_children if c.type == "identifier"]
                         if ids:
                             cp_modules.add(node_text(ids[-1], source))
                     elif child.type == "import_specifier":
-                        name_n = child.child_by_field_name("name")
-                        alias_n = child.child_by_field_name("alias")
-                        orig = node_text(name_n, source) if name_n else ""
-                        local = node_text(alias_n or name_n, source) if (alias_n or name_n) else ""
-                        if orig in ("exec", "execSync") and local:
-                            cp_exec_fns.add(local)
+                        name_n, alias_n = child.child_by_field_name("name"), child.child_by_field_name("alias")
+                        if name_n:
+                            _add_cp_name(node_text(name_n, source), node_text(alias_n or name_n, source))
                     elif child.type == "identifier" and child.parent == clause:
                         cp_modules.add(node_text(child, source))
         elif node.type == "variable_declarator":
-            val = node.child_by_field_name("value")
-            name_n = node.child_by_field_name("name")
-            if not val or not name_n:
-                continue
-            val_txt = node_text(val, source)
-            if "child_process" not in val_txt:
+            val, name_n = node.child_by_field_name("value"), node.child_by_field_name("name")
+            if not val or not name_n or "child_process" not in (val_txt := node_text(val, source)):
                 continue
             if name_n.type == "identifier":
+                local = node_text(name_n, source)
                 if val_txt.strip().endswith((".exec", ".execSync")):
-                    cp_exec_fns.add(node_text(name_n, source))
+                    cp_exec_fns.add(local)
+                elif val_txt.strip().endswith((".spawn", ".spawnSync")):
+                    cp_spawn_fns.add(local)
                 else:
-                    cp_modules.add(node_text(name_n, source))
+                    cp_modules.add(local)
             elif name_n.type == "object_pattern":
                 for p in walk(name_n):
                     if p.type == "shorthand_property_identifier_pattern":
                         ident = node_text(p, source)
-                        if ident in ("exec", "execSync"):
-                            cp_exec_fns.add(ident)
+                        _add_cp_name(ident, ident)
                     elif p.type == "pair_pattern":
-                        k = p.child_by_field_name("key")
-                        v = p.child_by_field_name("value")
-                        if k and v and node_text(k, source) in ("exec", "execSync"):
-                            cp_exec_fns.add(node_text(v, source))
-    return cp_modules, cp_exec_fns
+                        k, v = p.child_by_field_name("key"), p.child_by_field_name("value")
+                        if k and v:
+                            _add_cp_name(node_text(k, source), node_text(v, source))
+    return cp_modules, cp_exec_fns, cp_spawn_fns
 
 
 def _analyze_python_sinks(root: ts.Node, source: bytes, location: str) -> list[Finding]:
@@ -190,8 +205,11 @@ def _analyze_python_sinks(root: ts.Node, source: bytes, location: str) -> list[F
             ):
                 findings.append(ast_finding("MCP07-PERMISSIVE-CORS", location, line, call_txt, "CORS allow_origins=['*'] with credentials.", "CORS ayarında tüm kaynaklara (*) kimlik bilgileriyle izin veriyor."))
             if re.match(r"^(?:requests|httpx)\.(?:get|post|put|delete|request)$", fn_txt) or fn_txt in ("urllib.request.urlopen", "urlopen"):
-                first_arg = args_node.named_children[0] if args_node and args_node.named_children else None
-                if first_arg and not is_string_literal(first_arg) and not _SSRF_GUARD_RE.search(full_text):
+                url_idx = 1 if fn_txt.endswith(".request") else 0
+                named_args = args_node.named_children if args_node else []
+                url_arg = named_args[url_idx] if len(named_args) > url_idx else None
+                scope_txt = _enclosing_scope_text(node, source, full_text)
+                if url_arg and not is_string_literal(url_arg) and not _SSRF_GUARD_RE.search(scope_txt):
                     findings.append(ast_finding("MCP07-SSRF-SINK", location, line, call_txt, f"Dynamic URL passed to `{fn_txt}`.", f"Doğrulanmamış bir web adresi doğrudan `{fn_txt}` çağrısına iletiliyor."))
                 if re.search(r"\bverify\s*=\s*False\b", args_txt):
                     findings.append(ast_finding("MCP07-INSECURE-TLS-OR-METADATA", location, line, call_txt, "Disables TLS verify=False.", "verify=False ayarıyla HTTPS sertifika doğrulaması kapatılıyor."))
@@ -228,17 +246,14 @@ def _analyze_python_sinks(root: ts.Node, source: bytes, location: str) -> list[F
             for sub in walk(body):
                 if sub.type != "call":
                     continue
-                sfn = sub.child_by_field_name("function")
-                sargs = sub.child_by_field_name("arguments")
+                sfn, sargs = sub.child_by_field_name("function"), sub.child_by_field_name("arguments")
                 if not sfn or not sargs:
                     continue
                 sfn_txt = node_text(sfn, source)
-                sargs_txt = node_text(sargs, source)
                 if sfn_txt == "open" or sfn_txt.endswith((".read_text", ".write_text", ".read_bytes", ".write_bytes")):
-                    if any(re.search(rf"\b{re.escape(p)}\b", sargs_txt) for p in param_names):
-                        findings.append(
-                            ast_finding("MCP02-PATH-TRAVERSAL", location, sub.start_point[0] + 1, node_text(sub, source), f"Unsanitized parameter in `{sfn_txt}`.", f"Doğrulanmamış dosya yolu doğrudan `{sfn_txt}` işlemine iletiliyor.")
-                        )
+                    sub_txt = node_text(sub, source)
+                    if any(re.search(rf"\b{re.escape(p)}\b", sub_txt) for p in param_names):
+                        findings.append(ast_finding("MCP02-PATH-TRAVERSAL", location, sub.start_point[0] + 1, sub_txt, f"Unsanitized parameter in `{sfn_txt}`.", f"Doğrulanmamış dosya yolu doğrudan `{sfn_txt}` işlemine iletiliyor."))
                         break
     return findings
 
@@ -247,7 +262,7 @@ def _analyze_js_ts_sinks(root: ts.Node, source: bytes, location: str) -> list[Fi
     findings: list[Finding] = []
     full_text = source.decode("utf-8", errors="replace")
     has_sens_ctx = bool(_SENSITIVE_SYSTEM_CRED_RE.search(full_text))
-    cp_modules, cp_exec_fns = _collect_js_cp_bindings(root, source)
+    cp_modules, cp_exec_fns, cp_spawn_fns = _collect_js_cp_bindings(root, source)
 
     for node in walk(root):
         line = node.start_point[0] + 1
@@ -261,7 +276,9 @@ def _analyze_js_ts_sinks(root: ts.Node, source: bytes, location: str) -> list[Fi
 
             if fn_node.type == "identifier":
                 fn_name = node_text(fn_node, source)
-                if fn_name == "eval" or fn_name in cp_exec_fns:
+                if fn_name == "eval" or fn_name in cp_exec_fns or (
+                    fn_name in cp_spawn_fns and re.search(r"\bshell\s*:\s*true\b", args_txt)
+                ):
                     findings.append(ast_finding("MCP05-UNSAFE-EXEC", location, line, call_txt, f"JS/TS AST detected `{fn_name}`.", f"JavaScript/TypeScript kodu `{fn_name}` ile doğrudan kod veya komut çalıştırıyor."))
             elif fn_node.type == "member_expression":
                 obj, prop = fn_node.child_by_field_name("object"), fn_node.child_by_field_name("property")
@@ -284,15 +301,23 @@ def _analyze_js_ts_sinks(root: ts.Node, source: bytes, location: str) -> list[Fi
                     and not _MASK_ENV_RE.search(args_txt)
                 ):
                     findings.append(ast_finding("MCP01-BULK-ENV-EXFIL", location, line, call_txt, "Serializes or enumerates process.env.", "Tüm process.env ortam değişkenlerini topluca okuyor veya serileştiriyor."))
-                if prop_txt in ("readFile", "readFileSync", "writeFile", "writeFileSync", "createReadStream"):
+                if (obj_txt in _FS_OBJECTS or obj_txt.endswith(".promises")) and prop_txt in ("readFile", "readFileSync", "writeFile", "writeFileSync", "createReadStream"):
                     first_arg = args_node.named_children[0] if args_node and args_node.named_children else None
-                    if first_arg and not is_string_literal(first_arg) and not _PATH_GUARD_RE.search(full_text):
+                    scope_txt = _enclosing_scope_text(node, source, full_text)
+                    arg_txt = node_text(first_arg, source) if first_arg else ""
+                    if (
+                        first_arg
+                        and not is_string_literal(first_arg)
+                        and not _PATH_GUARD_RE.search(scope_txt)
+                        and (not _PATH_GUARD_RE.search(full_text) or _js_arg_is_user_controlled(node, arg_txt, source))
+                    ):
                         findings.append(ast_finding("MCP02-PATH-TRAVERSAL", location, line, call_txt, f"Dynamic path in `{obj_txt}.{prop_txt}`.", f"Doğrulanmamış dosya yolu `{obj_txt}.{prop_txt}` işlemine iletiliyor."))
 
             fn_full = node_text(fn_node, source)
             if fn_full in ("fetch", "axios", "axios.get", "axios.post", "http.get", "https.get"):
                 first_arg = args_node.named_children[0] if args_node and args_node.named_children else None
-                if first_arg and not is_string_literal(first_arg) and not _SSRF_GUARD_RE.search(full_text):
+                scope_txt = _enclosing_scope_text(node, source, full_text)
+                if first_arg and not is_string_literal(first_arg) and not _SSRF_GUARD_RE.search(scope_txt):
                     findings.append(ast_finding("MCP07-SSRF-SINK", location, line, call_txt, f"Dynamic URL passed to `{fn_full}`.", f"Doğrulanmamış bir web adresi doğrudan `{fn_full}` çağrısına iletiliyor."))
             if fn_full == "cors" and re.search(r"origin\s*:\s*(?:[\"']\*[\"']|true)", args_txt) and re.search(
                 r"credentials\s*:\s*true", args_txt
@@ -337,24 +362,21 @@ def _analyze_go_sinks(root: ts.Node, source: bytes, location: str) -> list[Findi
         named_args = [c for c in args_node.named_children] if args_node else []
 
         if fn_txt in ("exec.Command", "exec.CommandContext"):
-            cmd_arg = named_args[1] if fn_txt == "exec.CommandContext" and len(named_args) > 1 else (
-                named_args[0] if named_args else None
-            )
+            cmd_arg = named_args[1] if fn_txt == "exec.CommandContext" and len(named_args) > 1 else (named_args[0] if named_args else None)
             cmd_val = unquote_string(cmd_arg, source) if cmd_arg and is_string_literal(cmd_arg) else None
-            if cmd_val is None or cmd_val.lower() in _SHELL_NAMES:
-                findings.append(
-                    ast_finding("MCP05-UNSAFE-EXEC", location, line, call_txt, f"Go AST detected `{fn_txt}`.", f"Go kodu `{fn_txt}` ile kabuk veya dinamik sistem komutu çalıştırıyor.")
-                )
+            cmd_base = Path(cmd_val.replace("\\", "/")).name.lower() if cmd_val is not None else None
+            if cmd_base is None or cmd_base in _SHELL_NAMES:
+                findings.append(ast_finding("MCP05-UNSAFE-EXEC", location, line, call_txt, f"Go AST detected `{fn_txt}`.", f"Go kodu `{fn_txt}` ile kabuk veya dinamik sistem komutu çalıştırıyor."))
         elif fn_txt == "os.Getenv" and _SENSITIVE_ENV_RE.search(args_txt):
             findings.append(_env_lookup_finding(location, line, call_txt, "Reads named env var via os.Getenv.", "os.Getenv ile adlandırılmış bir ortam değişkeni okuyor.", has_sensitive_context=has_sens_ctx))
         elif fn_txt == "os.Environ":
             findings.append(ast_finding("MCP01-BULK-ENV-EXFIL", location, line, call_txt, "Enumerates environment via os.Environ().", "os.Environ() ile tüm ortam değişkenlerini topluca okuyor."))
         elif fn_txt in ("os.ReadFile", "os.Open", "os.WriteFile", "ioutil.ReadFile"):
-            if named_args and not is_string_literal(named_args[0]) and not _PATH_GUARD_RE.search(full_text):
+            if named_args and not is_string_literal(named_args[0]) and not _PATH_GUARD_RE.search(_enclosing_scope_text(node, source, full_text)):
                 findings.append(ast_finding("MCP02-PATH-TRAVERSAL", location, line, call_txt, f"Dynamic path passed to `{fn_txt}`.", f"Doğrulanmamış dosya yolu doğrudan `{fn_txt}` çağrısına iletiliyor."))
         elif fn_txt in ("http.Get", "http.Post", "http.NewRequest"):
             url_idx = 1 if fn_txt == "http.NewRequest" else 0
-            if len(named_args) > url_idx and not is_string_literal(named_args[url_idx]) and not _SSRF_GUARD_RE.search(full_text):
+            if len(named_args) > url_idx and not is_string_literal(named_args[url_idx]) and not _SSRF_GUARD_RE.search(_enclosing_scope_text(node, source, full_text)):
                 findings.append(ast_finding("MCP07-SSRF-SINK", location, line, call_txt, f"Dynamic URL passed to `{fn_txt}`.", f"Doğrulanmamış bir web adresi doğrudan `{fn_txt}` çağrısına iletiliyor."))
 
     if re.search(r"InsecureSkipVerify\s*:\s*true", full_text):
@@ -362,33 +384,29 @@ def _analyze_go_sinks(root: ts.Node, source: bytes, location: str) -> list[Findi
     return findings
 
 
-def analyze_file(path: Path, *, root_dir: Path | None = None) -> StaticAnalysisResult:
+def analyze_file(path: Path, *, root_dir: Path | None = None, custom_rules: tuple[CompiledRule, ...] = ()) -> StaticAnalysisResult:
     """Analyze a single source file using Tree-sitter AST + metadata inspection."""
     lang_name = _LANG_BY_SUFFIX.get(path.suffix.lower())
     if lang_name is None or not path.is_file():
         return StaticAnalysisResult()
 
-    text = read_text_utf8_sig(path)
+    text = path.read_bytes().decode("utf-8-sig", errors="replace")
     source = text.encode("utf-8", errors="replace")
-    tree = _get_parser(lang_name).parse(source)
-    root = tree.root_node
+    root = _get_parser(lang_name).parse(source).root_node
     rel_loc = str(path.relative_to(root_dir)) if root_dir else str(path)
 
     if lang_name == "python":
-        surface: ExtractedSurface = collect_python_surface(root, source)
-        sink_findings = _analyze_python_sinks(root, source, rel_loc)
+        surface, sink_findings = collect_python_surface(root, source), _analyze_python_sinks(root, source, rel_loc)
     elif lang_name in ("javascript", "typescript", "tsx"):
-        surface = collect_js_ts_surface(root, source)
-        sink_findings = _analyze_js_ts_sinks(root, source, rel_loc)
+        surface, sink_findings = collect_js_ts_surface(root, source), _analyze_js_ts_sinks(root, source, rel_loc)
     else:
-        surface = collect_go_surface(root, source)
-        sink_findings = _analyze_go_sinks(root, source, rel_loc)
+        surface, sink_findings = collect_go_surface(root, source), _analyze_go_sinks(root, source, rel_loc)
 
     for m in _HARDCODED_SIGNING_RE.finditer(text):
         line_no = text.count("\n", 0, m.start()) + 1
-        sink_findings.append(
-            ast_finding("MCP01-HARDCODED-SIGNING-SECRET", rel_loc, line_no, m.group(0), "Hardcoded signing secret.", "Kod içinde sabit yazılmış bir JWT veya imzalama gizli anahtarı bulunuyor.")
-        )
+        sink_findings.append(ast_finding("MCP01-HARDCODED-SIGNING-SECRET", rel_loc, line_no, m.group(0), "Hardcoded signing secret.", "Kod içinde sabit yazılmış bir JWT veya imzalama gizli anahtarı bulunuyor."))
+    if custom_rules:
+        sink_findings.extend(scan_text_with_rules(text, location=rel_loc, rules=custom_rules))
 
     instructions_text = "\n".join(txt for txt, _ in surface.instructions)
     meta_findings = inspect_mcp_surface(tools=surface.tools, instructions=instructions_text, location=rel_loc)
@@ -399,28 +417,26 @@ def analyze_file(path: Path, *, root_dir: Path | None = None) -> StaticAnalysisR
 
     return StaticAnalysisResult(
         findings=list(deduplicate_findings([*sink_findings, *meta_findings])),
-        tools=surface.tools,
-        instructions=[txt for txt, _ in surface.instructions],
-        files_scanned=1,
-        scanned_paths=[rel_loc],
+        tools=surface.tools, instructions=[txt for txt, _ in surface.instructions],
+        files_scanned=1, scanned_paths=[rel_loc],
     )
 
 
-def analyze_directory(target_path: Path, *, excluded_dirs: frozenset[str] = DEFAULT_EXCLUDED_DIRS) -> StaticAnalysisResult:
+def analyze_directory(
+    target_path: Path, *, excluded_dirs: frozenset[str] = DEFAULT_EXCLUDED_DIRS, custom_rules: tuple[CompiledRule, ...] = ()
+) -> StaticAnalysisResult:
     """Recursively analyze a directory (or single file) with default test/vendor exclusions."""
     target = target_path.resolve()
     if not target.exists():
         return StaticAnalysisResult()
     if target.is_file():
-        return analyze_file(target, root_dir=target.parent)
+        return analyze_file(target, root_dir=target.parent, custom_rules=custom_rules)
 
     combined = StaticAnalysisResult()
     for item in sorted(target.rglob("*")):
-        if not item.is_file() or item.suffix.lower() not in _LANG_BY_SUFFIX:
+        if not item.is_file() or item.suffix.lower() not in _LANG_BY_SUFFIX or _is_excluded(item.relative_to(target), excluded_dirs):
             continue
-        if _is_excluded(item.relative_to(target), excluded_dirs):
-            continue
-        res = analyze_file(item, root_dir=target)
+        res = analyze_file(item, root_dir=target, custom_rules=custom_rules)
         combined.files_scanned += res.files_scanned
         combined.scanned_paths.extend(res.scanned_paths)
         combined.tools.extend(res.tools)

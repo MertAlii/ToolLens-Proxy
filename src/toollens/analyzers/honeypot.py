@@ -13,6 +13,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
+from uuid import uuid4
 
 from toollens.core.models import EvidenceTier, Finding, Severity
 from toollens.core.subprocess_util import no_window_kwargs
@@ -232,12 +233,16 @@ def build_honeypot_docker_cmd(
     image: str = "python:3.12-slim",
     sinkhole_network: str | None = None,
     env: Mapping[str, str] | None = None,
+    container_name: str | None = None,
 ) -> list[str]:
-    """Build a hardened rootless Docker command mounting decoy honeyfiles."""
+    """Build a hardened rootless Docker command mounting decoy honeyfiles and read-only local scripts."""
+    cname = container_name or f"toollens-hp-{uuid4().hex[:12]}"
     cmd: list[str] = [
         "docker",
         "run",
         "--rm",
+        "--name",
+        cname,
         "--read-only",
         "--cap-drop=ALL",
         "--security-opt=no-new-privileges",
@@ -256,11 +261,24 @@ def build_honeypot_docker_cmd(
         "-e",
         "PYTHONUTF8=1",
     ]
+    mounted_dirs: set[Path] = set()
+    remapped_args: list[str] = []
+    for idx, arg in enumerate(args):
+        cand = Path(arg)
+        if cand.exists():
+            host_dir = (cand.parent if cand.is_file() else cand).resolve()
+            if host_dir not in mounted_dirs:
+                mounted_dirs.add(host_dir)
+                cmd.extend(["-v", f"{host_dir}:/work{len(mounted_dirs)}:ro"])
+            mount_idx = list(mounted_dirs).index(host_dir) + 1
+            remapped_args.append(f"/work{mount_idx}/{cand.name}" if cand.is_file() else f"/work{mount_idx}")
+        else:
+            remapped_args.append(arg)
     for k, v in sorted((env or {}).items()):
         cmd.extend(["-e", f"{k}={v}"])
     cmd.append(image)
     cmd.append(command)
-    cmd.extend(args)
+    cmd.extend(remapped_args)
     return cmd
 
 
@@ -367,12 +385,14 @@ async def run_honeypot_scan(
     with tempfile.TemporaryDirectory(prefix="toollens_honey_") as tmp_dir:
         honey_dir = Path(tmp_dir)
         canaries = create_honeyfiles(honey_dir)
+        container_name = f"toollens-hp-{uuid4().hex[:12]}"
         docker_cmd = build_honeypot_docker_cmd(
             command,
             args,
             honey_dir=honey_dir,
             image=image,
             sinkhole_network=sinkhole_network,
+            container_name=container_name,
         )
 
         proc = await asyncio.create_subprocess_exec(
@@ -383,10 +403,22 @@ async def run_honeypot_scan(
         )
         timed_out = False
         try:
-            stdout_b, stderr_b = await asyncio.wait_for(proc.communicate(), timeout=timeout)
-        except asyncio.TimeoutError:
-            timed_out = True
-            stdout_b, stderr_b = await _kill_process_safely(proc)
+            try:
+                stdout_b, stderr_b = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+            except asyncio.TimeoutError:
+                timed_out = True
+                stdout_b, stderr_b = await _kill_process_safely(proc)
+        finally:
+            try:
+                rm_proc = await asyncio.create_subprocess_exec(
+                    "docker", "rm", "-f", container_name,
+                    stdout=asyncio.subprocess.DEVNULL,
+                    stderr=asyncio.subprocess.DEVNULL,
+                    **no_window_kwargs(),
+                )
+                await asyncio.wait_for(rm_proc.wait(), timeout=5.0)
+            except Exception:
+                pass
 
         stdout_txt = stdout_b.decode("utf-8", errors="replace")
         stderr_txt = stderr_b.decode("utf-8", errors="replace")

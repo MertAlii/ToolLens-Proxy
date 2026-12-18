@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import os
 import re
 import subprocess
@@ -20,16 +21,17 @@ from toollens.core.ssrf import ResolverFn, SSRFError, safe_fetch, safe_http_clie
 from toollens.core.subprocess_util import no_window_kwargs
 
 GITHUB_RELEASE_API = "https://api.github.com/repos/MertAlii/ToolLens-Proxy/releases/latest"
-ALLOWED_DOWNLOAD_HOSTS = frozenset(
+OFFICIAL_RELEASE_PREFIX = "https://github.com/MertAlii/ToolLens-Proxy/releases/download/"
+ALLOWED_CDN_REDIRECT_HOSTS = frozenset(
     {
         "github.com",
         "objects.githubusercontent.com",
         "release-assets.githubusercontent.com",
-        "codeload.github.com",
     }
 )
 MIN_INSTALLER_BYTES = 100 * 1024  # 100 KiB
 _SEMVER_RE = re.compile(r"v?(\d+)(?:\.(\d+))?(?:\.(\d+))?")
+_SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +46,7 @@ class UpdateStatus:
     release_notes: str = ""
     download_url: str = ""
     asset_name: str = ""
+    sha256_url: str = ""
     error: str = ""
 
     def to_dict(self) -> dict[str, Any]:
@@ -63,15 +66,20 @@ def is_newer(latest: str, current: str) -> bool:
     return parse_semver(latest) > parse_semver(current)
 
 
-def _select_windows_asset(assets: list[Any]) -> tuple[str, str]:
+def _select_windows_asset(assets: list[Any]) -> tuple[str, str, str]:
+    asset_name, download_url, sha256_url = "", "", ""
     for item in assets:
         if not isinstance(item, dict):
             continue
         name = str(item.get("name") or "")
         url = str(item.get("browser_download_url") or "")
-        if name.startswith("ToolLens-Setup-") and name.endswith(".exe") and url:
-            return name, url
-    return "", ""
+        if not url:
+            continue
+        if name.startswith("ToolLens-Setup-") and name.endswith(".exe") and not download_url:
+            asset_name, download_url = name, url
+        elif name.upper() == "SHA256SUMS.TXT" and not sha256_url:
+            sha256_url = url
+    return asset_name, download_url, sha256_url
 
 
 def _check_for_update_sync(
@@ -108,7 +116,7 @@ def _check_for_update_sync(
     latest = raw_tag.lstrip("vV")
     release_url = str(data.get("html_url") or "")
     notes = str(data.get("body") or "").strip()[:1200]
-    asset_name, download_url = _select_windows_asset(data.get("assets") or [])
+    asset_name, download_url, sha256_url = _select_windows_asset(data.get("assets") or [])
     newer = bool(latest) and is_newer(latest, current_version)
 
     return UpdateStatus(
@@ -120,6 +128,7 @@ def _check_for_update_sync(
         release_notes=notes,
         download_url=download_url,
         asset_name=asset_name,
+        sha256_url=sha256_url,
     )
 
 
@@ -140,13 +149,71 @@ async def check_for_update(
     )
 
 
-def _validate_download_url(download_url: str, resolver: ResolverFn | None = None) -> str:
+def _validate_download_url(
+    download_url: str,
+    resolver: ResolverFn | None = None,
+    *,
+    allow_cdn_redirect: bool = False,
+) -> str:
     validated = validate_url(download_url, resolver=resolver)
     parsed = urlparse(validated)
     host = (parsed.hostname or "").lower().rstrip(".")
-    if parsed.scheme.lower() != "https" or host not in ALLOWED_DOWNLOAD_HOSTS:
-        raise SSRFError(f"Blocked update download host/scheme: {parsed.scheme}://{host}")
+    if parsed.scheme.lower() != "https":
+        raise SSRFError(f"Blocked non-HTTPS update URL: {parsed.scheme}://{host}")
+    if allow_cdn_redirect:
+        if host not in ALLOWED_CDN_REDIRECT_HOSTS:
+            raise SSRFError(f"Blocked update redirect host: {host}")
+        if host == "github.com" and not validated.startswith(OFFICIAL_RELEASE_PREFIX):
+            raise SSRFError(f"Blocked non-official GitHub release URL: {validated}")
+        return validated
+    if not validated.startswith(OFFICIAL_RELEASE_PREFIX):
+        raise SSRFError(
+            f"Update URL must start with official release prefix {OFFICIAL_RELEASE_PREFIX}"
+        )
     return validated
+
+
+def _parse_sha256sums(text: str, asset_name: str) -> str:
+    for line in text.splitlines():
+        parts = line.strip().split()
+        if len(parts) >= 2 and _SHA256_RE.match(parts[0]):
+            fname = parts[-1].lstrip("*")
+            if Path(fname).name == asset_name:
+                return parts[0].lower()
+    return ""
+
+
+def _resolve_expected_sha256(
+    download_url: str,
+    client: httpx.Client,
+    *,
+    expected_sha256: str | None,
+    sha256_url: str | None,
+    resolver: ResolverFn | None,
+) -> str:
+    if expected_sha256 is not None:
+        cleaned = expected_sha256.strip().lower()
+        if not _SHA256_RE.match(cleaned):
+            raise ValueError("expected_sha256 must be a valid 64-character hex SHA-256 digest.")
+        return cleaned
+
+    asset_name = Path(urlparse(download_url).path).name
+    sums_url = sha256_url or (download_url.rsplit("/", 1)[0] + "/SHA256SUMS.txt")
+    validated_sums = _validate_download_url(sums_url, resolver=resolver)
+    resp = safe_fetch(
+        validated_sums,
+        method="GET",
+        client=client,
+        resolver=resolver,
+        headers={"User-Agent": f"ToolLens/{__version__}"},
+    )
+    _validate_download_url(str(resp.url), resolver=resolver, allow_cdn_redirect=True)
+    if resp.status_code >= 400:
+        raise ValueError(f"Missing SHA256SUMS.txt for release asset '{asset_name}' (HTTP {resp.status_code})")
+    digest = _parse_sha256sums(resp.text, asset_name)
+    if not digest:
+        raise ValueError(f"SHA256SUMS.txt does not contain a checksum entry for '{asset_name}'")
+    return digest
 
 
 def _download_installer_sync(
@@ -154,9 +221,18 @@ def _download_installer_sync(
     resolver: ResolverFn | None,
     transport: httpx.BaseTransport | None,
     timeout: float,
+    expected_sha256: str | None = None,
+    sha256_url: str | None = None,
 ) -> Path:
     validated = _validate_download_url(download_url, resolver=resolver)
     with safe_http_client(follow_redirects=False, timeout=timeout, transport=transport) as client:
+        want_sha = _resolve_expected_sha256(
+            validated,
+            client,
+            expected_sha256=expected_sha256,
+            sha256_url=sha256_url,
+            resolver=resolver,
+        )
         resp = safe_fetch(
             validated,
             method="GET",
@@ -164,14 +240,18 @@ def _download_installer_sync(
             resolver=resolver,
             headers={"User-Agent": f"ToolLens/{__version__}"},
         )
-        # Verify final URL after any safe_fetch hops is also an allowed GitHub release host.
-        _validate_download_url(str(resp.url), resolver=resolver)
+        _validate_download_url(str(resp.url), resolver=resolver, allow_cdn_redirect=True)
         resp.raise_for_status()
         data = resp.content
 
     if len(data) < MIN_INSTALLER_BYTES or not data.startswith(b"MZ"):
         raise ValueError(
             f"Downloaded file is not a valid Windows PE installer (size={len(data)} bytes)"
+        )
+    actual_sha = hashlib.sha256(data).hexdigest().lower()
+    if actual_sha != want_sha:
+        raise ValueError(
+            f"Installer SHA-256 mismatch: expected {want_sha}, got {actual_sha}"
         )
 
     dest = Path(tempfile.gettempdir()) / "ToolLens-Update.exe"
@@ -188,17 +268,21 @@ def _download_installer_sync(
 async def apply_windows_update(
     download_url: str,
     *,
+    expected_sha256: str | None = None,
+    sha256_url: str | None = None,
     resolver: ResolverFn | None = None,
     transport: httpx.BaseTransport | None = None,
     timeout: float = 60.0,
 ) -> dict[str, Any]:
-    """Download a verified GitHub Windows installer and launch silent in-place upgrade."""
+    """Download a SHA-256-verified official GitHub Windows installer and launch silent upgrade."""
     dest = await asyncio.to_thread(
         _download_installer_sync,
         download_url,
         resolver,
         transport,
         timeout,
+        expected_sha256,
+        sha256_url,
     )
     kw = no_window_kwargs()
     if sys.platform == "win32":

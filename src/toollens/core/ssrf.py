@@ -82,20 +82,17 @@ def _default_resolver(host: str, port: int | None) -> list[tuple[Any, ...]]:
     return socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
 
 
-def validate_url(
+def validate_url_with_ips(
     url: str,
     *,
     resolver: ResolverFn | None = None,
-) -> str:
-    """Validate that a URL uses http/https and resolves only to public global IPs.
-
-    Blocks non-http(s) schemes, localhost/metadata hostnames, RFC1918, loopback,
-    link-local, CGNAT, metadata IPs, and IPv6-mapped IPv4 addresses.
-    """
+) -> tuple[str, tuple[str, ...]]:
+    """Validate URL and return (normalized_url, resolved_public_ips) for DNS-rebinding defense."""
     if not isinstance(url, str) or not url.strip():
         raise SSRFError("URL must be a non-empty string.")
 
-    parsed = urlparse(url.strip())
+    cleaned_url = url.strip()
+    parsed = urlparse(cleaned_url)
     scheme = (parsed.scheme or "").lower()
     if scheme not in ALLOWED_SCHEMES:
         raise SSRFError(f"Blocked URL scheme: {scheme or '<empty>'}")
@@ -129,7 +126,7 @@ def validate_url(
     if literal_ip is not None:
         if _is_blocked_ip(literal_ip):
             raise SSRFError(f"Blocked non-public IP address: {literal_ip}")
-        return url
+        return cleaned_url, (str(literal_ip),)
 
     resolve_fn = resolver or _default_resolver
     try:
@@ -140,6 +137,7 @@ def validate_url(
     if not addr_infos:
         raise SSRFError(f"DNS resolution returned no addresses for {hostname}")
 
+    resolved_ips: list[str] = []
     for info in addr_infos:
         sockaddr = info[4]
         raw_ip = str(sockaddr[0]).split("%", 1)[0]
@@ -151,8 +149,40 @@ def validate_url(
             raise SSRFError(
                 f"Blocked resolved non-public IP {resolved_ip} for host {hostname}"
             )
+        ip_str = str(resolved_ip)
+        if ip_str not in resolved_ips:
+            resolved_ips.append(ip_str)
 
-    return url
+    return cleaned_url, tuple(resolved_ips)
+
+
+def validate_url(
+    url: str,
+    *,
+    resolver: ResolverFn | None = None,
+) -> str:
+    """Validate that a URL uses http/https and resolves only to public global IPs."""
+    validated, _ = validate_url_with_ips(url, resolver=resolver)
+    return validated
+
+
+def _verify_response_peer_ip(response: httpx.Response, expected_ips: tuple[str, ...]) -> None:
+    """Verify actual connected peer IP on live network streams to prevent DNS rebinding TOCTOU."""
+    stream = response.extensions.get("network_stream")
+    if stream is None or not hasattr(stream, "get_extra_info"):
+        return
+    peer = stream.get_extra_info("server_addr") or stream.get_extra_info("peername")
+    if not peer or not isinstance(peer, (tuple, list)) or not peer[0]:
+        return
+    raw_ip = str(peer[0]).split("%", 1)[0]
+    try:
+        peer_ip = ipaddress.ip_address(raw_ip)
+    except ValueError as exc:
+        raise SSRFError(f"Unparseable connected peer IP {raw_ip!r}") from exc
+    if _is_blocked_ip(peer_ip):
+        raise SSRFError(f"Blocked DNS-rebound non-public peer IP: {peer_ip}")
+    if expected_ips and str(peer_ip) not in expected_ips:
+        raise SSRFError(f"Connected peer IP {peer_ip} does not match validated DNS set {expected_ips}")
 
 
 def safe_http_client(
@@ -195,13 +225,14 @@ def safe_fetch(
     owns_client = client is None
     active_client = client or safe_http_client(follow_redirects=False, timeout=timeout)
 
-    current_url = validate_url(url, resolver=resolver)
+    current_url, current_ips = validate_url_with_ips(url, resolver=resolver)
     current_method = method.upper()
     kwargs = dict(request_kwargs)
 
     try:
         for hop in range(max_redirects + 1):
             response = active_client.request(current_method, current_url, **kwargs)
+            _verify_response_peer_ip(response, current_ips)
             if not response.is_redirect:
                 return response
 
@@ -215,7 +246,7 @@ def safe_fetch(
                 )
 
             next_url = urljoin(current_url, location)
-            current_url = validate_url(next_url, resolver=resolver)
+            current_url, current_ips = validate_url_with_ips(next_url, resolver=resolver)
 
             if response.status_code == 303 or (
                 response.status_code in (301, 302) and current_method == "POST"

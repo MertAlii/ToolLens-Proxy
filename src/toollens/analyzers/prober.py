@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -12,6 +13,7 @@ from urllib.parse import urljoin
 
 import httpx
 
+from toollens import __version__
 from toollens.analyzers.metadata import inspect_mcp_surface, inspect_text
 from toollens.core.hashing import canonical_hash
 from toollens.core.models import EvidenceTier, Finding, Severity, ToolContract
@@ -22,11 +24,15 @@ from toollens.core.subprocess_util import no_window_kwargs
 _STDIO_STREAM_LIMIT = 16 * 1024 * 1024
 _MAX_CANARY_CALLS = 3
 _CANARY_VALUE = "toollens_canary_probe_42"
-_INIT_PARAMS = {
-    "protocolVersion": "2024-11-05",
-    "capabilities": {},
-    "clientInfo": {"name": "toollens", "version": "1.0.0"},
-}
+_MCP_PROTOCOL_VERSIONS = ("2025-03-26", "2024-11-05")
+
+
+def _init_params(protocol_version: str = _MCP_PROTOCOL_VERSIONS[0]) -> dict[str, Any]:
+    return {
+        "protocolVersion": protocol_version,
+        "capabilities": {},
+        "clientInfo": {"name": "toollens", "version": __version__},
+    }
 
 
 @dataclass(slots=True)
@@ -216,15 +222,28 @@ async def _read_stdio_message(reader: asyncio.StreamReader) -> dict[str, Any] | 
         if not decoded:
             continue
         if decoded.lower().startswith("content-length:"):
-            length = int(decoded.split(":", 1)[1].strip())
+            try:
+                length = int(decoded.split(":", 1)[1].strip())
+            except ValueError:
+                continue
+            if length < 0 or length > _STDIO_STREAM_LIMIT:
+                raise ValueError(f"Invalid Content-Length header: {length}")
             while (hdr := await reader.readline()) and hdr not in (b"\r\n", b"\n"):
                 pass
             body = await reader.readexactly(length)
-            return json.loads(body.decode("utf-8", errors="replace"))
+            try:
+                parsed = json.loads(body.decode("utf-8", errors="replace"))
+            except json.JSONDecodeError:
+                continue
+            if isinstance(parsed, dict):
+                return parsed
+            continue
         try:
-            return json.loads(decoded)
+            parsed = json.loads(decoded)
         except json.JSONDecodeError:
             continue
+        if isinstance(parsed, dict):
+            return parsed
 
 
 async def _collect_mcp_surface(
@@ -236,10 +255,12 @@ async def _collect_mcp_surface(
     notify_initialized: Callable[[], Awaitable[None]] | None = None,
     stderr_lines: list[str] | None = None,
 ) -> ProbeResult:
-    init_resp = await rpc_fn("initialize", _INIT_PARAMS)
-    init_result = init_resp.get("result") or {}
+    init_resp = await rpc_fn("initialize", _init_params(_MCP_PROTOCOL_VERSIONS[0]))
+    if "error" in init_resp:
+        init_resp = await rpc_fn("initialize", _init_params(_MCP_PROTOCOL_VERSIONS[1]))
+    init_result = init_resp.get("result") if isinstance(init_resp.get("result"), dict) else {}
     instructions = str(init_result.get("instructions") or "")
-    server_info = dict(init_result.get("serverInfo") or {})
+    server_info = dict(init_result.get("serverInfo") or {}) if isinstance(init_result.get("serverInfo"), dict) else {}
     if notify_initialized is not None:
         await notify_initialized()
 
@@ -275,25 +296,14 @@ async def _collect_mcp_surface(
 
 
 async def probe_stdio_mcp(
-    command: str,
-    args: Sequence[str] = (),
-    *,
-    env: Mapping[str, str] | None = None,
-    timeout: float = 15.0,
-    max_pages: int = 50,
-    probe_canaries: bool = False,
+    command: str, args: Sequence[str] = (), *, env: Mapping[str, str] | None = None,
+    timeout: float = 15.0, max_pages: int = 50, probe_canaries: bool = False,
 ) -> ProbeResult:
     """Probe an MCP server over stdio with 16 MiB StreamReader, PYTHONUTF8=1, and stderr drain."""
     proc_env = {**os.environ, **(env or {}), "PYTHONUTF8": "1"}
     proc = await asyncio.create_subprocess_exec(
-        command,
-        *args,
-        stdin=asyncio.subprocess.PIPE,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-        **no_window_kwargs(),
-        env=proc_env,
-        limit=_STDIO_STREAM_LIMIT,
+        command, *args, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE, **no_window_kwargs(), env=proc_env, limit=_STDIO_STREAM_LIMIT,
     )
     stderr_lines: list[str] = []
     stderr_task = asyncio.create_task(_drain_stderr(proc.stderr, stderr_lines))
@@ -309,8 +319,12 @@ async def probe_stdio_mcp(
             payload["params"] = params
         proc.stdin.write((json.dumps(payload) + "\n").encode("utf-8"))
         await proc.stdin.drain()
+        deadline = time.monotonic() + timeout
         while True:
-            msg = await asyncio.wait_for(_read_stdio_message(proc.stdout), timeout=timeout)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise asyncio.TimeoutError(f"MCP stdio server timed out waiting for {method}")
+            msg = await asyncio.wait_for(_read_stdio_message(proc.stdout), timeout=remaining)
             if msg is None:
                 raise EOFError(f"MCP stdio server closed stdout waiting for {method}")
             if msg.get("id") == req_id:
@@ -323,12 +337,8 @@ async def probe_stdio_mcp(
 
     try:
         return await _collect_mcp_surface(
-            rpc,
-            location=f"stdio:{command}",
-            max_pages=max_pages,
-            probe_canaries=probe_canaries,
-            notify_initialized=notify_init,
-            stderr_lines=stderr_lines,
+            rpc, location=f"stdio:{command}", max_pages=max_pages, probe_canaries=probe_canaries,
+            notify_initialized=notify_init, stderr_lines=stderr_lines,
         )
     finally:
         if proc.stdin and not proc.stdin.is_closing():
@@ -347,7 +357,7 @@ async def probe_stdio_mcp(
 def _parse_sse_json_messages(text: str) -> list[dict[str, Any]]:
     messages: list[dict[str, Any]] = []
     data_lines: list[str] = []
-    for raw_line in text.splitlines():
+    for raw_line in (*text.splitlines(), ""):
         line = raw_line.rstrip("\r")
         if not line and data_lines:
             try:
@@ -357,61 +367,38 @@ def _parse_sse_json_messages(text: str) -> list[dict[str, Any]]:
             data_lines.clear()
         elif line.startswith("data:"):
             data_lines.append(line[5:].lstrip())
-    if data_lines:
-        try:
-            messages.append(json.loads("\n".join(data_lines)))
-        except json.JSONDecodeError:
-            pass
     return messages
 
 
-def _discover_sse_endpoint(
-    sse_url: str,
-    client: httpx.Client,
-    resolver: ResolverFn | None,
-) -> str | None:
-    sse_resp = safe_fetch(sse_url, method="GET", client=client, resolver=resolver)
-    sse_resp.raise_for_status()
-    for line in sse_resp.text.splitlines():
-        if line.startswith("data:"):
-            cand = line[5:].strip()
-            if cand.startswith(("/", "http://", "https://")):
-                return validate_url(urljoin(sse_url, cand), resolver=resolver)
+def _discover_sse_endpoint(sse_url: str, client: httpx.Client, resolver: ResolverFn | None) -> str | None:
+    validated = validate_url(sse_url, resolver=resolver)
+    with client.stream("GET", validated, timeout=min(5.0, float(getattr(client.timeout, "read", 5.0) or 5.0))) as sse_resp:
+        sse_resp.raise_for_status()
+        for idx, line in enumerate(sse_resp.iter_lines()):
+            if idx >= 64:
+                break
+            if line.startswith("data:"):
+                cand = line[5:].strip()
+                if cand.startswith(("/", "http://", "https://")):
+                    return validate_url(urljoin(validated, cand), resolver=resolver)
     return None
 
 
 async def probe_http_mcp(
-    url: str,
-    *,
-    headers: Mapping[str, str] | None = None,
-    resolver: ResolverFn | None = None,
-    timeout: float = 15.0,
-    max_pages: int = 50,
-    probe_canaries: bool = False,
+    url: str, *, headers: Mapping[str, str] | None = None, resolver: ResolverFn | None = None,
+    timeout: float = 15.0, max_pages: int = 50, probe_canaries: bool = False,
     transport: httpx.BaseTransport | None = None,
 ) -> ProbeResult:
     """Probe a remote HTTP/SSE MCP server using SSRF-safe safe_http_client."""
     validated_url = validate_url(url, resolver=resolver)
-    base_headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
-    if headers:
-        base_headers.update(headers)
+    base_headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json", **(headers or {})}
+    next_id, post_url, session_id = 0, validated_url, None
 
-    next_id = 0
-    post_url = validated_url
-    session_id: str | None = None
-
-    with safe_http_client(
-        follow_redirects=False,
-        timeout=timeout,
-        headers=base_headers,
-        transport=transport,
-    ) as client:
-
+    with safe_http_client(follow_redirects=False, timeout=timeout, headers=base_headers, transport=transport) as client:
         def rpc_sync(method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
             nonlocal next_id, session_id, post_url
             if method == "initialize" and validated_url.rstrip("/").endswith("/sse"):
                 post_url = _discover_sse_endpoint(validated_url, client, resolver) or post_url
-
             next_id += 1
             req_id = next_id
             payload: dict[str, Any] = {"jsonrpc": "2.0", "id": req_id, "method": method}
@@ -428,20 +415,15 @@ async def probe_http_mcp(
                     resp.raise_for_status()
                 else:
                     raise
-
             if "Mcp-Session-Id" in resp.headers and not session_id:
                 session_id = resp.headers["Mcp-Session-Id"]
             if "text/event-stream" in resp.headers.get("content-type", "").lower():
-                msgs = _parse_sse_json_messages(resp.text)
+                msgs = [m for m in _parse_sse_json_messages(resp.text) if isinstance(m, dict)]
                 return next((m for m in msgs if m.get("id") == req_id), msgs[-1] if msgs else {})
-            return resp.json() if resp.content else {}
+            parsed = resp.json() if resp.content else {}
+            return parsed if isinstance(parsed, dict) else {}
 
         async def rpc_async(method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
             return await asyncio.to_thread(rpc_sync, method, params)
 
-        return await _collect_mcp_surface(
-            rpc_async,
-            location=validated_url,
-            max_pages=max_pages,
-            probe_canaries=probe_canaries,
-        )
+        return await _collect_mcp_surface(rpc_async, location=validated_url, max_pages=max_pages, probe_canaries=probe_canaries)

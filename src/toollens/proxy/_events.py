@@ -3,17 +3,60 @@
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import json
 import threading
 from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
-from toollens.analyzers.metadata import inspect_text
-from toollens.core.models import EvidenceTier, Finding, ProxyEvent, Severity
+from toollens.analyzers.metadata import inspect_text, inspect_tool_contract
+from toollens.core.models import EvidenceTier, Finding, ProxyEvent, Severity, ToolContract
 from toollens.core.rules import scan_text_with_rules
 from toollens.core.scoring import deduplicate_findings
+from toollens.core.store import ToolLensStore
 from toollens.core.text_norm import canonicalize_text
+
+_PERSIST_EXECUTOR = concurrent.futures.ThreadPoolExecutor(
+    max_workers=1, thread_name_prefix="toollens-event-db"
+)
+
+
+def persist_event_async(db_path: Path | None, event: ProxyEvent) -> None:
+    """Persist a ProxyEvent to SQLite on a background daemon thread without blocking the event loop."""
+    def _write() -> None:
+        try:
+            with ToolLensStore(db_path) as local_store:
+                local_store.record_proxy_event(event)
+        except Exception:
+            pass
+
+    _PERSIST_EXECUTOR.submit(_write)
+
+
+def inspect_tools_list_items(raw_tools: Sequence[Any], server_name: str) -> tuple[list[Mapping[str, Any]], list[Finding]]:
+    """Inspect a page of tools/list items safely, tolerating non-mapping entries (M11)."""
+    dict_tools = [t for t in raw_tools if isinstance(t, Mapping)]
+    findings: list[Finding] = []
+    known_names = [str(t.get("name") or "") for t in dict_tools]
+    for raw_tool in raw_tools:
+        if not isinstance(raw_tool, Mapping):
+            findings.extend(scan_value_strings(raw_tool, location=f"proxy:{server_name}:tools/list"))
+            continue
+        try:
+            c_obj = ToolContract.model_validate(raw_tool)
+            findings.extend(
+                inspect_tool_contract(
+                    c_obj,
+                    location=f"proxy:{server_name}:tools/list#tool:{c_obj.name}",
+                    known_tools=known_names,
+                )
+            )
+        except Exception:
+            findings.extend(scan_value_strings(raw_tool, location=f"proxy:{server_name}:tools/list"))
+    deduped = [f for f in deduplicate_findings(findings) if isinstance(f, Finding)]
+    return dict_tools, deduped
 
 _ALWAYS_BLOCK_PREFIXES = (
     "MCP01-",
@@ -145,11 +188,56 @@ def _iter_strings(value: Any, prefix: str = "") -> Iterable[tuple[str, str]]:
         yield prefix, value
     elif isinstance(value, Mapping):
         for k, v in value.items():
-            sub = f"{prefix}.{k}" if prefix else str(k)
+            key_str = str(k)
+            sub = f"{prefix}.{key_str}" if prefix else key_str
+            if key_str:
+                yield f"{sub}#key", key_str
             yield from _iter_strings(v, sub)
     elif isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
         for idx, item in enumerate(value):
             yield from _iter_strings(item, f"{prefix}[{idx}]")
+
+
+def redact_dlp_text(text: str) -> tuple[str, bool]:
+    """Redact matched MCP10-DLP secrets/PII from text, returning (redacted_text, changed)."""
+    from toollens.core.rules import get_default_rules
+
+    if not text:
+        return text, False
+    normalized = canonicalize_text(text)
+    dlp_rules = [r for r in get_default_rules() if r.rule_id.startswith("MCP10-DLP-")]
+    changed = False
+    out = normalized
+    for rule in dlp_rules:
+        replaced, count = rule.regex.subn("[REDACTED:DLP]", out)
+        if count > 0:
+            out = replaced
+            changed = True
+    return (out if changed else text), changed
+
+
+def redact_dlp_value(value: Any) -> tuple[Any, bool]:
+    """Recursively redact MCP10-DLP secrets from nested JSON-like values."""
+    if isinstance(value, str):
+        return redact_dlp_text(value)
+    if isinstance(value, Mapping):
+        any_changed = False
+        new_map: dict[Any, Any] = {}
+        for k, v in value.items():
+            rk, ck = redact_dlp_text(str(k)) if isinstance(k, str) else (k, False)
+            rv, cv = redact_dlp_value(v)
+            any_changed = any_changed or ck or cv
+            new_map[rk] = rv
+        return new_map, any_changed
+    if isinstance(value, list):
+        any_changed = False
+        new_list: list[Any] = []
+        for item in value:
+            ri, ci = redact_dlp_value(item)
+            any_changed = any_changed or ci
+            new_list.append(ri)
+        return new_list, any_changed
+    return value, False
 
 
 def scan_value_strings(

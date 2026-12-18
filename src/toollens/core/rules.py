@@ -49,29 +49,46 @@ def _compile_flags(flag_names: list[str] | None) -> int:
     return combined
 
 
+def _compile_rule_entry(entry: dict[str, Any]) -> CompiledRule:
+    flags = _compile_flags(entry.get("flags"))
+    rule_id = str(entry.get("id") or entry["rule_id"])
+    title_en = str(entry.get("title_en") or entry.get("title") or rule_id)
+    desc_en = str(entry.get("description_en") or entry.get("description") or title_en)
+    rem_en = str(entry.get("remediation_en") or entry.get("remediation") or "")
+    return CompiledRule(
+        rule_id=rule_id,
+        owasp_mcp=str(entry.get("owasp_mcp") or "CUSTOM"),
+        severity=Severity(str(entry.get("severity", "medium")).lower()),
+        evidence_tier=EvidenceTier(str(entry.get("evidence_tier", "signature")).lower()),
+        title_en=title_en,
+        title_tr=str(entry.get("title_tr") or title_en),
+        description_en=desc_en,
+        description_tr=str(entry.get("description_tr") or desc_en),
+        remediation_en=rem_en,
+        remediation_tr=str(entry.get("remediation_tr") or rem_en),
+        regex=re.compile(str(entry["pattern"]), flags),
+    )
+
+
 def load_rules(rules_path: Path | None = None) -> tuple[CompiledRule, ...]:
-    """Load and compile OWASP MCP rules from YAML."""
+    """Load and compile OWASP MCP rules from a YAML file."""
     path = rules_path or _DEFAULT_RULES_PATH
     raw_text = path.read_text(encoding="utf-8-sig")
     data: dict[str, Any] = yaml.safe_load(raw_text) or {}
+    return tuple(_compile_rule_entry(entry) for entry in data.get("rules", []))
+
+
+def load_custom_rules(path: Path) -> tuple[CompiledRule, ...]:
+    """Load custom YAML rule file or directory of *.yaml/*.yml rule files."""
+    target = Path(path).expanduser()
+    if not target.exists():
+        raise FileNotFoundError(f"Custom rules path not found: {target}")
+    files = [target] if target.is_file() else sorted(
+        p for p in target.rglob("*") if p.is_file() and p.suffix.lower() in (".yaml", ".yml")
+    )
     compiled: list[CompiledRule] = []
-    for entry in data.get("rules", []):
-        flags = _compile_flags(entry.get("flags"))
-        compiled.append(
-            CompiledRule(
-                rule_id=str(entry["id"]),
-                owasp_mcp=str(entry["owasp_mcp"]),
-                severity=Severity(entry["severity"]),
-                evidence_tier=EvidenceTier(entry["evidence_tier"]),
-                title_en=str(entry["title_en"]),
-                title_tr=str(entry["title_tr"]),
-                description_en=str(entry["description_en"]),
-                description_tr=str(entry["description_tr"]),
-                remediation_en=str(entry["remediation_en"]),
-                remediation_tr=str(entry["remediation_tr"]),
-                regex=re.compile(str(entry["pattern"]), flags),
-            )
-        )
+    for fpath in files:
+        compiled.extend(load_rules(fpath))
     return tuple(compiled)
 
 

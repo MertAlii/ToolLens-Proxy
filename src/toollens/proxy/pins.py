@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import threading
-from collections.abc import Mapping, Sequence
+import time
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -16,44 +19,51 @@ from toollens.core.hashing import canonical_hash
 from toollens.core.models import PinEntry, ScanReport
 
 
+class PinStoreError(RuntimeError):
+    """Raised when pins.json is corrupt or inaccessible under fail-closed verification."""
+
+
 def _normalize_tool_dict(tool: Mapping[str, Any]) -> dict[str, Any]:
     """Normalize a raw or serialized MCP tool dict for canonical hashing."""
+    raw_in = tool.get("inputSchema") if "inputSchema" in tool else tool.get("input_schema")
     normalized: dict[str, Any] = {
         "name": str(tool.get("name") or ""),
         "description": str(tool.get("description") or ""),
-        "inputSchema": dict(tool.get("inputSchema") or tool.get("input_schema") or {}),
+        "inputSchema": dict(raw_in) if isinstance(raw_in, Mapping) else {},
     }
     output_schema = tool.get("outputSchema") if "outputSchema" in tool else tool.get("output_schema")
-    if output_schema is not None:
+    if isinstance(output_schema, Mapping):
         normalized["outputSchema"] = dict(output_schema)
     annotations = tool.get("annotations")
-    if annotations:
+    if isinstance(annotations, Mapping) and annotations:
         normalized["annotations"] = dict(annotations)
     return normalized
 
 
 def build_contract_payload(
     *,
-    tools: Sequence[Mapping[str, Any]] = (),
+    tools: Sequence[Any] = (),
     instructions: str = "",
-    resources: Sequence[Mapping[str, Any]] = (),
-    templates: Sequence[Mapping[str, Any]] = (),
-    prompts: Sequence[Mapping[str, Any]] = (),
+    resources: Sequence[Any] = (),
+    templates: Sequence[Any] = (),
+    prompts: Sequence[Any] = (),
 ) -> dict[str, Any]:
-    """Build a canonical contract dict matching analyzers/prober.py surface hashing."""
+    """Build a canonical contract dict matching runtime & report surface hashing."""
     return {
         "instructions": instructions or "",
-        "tools": [_normalize_tool_dict(t) for t in tools],
-        "resources": [dict(r) for r in resources],
-        "templates": [dict(t) for t in templates],
-        "prompts": [dict(p) for p in prompts],
+        "tools": [_normalize_tool_dict(t) for t in tools if isinstance(t, Mapping)],
+        "resources": [dict(r) for r in resources if isinstance(r, Mapping)],
+        "templates": [dict(t) for t in templates if isinstance(t, Mapping)],
+        "prompts": [dict(p) for p in prompts if isinstance(p, Mapping)],
     }
 
 
-def compute_tool_hashes(tools: Sequence[Mapping[str, Any]]) -> dict[str, str]:
+def compute_tool_hashes(tools: Sequence[Any]) -> dict[str, str]:
     """Compute per-tool canonical SHA-256 hashes keyed by tool name."""
     hashes: dict[str, str] = {}
     for tool in tools:
+        if not isinstance(tool, Mapping):
+            continue
         norm = _normalize_tool_dict(tool)
         name = norm["name"]
         if name:
@@ -65,7 +75,7 @@ def compute_tool_hashes(tools: Sequence[Mapping[str, Any]]) -> dict[str, str]:
 class PinCheckResult:
     """Outcome of verifying a live MCP server contract against PinStore."""
 
-    status: str  # "matched" | "pinned_tofu" | "drift" | "unpinned"
+    status: str  # "matched" | "pinned_tofu" | "drift" | "unpinned" | "corrupt"
     matched: bool
     server_name: str
     expected_hash: str = ""
@@ -75,11 +85,60 @@ class PinCheckResult:
 
 
 class PinStore:
-    """Thread-safe atomic JSON store for MCP contract pins (~/.toollens/pins.json)."""
+    """Thread-safe and cross-process locked atomic JSON store for MCP contract pins."""
 
     def __init__(self, pins_path: Path | None = None) -> None:
         self.pins_path = pins_path or get_pins_path()
         self._lock = threading.Lock()
+
+    @contextmanager
+    def _locked(self) -> Iterator[None]:
+        """Acquire intra-process thread lock and cross-process OS file lock."""
+        with self._lock:
+            self.pins_path.parent.mkdir(parents=True, exist_ok=True)
+            lock_path = self.pins_path.with_name(f"{self.pins_path.name}.lock")
+            fh = open(lock_path, "a+b")
+            locked = False
+            try:
+                if sys.platform == "win32":
+                    import msvcrt
+
+                    fh.seek(0)
+                    if fh.tell() == 0 and lock_path.stat().st_size == 0:
+                        fh.write(b"\x00")
+                        fh.flush()
+                    deadline = time.monotonic() + 2.0
+                    while True:
+                        try:
+                            fh.seek(0)
+                            msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+                            locked = True
+                            break
+                        except OSError:
+                            if time.monotonic() >= deadline:
+                                raise PinStoreError(f"Timed out acquiring lock on {lock_path}")
+                            time.sleep(0.02)
+                else:
+                    import fcntl
+
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+                    locked = True
+                yield
+            finally:
+                if locked:
+                    try:
+                        if sys.platform == "win32":
+                            import msvcrt
+
+                            fh.seek(0)
+                            msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+                        else:
+                            import fcntl
+
+                            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+                    except OSError:
+                        pass
+                fh.close()
 
     def _quarantine_corrupt_file(self) -> Path | None:
         if not self.pins_path.exists():
@@ -88,7 +147,12 @@ class PinStore:
         os.replace(self.pins_path, corrupt_path)
         return corrupt_path
 
-    def _load_unlocked(self) -> dict[str, PinEntry]:
+    def _load_unlocked(
+        self,
+        *,
+        quarantine_on_error: bool = True,
+        fail_closed: bool = False,
+    ) -> dict[str, PinEntry]:
         if not self.pins_path.exists():
             return {}
         try:
@@ -106,8 +170,11 @@ class PinStore:
                 entry = PinEntry.model_validate(item)
                 loaded[str(key)] = entry
             return loaded
-        except Exception:
-            self._quarantine_corrupt_file()
+        except Exception as exc:
+            if fail_closed:
+                raise PinStoreError(f"Corrupt or unreadable pins store {self.pins_path}: {exc}") from exc
+            if quarantine_on_error:
+                self._quarantine_corrupt_file()
             return {}
 
     def _save_unlocked(self, pins: dict[str, PinEntry]) -> None:
@@ -122,21 +189,31 @@ class PinStore:
         )
         try:
             tmp_path.write_text(serialized, encoding="utf-8")
-            os.replace(tmp_path, self.pins_path)
+            for attempt in range(5):
+                try:
+                    os.replace(tmp_path, self.pins_path)
+                    break
+                except PermissionError:
+                    if attempt == 4:
+                        raise
+                    time.sleep(0.02 * (attempt + 1))
         finally:
             if tmp_path.exists():
                 tmp_path.unlink(missing_ok=True)
 
     def list_pins(self) -> list[PinEntry]:
         """Return all pinned server entries sorted by server_name."""
-        with self._lock:
-            pins = self._load_unlocked()
+        with self._locked():
+            pins = self._load_unlocked(quarantine_on_error=True, fail_closed=False)
             return [pins[k] for k in sorted(pins)]
 
-    def get_pin(self, server_name: str) -> PinEntry | None:
+    def get_pin(self, server_name: str, *, fail_closed: bool = False) -> PinEntry | None:
         """Look up a PinEntry by server_name."""
-        with self._lock:
-            return self._load_unlocked().get(server_name)
+        with self._locked():
+            return self._load_unlocked(
+                quarantine_on_error=not fail_closed,
+                fail_closed=fail_closed,
+            ).get(server_name)
 
     def pin_contract(
         self,
@@ -157,7 +234,7 @@ class PinStore:
             approved_by=approved_by,
             notes=notes,
         )
-        with self._lock:
+        with self._locked():
             pins = self._load_unlocked()
             pins[server_name] = entry
             self._save_unlocked(pins)
@@ -171,14 +248,20 @@ class PinStore:
         approved_by: str = "user",
         notes: str = "",
     ) -> PinEntry:
-        """Create/update a pin directly from a ScanReport."""
+        """Create/update a pin directly from a ScanReport using unified canonical hashing."""
         tools_dicts = [
             t.model_dump(mode="json", by_alias=True, exclude={"schema_hash"})
             for t in report.tools
         ]
-        contract_hash = report.contract_hash or canonical_hash(
-            build_contract_payload(tools=tools_dicts)
-        )
+        instructions = str(report.metadata.get("instructions") or "") if isinstance(report.metadata, Mapping) else ""
+        if tools_dicts:
+            contract_hash = canonical_hash(
+                build_contract_payload(tools=tools_dicts, instructions=instructions)
+            )
+        else:
+            contract_hash = report.contract_hash or canonical_hash(
+                build_contract_payload(tools=tools_dicts, instructions=instructions)
+            )
         entry = PinEntry(
             server_name=server_name,
             contract_hash=contract_hash,
@@ -186,7 +269,7 @@ class PinStore:
             approved_by=approved_by,
             notes=notes,
         )
-        with self._lock:
+        with self._locked():
             pins = self._load_unlocked()
             pins[server_name] = entry
             self._save_unlocked(pins)
@@ -194,7 +277,7 @@ class PinStore:
 
     def remove_pin(self, server_name: str) -> bool:
         """Remove a pin by server_name; return True if it existed."""
-        with self._lock:
+        with self._locked():
             pins = self._load_unlocked()
             if server_name not in pins:
                 return False
@@ -204,7 +287,7 @@ class PinStore:
 
     def clear_pins(self) -> int:
         """Remove all pins and return count removed."""
-        with self._lock:
+        with self._locked():
             pins = self._load_unlocked()
             count = len(pins)
             if count:
@@ -219,61 +302,69 @@ class PinStore:
         policy: str = "enforce",
         approved_by: str = "tofu",
     ) -> PinCheckResult:
-        """Verify contract against existing pin, or TOFU-pin if unpinned (except strict)."""
+        """Verify contract against existing pin, or TOFU-pin if unpinned (fail-closed on corrupt store)."""
         tools = contract.get("tools") if isinstance(contract.get("tools"), Sequence) else ()
         actual_tool_hashes = compute_tool_hashes(tools)
         actual_hash = canonical_hash(contract)
 
-        with self._lock:
-            pins = self._load_unlocked()
-            existing = pins.get(server_name)
-            if existing is None:
-                if policy == "strict":
-                    return PinCheckResult(
-                        status="unpinned",
-                        matched=False,
+        try:
+            with self._locked():
+                pins = self._load_unlocked(quarantine_on_error=False, fail_closed=True)
+                existing = pins.get(server_name)
+                if existing is None:
+                    if policy == "strict":
+                        return PinCheckResult(
+                            status="unpinned",
+                            matched=False,
+                            server_name=server_name,
+                            actual_hash=actual_hash,
+                        )
+                    entry = PinEntry(
                         server_name=server_name,
-                        actual_hash=actual_hash,
+                        contract_hash=actual_hash,
+                        tool_hashes=actual_tool_hashes,
+                        approved_by=approved_by,
                     )
-                entry = PinEntry(
-                    server_name=server_name,
-                    contract_hash=actual_hash,
-                    tool_hashes=actual_tool_hashes,
-                    approved_by=approved_by,
-                )
-                pins[server_name] = entry
-                self._save_unlocked(pins)
-                return PinCheckResult(
-                    status="pinned_tofu",
-                    matched=True,
-                    server_name=server_name,
-                    expected_hash=actual_hash,
-                    actual_hash=actual_hash,
-                    entry=entry,
-                )
+                    pins[server_name] = entry
+                    self._save_unlocked(pins)
+                    return PinCheckResult(
+                        status="pinned_tofu",
+                        matched=True,
+                        server_name=server_name,
+                        expected_hash=actual_hash,
+                        actual_hash=actual_hash,
+                        entry=entry,
+                    )
 
-            if existing.contract_hash == actual_hash:
+                if existing.contract_hash == actual_hash:
+                    return PinCheckResult(
+                        status="matched",
+                        matched=True,
+                        server_name=server_name,
+                        expected_hash=existing.contract_hash,
+                        actual_hash=actual_hash,
+                        entry=existing,
+                    )
+
+                changed: list[str] = []
+                all_names = sorted(set(existing.tool_hashes) | set(actual_tool_hashes))
+                for name in all_names:
+                    if existing.tool_hashes.get(name) != actual_tool_hashes.get(name):
+                        changed.append(name)
+
                 return PinCheckResult(
-                    status="matched",
-                    matched=True,
+                    status="drift",
+                    matched=False,
                     server_name=server_name,
                     expected_hash=existing.contract_hash,
                     actual_hash=actual_hash,
+                    changed_tools=tuple(changed),
                     entry=existing,
                 )
-
-            changed: list[str] = []
-            all_names = sorted(set(existing.tool_hashes) | set(actual_tool_hashes))
-            for name in all_names:
-                if existing.tool_hashes.get(name) != actual_tool_hashes.get(name):
-                    changed.append(name)
-
+        except PinStoreError:
             return PinCheckResult(
-                status="drift",
+                status="corrupt",
                 matched=False,
                 server_name=server_name,
-                expected_hash=existing.contract_hash,
                 actual_hash=actual_hash,
-                changed_tools=tuple(changed),
-                entry=existing,
             )

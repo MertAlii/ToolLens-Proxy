@@ -278,7 +278,7 @@ export function BenchmarkPage() {
                     <div className="flex flex-col items-center justify-center gap-0.5 px-2 py-2">
                       <Award className="w-6 h-6" style={{ color: "var(--accent)" }} />
                       <span className="mono-num text-[10px]" style={{ fontWeight: 600, color: "var(--fg)" }}>
-                        v2.2
+                        v3.0
                       </span>
                     </div>
                   </MetalSeal>

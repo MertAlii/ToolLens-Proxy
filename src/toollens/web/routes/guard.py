@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
@@ -172,6 +173,34 @@ async def wrap_all_clients(req: ClientActionRequest | None = None) -> dict[str, 
     }
 
 
+@router.post("/clients/unwrap-all")
+async def unwrap_all_clients(req: ClientActionRequest | None = None) -> dict[str, Any]:
+    """Surgically unwrap all wrapped client and plugin MCP configs."""
+    ws = Path(req.workspace) if (req and req.workspace) else None
+    targets = [t for t in get_client_config_targets(workspace=ws) if t.path.is_file()]
+    targets.extend(t for _pname, t in get_plugin_mcp_targets() if t.path.is_file())
+
+    unwrapped_clients: list[str] = []
+    unwrapped_paths: list[str] = []
+    seen_paths: set[Path] = set()
+    for target in targets:
+        resolved = target.path.resolve()
+        if resolved in seen_paths:
+            continue
+        seen_paths.add(resolved)
+        res = unwrap_client_config(target, apply=True, workspace=ws)
+        if res.applied and res.changed:
+            if res.client_name not in unwrapped_clients:
+                unwrapped_clients.append(res.client_name)
+            unwrapped_paths.append(str(res.path))
+
+    return {
+        "unwrapped_clients": unwrapped_clients,
+        "unwrapped_paths": unwrapped_paths,
+        "count": len(unwrapped_paths),
+    }
+
+
 @router.post("/clients/{client_id}/diff")
 async def diff_client(client_id: str, req: ClientActionRequest | None = None) -> dict[str, Any]:
     """Preview unified diff for wrapping a client's MCP config."""
@@ -283,25 +312,43 @@ async def stream_guard_events(
     limit: int | None = None,
     replay: int = 5,
 ) -> StreamingResponse:
-    """Stream real ProxyEvent JSON records over Server-Sent Events (SSE)."""
+    """Stream real ProxyEvent JSON records over Server-Sent Events (SSE) without replay races."""
     broker = request.app.state.web.broker
     safe_replay = max(0, min(replay, 50))
 
     async def _event_gen() -> AsyncIterator[str]:
-        yield ": connected\n\n"
-        sent = 0
-        if safe_replay > 0:
-            with ToolLensStore() as store:
-                recent = list(reversed(store.list_proxy_events(limit=safe_replay)))
-            for ev in recent:
+        # Subscribe BEFORE reading SQLite replay so no events drop in the race window.
+        queue = broker.subscribe()
+        seen_ids: set[str] = set()
+        try:
+            yield ": connected\n\n"
+            sent = 0
+            if safe_replay > 0:
+                def _load_recent() -> list[Any]:
+                    with ToolLensStore() as store:
+                        return list(reversed(store.list_proxy_events(limit=safe_replay)))
+
+                recent = await asyncio.to_thread(_load_recent)
+                for ev in recent:
+                    seen_ids.add(ev.event_id)
+                    yield f"event: proxy_event\ndata: {ev.model_dump_json()}\n\n"
+                    sent += 1
+                    if limit is not None and sent >= limit:
+                        return
+            while not await request.is_disconnected():
+                try:
+                    ev = await asyncio.wait_for(queue.get(), timeout=15.0)
+                except asyncio.TimeoutError:
+                    yield ": keepalive\n\n"
+                    continue
+                if ev.event_id in seen_ids:
+                    continue
+                seen_ids.add(ev.event_id)
                 yield f"event: proxy_event\ndata: {ev.model_dump_json()}\n\n"
                 sent += 1
                 if limit is not None and sent >= limit:
                     return
-        remaining = (limit - sent) if limit is not None else None
-        async for chunk in broker.stream_sse(limit=remaining):
-            if await request.is_disconnected():
-                break
-            yield chunk
+        finally:
+            broker.unsubscribe(queue)
 
     return StreamingResponse(_event_gen(), media_type="text/event-stream")

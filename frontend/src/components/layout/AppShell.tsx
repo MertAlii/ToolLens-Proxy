@@ -36,6 +36,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         return;
       }
       if (inInput || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (document.querySelector('[role="dialog"], [aria-modal="true"]')) return;
 
       const k = e.key.toLowerCase();
       if (k === "d") navigate("/");

@@ -1,0 +1,84 @@
+name: "ToolLens MCP Security Scan"
+description: "Run local-first OWASP MCP01-MCP10 static AST, skill/plugin, and dependency security scanning in CI/CD."
+branding:
+  icon: "shield"
+  color: "blue"
+
+inputs:
+  target:
+    description: "Directory, file, or MCP server target to scan."
+    required: false
+    default: "."
+  fail-on:
+    description: "Fail the CI job if verdict reaches or exceeds severity (safe, caution, high, critical)."
+    required: false
+    default: "high"
+  format:
+    description: "Output report format (sarif, json, html, text)."
+    required: false
+    default: "sarif"
+  out:
+    description: "Output report path."
+    required: false
+    default: "toollens-report.sarif"
+  rules:
+    description: "Optional path to custom YAML rule file or directory."
+    required: false
+    default: ""
+  llm-judge:
+    description: "Enable optional LLM security second-opinion judge (true/false)."
+    required: false
+    default: "false"
+  python-version:
+    description: "Python version to use for ToolLens."
+    required: false
+    default: "3.12"
+
+outputs:
+  report-path:
+    description: "Path to the generated security report."
+    value: ${{ inputs.out }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install uv
+      uses: astral-sh/setup-uv@v4
+      with:
+        enable-cache: true
+
+    - name: Sync ToolLens environment
+      shell: bash
+      run: uv sync --python "${{ inputs.python-version }}"
+
+    - name: Run ToolLens security scan
+      shell: bash
+      env:
+        TL_TARGET: ${{ inputs.target }}
+        TL_FAIL_ON: ${{ inputs.fail-on }}
+        TL_FORMAT: ${{ inputs.format }}
+        TL_OUT: ${{ inputs.out }}
+        TL_RULES: ${{ inputs.rules }}
+        TL_LLM_JUDGE: ${{ inputs.llm-judge }}
+      run: |
+        args=(scan "$TL_TARGET" --no-persist)
+        case "$TL_FORMAT" in
+          sarif) args+=(--sarif) ;;
+          json) args+=(--json) ;;
+          html) args+=(--html) ;;
+          text) ;;
+          *) echo "Unsupported format: $TL_FORMAT" >&2; exit 2 ;;
+        esac
+        if [ -n "$TL_OUT" ] && [ "$TL_FORMAT" != "text" ]; then
+          args+=(--out "$TL_OUT")
+        fi
+        if [ -n "$TL_FAIL_ON" ]; then
+          args+=(--fail-on "$TL_FAIL_ON")
+        fi
+        if [ -n "$TL_RULES" ]; then
+          args+=(--rules "$TL_RULES")
+        fi
+        if [ "$TL_LLM_JUDGE" = "true" ]; then
+          args+=(--llm-judge)
+        fi
+        uv run --python "${{ inputs.python-version }}" toollens "${args[@]}"
