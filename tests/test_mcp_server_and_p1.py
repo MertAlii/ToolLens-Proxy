@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 from pathlib import Path
@@ -257,20 +258,28 @@ def test_hitl_approval_store_allow_deny_and_timeout_fail_closed(tmp_path: Path) 
         assert out_deny.events[-1].metadata.get("hitl_decision") == "deny"
 
 
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+def _strip_ansi(text: str) -> str:
+    return _ANSI_RE.sub("", text)
+
+
 def test_cli_v31_flags_help_registration() -> None:
     runner = CliRunner()
-    res_root = runner.invoke(app, ["--help"])
+    env = {"NO_COLOR": "1", "COLUMNS": "120"}
+    res_root = runner.invoke(app, ["--help"], env=env)
     assert res_root.exit_code == 0
-    assert "mcp" in res_root.stdout
+    assert "mcp" in _strip_ansi(res_root.stdout)
 
-    res_scan = runner.invoke(app, ["scan", "--help"])
+    res_scan = runner.invoke(app, ["scan", "--help"], env=env)
     assert res_scan.exit_code == 0
-    assert "--yara" in res_scan.stdout
+    assert "--yara" in _strip_ansi(res_scan.stdout)
 
-    res_wrap = runner.invoke(app, ["wrap", "--help"])
+    res_wrap = runner.invoke(app, ["wrap", "--help"], env=env)
     assert res_wrap.exit_code == 0
-    assert "--include-remote" in res_wrap.stdout
+    assert "--include-remote" in _strip_ansi(res_wrap.stdout)
 
-    res_bench = runner.invoke(app, ["bench", "--help"])
+    res_bench = runner.invoke(app, ["bench", "--help"], env=env)
     assert res_bench.exit_code == 0
-    assert "--skills" in res_bench.stdout
+    assert "--skills" in _strip_ansi(res_bench.stdout)
