@@ -121,24 +121,6 @@ Full rule traceability is documented in [docs/owasp-mcp-matrix.md](docs/owasp-mc
 
 ---
 
-## Open-Source Landscape Comparison
-
-| Capability | **ToolLens v3.0** | Snyk `agent-scan` | Cisco `mcp-scanner` + `skill-scanner` | Highflame `ramparts` | Lasso `mcp-gateway` | EQTY `mcp-guardian` | Docker `mcp-gateway` | `agentgateway` |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| **Multi-Language Static AST (Py/TS/JS/Go)** | Yes | Partial | Yes | Partial | No | No | No | No |
-| **Live MCP Endpoint Prober (stdio/HTTP)** | Yes | Yes | Yes | Yes | No | No | Yes | Yes |
-| **Runtime MITM Proxy (TOFU Rug-Pull)** | Yes (`-32099`) | No | No | No | Partial | Yes | Partial | Partial |
-| **Runtime Prompt Injection / DLP / Redact** | Yes (`-32098`) | No | No | No | Yes | Partial | No | Partial |
-| **Agent Skills, Plugins & Hooks Audit** | Yes | Yes | Yes | No | No | No | No | No |
-| **OSV.dev Dependency CVE Checks** | Yes | No | No | No | No | No | Partial | No |
-| **Custom YAML Rules (`--rules`)** | Yes | No | Yes | Yes | Yes | No | No | No |
-| **Rootless Docker Honeypot Sandbox** | Yes | No | No | No | No | No | Containerized | No |
-| **Optional Offline LLM Judge** | Yes | No | Yes | No | No | No | No | No |
-| **Desktop App + Local Web Workbench** | Yes | CLI | CLI | CLI | Proxy | Desktop | CLI/Docker | Proxy |
-| **Published Real-Corpus Benchmark** | 64 cases (CI) | — | — | — | — | — | — | — |
-
----
-
 ## Empirical 64-Case Real Benchmark
 
 Evaluated across **64 real labeled MCP servers** from 4 unmodified public GitHub repositories (`0` skipped, positive threshold `verdict != safe`, `score >= 10.0`), with exact 95% Clopper–Pearson confidence intervals:

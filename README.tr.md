@@ -121,24 +121,6 @@ Tam kural izlenebilirliği [docs/owasp-mcp-matrix.md](docs/owasp-mcp-matrix.md) 
 
 ---
 
-## Açık Kaynak Ekosistemi Karşılaştırması
-
-| Yetenek | **ToolLens v3.0** | Snyk `agent-scan` | Cisco `mcp-scanner` + `skill-scanner` | Highflame `ramparts` | Lasso `mcp-gateway` | EQTY `mcp-guardian` | Docker `mcp-gateway` | `agentgateway` |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| **Çok Dilli Statik AST (Py/TS/JS/Go)** | Evet | Kısmi | Evet | Kısmi | Hayır | Hayır | Hayır | Hayır |
-| **Canlı MCP Uç Noktası Yoklayıcı (stdio/HTTP)** | Evet | Evet | Evet | Evet | Hayır | Hayır | Evet | Evet |
-| **Çalışma Zamanı MITM Proxy (TOFU Rug-Pull)** | Evet (`-32099`) | Hayır | Hayır | Hayır | Kısmi | Evet | Kısmi | Kısmi |
-| **Çalışma Zamanı İstem Enjeksiyonu / DLP / Maskeleme** | Evet (`-32098`) | Hayır | Hayır | Hayır | Evet | Kısmi | Hayır | Kısmi |
-| **Ajan Skills, Eklentiler ve Hook Denetimi** | Evet | Evet | Evet | Hayır | Hayır | Hayır | Hayır | Hayır |
-| **OSV.dev Bağımlılık CVE Kontrolleri** | Evet | Hayır | Hayır | Hayır | Hayır | Hayır | Kısmi | Hayır |
-| **Özel YAML Kuralları (`--rules`)** | Evet | Hayır | Evet | Evet | Evet | Hayır | Hayır | Hayır |
-| **Kök Yetkisiz Docker Honeypot Sandbox** | Evet | Hayır | Hayır | Hayır | Hayır | Hayır | Kapsayıcılı | Hayır |
-| **İsteğe Bağlı Çevrimdışı LLM Yargıç** | Evet | Hayır | Evet | Hayır | Hayır | Hayır | Hayır | Hayır |
-| **Masaüstü Uygulaması + Yerel Web Çalışma Alanı** | Evet | CLI | CLI | CLI | Proxy | Masaüstü | CLI/Docker | Proxy |
-| **Yayımlanmış Gerçek Veri Benchmark'ı** | 64 vaka (GA) | — | — | — | — | — | — | — |
-
----
-
 ## 64 Vakalık Ampirik Gerçek Veri Benchmark'ı
 
 Değiştirilmemiş 4 herkese açık GitHub deposundan **64 gerçek etiketli MCP sunucusu** üzerinde ölçülmüştür (`0` atlanan, pozitif eşik `verdict != safe`, `score >= 10.0`, tam %95 Clopper–Pearson güven aralıkları):
