@@ -115,6 +115,7 @@ export const TR = {
   "guard.policy.enforce": "Enforce",
   "guard.policy.audit": "Audit",
   "guard.policy.strict": "Strict",
+  "guard.policy.hitl": "HITL",
   "guard.liveTest": "Saldırı testi",
   "guard.testing": "Test çalışıyor...",
   "guard.tab.stream": "Akış",

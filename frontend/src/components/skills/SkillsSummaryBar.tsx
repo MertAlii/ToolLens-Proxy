@@ -1,25 +1,52 @@
+import { useRef } from "react";
 import { motion } from "motion/react";
-import { AlertTriangle, FolderOpen, FolderSearch, Loader2, Puzzle, ShieldAlert, ShieldCheck } from "lucide-react";
+import { AlertTriangle, FileArchive, FolderOpen, FolderSearch, Loader2, Puzzle, ShieldAlert, ShieldCheck } from "lucide-react";
 import { useApp } from "../../lib/theme";
+import type { SkillArtifactItem, SkillDiscoverResponse } from "../../lib/types";
 import { GlassSurface } from "../reactbits/GlassSurface";
 import { SpotlightCard } from "../reactbits/SpotlightCard";
 import { CountUp } from "../reactbits/CountUp";
 import { MacSquircleIcon, StatusPill } from "../ui/Primitives";
+
+export function mergeSkillItems(
+  prev: SkillDiscoverResponse | null,
+  added: SkillArtifactItem[],
+  getKind: (item: SkillArtifactItem) => string,
+): SkillDiscoverResponse {
+  const norm = (s: string) => s.replace(/\\/g, "/").toLowerCase();
+  const addedKeys = new Set(added.map((a) => norm(a.path)));
+  const nextItems = [...added, ...(prev?.items ?? []).filter((it) => !addedKeys.has(norm(it.path)))];
+  const byKind = (k: string) => nextItems.filter((i) => getKind(i) === k).length;
+  return {
+    scanned: true,
+    files_scanned: nextItems.length,
+    cached_count: prev?.cached_count ?? 0,
+    rescanned_count: (prev?.rescanned_count ?? 0) + added.length,
+    scanned_at: new Date().toISOString(),
+    items: nextItems,
+    counts: { total: nextItems.length, plugins: byKind("plugin"), skills: byKind("skill"), hooks: byKind("hook"), rules: byKind("rule") },
+  };
+}
 
 export function SkillsCustomPathBar({
   value,
   onChange,
   onPickFolder,
   onSubmit,
+  onUploadZip,
   busy,
+  uploadingZip = false,
 }: {
   value: string;
   onChange: (next: string) => void;
   onPickFolder: () => void;
   onSubmit: () => void;
+  onUploadZip?: (file: File) => void;
   busy: boolean;
+  uploadingZip?: boolean;
 }) {
   const { resolvedLang, t } = useApp();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const tr = resolvedLang === "tr";
 
   return (
@@ -50,7 +77,33 @@ export function SkillsCustomPathBar({
             <FolderOpen className="w-3.5 h-3.5" />
           </button>
         </div>
-        <button type="submit" disabled={busy || !value.trim()} className="btn-primary shrink-0">
+        {onUploadZip && (
+          <>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".zip"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f) onUploadZip(f);
+              }}
+              data-testid="skills-zip-input"
+            />
+            <button
+              type="button"
+              disabled={busy || uploadingZip}
+              onClick={() => fileInputRef.current?.click()}
+              className="btn-secondary shrink-0"
+              data-testid="skills-upload-zip-btn"
+            >
+              {uploadingZip ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileArchive className="w-3.5 h-3.5" />}
+              <span>{tr ? ".zip Yükle & Tara" : "Upload .zip"}</span>
+            </button>
+          </>
+        )}
+        <button type="submit" disabled={busy || uploadingZip || !value.trim()} className="btn-primary shrink-0">
           {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FolderSearch className="w-3.5 h-3.5" />}
           {t("scan.cta")}
         </button>

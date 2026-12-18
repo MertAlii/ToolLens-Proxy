@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 from collections.abc import AsyncIterator
 from dataclasses import asdict
@@ -43,6 +44,18 @@ class ScanCreateRequest(BaseModel):
     use_browser: bool | None = None
     include_skills: bool = True
     include_sca: bool = True
+    yara_path: str | None = None
+
+
+def _optional_yara_kwargs(yara_path: str | None) -> dict[str, Any]:
+    if not yara_path:
+        return {}
+    p = Path(yara_path.strip()).expanduser()
+    if not p.exists():
+        raise ValueError(f"YARA path not found: {p}")
+    if "yara_path" in inspect.signature(scan_target).parameters:
+        return {"yara_path": p}
+    return {}
 
 
 def _serialize_delta(delta: ScanDelta | None) -> dict[str, Any] | None:
@@ -171,6 +184,7 @@ async def create_scan(req: ScanCreateRequest) -> dict[str, Any]:
                     honeypot=req.honeypot,
                     research=req.research,
                     use_browser=use_browser,
+                    **_optional_yara_kwargs(req.yara_path),
                 )
             delta = store.get_scan_delta(report.target, current_report=report)
             project = store.upsert_project(
@@ -230,46 +244,27 @@ async def stream_scan(req: ScanCreateRequest) -> StreamingResponse:
             yield _sse_frame("error", {"detail": str(exc)})
             return
 
+        is_static = spec.target_type in ("directory", "github_url", "zip_archive") or target_str.lower().endswith(".zip")
         stages: list[tuple[str, int, str, str]] = [
             (
-                "ast" if spec.target_type in ("directory", "github_url") else "protocol",
+                "ast" if is_static else "protocol",
                 38,
-                "Kaynak kod AST, OWASP kuralları ve bağımlılıklar inceleniyor..."
-                if spec.target_type in ("directory", "github_url")
-                else "MCP protokol sözleşmesi ve araç tanımları sorgulanıyor...",
-                "Analyzing source AST, OWASP rules, and dependencies..."
-                if spec.target_type in ("directory", "github_url")
-                else "Probing MCP protocol contract and tool definitions...",
+                "Kaynak kod AST, OWASP kuralları ve bağımlılıklar inceleniyor..." if is_static else "MCP protokol sözleşmesi ve araç tanımları sorgulanıyor...",
+                "Analyzing source AST, OWASP rules, and dependencies..." if is_static else "Probing MCP protocol contract and tool definitions...",
             ),
         ]
-        if spec.target_type in ("directory", "github_url"):
-            stages.append(
-                (
-                    "protocol",
-                    58,
-                    "Araç sözleşmeleri, şemalar ve gölgeleme desenleri denetleniyor...",
-                    "Inspecting tool contracts, schemas, and shadowing patterns...",
-                )
-            )
+        if is_static:
+            stages.append(("protocol", 58, "Araç sözleşmeleri, şemalar ve gölgeleme desenleri denetleniyor...", "Inspecting tool contracts, schemas, and shadowing patterns..."))
         if req.research:
-            stages.append(
-                (
-                    "research",
-                    72,
-                    "README ve belgeler SSRF-güvenli olarak özetleniyor...",
-                    "Fetching README and documentation safely...",
-                )
-            )
+            stages.append(("research", 72, "README ve belgeler SSRF-güvenli olarak özetleniyor...", "Fetching README and documentation safely..."))
         if req.honeypot:
-            stages.append(
-                (
-                    "honeypot",
-                    84,
-                    "Docker honeypot korumalı alanı kontrol ediliyor...",
-                    "Checking hardened Docker honeypot sandbox...",
-                )
-            )
+            stages.append(("honeypot", 84, "Docker honeypot korumalı alanı kontrol ediliyor...", "Checking hardened Docker honeypot sandbox..."))
 
+        try:
+            yara_kw = _optional_yara_kwargs(req.yara_path)
+        except ValueError as exc:
+            yield _sse_frame("error", {"detail": str(exc)})
+            return
         scan_task = asyncio.create_task(
             scan_target(
                 target_str,
@@ -280,6 +275,7 @@ async def stream_scan(req: ScanCreateRequest) -> StreamingResponse:
                 honeypot=req.honeypot,
                 research=req.research,
                 use_browser=use_browser,
+                **yara_kw,
             )
         )
 

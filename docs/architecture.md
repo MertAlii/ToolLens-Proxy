@@ -1,6 +1,6 @@
-# ToolLens v3.0.0 Architecture
+# ToolLens v3.1.0 Architecture
 
-ToolLens is a local-first MCP (Model Context Protocol) security workbench, multi-language Tree-sitter AST analyzer, OSV.dev dependency auditor, hardened Docker honeypot sandbox, and real-time JSON-RPC MITM runtime proxy.
+ToolLens is a local-first MCP (Model Context Protocol) and Agent Skill security workbench, multi-language Tree-sitter AST & zero-dependency YARA analyzer, OSV.dev dependency auditor, hardened Docker honeypot sandbox, and real-time JSON-RPC MITM runtime proxy.
 
 *Developed as a graduation thesis project at Sivas Cumhuriyet University.*
 
@@ -15,26 +15,26 @@ flowchart TB
     subgraph Desktop["Desktop & Web Presentation"]
         UI["Cross-Platform Web UI (React 19 + Vite, Light & Pure AMOLED Dark)"]
         TAURI["Tauri v2 Desktop Shell (Strict CSP + Win32 Job Object + System Tray)"]
-        CLI["Rich + Typer CLI (TR/EN i18n, --fail-on, --rules, --llm-judge, SARIF 2.1.0)"]
+        CLI["Rich + Typer CLI (TR/EN i18n, --fail-on, --rules, --yara, --llm-judge, mcp, SARIF 2.1.0)"]
     end
 
     subgraph Backend["ToolLens Core & FastAPI Local API (127.0.0.1)"]
         API["FastAPI App (TrustedHost + Localhost Origin + TOOLLENS_IPC_TOKEN)"]
         ORCH["Scan Orchestrator (analyzers/orchestrator.py)"]
-        AST["Tree-sitter AST (Py, TS, JS, Go) + Custom YAML Rules"]
-        SCA["OSV.dev Dependency CVE Auditor (analyzers/sca.py)"]
+        AST["Tree-sitter AST (Py, TS, JS, Go) + Custom YAML & YARA Rules"]
+        SCA["OSV.dev Dependency CVE Auditor & Zip-Slip-Safe .zip Scanner"]
         META["Metadata & Surface Inspector (Static == Live == Proxy)"]
-        PROBE["Live MCP Prober (2025-03-26, stdio / Streamable HTTP+SSE)"]
-        SKILLS["Skills, Plugins & Hooks Scanner"]
+        PROBE["Live MCP Prober (2025-03-26) & MCP Server Mode (toollens mcp)"]
+        SKILLS["Skills, Plugins & Hooks Scanner (SkillSpector Taxonomy)"]
         HONEY["Hardened Rootless Docker Honeypot"]
-        JUDGE["Opt-In LLM Semantic Judge (analyzers/llm_judge.py)"]
+        JUDGE["Nonce-Hardened LLM Meta-Adjudicator (analyzers/llm_judge.py)"]
         RES["SSRF-Guarded Web Research (safe_fetch / Playwright Guard)"]
         SCORE["Epistemic Noisy-OR Scoring & WAL SQLite Store"]
     end
 
     subgraph Proxy["Runtime MITM Guard Proxy"]
         FRAMING["JSON-RPC Framing (Single/Batch, 16 MiB, Duplicate-ID Guard)"]
-        GUARD["Guardrails (-32099 Rug-Pull / -32098 Injection, DLP & PII Redact)"]
+        GUARD["Guardrails (-32099 Rug-Pull / -32098 Injection, DLP, Live Trifecta & HITL)"]
         PINS["Cross-Process Locked TOFU PinStore (~/.toollens/pins.json)"]
         SSE["Live Cross-Process SSE Stream (/api/guard/events/stream)"]
     end

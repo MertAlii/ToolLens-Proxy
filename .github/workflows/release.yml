@@ -163,8 +163,8 @@ jobs:
           tag="${GITHUB_REF_NAME}"
           if [ -f "docs/releases/${tag}.md" ]; then
             echo "path=docs/releases/${tag}.md" >> "$GITHUB_OUTPUT"
-          elif [ -f "docs/releases/v3.0.0.md" ]; then
-            echo "path=docs/releases/v3.0.0.md" >> "$GITHUB_OUTPUT"
+          elif [ -f "docs/releases/v3.1.0.md" ]; then
+            echo "path=docs/releases/v3.1.0.md" >> "$GITHUB_OUTPUT"
           else
             echo "ToolLens ${tag}" > dist-release-notes.md
             echo "path=dist-release-notes.md" >> "$GITHUB_OUTPUT"

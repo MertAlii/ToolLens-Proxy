@@ -298,6 +298,13 @@ def discover_all_client_mcps(
     return result
 
 
+def _unwrap_remote_command(cmd: str, args: list[str]) -> str | None:
+    if not _is_already_wrapped(cmd, args) or "--http-upstream" not in args:
+        return None
+    idx = args.index("--http-upstream")
+    return args[idx + 1] if idx + 1 < len(args) else None
+
+
 def wrap_client_config(
     target: ClientConfigTarget,
     *,
@@ -305,8 +312,9 @@ def wrap_client_config(
     apply: bool = False,
     toollens_bin: str | None = None,
     workspace: Path | None = None,
+    include_remote: bool = False,
 ) -> WrapOperationResult:
-    """Preview unified diff or atomically wrap stdio MCP entries via ToolLens proxy."""
+    """Preview unified diff or atomically wrap stdio (and optional remote HTTP/SSE) MCP entries."""
     if not target.path.is_file():
         return WrapOperationResult(target.client_name, target.path, False, False, "")
 
@@ -321,15 +329,28 @@ def wrap_client_config(
                 continue
             cmd = str(cfg.get("command") or "").strip()
             args = [str(a) for a in (cfg.get("args") or [])]
-            if not cmd or _is_already_wrapped(cmd, args):
-                continue
             namespaced = f"{target.client_name}:{srv_name}"
             if scope.startswith("project:"):
                 proj_tag = Path(scope[8:]).name or scope[8:]
                 namespaced = f"{target.client_name}:{proj_tag}:{srv_name}"
-            cfg["command"] = resolved_bin
-            cfg["args"] = ["proxy", "--server-name", namespaced, "--policy", policy, "--", cmd, *args]
-            wrapped_names.append(str(srv_name))
+            if cmd:
+                if _is_already_wrapped(cmd, args):
+                    continue
+                cfg["command"] = resolved_bin
+                cfg["args"] = ["proxy", "--server-name", namespaced, "--policy", policy, "--", cmd, *args]
+                wrapped_names.append(str(srv_name))
+            elif include_remote:
+                remote_url = str(cfg.get("url") or cfg.get("serverUrl") or cfg.get("httpUrl") or "").strip()
+                if not remote_url:
+                    continue
+                for k in ("url", "serverUrl", "httpUrl"):
+                    cfg.pop(k, None)
+                cfg["command"] = resolved_bin
+                cfg["args"] = [
+                    "proxy", "--http-upstream", remote_url,
+                    "--server-name", namespaced, "--policy", policy,
+                ]
+                wrapped_names.append(str(srv_name))
 
     if not wrapped_names:
         return WrapOperationResult(target.client_name, target.path, False, False, "")
@@ -394,9 +415,18 @@ def unwrap_client_config(
         for srv_name, cfg in srv_map.items():
             if not isinstance(cfg, dict):
                 continue
-            unwrapped = _unwrap_command(str(cfg.get("command") or "").strip(), [str(a) for a in (cfg.get("args") or [])])
+            cmd_str = str(cfg.get("command") or "").strip()
+            arg_list = [str(a) for a in (cfg.get("args") or [])]
+            unwrapped = _unwrap_command(cmd_str, arg_list)
             if unwrapped is not None:
                 cfg["command"], cfg["args"] = unwrapped
+                restored_names.append(str(srv_name))
+                continue
+            remote_url = _unwrap_remote_command(cmd_str, arg_list)
+            if remote_url is not None:
+                cfg.pop("command", None)
+                cfg.pop("args", None)
+                cfg["url"] = remote_url
                 restored_names.append(str(srv_name))
 
     if not restored_names:

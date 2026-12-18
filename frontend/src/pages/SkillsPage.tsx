@@ -12,6 +12,7 @@ import { MacSelect, type MacSelectOption } from "../components/ui/MacSelect";
 import { MacSegmented } from "../components/ui/MacSegmented";
 import { ClientIcon, MacSquircleIcon, ToggleSwitch } from "../components/ui/Primitives";
 import {
+  mergeSkillItems,
   SkillsCustomPathBar,
   SkillsScanProgressBanner,
   SkillsSummaryBar,
@@ -50,6 +51,7 @@ export function SkillsPage() {
   const [showCustomBar, setShowCustomBar] = useState(false);
   const [customPath, setCustomPath] = useState("");
   const [scanningPath, setScanningPath] = useState(false);
+  const [uploadingZip, setUploadingZip] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Load ONLY cached results on mount — never auto-scan when cache is empty & auto_scan_skills is off
@@ -166,6 +168,13 @@ export function SkillsPage() {
     if (picked) setCustomPath(picked);
   };
 
+  const mergeAddedItems = (added: SkillArtifactItem[]) => {
+    setSkillsData((prev) => mergeSkillItems(prev, added, getArtifactKind));
+    setRiskFilter("all");
+    setUserPickedFilter(true);
+    setShowCustomBar(false);
+  };
+
   const handleScanCustom = async () => {
     const p = customPath.trim();
     if (!p || scanningPath) return;
@@ -173,45 +182,35 @@ export function SkillsPage() {
     setError(null);
     try {
       const res = await api.scanSkillPath(p);
-      const added: SkillArtifactItem[] = res.items.length
-        ? res.items
-        : [{
-            id: `custom:${p}:${Date.now()}`,
-            client: "custom",
-            kind: "skill",
-            artifact_kind: "skill",
-            name: p.split(/[\\/]/).filter(Boolean).pop() || p,
-            path: p,
-            verdict: "safe",
-            risk_level: "safe",
-            cached: false,
-            scanned_at: new Date().toISOString(),
-            findings: [],
-          }];
-      setSkillsData((prev) => {
-        const norm = (s: string) => s.replace(/\\/g, "/").toLowerCase();
-        const addedKeys = new Set(added.map((a) => norm(a.path)));
-        const existing = (prev?.items ?? []).filter((it) => !addedKeys.has(norm(it.path)));
-        const nextItems = [...added, ...existing];
-        const byKind = (k: string) => nextItems.filter((i) => getArtifactKind(i) === k).length;
-        return {
-          scanned: true,
-          files_scanned: nextItems.length,
-          cached_count: prev?.cached_count ?? 0,
-          rescanned_count: (prev?.rescanned_count ?? 0) + added.length,
-          scanned_at: new Date().toISOString(),
-          items: nextItems,
-          counts: { total: nextItems.length, plugins: byKind("plugin"), skills: byKind("skill"), hooks: byKind("hook"), rules: byKind("rule") },
-        };
-      });
+      mergeAddedItems(res.items.length ? res.items : [{
+        id: `custom:${p}:${Date.now()}`, client: "custom", kind: "skill", artifact_kind: "skill",
+        name: p.split(/[\\/]/).filter(Boolean).pop() || p, path: p, verdict: "safe", risk_level: "safe",
+        cached: false, scanned_at: new Date().toISOString(), findings: [],
+      }]);
       setCustomPath("");
-      setRiskFilter("all");
-      setUserPickedFilter(true);
-      setShowCustomBar(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setScanningPath(false);
+    }
+  };
+
+  const handleUploadZip = async (file: File) => {
+    if (uploadingZip) return;
+    setUploadingZip(true);
+    setError(null);
+    try {
+      const res = await api.uploadSkillZip(file);
+      const label = res.filename || file.name;
+      mergeAddedItems(res.items.length ? res.items : [{
+        id: `zip:${label}:${Date.now()}`, client: "custom", kind: "skill", artifact_kind: "skill",
+        name: label, path: `zip://${label}`, verdict: "safe", risk_level: "safe",
+        cached: false, scanned_at: new Date().toISOString(), findings: [],
+      }]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setUploadingZip(false);
     }
   };
 
@@ -316,7 +315,9 @@ export function SkillsPage() {
           onChange={setCustomPath}
           onPickFolder={() => void handlePickCustomFolder()}
           onSubmit={() => void handleScanCustom()}
+          onUploadZip={(file) => void handleUploadZip(file)}
           busy={scanningPath}
+          uploadingZip={uploadingZip}
         />
       )}
 

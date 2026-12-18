@@ -4,10 +4,36 @@ build-backend = "hatchling.build"
 
 [project]
 name = "toollens"
-version = "3.0.0"
-description = "Local-first MCP security scanner, AST analyzer, and runtime proxy"
+version = "3.1.0"
+description = "Local-first MCP security scanner, AST analyzer, skill auditor, and runtime proxy"
+readme = "README.md"
 license = { text = "MIT" }
+authors = [{ name = "Mert Ali Alkan" }]
 requires-python = ">=3.11,<3.14"
+keywords = [
+    "mcp",
+    "security",
+    "owasp",
+    "ai-agents",
+    "skills",
+    "proxy",
+    "static-analysis",
+]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Environment :: Web Environment",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Information Technology",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security",
+    "Topic :: Software Development :: Quality Assurance",
+]
 dependencies = [
     "fastapi",
     "uvicorn[standard]",
@@ -34,6 +60,12 @@ dev = [
 
 [project.scripts]
 toollens = "toollens.cli:main"
+
+[project.urls]
+Homepage = "https://mertalii.github.io/ToolLens-Proxy/"
+Repository = "https://github.com/MertAlii/ToolLens-Proxy"
+Issues = "https://github.com/MertAlii/ToolLens-Proxy/issues"
+Changelog = "https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/releases/v3.1.0.md"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/toollens"]

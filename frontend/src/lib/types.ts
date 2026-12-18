@@ -3,7 +3,7 @@ import type { ToolCallItem } from "./typesExtra";
 export type ThemeOption = "light" | "dark" | "system";
 export type LangOption = "tr" | "en" | "system";
 export type ResolvedLang = "tr" | "en";
-export type ProxyPolicy = "enforce" | "audit" | "strict";
+export type ProxyPolicy = "enforce" | "audit" | "strict" | "hitl";
 export type AiPolicy = "balanced" | "read_only" | "autonomous";
 export type Severity = "critical" | "high" | "medium" | "low" | "info";
 export type Verdict =
@@ -261,6 +261,7 @@ export interface GuardStatus {
   events_count?: number;
   blocked_count?: number;
   allowed_count?: number;
+  trifecta_alerts?: number;
   recent_events?: ProxyEvent[];
 }
 

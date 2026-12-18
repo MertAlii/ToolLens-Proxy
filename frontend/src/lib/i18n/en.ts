@@ -112,6 +112,7 @@ export const EN: Record<I18nKey, string> = {
   "guard.policy.enforce": "Enforce",
   "guard.policy.audit": "Audit",
   "guard.policy.strict": "Strict",
+  "guard.policy.hitl": "HITL",
   "guard.liveTest": "Attack test",
   "guard.testing": "Running test...",
   "guard.tab.stream": "Stream",

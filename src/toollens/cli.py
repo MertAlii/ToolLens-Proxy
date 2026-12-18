@@ -170,9 +170,12 @@ def scan(
     header: Annotated[Optional[list[str]], typer.Option("--header", "-H", help="HTTP header KEY=VALUE.")] = None,
     fail_on: Annotated[Optional[str], typer.Option("--fail-on", help="Exit 1 if verdict >= safe|caution|high|critical.")] = None,
     rules: Annotated[Optional[Path], typer.Option("--rules", help="Custom YAML rules file or directory.")] = None,
+    yara: Annotated[Optional[Path], typer.Option("--yara", help="Optional YARA rules file or directory.")] = None,
     llm_judge: Annotated[bool, typer.Option("--llm-judge", help="Enable opt-in LLM semantic security judge.")] = False,
 ) -> None:
     """Scan an MCP server, repository, local directory, or endpoint."""
+    import inspect
+
     threshold = None
     if fail_on is not None:
         key = fail_on.strip().lower()
@@ -181,17 +184,16 @@ def scan(
         threshold = _FAIL_ON_MAP[key]
 
     eff_lang = _lang(ctx, lang)
-    parsed_headers = {
-        k.strip(): v.strip() for item in (header or []) if "=" in item for k, v in [item.split("=", 1)]
-    }
-    report = _run_async(
-        scan_target(
-            target, headers=parsed_headers or None, persist=not no_persist,
-            include_skills=not no_skills, include_sca=not no_sca,
-            llm_judge_config=LLMJudgeConfig(enabled=True) if llm_judge else None,
-            honeypot=honeypot, research=research, use_browser=browser,
-        )
+    parsed_headers = {k.strip(): v.strip() for item in (header or []) if "=" in item for k, v in [item.split("=", 1)]}
+    scan_kwargs: dict[str, Any] = dict(
+        headers=parsed_headers or None, persist=not no_persist,
+        include_skills=not no_skills, include_sca=not no_sca,
+        llm_judge_config=LLMJudgeConfig(enabled=True) if llm_judge else None,
+        honeypot=honeypot, research=research, use_browser=browser,
     )
+    if yara is not None and "yara_path" in inspect.signature(scan_target).parameters:
+        scan_kwargs["yara_path"] = yara
+    report = _run_async(scan_target(target, **scan_kwargs))
     if rules is not None:
         _apply_custom_rules(report, target, rules)
 
@@ -217,8 +219,7 @@ def scan(
                 table.add_column(col)
             for item in [*report.findings, *report.skill_findings]:
                 title, _, _ = localize_finding(item, lang=eff_lang)
-                loc = item.skill_path if hasattr(item, "skill_path") else item.location
-                table.add_row(item.severity.value.upper(), item.rule_id, title, loc or "-")
+                table.add_row(item.severity.value.upper(), item.rule_id, title, getattr(item, "skill_path", None) or getattr(item, "location", None) or "-")
             _console.print(table)
         render_scan_extras(report, console=_console, lang=eff_lang)
 
@@ -229,17 +230,12 @@ def scan(
 def _run_live_test(ctx: typer.Context, json_flag: bool) -> None:
     res = _run_async(run_live_proxy_attack_test())
     if _is_json(ctx, json_flag):
-        _emit(
-            json.dumps(
-                {
-                    "passed": res.passed, "rug_pull_code": res.rug_pull_code,
-                    "injection_code": res.injection_code, "dlp_code": res.dlp_code,
-                    "events_persisted": res.events_persisted,
-                    "sse_events_received": res.sse_events_received, "details": res.details,
-                },
-                indent=2,
-            )
-        )
+        _emit(json.dumps({
+            "passed": res.passed, "rug_pull_code": res.rug_pull_code,
+            "injection_code": res.injection_code, "dlp_code": res.dlp_code,
+            "events_persisted": res.events_persisted,
+            "sse_events_received": res.sse_events_received, "details": res.details,
+        }, indent=2))
     else:
         tag = "[green]PASS[/green]" if res.passed else "[red]FAIL[/red]"
         _console.print(f"Live Test: {tag} | rug_pull={res.rug_pull_code} | inj={res.injection_code} | dlp={res.dlp_code}")
@@ -283,26 +279,15 @@ def wrap(
     client: Annotated[Optional[str], typer.Option("--client", help=f"Filter client: {', '.join(SUPPORTED_CLIENTS)}")] = None,
     policy: Annotated[str, typer.Option("--policy", help="Proxy policy for wrapped servers.")] = "enforce",
     apply: Annotated[bool, typer.Option("--apply", help="Apply atomic wrap with timestamped backup.")] = False,
+    include_remote: Annotated[bool, typer.Option("--include-remote", help="Also wrap remote HTTP/SSE MCP URLs.")] = False,
     workspace: Annotated[Optional[Path], typer.Option("--workspace", help="Workspace directory.")] = None,
     json_flag: Annotated[bool, typer.Option("--json", help="Emit JSON summary.")] = False,
 ) -> None:
     """Preview unified diff or atomically wrap client MCP configs with ToolLens proxy."""
     targets = [t for t in get_client_config_targets(workspace=workspace) if (not client or t.client_name == client) and t.path.is_file()]
-    results = [wrap_client_config(t, policy=policy, apply=apply, workspace=workspace) for t in targets]
+    results = [wrap_client_config(t, policy=policy, apply=apply, workspace=workspace, include_remote=include_remote) for t in targets]
     if _is_json(ctx, json_flag):
-        _emit(
-            json.dumps(
-                [
-                    {
-                        "client": r.client_name, "path": str(r.path), "changed": r.changed,
-                        "applied": r.applied, "wrapped_servers": r.wrapped_servers,
-                        "backup_path": str(r.backup_path) if r.backup_path else None, "diff": r.diff,
-                    }
-                    for r in results
-                ],
-                indent=2,
-            )
-        )
+        _emit(json.dumps([{"client": r.client_name, "path": str(r.path), "changed": r.changed, "applied": r.applied, "wrapped_servers": r.wrapped_servers, "backup_path": str(r.backup_path) if r.backup_path else None, "diff": r.diff} for r in results], indent=2))
         return
     if not results:
         _console.print("No matching client MCP config files found.")
@@ -418,16 +403,11 @@ def skills(
     """Scan AI agent skills, plugins, hooks, and instruction files."""
     res = scan_skills_and_plugins(paths or None, workspace=workspace)
     if _is_json(ctx, json_flag):
-        _emit(
-            json.dumps(
-                {
-                    "files_scanned": res.files_scanned, "discovered_paths": res.discovered_paths,
-                    "skill_findings": [f.model_dump(mode="json") for f in res.skill_findings],
-                    "findings": [f.model_dump(mode="json") for f in res.findings],
-                },
-                indent=2,
-            )
-        )
+        _emit(json.dumps({
+            "files_scanned": res.files_scanned, "discovered_paths": res.discovered_paths,
+            "skill_findings": [f.model_dump(mode="json") for f in res.skill_findings],
+            "findings": [f.model_dump(mode="json") for f in res.findings],
+        }, indent=2))
         return
     _console.print(
         f"Skills scanned: {res.files_scanned} files | "
@@ -466,20 +446,60 @@ def honeypot(
     json_flag: Annotated[bool, typer.Option("--json", help="Emit JSON output.")] = False,
 ) -> None:
     """Check Docker honeypot readiness or run target command inside a hardened sandbox."""
-    payload = _run_async(
-        execute_honeypot_cli(
-            command, timeout=timeout, image=image,
-            refresh_docker=refresh_docker, lang=_lang(ctx, lang),
-        )
-    )
+    payload = _run_async(execute_honeypot_cli(command, timeout=timeout, image=image, refresh_docker=refresh_docker, lang=_lang(ctx, lang)))
     if _is_json(ctx, json_flag):
         _emit(json.dumps(payload, indent=2))
         return
     print_honeypot_payload(payload, console=_console)
 
 
+@app.command()
+def mcp() -> None:
+    """Run ToolLens in MCP Server Mode (stdio JSON-RPC 2.0 security audit tools)."""
+    from toollens.mcp_server import run_mcp_server
+
+    raise typer.Exit(code=_run_async(run_mcp_server()))
+
+
 register_phase4_commands(app, run_async_fn=_run_async, is_json_fn=_is_json, emit_fn=_emit, lang_fn=_lang, console=_console)
 register_phase5_commands(app, run_async_fn=_run_async, is_json_fn=_is_json, emit_fn=_emit, console=_console)
+
+# Enhance `bench` command with `--skills` (20-case Skill Benchmark) while preserving all Phase 4 options.
+_orig_bench = next((c.callback for c in app.registered_commands if (c.name or (c.callback.__name__ if c.callback else "")) == "bench"), None)
+app.registered_commands = [c for c in app.registered_commands if (c.name or (c.callback.__name__ if c.callback else "")) != "bench"]
+
+
+@app.command()
+def bench(
+    ctx: typer.Context,
+    skills: Annotated[bool, typer.Option("--skills", help="Run the 20-case labeled Skill Benchmark.")] = False,
+    sync_real: Annotated[bool, typer.Option("--sync-real", help="Sync real MCP benchmark repositories.")] = False,
+    real: Annotated[bool, typer.Option("--real", help="Run evaluation over real cached MCP servers.")] = False,
+    markdown: Annotated[bool, typer.Option("--markdown", help="Export Markdown benchmark report.")] = False,
+    latex: Annotated[bool, typer.Option("--latex", help="Export booktabs LaTeX benchmark table.")] = False,
+    csv_out: Annotated[bool, typer.Option("--csv", help="Export RFC 4180 CSV benchmark results.")] = False,
+    out: Annotated[Optional[Path], typer.Option("--out", "-o", help="Write report output to file.")] = None,
+    json_flag: Annotated[bool, typer.Option("--json", help="Emit JSON benchmark output.")] = False,
+) -> None:
+    """Run the OWASP MCP or 20-case Skill Benchmark suite."""
+    if skills:
+        from dataclasses import asdict, is_dataclass
+        from toollens.benchmark.export import export_benchmark_latex, export_benchmark_markdown
+        from toollens.benchmark.skill_bench import run_skill_benchmark
+
+        res: Any = run_skill_benchmark()
+        data = res.to_dict() if hasattr(res, "to_dict") else (asdict(res) if is_dataclass(res) else res)
+        if latex:
+            _emit(getattr(res, "latex", None) or (data.get("latex") if isinstance(data, dict) else None) or export_benchmark_latex(res), out=out)
+        elif markdown:
+            _emit(getattr(res, "markdown", None) or (data.get("markdown") if isinstance(data, dict) else None) or export_benchmark_markdown(res), out=out)
+        elif _is_json(ctx, json_flag):
+            _emit(json.dumps(data, indent=2, ensure_ascii=False, default=str), out=out)
+        else:
+            _console.print(f"Skill Benchmark completed: {json.dumps(data.get('metrics', data) if isinstance(data, dict) else data, default=str)}")
+        return
+    if _orig_bench is not None:
+        _orig_bench(ctx=ctx, sync_real=sync_real, real=real, markdown=markdown, latex=latex, csv_out=csv_out, out=out, json_flag=json_flag)
 
 
 def main() -> None:

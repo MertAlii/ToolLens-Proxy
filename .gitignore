@@ -7,6 +7,8 @@ __pycache__/
 .eggs/
 build/
 dist/
+!desktop/dist/
+!desktop/dist/index.html
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/

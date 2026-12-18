@@ -25,6 +25,57 @@ export interface ScanProgressEvent {
   message_en: string;
 }
 
+export interface HitlApproval {
+  id: string;
+  server_name: string;
+  tool_name: string;
+  reason: string;
+  rule_ids: string[];
+  status: string;
+  created_at: string;
+}
+
+export interface SkillBenchmarkCase {
+  case_id: string;
+  dataset_id: string;
+  language?: string;
+  role: "benign" | "malicious" | string;
+  outcome: "TP" | "FP" | "TN" | "FN" | string;
+  verdict: string;
+  score: number;
+  duration_ms: number;
+  rule_ids: string[];
+  expected_rules?: string[];
+  description_en?: string;
+  description_tr?: string;
+}
+
+export interface SkillBenchmarkReport {
+  suite_name?: string;
+  threshold_rule?: string;
+  cached?: boolean;
+  metrics?: {
+    tp: number;
+    fp: number;
+    tn: number;
+    fn: number;
+    total?: number;
+    precision: number;
+    recall: number;
+    f1: number;
+    fpr: number;
+    accuracy: number;
+    precision_ci?: [number, number];
+    recall_ci?: [number, number];
+    fpr_ci?: [number, number];
+    accuracy_ci?: [number, number];
+  };
+  cases: SkillBenchmarkCase[];
+  by_category?: Record<string, Record<string, unknown>>;
+  latex?: string;
+  markdown?: string;
+}
+
 export interface AiProviderInfo {
   name: string;
   label?: string;

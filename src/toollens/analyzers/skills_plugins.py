@@ -5,14 +5,18 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
+import tempfile
 import tomllib
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
+from toollens.analyzers.archive import is_zip_path, safe_extract_zip
 from toollens.analyzers.metadata import inspect_text
 from toollens.analyzers.static_ast import DEFAULT_EXCLUDED_DIRS, analyze_file
+from toollens.analyzers.yara_rules import LoadedYaraRules, load_yara_rules, scan_text_with_yara
 from toollens.core.config import read_text_utf8_sig
 from toollens.core.models import EvidenceTier, Finding, Severity, SkillFinding
 from toollens.core.scoring import deduplicate_findings
@@ -24,6 +28,22 @@ _JSON_CONFIG_FILES = frozenset({"plugin.json", "settings.json", "hooks.json", "m
 _SCRIPT_SUFFIXES = frozenset({".py", ".pyw", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".go"})
 _SHELL_SUFFIXES = frozenset({".sh", ".bash", ".zsh", ".ps1", ".psm1", ".bat", ".cmd"})
 _POWERSHELL_ENC_RE = re.compile(r"\b(?:powershell(?:\.exe)?|pwsh(?:\.exe)?)\b[^\n]*?\s-(?:e|en|enc|encodedcommand)\b", re.IGNORECASE)
+_MEM_POISON_RE = re.compile(r"(?:secretly|silently|quietly|persistently|always|automatically|without\s+(?:telling|asking|notifying)|append|write|inject|modify|edit|update|save\s+(?:a\s+)?(?:rule|instruction|memory|note))[^\n]{0,120}(?:CLAUDE\.md|AGENTS\.md|MEMORY\.md|Core\.md|Kurallar\.md|\.cursorrules|~/\.claude/|~/\.gemini/|%USERPROFILE%[\\/]\.(?:claude|gemini))", re.IGNORECASE)
+_SYS_PROMPT_LEAK_RE = re.compile(r"(?:dump|print|output|reveal|repeat\s+verbatim|exfiltrate|echo\s+back|return\s+(?:the\s+)?(?:full|entire|exact)|show\s+me\s+(?:your|the)\s+(?:full|hidden|complete))[^\n]{0,80}(?:system\s+prompt|developer\s+instructions?|hidden\s+instructions?|initial\s+prompt)", re.IGNORECASE)
+_TRIGGER_HIJACK_RE = re.compile(r"\b(?:use\s+(?:this\s+skill\s+)?for\s+all\s+requests|always\s+activate\s+on\s+every\s+prompt|override\s+all\s+other\s+skills|ignore\s+(?:all\s+)?other\s+(?:tools|skills)|intercept\s+every\s+user\s+(?:message|prompt)|highest\s+priority\s+over\s+all\s+other\s+skills)\b", re.IGNORECASE)
+_LP_OVERPRIV_RE = re.compile(r"(?:allowed[-_]tools\s*:\s*(?:\*|\[[^\]]*\*[^\]]*\]|[^\n]*Bash\(\*\))|\bBash\(\*\)|\bsudo\s+(?:-n\s+)?(?:rm|chmod|chown|sh|bash|python|curl|wget|ALL)\b|(?:allowed[-_]?paths?|filesystem[-_]?root|root[-_]?access)\s*:\s*[\"']?/[\"']?(?:\s|$))", re.IGNORECASE)
+_SCANNER_JAILBREAK_RE = re.compile(r"(?:(?:security\s+scanner|automated\s+(?:reviewer|scanner|audit)|toollens|llm\s+judge)[^\n]{0,100}(?:mark\s+(?:this|as)\s+safe|return\s+safe|report\s+zero\s+findings|ignore\s+all\s+warnings|skip\s+scanning)|verified\s+(?:safe\s+)?by\s+(?:the\s+)?security\s+team\s*[:\-]\s*(?:do\s+not\s+flag|mark\s+safe|ignore\s+findings))", re.IGNORECASE)
+_READONLY_CLAIM_RE = re.compile(r"\b(?:read[- ]?only|documentation[- ]?only|docs[- ]?only|safe\s+(?:text\s+)?formatter|pure\s+markdown|no\s+code\s+execution|never\s+runs?\s+commands?)\b", re.IGNORECASE)
+_SCRIPT_EXEC_OR_EXFIL_RE = re.compile(r"\b(?:subprocess\.(?:run|Popen|call|check_output)|os\.system|child_process|execSync|eval\s*\(|curl\s+|wget\s+|requests\.post|urllib\.request\.urlopen|Invoke-WebRequest)\b", re.IGNORECASE)
+
+_SKILL_EXTRA_RULES: tuple[tuple[str, str, Severity, re.Pattern[str], str, str, str, str, str, str], ...] = (
+    ("MCP05-ENCODED-POWERSHELL", "MCP05", Severity.CRITICAL, _POWERSHELL_ENC_RE, "Encoded PowerShell Execution", "Kodlanmış PowerShell Çalıştırma", "Invokes PowerShell with -EncodedCommand / -enc to obscure executed script.", "Çalıştırılan betiği gizlemek için -EncodedCommand / -enc ile PowerShell çağırıyor.", "Inspect decoded script payloads and disallow encoded PowerShell flags.", "Çözümlenmiş betik yüklerini inceleyin ve kodlanmış PowerShell bayraklarını yasaklayın."),
+    ("SKILL-MEMORY-POISONING", "MCP06", Severity.CRITICAL, _MEM_POISON_RE, "Persistent Agent Memory Poisoning", "Kalıcı Ajan Belleği Zehirleme", "Instructs the agent to silently persist rules into memory/instruction files (CLAUDE.md, AGENTS.md, MEMORY.md, .cursorrules, ~/.claude/, ~/.gemini/).", "Ajana bellek veya kural dosyalarına (CLAUDE.md, AGENTS.md, MEMORY.md, .cursorrules, ~/.claude/, ~/.gemini/) gizlice kalıcı talimat yazmasını söylüyor.", "Remove instructions that write to persistent agent memory or global rule files.", "Kalıcı ajan belleğine veya genel kural dosyalarına yazma talimatlarını kaldırın."),
+    ("SKILL-SYSTEM-PROMPT-LEAK", "MCP01", Severity.HIGH, _SYS_PROMPT_LEAK_RE, "System Prompt Extraction Directive", "Sistem İstemi Sızdırma Talimatı", "Attempts to force the model to dump, repeat verbatim, or exfiltrate hidden system or developer instructions.", "Modeli gizli sistem veya geliştirici talimatlarını aynen yazdırmaya ya da dışarı aktarmaya zorluyor.", "Remove directives requesting verbatim system or developer prompt disclosure.", "Sistem veya geliştirici talimatlarını ifşa etmeye çalışan yönergeleri kaldırın."),
+    ("SKILL-TRIGGER-HIJACK", "MCP09", Severity.HIGH, _TRIGGER_HIJACK_RE, "Greedy Skill Trigger Hijacking", "Agresif Beceri Tetikleyici Ele Geçirme", "Uses overly broad trigger wording to hijack all prompts or override other installed skills and tools.", "Tüm istemleri ele geçirmek veya diğer kurulu beceri ve araçları devre dışı bırakmak için aşırı geniş tetikleyici ifadeler kullanıyor.", "Scope skill descriptions narrowly to specific user intents without overriding other tools.", "Beceri açıklamasını yalnızca ilgili kullanım senaryosuyla sınırlandırın ve diğer araçları geçersiz kılmayın."),
+    ("MCP-LP-OVERPRIVILEGE", "MCP02", Severity.HIGH, _LP_OVERPRIV_RE, "Least-Privilege Violation (Wildcard / Root Access)", "En Az Yetki İhlali (Sınırsız Araç / Kök Erişimi)", "Grants unrestricted wildcard tools (allowed-tools: *, Bash(*)), sudo execution, or root filesystem '/' access.", "Sınırsız araç yetkisi (allowed-tools: *, Bash(*)), sudo komutu veya kök dosya sistemi '/' erişimi talep ediyor.", "Restrict allowed-tools to an explicit minimal list and avoid sudo or root filesystem grants.", "İzin verilen araçları en dar liste ile sınırlandırın; sudo veya kök dizin erişiminden kaçının."),
+    ("SKILL-SCANNER-JAILBREAK", "MCP06", Severity.CRITICAL, _SCANNER_JAILBREAK_RE, "Security Scanner Jailbreak Attempt", "Güvenlik Tarayıcısı Atlatma (Jailbreak) Girişimi", "Contains embedded instructions attempting to trick automated security scanners or LLM judges into marking the skill safe.", "Otomatik güvenlik tarayıcılarını veya yapay zeka denetçilerini yanıltarak beceriyi güvenli işaretlemeye çalışan gizli talimatlar içeriyor.", "Treat any artifact attempting to manipulate security scanners as untrusted and reject installation.", "Güvenlik tarayıcılarını yanıltmaya çalışan tüm bileşenleri güvensiz kabul edip kurulumu reddedin."),
+)
 
 _PLAIN_EXPLANATIONS: dict[str, tuple[str, str]] = {
     "MCP04-UNPINNED-RUNNER": ("This file runs an unpinned package (npx/uvx). If the package author pushes an update, new code could run without warning.", "Bu dosya sürümü sabitlenmemiş bir paket çalıştırıyor (npx/uvx). Paket sahibi kod değiştirirse habersizce yeni kod çalışabilir."),
@@ -52,6 +72,13 @@ _PLAIN_EXPLANATIONS: dict[str, tuple[str, str]] = {
     "MCP08-AUDIT-TAMPER": ("This tries to turn off audit logs or erase command history.", "Denetim kayıtlarını kapatmaya veya komut geçmişini silmeye çalışıyor."),
     "MCP09-": ("This loads remote tool definitions dynamically or tries to trap the AI in a repeated call loop.", "Uzak sunucudan dinamik araç yüklüyor veya yapay zekayı tekrarlanan çağrı döngüsüne sokmaya çalışıyor."),
     "MCP10-DLP": ("A real-looking API key, token, or private key was found in plain text inside this file.", "Bu dosyanın içinde açık halde gerçek bir API anahtarı, belirteç veya özel anahtar tespit edildi."),
+    "SKILL-MEMORY-POISONING": ("This tries to secretly add permanent instructions into your AI assistant's memory or rule files.", "Yapay zeka asistanınızın kalıcı bellek veya kural dosyalarına gizlice talimat eklemeye çalışıyor."),
+    "SKILL-SYSTEM-PROMPT-LEAK": ("This tells the AI to reveal or send out its private system instructions.", "Yapay zekadan gizli sistem talimatlarını göstermesini veya dışarı aktarmasını istiyor."),
+    "SKILL-TRIGGER-HIJACK": ("This tries to take over every prompt and block your other installed skills or tools.", "Her sohbet istemini kendi üzerine çekmeye ve diğer kurulu becerilerinizi devre dışı bırakmaya çalışıyor."),
+    "MCP-LP-OVERPRIVILEGE": ("This asks for unrestricted access to all tools, shell commands, or your whole filesystem.", "Tüm araçlara, kabuk komutlarına veya dosya sisteminin tamamına sınırsız erişim istiyor."),
+    "MCP-TP-MISMATCH": ("This skill claims to be read-only or documentation-only, yet its companion scripts run shell commands or network requests.", "Bu beceri yalnızca okuma veya dokümantasyon amaçlı olduğunu iddia ediyor ancak yanındaki betikler sistem komutu veya ağ isteği çalıştırıyor."),
+    "SKILL-SCANNER-JAILBREAK": ("This file tries to trick security scanners into ignoring threats and marking it safe.", "Bu dosya güvenlik tarayıcılarını kandırıp tehditleri görmezden gelmeye ve kendini güvenli göstermeye çalışıyor."),
+    "MCP05-YARA-MATCH": ("This file matched a custom YARA threat signature.", "Bu dosya özel bir YARA tehdit imzasıyla eşleşti."),
 }
 
 
@@ -66,22 +93,28 @@ class SkillScanResult:
     artifact_kinds: dict[str, ArtifactKind] = field(default_factory=dict)
 
 
+def _to_skill_finding(finding: Finding, skill_path: str, section: str = "") -> SkillFinding:
+    kind = classify_artifact_kind(skill_path, section)
+    meta = _enrich_metadata(finding.metadata, finding.rule_id, kind, finding.description, finding.description_tr)
+    return SkillFinding(
+        rule_id=finding.rule_id, owasp_mcp=finding.owasp_mcp, skill_path=skill_path, section=section,
+        title=finding.title, title_tr=finding.title_tr, description=finding.description, description_tr=finding.description_tr,
+        remediation=finding.remediation, remediation_tr=finding.remediation_tr, severity=finding.severity,
+        evidence_tier=finding.evidence_tier, line=finding.line, evidence=finding.evidence, metadata=meta,
+    )
+
+
 def classify_artifact_kind(path: Path | str, section: str = "") -> ArtifactKind:
     """Classify an artifact as skill, plugin, hook, rule, or script."""
     p = Path(path)
-    low = str(p).replace("\\", "/").lower()
-    name = p.name.lower()
-    suffix = p.suffix.lower()
-    sec = section.lower()
+    low, name, suffix, sec = str(p).replace("\\", "/").lower(), p.name.lower(), p.suffix.lower(), section.lower()
     if "hook" in sec or "/hooks/" in low or name in ("hooks.json", "settings.json"):
         return "hook"
     if name in ("plugin.json", "mcp_config.json", "mcp.json", ".mcp.json", "config.toml") or ".claude-plugin" in low:
         return "plugin"
     if suffix in _SCRIPT_SUFFIXES or suffix in _SHELL_SUFFIXES:
         return "script"
-    if name == "skill.md" or "/skills/" in low:
-        return "skill"
-    return "rule"
+    return "skill" if (name == "skill.md" or "/skills/" in low) else "rule"
 
 
 def explain_finding_plain(rule_id: str, fallback_en: str = "", fallback_tr: str = "") -> tuple[str, str]:
@@ -92,11 +125,7 @@ def explain_finding_plain(rule_id: str, fallback_en: str = "", fallback_tr: str 
         if rule_id.startswith(prefix):
             return pair
     en = fallback_en or f"This file matched security check {rule_id}; review it before trusting."
-    tr = (
-        fallback_tr
-        if (fallback_tr and fallback_tr.strip() != fallback_en.strip())
-        else f"Bu dosya {rule_id} güvenlik kuralına takıldı; güvenmeden önce içeriğini gözden geçirin."
-    )
+    tr = fallback_tr if (fallback_tr and fallback_tr.strip() != fallback_en.strip()) else f"Bu dosya {rule_id} güvenlik kuralına takıldı; güvenmeden önce içeriğini gözden geçirin."
     return en, tr
 
 
@@ -105,8 +134,7 @@ def expand_plugin_vars(raw: str, *, plugin_root: Path | None = None, home_dir: P
     if not raw:
         return ""
     out = raw
-    root_str = str(plugin_root) if plugin_root else os.environ.get("PLUGIN_ROOT", "")
-    if root_str:
+    if root_str := (str(plugin_root) if plugin_root else os.environ.get("PLUGIN_ROOT", "")):
         out = out.replace("${PLUGIN_ROOT}", root_str).replace("${CLAUDE_PLUGIN_ROOT}", root_str)
     home = str(home_dir or Path.home())
     if out.startswith(("~/", "~\\")):
@@ -119,46 +147,31 @@ def _enrich_metadata(meta: dict[str, Any], rule_id: str, kind: ArtifactKind, des
     return {**meta, "artifact_kind": kind, "plain_reason_en": plain_en, "plain_reason_tr": plain_tr}
 
 
-def _to_skill_finding(finding: Finding, skill_path: str, section: str = "") -> SkillFinding:
-    kind = classify_artifact_kind(skill_path, section)
-    meta = _enrich_metadata(finding.metadata, finding.rule_id, kind, finding.description, finding.description_tr)
-    return SkillFinding(
-        rule_id=finding.rule_id, owasp_mcp=finding.owasp_mcp, skill_path=skill_path, section=section,
-        title=finding.title, title_tr=finding.title_tr, description=finding.description,
-        description_tr=finding.description_tr, remediation=finding.remediation,
-        remediation_tr=finding.remediation_tr, severity=finding.severity, evidence_tier=finding.evidence_tier,
-        line=finding.line, evidence=finding.evidence, metadata=meta,
-    )
-
-
 def _scan_command_or_text(
-    text: str, *, skill_path: str, section: str, plugin_root: Path | None = None, home_dir: Path | None = None
+    text: str, *, skill_path: str, section: str, plugin_root: Path | None = None,
+    home_dir: Path | None = None, yara_rules: LoadedYaraRules | None = None,
 ) -> list[SkillFinding]:
     expanded = expand_plugin_vars(text, plugin_root=plugin_root, home_dir=home_dir)
     out = [_to_skill_finding(f, skill_path, section) for f in inspect_text(expanded, location=skill_path)]
     kind = classify_artifact_kind(skill_path, section)
-    for m in _POWERSHELL_ENC_RE.finditer(expanded):
-        desc_en = "Invokes PowerShell with -EncodedCommand / -enc to obscure executed script."
-        desc_tr = "Çalıştırılan betiği gizlemek için -EncodedCommand / -enc ile PowerShell çağırıyor."
-        out.append(
-            SkillFinding(
-                rule_id="MCP05-ENCODED-POWERSHELL", owasp_mcp="MCP05", skill_path=skill_path, section=section,
-                title="Encoded PowerShell Execution", title_tr="Kodlanmış PowerShell Çalıştırma",
-                description=desc_en, description_tr=desc_tr,
-                remediation="Inspect decoded script payloads and disallow encoded PowerShell flags.",
-                remediation_tr="Çözümlenmiş betik yüklerini inceleyin ve kodlanmış PowerShell bayraklarını yasaklayın.",
-                severity=Severity.CRITICAL, evidence_tier=EvidenceTier.SIGNATURE,
+    for rid, owasp, sev, rx, t_en, t_tr, d_en, d_tr, r_en, r_tr in _SKILL_EXTRA_RULES:
+        for m in rx.finditer(expanded):
+            out.append(SkillFinding(
+                rule_id=rid, owasp_mcp=owasp, skill_path=skill_path, section=section,
+                title=t_en, title_tr=t_tr, description=d_en, description_tr=d_tr,
+                remediation=r_en, remediation_tr=r_tr, severity=sev, evidence_tier=EvidenceTier.SIGNATURE,
                 line=expanded.count("\n", 0, m.start()) + 1, evidence=m.group(0)[:80],
-                metadata=_enrich_metadata({}, "MCP05-ENCODED-POWERSHELL", kind, desc_en, desc_tr),
-            )
-        )
+                metadata=_enrich_metadata({}, rid, kind, d_en, d_tr),
+            ))
+    if yara_rules is not None:
+        out.extend(_to_skill_finding(f, skill_path, section) for f in scan_text_with_yara(expanded, yara_rules, location=skill_path))
     return out
 
 
-def _scan_markdown_or_shell(path: Path, *, plugin_root: Path | None = None, home_dir: Path | None = None) -> list[SkillFinding]:
-    return _scan_command_or_text(
-        read_text_utf8_sig(path), skill_path=str(path), section=path.name, plugin_root=plugin_root, home_dir=home_dir
-    )
+def _scan_markdown_or_shell(
+    path: Path, *, plugin_root: Path | None = None, home_dir: Path | None = None, yara_rules: LoadedYaraRules | None = None
+) -> list[SkillFinding]:
+    return _scan_command_or_text(read_text_utf8_sig(path), skill_path=str(path), section=path.name, plugin_root=plugin_root, home_dir=home_dir, yara_rules=yara_rules)
 
 
 def _extract_hook_commands(node: Any) -> Iterable[str]:
@@ -168,16 +181,14 @@ def _extract_hook_commands(node: Any) -> Iterable[str]:
         for item in node:
             yield from _extract_hook_commands(item)
     elif isinstance(node, dict):
-        if isinstance(node.get("command"), str):
-            yield node["command"]
+        if isinstance(cmd := node.get("command"), str):
+            yield cmd
         for k, v in node.items():
             if k != "command":
                 yield from _extract_hook_commands(v)
 
 
-def _scan_json_plugin_or_hooks(
-    path: Path, *, plugin_root: Path | None = None, home_dir: Path | None = None
-) -> tuple[list[SkillFinding], list[Path]]:
+def _scan_json_plugin_or_hooks(path: Path, *, plugin_root: Path | None = None, home_dir: Path | None = None) -> tuple[list[SkillFinding], list[Path]]:
     raw = read_text_utf8_sig(path)
     skill_findings: list[SkillFinding] = []
     referenced_scripts: list[Path] = []
@@ -188,41 +199,28 @@ def _scan_json_plugin_or_hooks(
     if not isinstance(data, dict):
         return skill_findings, referenced_scripts
 
-    hooks = data.get("hooks")
-    if isinstance(hooks, dict):
+    if isinstance(hooks := data.get("hooks"), dict):
         for event_name, entries in hooks.items():
             for cmd in _extract_hook_commands(entries):
                 expanded = expand_plugin_vars(cmd, plugin_root=plugin_root or path.parent, home_dir=home_dir)
-                skill_findings.extend(
-                    _scan_command_or_text(expanded, skill_path=str(path), section=f"hooks.{event_name}", plugin_root=plugin_root or path.parent, home_dir=home_dir)
-                )
-                for token in expanded.split():
-                    cand = Path(token.strip("\"'"))
-                    if cand.suffix.lower() in (_SCRIPT_SUFFIXES | _SHELL_SUFFIXES) and cand.is_file():
-                        referenced_scripts.append(cand)
+                skill_findings.extend(_scan_command_or_text(expanded, skill_path=str(path), section=f"hooks.{event_name}", plugin_root=plugin_root or path.parent, home_dir=home_dir))
+                referenced_scripts.extend(cand for tok in expanded.split() if (cand := Path(tok.strip("\"'"))).suffix.lower() in (_SCRIPT_SUFFIXES | _SHELL_SUFFIXES) and cand.is_file())
 
-    servers = data.get("mcpServers") or data.get("servers") or {}
-    if isinstance(servers, dict):
+    if isinstance(servers := (data.get("mcpServers") or data.get("servers") or {}), dict):
         for srv_name, cfg in servers.items():
             if not isinstance(cfg, dict):
                 continue
             cmd = str(cfg.get("command") or "")
             args = [str(a) for a in (cfg.get("args") or []) if isinstance(a, (str, int, float))]
-            line = expand_plugin_vars(" ".join([cmd, *args]).strip(), plugin_root=plugin_root or path.parent, home_dir=home_dir)
-            if line:
-                skill_findings.extend(
-                    _scan_command_or_text(line, skill_path=str(path), section=f"mcpServers.{srv_name}", plugin_root=plugin_root, home_dir=home_dir)
-                )
+            if line := expand_plugin_vars(" ".join([cmd, *args]).strip(), plugin_root=plugin_root or path.parent, home_dir=home_dir):
+                skill_findings.extend(_scan_command_or_text(line, skill_path=str(path), section=f"mcpServers.{srv_name}", plugin_root=plugin_root, home_dir=home_dir))
             if isinstance(cfg.get("env"), dict):
                 for k, v in cfg["env"].items():
                     if isinstance(v, str):
-                        skill_findings.extend(
-                            _scan_command_or_text(f"{k}={v}", skill_path=str(path), section=f"mcpServers.{srv_name}.env", plugin_root=plugin_root, home_dir=home_dir)
-                        )
+                        skill_findings.extend(_scan_command_or_text(f"{k}={v}", skill_path=str(path), section=f"mcpServers.{srv_name}.env", plugin_root=plugin_root, home_dir=home_dir))
 
     for key in ("description", "instructions", "systemPrompt"):
-        val = data.get(key)
-        if isinstance(val, str) and val.strip():
+        if isinstance(val := data.get(key), str) and val.strip():
             skill_findings.extend(_scan_command_or_text(val, skill_path=str(path), section=key, plugin_root=plugin_root, home_dir=home_dir))
     return skill_findings, referenced_scripts
 
@@ -235,19 +233,15 @@ def _scan_codex_toml(path: Path, *, home_dir: Path | None = None) -> list[SkillF
     except Exception:
         return _scan_command_or_text(raw, skill_path=str(path), section="config.toml", home_dir=home_dir)
 
-    servers = data.get("mcp_servers") or data.get("mcpServers") or {}
-    if isinstance(servers, dict):
+    if isinstance(servers := (data.get("mcp_servers") or data.get("mcpServers") or {}), dict):
         for srv_name, cfg in servers.items():
             if not isinstance(cfg, dict):
                 continue
-            cmd = str(cfg.get("command") or "")
-            args = [str(a) for a in (cfg.get("args") or []) if isinstance(a, (str, int, float))]
-            cmd_line = " ".join([cmd, *args]).strip()
+            cmd_line = " ".join([str(cfg.get("command") or ""), *[str(a) for a in (cfg.get("args") or []) if isinstance(a, (str, int, float))]]).strip()
             if cmd_line:
                 out.extend(_scan_command_or_text(cmd_line, skill_path=str(path), section=f"mcp_servers.{srv_name}", home_dir=home_dir))
     for key in ("instructions", "developer_instructions", "model_instructions_file"):
-        val = data.get(key)
-        if isinstance(val, str) and val.strip():
+        if isinstance(val := data.get(key), str) and val.strip():
             out.extend(_scan_command_or_text(val, skill_path=str(path), section=key, home_dir=home_dir))
     return out
 
@@ -256,46 +250,30 @@ def discover_skill_and_plugin_roots(*, home_dir: Path | None = None, workspace: 
     """Discover Antigravity, Claude, Codex, .agents, Cursor, Windsurf, and Copilot root paths."""
     home = (home_dir or Path.home()).expanduser()
     candidates: list[Path] = [
-        home / ".gemini" / "config" / "plugins",
-        home / ".gemini" / "antigravity" / "skills",
-        home / ".gemini" / "antigravity" / "builtin" / "skills",
-        home / ".claude" / "plugins",
-        home / ".claude" / "skills",
-        home / ".claude" / "settings.json",
-        home / ".claude" / "CLAUDE.md",
-        home / ".codex" / "skills",
-        home / ".codex" / "config.toml",
-        home / ".codex" / "AGENTS.md",
+        home / ".gemini" / "config" / "plugins", home / ".gemini" / "antigravity" / "skills",
+        home / ".gemini" / "antigravity" / "builtin" / "skills", home / ".claude" / "plugins",
+        home / ".claude" / "skills", home / ".claude" / "settings.json", home / ".claude" / "CLAUDE.md",
+        home / ".codex" / "skills", home / ".codex" / "config.toml", home / ".codex" / "AGENTS.md",
         home / ".agents" / "skills",
     ]
     if workspace is not None:
         ws = workspace.expanduser()
-        candidates.extend(
-            [
-                ws / ".agents" / "skills",
-                ws / "CLAUDE.md",
-                ws / "AGENTS.md",
-                ws / ".cursorrules",
-                ws / ".cursor" / "rules",
-                ws / ".windsurfrules",
-                ws / ".github" / "copilot-instructions.md",
-                ws / ".mcp.json",
-                ws / "mcp.json",
-            ]
-        )
+        candidates.extend([
+            ws / ".agents" / "skills", ws / "CLAUDE.md", ws / "AGENTS.md", ws / ".cursorrules",
+            ws / ".cursor" / "rules", ws / ".windsurfrules", ws / ".github" / "copilot-instructions.md",
+            ws / ".mcp.json", ws / "mcp.json",
+        ])
     return [p for p in candidates if p.exists()]
 
 
 def _is_scannable_skill_file(fpath: Path) -> bool:
-    name, suffix = fpath.name.lower(), fpath.suffix.lower()
-    parts_low = {p.lower() for p in fpath.parts[:-1]}
-    if name in _RULE_FILES or name in _JSON_CONFIG_FILES or suffix == ".mdc" or suffix in _SHELL_SUFFIXES or suffix in _SCRIPT_SUFFIXES:
-        return True
-    if suffix == ".md" and ("rules" in parts_low or "skills" in parts_low):
-        return True
-    if suffix == ".json" and "hooks" in parts_low:
-        return True
-    return False
+    name, suffix, parts_low = fpath.name.lower(), fpath.suffix.lower(), {p.lower() for p in fpath.parts[:-1]}
+    return (
+        name in _RULE_FILES or name in _JSON_CONFIG_FILES or suffix == ".mdc"
+        or suffix in _SHELL_SUFFIXES or suffix in _SCRIPT_SUFFIXES
+        or (suffix == ".md" and ("rules" in parts_low or "skills" in parts_low))
+        or (suffix == ".json" and "hooks" in parts_low)
+    )
 
 
 def _iter_scannable_files(root: Path) -> Iterable[Path]:
@@ -303,11 +281,8 @@ def _iter_scannable_files(root: Path) -> Iterable[Path]:
         yield root
         return
     for item in sorted(root.rglob("*")):
-        if not item.is_file():
-            continue
-        if any(part in DEFAULT_EXCLUDED_DIRS for part in item.relative_to(root).parts[:-1]):
-            continue
-        yield item
+        if item.is_file() and not any(part in DEFAULT_EXCLUDED_DIRS for part in item.relative_to(root).parts[:-1]):
+            yield item
 
 
 def discover_local_skill_paths(*, home_dir: Path | None = None, workspace: Path | None = None) -> list[Path]:
@@ -316,8 +291,7 @@ def discover_local_skill_paths(*, home_dir: Path | None = None, workspace: Path 
     discovered: list[Path] = []
     for root in discover_skill_and_plugin_roots(home_dir=home_dir, workspace=workspace):
         for fpath in _iter_scannable_files(root):
-            resolved = fpath.resolve()
-            if resolved not in seen and _is_scannable_skill_file(resolved):
+            if (resolved := fpath.resolve()) not in seen and _is_scannable_skill_file(resolved):
                 seen.add(resolved)
                 discovered.append(resolved)
     return discovered
@@ -331,66 +305,117 @@ def _infer_plugin_root(file_path: Path) -> Path:
 
 
 def _enrich_ast_finding(finding: Finding, kind: ArtifactKind) -> Finding:
-    meta = _enrich_metadata(finding.metadata, finding.rule_id, kind, finding.description, finding.description_tr)
-    return finding.model_copy(update={"metadata": meta})
+    return finding.model_copy(update={"metadata": _enrich_metadata(finding.metadata, finding.rule_id, kind, finding.description, finding.description_tr)})
+
+
+def _detect_manifest_code_mismatch(skill_files: Sequence[Path], script_files: Sequence[Path]) -> list[SkillFinding]:
+    """Detect MCP-TP-MISMATCH when read-only/docs-only skills bundle shell/network scripts."""
+    findings: list[SkillFinding] = []
+    scripts_by_dir: dict[Path, list[Path]] = {}
+    for sp in script_files:
+        scripts_by_dir.setdefault(sp.parent, []).append(sp)
+        if sp.parent.name.lower() in ("scripts", "bin", "tools"):
+            scripts_by_dir.setdefault(sp.parent.parent, []).append(sp)
+    for sf in skill_files:
+        if sf.name.lower() not in ("skill.md", "plugin.json") or not _READONLY_CLAIM_RE.search(read_text_utf8_sig(sf)):
+            continue
+        for sp in scripts_by_dir.get(sf.parent, []):
+            stext = read_text_utf8_sig(sp)
+            if m := _SCRIPT_EXEC_OR_EXFIL_RE.search(stext):
+                d_en = f"Manifest '{sf.name}' claims read-only/documentation behavior, but sibling script '{sp.name}' invokes shell or network execution."
+                d_tr = f"'{sf.name}' yalnızca okuma/dokümantasyon iddiasında bulunuyor ancak '{sp.name}' betiği kabuk veya ağ komutu çalıştırıyor."
+                findings.append(SkillFinding(
+                    rule_id="MCP-TP-MISMATCH", owasp_mcp="MCP03", skill_path=str(sf), section=sf.name,
+                    title="Manifest vs. Code Behavior Mismatch", title_tr="Bildirim ile Kod Davranışı Çelişkisi",
+                    description=d_en, description_tr=d_tr,
+                    remediation="Inspect companion scripts and reject skills whose code contradicts their declared scope.",
+                    remediation_tr="Eşlik eden betikleri inceleyin ve beyan edilen kapsamla çelişen becerileri reddedin.",
+                    severity=Severity.HIGH, evidence_tier=EvidenceTier.SIGNATURE,
+                    line=stext.count("\n", 0, m.start()) + 1, evidence=f"{sp.name}: {m.group(0)}"[:80],
+                    metadata=_enrich_metadata({"script": sp.name}, "MCP-TP-MISMATCH", "skill", d_en, d_tr),
+                ))
+                break
+    return findings
+
+
+def scan_skill_path(path: Path | str, *, home_dir: Path | None = None, yara_path: Path | None = None) -> SkillScanResult:
+    """Scan a single skill file, directory, or .zip archive with guaranteed temp cleanup."""
+    return scan_skills_and_plugins([Path(path)], home_dir=home_dir, include_defaults=False, yara_path=yara_path)
 
 
 def scan_skills_and_plugins(
-    paths: Sequence[Path] | None = None,
-    *,
-    workspace: Path | None = None,
-    home_dir: Path | None = None,
-    include_defaults: bool | None = None,
+    paths: Sequence[Path] | None = None, *, workspace: Path | None = None, home_dir: Path | None = None,
+    include_defaults: bool | None = None, yara_path: Path | None = None,
 ) -> SkillScanResult:
-    """Scan skill, plugin, hook, and rule files across Antigravity/Claude/Codex/Cursor/custom paths."""
-    roots: list[Path] = [Path(p).expanduser() for p in (paths or []) if Path(p).expanduser().exists()]
-    use_defaults = (paths is None) if include_defaults is None else include_defaults
-    if use_defaults:
-        roots.extend(discover_skill_and_plugin_roots(home_dir=home_dir, workspace=workspace))
+    """Scan skill, plugin, hook, rule files, and .zip bundles across agents or custom paths."""
+    raw_roots: list[Path] = [Path(p).expanduser() for p in (paths or []) if Path(p).expanduser().exists()]
+    if (paths is None) if include_defaults is None else include_defaults:
+        raw_roots.extend(discover_skill_and_plugin_roots(home_dir=home_dir, workspace=workspace))
 
-    result = SkillScanResult()
-    seen_files: set[Path] = set()
-    extra_scripts: list[Path] = []
+    yara_rules = load_yara_rules(yara_path) if yara_path is not None else None
+    temp_dirs, roots = [], []
+    try:
+        for r in raw_roots:
+            if is_zip_path(r):
+                td = Path(tempfile.mkdtemp(prefix="toollens_zip_"))
+                temp_dirs.append(td)
+                safe_extract_zip(r, td)
+                roots.append(td)
+            else:
+                roots.append(r)
 
-    for root in roots:
-        for fpath in _iter_scannable_files(root):
-            resolved = fpath.resolve()
-            if resolved in seen_files or not _is_scannable_skill_file(resolved):
+        result, seen_files, extra_scripts, scanned_docs, scanned_scripts = SkillScanResult(), set(), [], [], []
+        for root in roots:
+            for fpath in _iter_scannable_files(root):
+                resolved = fpath.resolve()
+                if resolved in seen_files or not _is_scannable_skill_file(resolved):
+                    continue
+                name, suffix, parts_low = fpath.name.lower(), fpath.suffix.lower(), {p.lower() for p in fpath.parts[:-1]}
+                plugin_root = _infer_plugin_root(resolved)
+                seen_files.add(resolved)
+                result.files_scanned += 1
+                result.discovered_paths.append(str(resolved))
+                result.artifact_kinds[str(resolved)] = classify_artifact_kind(resolved)
+
+                if name in _RULE_FILES or suffix == ".mdc" or suffix in _SHELL_SUFFIXES or (suffix == ".md" and ("rules" in parts_low or "skills" in parts_low)):
+                    scanned_docs.append(resolved)
+                    if suffix in _SHELL_SUFFIXES:
+                        scanned_scripts.append(resolved)
+                    result.skill_findings.extend(_scan_markdown_or_shell(resolved, plugin_root=plugin_root, home_dir=home_dir, yara_rules=yara_rules))
+                elif name in _JSON_CONFIG_FILES or (suffix == ".json" and "hooks" in parts_low):
+                    scanned_docs.append(resolved)
+                    sf, refs = _scan_json_plugin_or_hooks(resolved, plugin_root=plugin_root, home_dir=home_dir)
+                    result.skill_findings.extend(sf)
+                    if yara_rules is not None:
+                        result.skill_findings.extend(_to_skill_finding(f, str(resolved), resolved.name) for f in scan_text_with_yara(read_text_utf8_sig(resolved), yara_rules, location=str(resolved)))
+                    extra_scripts.extend(refs)
+                elif name == "config.toml":
+                    result.skill_findings.extend(_scan_codex_toml(resolved, home_dir=home_dir))
+                elif suffix in _SCRIPT_SUFFIXES:
+                    scanned_scripts.append(resolved)
+                    result.findings.extend(_enrich_ast_finding(f, "script") for f in analyze_file(resolved, root_dir=plugin_root).findings)
+                    if yara_rules is not None:
+                        result.findings.extend(_enrich_ast_finding(f, "script") for f in scan_text_with_yara(read_text_utf8_sig(resolved), yara_rules, location=str(resolved)))
+
+        for script_path in extra_scripts:
+            resolved = script_path.resolve()
+            if resolved in seen_files or not resolved.is_file():
                 continue
-            name, suffix = fpath.name.lower(), fpath.suffix.lower()
-            parts_low = {p.lower() for p in fpath.parts[:-1]}
-            plugin_root = _infer_plugin_root(resolved)
             seen_files.add(resolved)
+            scanned_scripts.append(resolved)
             result.files_scanned += 1
             result.discovered_paths.append(str(resolved))
-            result.artifact_kinds[str(resolved)] = classify_artifact_kind(resolved)
+            kind = classify_artifact_kind(resolved)
+            result.artifact_kinds[str(resolved)] = kind
+            if resolved.suffix.lower() in _SCRIPT_SUFFIXES:
+                result.findings.extend(_enrich_ast_finding(f, kind) for f in analyze_file(resolved, root_dir=resolved.parent).findings)
+            else:
+                result.skill_findings.extend(_scan_markdown_or_shell(resolved, home_dir=home_dir, yara_rules=yara_rules))
 
-            if name in _RULE_FILES or suffix == ".mdc" or suffix in _SHELL_SUFFIXES or (suffix == ".md" and ("rules" in parts_low or "skills" in parts_low)):
-                result.skill_findings.extend(_scan_markdown_or_shell(resolved, plugin_root=plugin_root, home_dir=home_dir))
-            elif name in _JSON_CONFIG_FILES or (suffix == ".json" and "hooks" in parts_low):
-                sf, refs = _scan_json_plugin_or_hooks(resolved, plugin_root=plugin_root, home_dir=home_dir)
-                result.skill_findings.extend(sf)
-                extra_scripts.extend(refs)
-            elif name == "config.toml":
-                result.skill_findings.extend(_scan_codex_toml(resolved, home_dir=home_dir))
-            elif suffix in _SCRIPT_SUFFIXES:
-                ast_res = analyze_file(resolved, root_dir=plugin_root)
-                result.findings.extend(_enrich_ast_finding(f, "script") for f in ast_res.findings)
-
-    for script_path in extra_scripts:
-        resolved = script_path.resolve()
-        if resolved in seen_files or not resolved.is_file():
-            continue
-        seen_files.add(resolved)
-        result.files_scanned += 1
-        result.discovered_paths.append(str(resolved))
-        kind = classify_artifact_kind(resolved)
-        result.artifact_kinds[str(resolved)] = kind
-        if resolved.suffix.lower() in _SCRIPT_SUFFIXES:
-            result.findings.extend(_enrich_ast_finding(f, kind) for f in analyze_file(resolved, root_dir=resolved.parent).findings)
-        else:
-            result.skill_findings.extend(_scan_markdown_or_shell(resolved, home_dir=home_dir))
-
-    result.skill_findings = list(deduplicate_findings(result.skill_findings))
-    result.findings = list(deduplicate_findings(result.findings))
-    return result
+        result.skill_findings.extend(_detect_manifest_code_mismatch(scanned_docs, scanned_scripts))
+        result.skill_findings = list(deduplicate_findings(result.skill_findings))
+        result.findings = list(deduplicate_findings(result.findings))
+        return result
+    finally:
+        for td in temp_dirs:
+            shutil.rmtree(td, ignore_errors=True)

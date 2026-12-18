@@ -371,7 +371,7 @@ def export_benchmark_latex(report: RealBenchmarkReport | BenchmarkSummary) -> st
         f"    Accuracy & {m['accuracy'] * 100.0:.1f}\\% & {_tex_ci(m['accuracy_ci'])} & {m['tp'] + m['tn']}/{m['total']} & Overall exact match \\\\",
     ]
 
-    if data["by_dataset"]:
+    if data.get("by_dataset"):
         lines.append("    \\midrule")
         for ds_id, ds in data["by_dataset"].items():
             ds_label = ds_id.replace("_", "\\_")

@@ -9,6 +9,7 @@ import type {
   DockerStatus,
   Finding,
   GuardStatus,
+  HitlApproval,
   LiveTestResponse,
   LocalClientsResponse,
   LocalMcpEntry,
@@ -17,6 +18,7 @@ import type {
   ProxyPolicy,
   ScanHistoryItem,
   ScanReport,
+  SkillBenchmarkReport,
   SkillDiscoverResponse,
   SystemSettings,
   TerminalRunResult,
@@ -180,6 +182,15 @@ export const api = {
   runLiveTest: () => requestJson<LiveTestResponse>("/api/guard/live-test", { method: "POST" }),
   clearSyntheticGuardEvents: () =>
     requestJson<{ deleted: number }>("/api/guard/events/synthetic", { method: "DELETE" }),
+  getPendingHitlApprovals: async (): Promise<HitlApproval[]> => {
+    const res = await requestJson<{ approvals?: HitlApproval[] }>("/api/guard/hitl/pending");
+    return res.approvals ?? [];
+  },
+  decideHitlApproval: (approvalId: string, decision: "allow" | "deny") =>
+    requestJson<{ approval_id: string; decision: string; ok: boolean }>(
+      `/api/guard/hitl/${encodeURIComponent(approvalId)}/decide`,
+      { method: "POST", body: JSON.stringify({ decision }) },
+    ),
 
   getProjects: async (): Promise<ProjectItem[]> => {
     const res = await requestJson<{ projects?: ProjectItem[] }>("/api/projects");
@@ -244,8 +255,33 @@ export const api = {
     });
     return normalizeSkillResponse(raw);
   },
+  uploadSkillZip: async (file: File): Promise<SkillDiscoverResponse & { filename?: string }> => {
+    const buf = await file.arrayBuffer();
+    const res = await fetch("/api/skills/upload-zip", {
+      method: "POST",
+      headers: authHeaders({
+        "Content-Type": "application/zip",
+        "X-Filename": encodeURIComponent(file.name),
+      }),
+      body: buf,
+    });
+    if (!res.ok) {
+      let detail = `ZIP upload failed (${res.status})`;
+      try {
+        const body = await res.json();
+        detail = body.detail || body.error || detail;
+      } catch {
+        // keep status detail
+      }
+      throw new Error(detail);
+    }
+    const raw = (await res.json()) as RawSkillApiResponse & { filename?: string };
+    return { ...normalizeSkillResponse(raw), filename: raw.filename || file.name };
+  },
 
   benchmarkStatus: () => requestJson<BenchmarkStatusResponse>("/api/benchmark/status"),
+  getSkillBenchmark: () => requestJson<SkillBenchmarkReport>("/api/benchmark/skills"),
+  runSkillBenchmark: () => requestJson<SkillBenchmarkReport>("/api/benchmark/skills/run", { method: "POST" }),
   benchmarkSync: () =>
     requestJson<{ datasets: BenchmarkStatusResponse["datasets"]; total_cases?: number }>(
       "/api/benchmark/sync",

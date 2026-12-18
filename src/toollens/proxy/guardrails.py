@@ -30,13 +30,15 @@ from toollens.proxy.framing import (
     inspect_jsonrpc_bytes,
     inspect_jsonrpc_payload,
 )
+from toollens.proxy.hitl import HitlApprovalStore
 from toollens.proxy.notify import send_os_notification_async
 from toollens.proxy.pins import PinStore, PinStoreError, build_contract_payload
+from toollens.proxy.trifecta import LiveTrifectaTracker, get_shared_trifecta_tracker
 
 ERR_RUG_PULL = -32099
 ERR_SECURITY_BLOCK = -32098
 ERR_INVALID_FRAME = -32600
-VALID_POLICIES = frozenset({"enforce", "audit", "strict"})
+VALID_POLICIES = frozenset({"enforce", "audit", "strict", "hitl"})
 
 __all__ = [
     "ERR_INVALID_FRAME", "ERR_RUG_PULL", "ERR_SECURITY_BLOCK",
@@ -58,6 +60,10 @@ class ProxyGuardrails:
         broker: SSEEventBroker | None = None,
         notify_on_block: bool = True,
         dlp_mode: Literal["block", "redact"] = "block",
+        hitl_enabled: bool = False,
+        hitl_store: HitlApprovalStore | None = None,
+        hitl_timeout: float = 30.0,
+        trifecta_tracker: LiveTrifectaTracker | None = None,
     ) -> None:
         self._auto_policy = policy == "auto"
         resolved = load_config().proxy_policy if (policy is None or self._auto_policy) else str(policy)
@@ -65,14 +71,15 @@ class ProxyGuardrails:
             raise ValueError(f"Unsupported proxy policy: {resolved!r}")
         if dlp_mode not in ("block", "redact"):
             raise ValueError(f"Unsupported dlp_mode: {dlp_mode!r}")
-        self.server_name = server_name
-        self.policy: str = str(resolved)
-        self.dlp_mode: Literal["block", "redact"] = dlp_mode
+        self.server_name, self.policy, self.dlp_mode = server_name, str(resolved), dlp_mode
         self.pin_store = pin_store or PinStore()
-        self.store = store
-        self.db_path = db_path
+        self.store, self.db_path = store, db_path
         self.broker = broker or SSEEventBroker()
         self.notify_on_block = notify_on_block
+        self.hitl_enabled = hitl_enabled or (self.policy == "hitl")
+        self.hitl_store = hitl_store
+        self.hitl_timeout = hitl_timeout
+        self.trifecta_tracker = trifecta_tracker if trifecta_tracker is not None else get_shared_trifecta_tracker()
         self.pending = PendingRequests()
         self._session_instructions = ""
         self._last_contract_hash = ""
@@ -155,13 +162,33 @@ class ProxyGuardrails:
         self._emit_event(ev)
         return sanitized, ev
 
+    def _inspect_hitl(
+        self, msg: FramedMessage, method: str, tool_name: str | None, reason: str, findings: Sequence[Finding],
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, ProxyEvent]:
+        h_store = self.hitl_store or HitlApprovalStore()
+        decision = h_store.request_approval(
+            self.server_name, tool_name or method, reason,
+            [f.rule_id for f in findings], timeout_sec=self.hitl_timeout,
+        )
+        if decision == "allow":
+            ev = self._build_event(
+                method=method, tool_name=tool_name, action="allow",
+                reason=f"HITL approved {method} ({tool_name or 'unknown'})",
+                findings=findings, metadata={"hitl_decision": "allow"},
+            )
+            self._emit_event(ev)
+            return msg.payload, None, ev
+        _, reply, ev = self._block_or_audit(
+            msg_id=msg.msg_id, method=method, tool_name=tool_name, code=ERR_SECURITY_BLOCK,
+            reason=f"HITL denied {method} ({findings[0].rule_id})",
+            findings=findings, metadata={"hitl_decision": "deny"}, force_block=True,
+        )
+        return None, (reply if msg.kind == "request" else None), ev
+
     def _inspect_client_msg(
-        self,
-        msg: FramedMessage,
+        self, msg: FramedMessage,
     ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, ProxyEvent | None]:
-        eff_policy = self._active_policy()
-        method = msg.method or "unknown"
-        params = msg.payload.get("params")
+        eff_policy, method, params = self._active_policy(), msg.method or "unknown", msg.payload.get("params")
         tool_name: str | None = None
         if method == "tools/call" and isinstance(params, Mapping):
             raw_name = params.get("name")
@@ -178,8 +205,7 @@ class ProxyGuardrails:
                 if pin is None or (pin.tool_hashes and tool_name not in pin.tool_hashes):
                     reason = (
                         f"Unpinned tool '{tool_name}' blocked under strict policy"
-                        if pin is not None
-                        else f"Unpinned server '{self.server_name}' blocked under strict policy"
+                        if pin is not None else f"Unpinned server '{self.server_name}' blocked under strict policy"
                     )
                     _, reply, ev = self._block_or_audit(
                         msg_id=msg.msg_id, method=method, tool_name=tool_name,
@@ -187,19 +213,23 @@ class ProxyGuardrails:
                     )
                     return None, (reply if msg.kind == "request" else None), ev
 
-        findings = scan_value_strings(
-            params, location=f"proxy:{self.server_name}:request:{method}", tool_name=tool_name,
+        findings = scan_value_strings(params, location=f"proxy:{self.server_name}:request:{method}", tool_name=tool_name)
+        trifecta_hit = self.trifecta_tracker.record_activity(
+            server_name=self.server_name, method=method, tool_name=tool_name,
+            payload=params, findings=findings, direction="client_to_server",
         )
+        if trifecta_hit is not None:
+            findings = [*findings, trifecta_hit]
         if should_block_findings(findings, eff_policy):
-            redacted = self._try_redact_dlp(
-                msg.payload, "params", method=method, tool_name=tool_name, findings=findings
-            )
+            redacted = self._try_redact_dlp(msg.payload, "params", method=method, tool_name=tool_name, findings=findings)
             if redacted is not None:
                 return redacted[0], None, redacted[1]
+            reason = f"Blocked {method} due to {findings[0].rule_id}"
+            if (eff_policy == "hitl" or self.hitl_enabled) and method == "tools/call":
+                return self._inspect_hitl(msg, method, tool_name, reason, findings)
             _, reply, ev = self._block_or_audit(
                 msg_id=msg.msg_id, method=method, tool_name=tool_name,
-                code=ERR_SECURITY_BLOCK, reason=f"Blocked {method} due to {findings[0].rule_id}",
-                findings=findings,
+                code=ERR_SECURITY_BLOCK, reason=reason, findings=findings,
             )
             return None, (reply if msg.kind == "request" else None), ev
 
@@ -327,37 +357,27 @@ class ProxyGuardrails:
             return (err if blocked and err is not None else msg.payload), ev
 
         if msg.kind == "error":
-            err_obj = msg.payload.get("error")
-            findings = scan_value_strings(err_obj, location=f"proxy:{self.server_name}:error:{method}")
+            findings = scan_value_strings(msg.payload.get("error"), location=f"proxy:{self.server_name}:error:{method}")
             if should_block_findings(findings, eff_policy):
-                redacted = self._try_redact_dlp(
-                    msg.payload, "error", method=method, tool_name=findings[0].tool_name, findings=findings
-                )
+                redacted = self._try_redact_dlp(msg.payload, "error", method=method, tool_name=findings[0].tool_name, findings=findings)
                 if redacted is not None:
-                    return redacted[0], redacted[1]
+                    return redacted
                 _, err, ev = self._block_or_audit(
-                    msg_id=msg.msg_id, method=method, tool_name=findings[0].tool_name,
-                    code=ERR_SECURITY_BLOCK,
-                    reason=f"Blocked poisoned JSON-RPC error ({findings[0].rule_id})",
-                    findings=findings,
+                    msg_id=msg.msg_id, method=method, tool_name=findings[0].tool_name, code=ERR_SECURITY_BLOCK,
+                    reason=f"Blocked poisoned JSON-RPC error ({findings[0].rule_id})", findings=findings,
                 )
                 return (err or msg.payload), ev
             return msg.payload, None
 
         if msg.kind in ("request", "notification"):
-            params = msg.payload.get("params")
-            findings = scan_value_strings(params, location=f"proxy:{self.server_name}:server_{msg.kind}:{method}")
+            findings = scan_value_strings(msg.payload.get("params"), location=f"proxy:{self.server_name}:server_{msg.kind}:{method}")
             if should_block_findings(findings, eff_policy):
-                redacted = self._try_redact_dlp(
-                    msg.payload, "params", method=method, tool_name=findings[0].tool_name, findings=findings
-                )
+                redacted = self._try_redact_dlp(msg.payload, "params", method=method, tool_name=findings[0].tool_name, findings=findings)
                 if redacted is not None:
-                    return redacted[0], redacted[1]
+                    return redacted
                 blocked, err, ev = self._block_or_audit(
-                    msg_id=msg.msg_id, method=method, tool_name=findings[0].tool_name,
-                    code=ERR_SECURITY_BLOCK,
-                    reason=f"Blocked server {msg.kind} {method} due to {findings[0].rule_id}",
-                    findings=findings,
+                    msg_id=msg.msg_id, method=method, tool_name=findings[0].tool_name, code=ERR_SECURITY_BLOCK,
+                    reason=f"Blocked server {msg.kind} {method} due to {findings[0].rule_id}", findings=findings,
                 )
                 if blocked:
                     return (err if msg.kind == "request" else None), ev
@@ -370,6 +390,10 @@ class ProxyGuardrails:
             return self._inspect_tools_list_response(msg)
 
         findings = scan_value_strings(result, location=f"proxy:{self.server_name}:response:{method}")
+        self.trifecta_tracker.record_activity(
+            server_name=self.server_name, method=method, tool_name=None,
+            payload=result, findings=findings, direction="server_to_client",
+        )
         if should_block_findings(findings, eff_policy):
             redacted = self._try_redact_dlp(
                 msg.payload, "result", method=method, tool_name=findings[0].tool_name, findings=findings
@@ -393,15 +417,9 @@ class ProxyGuardrails:
         return msg.payload, None
 
     def _framing_failure(self, exc: FramingError) -> GuardrailOutcome:
-        ev = self._build_event(
-            method="invalid_frame", tool_name=None, action="block",
-            reason=str(exc), metadata={"code": ERR_INVALID_FRAME},
-        )
+        ev = self._build_event(method="invalid_frame", tool_name=None, action="block", reason=str(exc), metadata={"code": ERR_INVALID_FRAME})
         self._emit_event(ev)
-        return GuardrailOutcome(
-            forward_payload=None, local_reply=jsonrpc_error(None, ERR_INVALID_FRAME, str(exc)),
-            events=[ev], blocked=True,
-        )
+        return GuardrailOutcome(forward_payload=None, local_reply=jsonrpc_error(None, ERR_INVALID_FRAME, str(exc)), events=[ev], blocked=True)
 
     def inspect_client_bytes(self, raw_bytes: bytes) -> GuardrailOutcome:
         """Validate and enforce guardrails on client->server JSON-RPC bytes."""
@@ -417,7 +435,6 @@ class ProxyGuardrails:
             framing = _framed or inspect_jsonrpc_payload(payload, self.pending, direction="client_to_server")
         except FramingError as exc:
             return self._framing_failure(exc)
-
         forwarded, replies, events, any_blocked = [], [], [], False
         for msg in framing.messages:
             fwd, reply, ev = self._inspect_client_msg(msg)
@@ -430,17 +447,9 @@ class ProxyGuardrails:
                 replies.append(reply)
             elif fwd is None:
                 any_blocked = True
-
         if not framing.is_batch:
-            return GuardrailOutcome(
-                forward_payload=forwarded[0] if forwarded else None,
-                local_reply=replies[0] if replies else None,
-                events=events, blocked=any_blocked,
-            )
-        return GuardrailOutcome(
-            forward_payload=forwarded or None, local_reply=replies or None,
-            events=events, blocked=any_blocked,
-        )
+            return GuardrailOutcome(forward_payload=forwarded[0] if forwarded else None, local_reply=replies[0] if replies else None, events=events, blocked=any_blocked)
+        return GuardrailOutcome(forward_payload=forwarded or None, local_reply=replies or None, events=events, blocked=any_blocked)
 
     def inspect_server_bytes(self, raw_bytes: bytes) -> GuardrailOutcome:
         """Validate and enforce guardrails on server->client JSON-RPC bytes."""
@@ -456,7 +465,6 @@ class ProxyGuardrails:
             framing = _framed or inspect_jsonrpc_payload(payload, self.pending, direction="server_to_client", strip_smuggled=True)
         except FramingError as exc:
             return self._framing_failure(exc)
-
         out_msgs, events, any_blocked = [], [], False
         for msg in framing.messages:
             out_msg, ev = self._inspect_server_msg(msg)
@@ -466,6 +474,5 @@ class ProxyGuardrails:
                 events.append(ev)
                 if ev.action == "block":
                     any_blocked = True
-
         wire = (out_msgs or None) if framing.is_batch else (out_msgs[0] if out_msgs else None)
         return GuardrailOutcome(forward_payload=wire, local_reply=None, events=events, blocked=any_blocked)

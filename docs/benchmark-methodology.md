@@ -22,17 +22,19 @@ $$p_L = \begin{cases} 0, & k = 0 \\ I^{-1}_{\alpha/2}(k,\, n - k + 1), & k > 0 \
 
 where $\alpha = 0.05$ yields exact $95\%$ coverage without normal-approximation artifacts at $k=0$ or $k=n$.
 
-## 3. Empirical Comparison: ToolLens v3.0.0 vs. Baseline
+## 3. Empirical Comparison: ToolLens v3.1.0 vs. Baseline
 
-| Metric | Legacy Baseline | ToolLens v3.0.0 (Current) | Delta |
+| Metric | Legacy Baseline | ToolLens v3.1.0 (64 MCP) | ToolLens v3.1.0 (20 Skill) |
 |---|---:|---:|---:|
-| **Evaluated Cases** | 21 + 1 skip (`bad_mcp` skipped/collapsed) | **64 (`0` skipped, incl. all 10 Go & 35 official servers)** | **+43 real cases** |
-| **TP / FP / TN / FN** | `10 / 2 / 5 / 4` | **`27 / 0 / 35 / 2`** | **+17 TP, -2 FP, +30 TN, -2 FN** |
-| **Precision** | 83.33% | **100.0%** (95% CI `[87.2%, 100.0%]`) | **+16.67 pp** |
-| **Recall** | 71.43% | **93.1%** (95% CI `[77.2%, 99.2%]`) | **+21.67 pp** |
-| **F1 Score** | 76.92% | **96.4%** | **+19.48 pp** |
-| **False Positive Rate (FPR)** | 28.57% | **0.0%** (95% CI `[0.0%, 10.0%]`) | **-28.57 pp** |
-| **Accuracy** | 71.43% | **96.9%** | **+25.47 pp** |
+| **Evaluated Cases** | 21 + 1 skip (`bad_mcp` skipped) | **64 (`0` skipped)** | **20 (`0` skipped)** |
+| **TP / FP / TN / FN** | `10 / 2 / 5 / 4` | **`27 / 0 / 35 / 2`** | **`10 / 0 / 10 / 0`** |
+| **Precision** | 83.33% | **100.0%** `[87.2%, 100.0%]` | **100.0%** `[69.2%, 100.0%]` |
+| **Recall** | 71.43% | **93.1%** `[77.2%, 99.2%]` | **100.0%** `[69.2%, 100.0%]` |
+| **F1 Score** | 76.92% | **96.4%** | **100.0%** |
+| **False Positive Rate (FPR)** | 28.57% | **0.0%** `[0.0%, 10.0%]` | **0.0%** `[0.0%, 30.8%]` |
+| **Accuracy** | 71.43% | **96.9%** | **100.0%** |
+
+Combined across all **84 cases** (64 real MCP + 20 labeled Skill): **TP=37, FP=0, TN=45, FN=2** — **Precision 100.0%**, **Recall 94.9%**, **F1 97.4%**, **FPR 0.0%**. See [docs/thesis-pack.md](thesis-pack.md) for combined LaTeX tables.
 
 ## 4. Reproducible CLI Command & Ready-to-Paste `booktabs` LaTeX Output
 
@@ -41,6 +43,7 @@ Run the real corpus evaluation and emit thesis-ready LaTeX:
 ```bash
 toollens bench --sync
 toollens bench --real --latex
+toollens bench --skills --json
 ```
 
 Summary table produced by `toollens bench --real --latex`:

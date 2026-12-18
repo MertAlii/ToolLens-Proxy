@@ -5,7 +5,7 @@ import { useApp } from "../../lib/theme";
 import type { UpdateStatus } from "../../lib/types";
 import { StatusPill, type StatusTone } from "../ui/Primitives";
 
-const FALLBACK_VERSION = "3.0.0";
+const FALLBACK_VERSION = "3.1.0";
 
 export function UpdateRow() {
   const { t } = useApp();

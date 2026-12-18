@@ -21,6 +21,9 @@ export function GuardSection() {
     audit: tr
       ? "Trafiği kesmeden tüm tehditleri olay akışına kaydeder."
       : "Logs threats to the live stream without blocking traffic.",
+    hitl: tr
+      ? "Riskli araç çağrılarını bekletip sizden İzin Ver / Reddet onayı ister."
+      : "Pauses risky tool calls and prompts you to Allow or Deny in real time.",
   };
 
   return (
@@ -49,6 +52,7 @@ export function GuardSection() {
               { value: "enforce", label: t("guard.policy.enforce") },
               { value: "strict", label: t("guard.policy.strict") },
               { value: "audit", label: t("guard.policy.audit") },
+              { value: "hitl", label: t("guard.policy.hitl") },
             ]}
           />
         </div>

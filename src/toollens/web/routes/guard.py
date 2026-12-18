@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
+from dataclasses import asdict, is_dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
@@ -42,6 +43,38 @@ class ClientActionRequest(BaseModel):
     workspace: str | None = None
 
 
+class HitlDecisionRequest(BaseModel):
+    """Payload for POST /api/guard/hitl/{approval_id}/decide."""
+
+    decision: Literal["allow", "deny"]
+
+
+def _get_hitl_store() -> Any:
+    """Lazily instantiate HitlApprovalStore from toollens.proxy.hitl."""
+    from toollens.proxy.hitl import HitlApprovalStore
+
+    return HitlApprovalStore()
+
+
+def _serialize_hitl_item(item: Any) -> dict[str, Any]:
+    if isinstance(item, dict):
+        return item
+    if hasattr(item, "model_dump"):
+        return item.model_dump(mode="json")
+    if is_dataclass(item):
+        return asdict(item)
+    return dict(item)
+
+
+def _is_trifecta_event(ev: Any) -> bool:
+    if any(getattr(f, "rule_id", None) == "MCP10-LIVE-TRIFECTA" for f in (ev.findings or [])):
+        return True
+    meta_rules = (ev.metadata or {}).get("rule_ids") or []
+    if "MCP10-LIVE-TRIFECTA" in meta_rules:
+        return True
+    return "MCP10-LIVE-TRIFECTA" in (ev.reason or "")
+
+
 def _resolve_target(client_id: str, workspace: str | None = None) -> Any:
     if client_id not in SUPPORTED_CLIENTS:
         raise HTTPException(status_code=404, detail=f"Unknown client '{client_id}'")
@@ -61,12 +94,14 @@ async def guard_status() -> dict[str, Any]:
         events = store.list_proxy_events(limit=50)
     blocked = sum(1 for e in events if e.action == "block")
     allowed = sum(1 for e in events if e.action == "allow")
+    trifecta_alerts = sum(1 for e in events if _is_trifecta_event(e))
     return {
         "policy": settings.proxy_policy,
         "pins_count": len(pins),
         "events_count": len(events),
         "blocked_count": blocked,
         "allowed_count": allowed,
+        "trifecta_alerts": trifecta_alerts,
         "recent_events": [e.model_dump(mode="json") for e in events],
     }
 
@@ -271,6 +306,25 @@ async def delete_pin(server_name: str) -> dict[str, Any]:
     if not removed:
         raise HTTPException(status_code=404, detail=f"Pin not found: {server_name}")
     return {"removed": True, "server_name": server_name}
+
+
+@router.get("/hitl/pending")
+async def list_hitl_pending() -> dict[str, Any]:
+    """List pending HITL runtime tool-call approvals."""
+    store = _get_hitl_store()
+    pending = await asyncio.to_thread(store.list_pending)
+    items = [_serialize_hitl_item(p) for p in pending]
+    return {"approvals": items, "count": len(items)}
+
+
+@router.post("/hitl/{approval_id}/decide")
+async def decide_hitl_approval(approval_id: str, req: HitlDecisionRequest) -> dict[str, Any]:
+    """Approve or deny a pending HITL runtime tool-call request."""
+    store = _get_hitl_store()
+    ok = await asyncio.to_thread(store.decide, approval_id, req.decision)
+    if not ok:
+        raise HTTPException(status_code=404, detail=f"Pending approval not found: {approval_id}")
+    return {"approval_id": approval_id, "decision": req.decision, "ok": True}
 
 
 @router.delete("/events/synthetic")

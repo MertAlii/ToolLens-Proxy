@@ -12,7 +12,9 @@ import { GlassSurface } from "../components/reactbits/GlassSurface";
 import { CountUp } from "../components/reactbits/CountUp";
 import { ShinyText } from "../components/reactbits/ShinyText";
 import { MacSquircleIcon } from "../components/ui/Primitives";
+import { MacSegmented } from "../components/ui/MacSegmented";
 import { BenchmarkBreakdown } from "../components/benchmark/BenchmarkBreakdown";
+import { SkillBenchmarkView } from "../components/benchmark/SkillBenchmarkView";
 import type {
   EnrichedCaseRecord,
   EnrichedDatasetMeta,
@@ -24,6 +26,7 @@ export function BenchmarkPage() {
   const { benchmarkStatus: data, setBenchmarkStatus: setData } = useDataCache();
   const tr = resolvedLang === "tr";
 
+  const [suiteTab, setSuiteTab] = useState<"mcp" | "skills">("mcp");
   const [syncing, setSyncing] = useState(false);
   const [running, setRunning] = useState(false);
   const [copiedFmt, setCopiedFmt] = useState<string | null>(null);
@@ -163,44 +166,44 @@ export function BenchmarkPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => void handleSync()}
-            disabled={syncing || running}
-            className="btn-secondary"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />
-            {syncing ? t("bench.syncing") : t("bench.sync")}
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleRun()}
-            disabled={running || syncing || allDatasetsMissing}
-            title={
-              allDatasetsMissing
-                ? tr
-                  ? "Önce veri setlerini eşitleyin"
-                  : "Sync datasets first"
-                : undefined
-            }
-            className="btn-primary"
-          >
-            {running ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
-            {running ? t("bench.running") : t("bench.run")}
-          </button>
+          <MacSegmented<"mcp" | "skills">
+            value={suiteTab}
+            onChange={setSuiteTab}
+            ariaLabel="Benchmark suite"
+            options={[
+              { value: "mcp", label: "MCP Benchmark (64)" },
+              { value: "skills", label: "Skill Benchmark (20)" },
+            ]}
+          />
+          {suiteTab === "mcp" && (
+            <>
+              <button type="button" onClick={() => void handleSync()} disabled={syncing || running} className="btn-secondary">
+                <RefreshCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />
+                {syncing ? t("bench.syncing") : t("bench.sync")}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleRun()}
+                disabled={running || syncing || allDatasetsMissing}
+                title={allDatasetsMissing ? (tr ? "Önce veri setlerini eşitleyin" : "Sync datasets first") : undefined}
+                className="btn-primary"
+              >
+                {running ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
+                {running ? t("bench.running") : t("bench.run")}
+              </button>
+            </>
+          )}
         </div>
       </header>
 
+      {suiteTab === "skills" ? (
+        <SkillBenchmarkView />
+      ) : (
+        <>
       {hasMissingDatasets && (
         <div
-          className="py-3 px-4 flex flex-wrap items-center justify-between gap-3"
-          style={{
-            borderRadius: "var(--r-md)",
-            background: "var(--caution-bg)",
-            border: "1px solid var(--border)",
-            color: "var(--fg)",
-            fontSize: "var(--text-meta)",
-          }}
+          className="py-3 px-4 flex flex-wrap items-center justify-between gap-3 rounded-[var(--r-md)] border border-[var(--border)] text-[12.5px]"
+          style={{ background: "var(--caution-bg)", color: "var(--fg)" }}
           role="status"
           data-testid="benchmark-missing-banner"
         >
@@ -209,12 +212,7 @@ export function BenchmarkPage() {
               ? "Harici benchmark veri setleri henüz indirilmedi. Gerçek doğruluk testi için önce 'Veri setlerini eşitle' butonuna tıklayın."
               : "External benchmark datasets are not downloaded yet. Click 'Sync datasets' first to run a real accuracy benchmark."}
           </span>
-          <button
-            type="button"
-            onClick={() => void handleSync()}
-            disabled={syncing || running}
-            className="btn-secondary !h-8 shrink-0"
-          >
+          <button type="button" onClick={() => void handleSync()} disabled={syncing || running} className="btn-secondary !h-8 shrink-0">
             <RefreshCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />
             {syncing ? t("bench.syncing") : t("bench.sync")}
           </button>
@@ -223,14 +221,8 @@ export function BenchmarkPage() {
 
       {exportNotice && (
         <div
-          className="py-2.5 px-3.5 flex items-center justify-between gap-3"
-          style={{
-            borderRadius: "var(--r-md)",
-            background: "var(--safe-bg)",
-            border: "1px solid var(--border)",
-            color: "var(--safe)",
-            fontSize: "var(--text-meta)",
-          }}
+          className="py-2.5 px-3.5 flex items-center justify-between gap-3 rounded-[var(--r-md)] border border-[var(--border)] text-[12.5px]"
+          style={{ background: "var(--safe-bg)", color: "var(--safe)" }}
           role="status"
           data-testid="benchmark-export-toast"
         >
@@ -238,12 +230,7 @@ export function BenchmarkPage() {
             <Check className="w-4 h-4 shrink-0" />
             {exportNotice}
           </span>
-          <button
-            type="button"
-            onClick={() => setExportNotice(null)}
-            className="btn-ghost !h-6 !w-6 !px-0 shrink-0"
-            aria-label={tr ? "Bildirimi kapat" : "Dismiss notice"}
-          >
+          <button type="button" onClick={() => setExportNotice(null)} className="btn-ghost !h-6 !w-6 !px-0 shrink-0" aria-label={tr ? "Bildirimi kapat" : "Dismiss notice"}>
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -278,7 +265,7 @@ export function BenchmarkPage() {
                     <div className="flex flex-col items-center justify-center gap-0.5 px-2 py-2">
                       <Award className="w-6 h-6" style={{ color: "var(--accent)" }} />
                       <span className="mono-num text-[10px]" style={{ fontWeight: 600, color: "var(--fg)" }}>
-                        v3.0
+                        v3.1
                       </span>
                     </div>
                   </MetalSeal>
@@ -438,6 +425,8 @@ export function BenchmarkPage() {
             </div>
           )}
         </GlassSurface>
+      )}
+        </>
       )}
     </div>
   );

@@ -1,9 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Loader2, Play } from "lucide-react";
 import { api } from "../lib/api";
 import { useApp } from "../lib/theme";
 import { useDataCache } from "../lib/dataCache";
-import type { LiveTestResponse, ProxyPolicy } from "../lib/types";
+import type { HitlApproval, LiveTestResponse, ProxyPolicy } from "../lib/types";
 import { PageHeader } from "../components/ui/PageHeader";
 import { InfoTip } from "../components/ui/InfoTip";
 import { getTipCopy } from "../lib/tipCopy";
@@ -14,6 +14,7 @@ import { Orb } from "../components/reactbits/Orb";
 import { CountUp } from "../components/reactbits/CountUp";
 import { MacBorderBeam } from "../components/libraries/MacBorderBeam";
 import { GuardPanels, type GuardTab } from "../components/guard/GuardPanels";
+import { HitlApprovalBanner } from "../components/guard/HitlApprovalBanner";
 
 export function GuardPage() {
   const { resolvedLang, updateSettings, t } = useApp();
@@ -25,8 +26,35 @@ export function GuardPage() {
   const [activeTab, setActiveTab] = useState<GuardTab>("stream");
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<LiveTestResponse | null>(null);
+  const [pendingHitl, setPendingHitl] = useState<HitlApproval[]>([]);
   const [error, setError] = useState<string | null>(null);
   const tr = resolvedLang === "tr";
+
+  useEffect(() => {
+    let active = true;
+    const poll = () => {
+      api.getPendingHitlApprovals().then((rows) => {
+        if (active) setPendingHitl(rows);
+      }).catch(() => {});
+    };
+    poll();
+    const timer = window.setInterval(poll, 2500);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const handleHitlDecision = async (approvalId: string, decision: "allow" | "deny") => {
+    setError(null);
+    try {
+      await api.decideHitlApproval(approvalId, decision);
+      setPendingHitl((prev) => prev.filter((item) => item.id !== approvalId));
+      void refreshGuard();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
 
   const handlePolicyChange = async (policy: ProxyPolicy) => {
     setError(null);
@@ -124,6 +152,7 @@ export function GuardPage() {
                   { value: "enforce", label: t("guard.policy.enforce") },
                   { value: "audit", label: t("guard.policy.audit") },
                   { value: "strict", label: t("guard.policy.strict") },
+                  { value: "hitl", label: t("guard.policy.hitl") },
                 ]}
               />
               <InfoTip {...getTipCopy("guardMode", resolvedLang)} />
@@ -147,6 +176,12 @@ export function GuardPage() {
             <div className="flex flex-wrap items-center gap-2">
               <StatusPill tone={sseConnected ? "safe" : "caution"} label={sseConnected ? t("guard.connected") : t("guard.reconnecting")} />
               <StatusPill tone="accent" label={t(`guard.policy.${activePolicy}`)} />
+              {(guardStatus?.trifecta_alerts ?? 0) > 0 && (
+                <StatusPill
+                  tone="critical"
+                  label={`${tr ? "Canlı Trifecta" : "Live Trifecta"} · ${guardStatus?.trifecta_alerts}`}
+                />
+              )}
             </div>
             <div style={{ fontSize: "var(--text-title)", fontWeight: 600, color: "var(--fg)" }}>
               {tr ? (
@@ -197,6 +232,8 @@ export function GuardPage() {
           </div>
         </SpotlightCard>
       </MacBorderBeam>
+
+      <HitlApprovalBanner approvals={pendingHitl} onDecide={handleHitlDecision} />
 
       {error && (
         <div className="px-3.5 py-2.5" style={{ background: "var(--critical-bg)", color: "var(--critical)", borderRadius: "var(--r-md)", fontSize: "var(--text-body)" }}>

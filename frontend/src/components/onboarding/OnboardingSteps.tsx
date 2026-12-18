@@ -49,7 +49,7 @@ export function StepWelcomeTerms({
       <div className="flex items-center gap-4">
         <img src="/toollens-logo.png" alt="ToolLens" className="w-14 h-14 rounded-2xl object-cover border border-[var(--border)]" />
         <div>
-          <span className="pill-neutral font-mono text-[11px]">ToolLens v3.0</span>
+          <span className="pill-neutral font-mono text-[11px]">ToolLens v3.1</span>
           <h1 className="mt-1.5 text-[22px] font-semibold tracking-tight text-[var(--fg)]">
             {t("onboard.welcomeTitle")}
           </h1>
@@ -403,6 +403,7 @@ export function StepSummary({ draft }: { draft: OnboardingDraft }) {
     enforce: tr ? "Engelle (Enforce)" : "Enforce",
     strict: tr ? "Sıkı (Strict)" : "Strict",
     audit: tr ? "İzleme (Audit)" : "Audit",
+    hitl: tr ? "Onaylı (HITL)" : "HITL",
   };
   const policyLabel: Record<AiPolicy, string> = {
     balanced: tr ? "Dengeli" : "Balanced",

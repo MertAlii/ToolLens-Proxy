@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
-from dataclasses import asdict
+from dataclasses import asdict, is_dataclass
 from pathlib import Path
 from typing import Any, Literal
 
@@ -139,3 +140,56 @@ async def benchmark_export(
         media_type="text/markdown; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="toollens-benchmark.md"'},
     )
+
+
+def _skill_bench_cache_path() -> Path:
+    return get_benchmarks_dir() / "latest_skill_result.json"
+
+
+async def _execute_skill_benchmark() -> dict[str, Any]:
+    """Run the 20-case self-contained Skill Benchmark and include LaTeX/Markdown exports."""
+    from toollens.benchmark import skill_bench as sb
+
+    runner = sb.run_skill_benchmark
+    result = await runner() if inspect.iscoroutinefunction(runner) else await asyncio.to_thread(runner)
+
+    if isinstance(result, dict):
+        payload = dict(result)
+    elif hasattr(result, "to_dict"):
+        payload = dict(result.to_dict())
+    elif hasattr(result, "model_dump"):
+        payload = dict(result.model_dump(mode="json"))
+    elif is_dataclass(result):
+        payload = asdict(result)
+    else:
+        payload = dict(result)
+
+    if "latex" not in payload and hasattr(sb, "export_skill_benchmark_latex"):
+        payload["latex"] = sb.export_skill_benchmark_latex(result)
+    if "markdown" not in payload and hasattr(sb, "export_skill_benchmark_markdown"):
+        payload["markdown"] = sb.export_skill_benchmark_markdown(result)
+
+    cache_path = _skill_bench_cache_path()
+    try:
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        cache_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+    return payload
+
+
+@router.get("/skills")
+async def benchmark_skills_get() -> dict[str, Any]:
+    """Return latest 20-case Skill Benchmark result (running it on first access if uncached)."""
+    cached = _load_json_if_exists(_skill_bench_cache_path())
+    if cached is not None:
+        return {**cached, "cached": True}
+    payload = await _execute_skill_benchmark()
+    return {**payload, "cached": False}
+
+
+@router.post("/skills/run")
+async def benchmark_skills_run() -> dict[str, Any]:
+    """Execute the 20-case Skill Benchmark and return metrics, CIs, cases, and LaTeX/Markdown."""
+    payload = await _execute_skill_benchmark()
+    return {**payload, "cached": False}
