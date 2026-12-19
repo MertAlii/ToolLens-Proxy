@@ -193,3 +193,53 @@ async def benchmark_skills_run() -> dict[str, Any]:
     """Execute the 20-case Skill Benchmark and return metrics, CIs, cases, and LaTeX/Markdown."""
     payload = await _execute_skill_benchmark()
     return {**payload, "cached": False}
+
+
+def _ablation_cache_path() -> Path:
+    return get_benchmarks_dir() / "latest_ablation.json"
+
+
+def _latency_cache_path() -> Path:
+    return get_benchmarks_dir() / "latest_latency.json"
+
+
+@router.get("/ablation")
+async def benchmark_ablation_get() -> dict[str, Any]:
+    """Return latest cached ablation study result."""
+    cached = _load_json_if_exists(_ablation_cache_path())
+    if cached is not None:
+        return {**cached, "cached": True}
+    from toollens.benchmark.ablation import run_ablation_study
+
+    report = await run_ablation_study(persist=True)
+    return {**report.to_dict(), "cached": False}
+
+
+@router.post("/ablation")
+async def benchmark_ablation_run() -> dict[str, Any]:
+    """Execute the 4-configuration incremental ablation study across benchmark cases."""
+    from toollens.benchmark.ablation import run_ablation_study
+
+    report = await run_ablation_study(persist=True)
+    return {**report.to_dict(), "cached": False}
+
+
+@router.get("/latency")
+async def benchmark_latency_get() -> dict[str, Any]:
+    """Return latest cached proxy latency micro-benchmark result."""
+    cached = _load_json_if_exists(_latency_cache_path())
+    if cached is not None:
+        return {**cached, "cached": True}
+    from toollens.benchmark.latency import run_latency_benchmark
+
+    report = await asyncio.to_thread(run_latency_benchmark, persist=True)
+    return {**report.to_dict(), "cached": False}
+
+
+@router.post("/latency")
+async def benchmark_latency_run() -> dict[str, Any]:
+    """Execute the 400-frame proxy latency micro-benchmark (p50/p95/p99/FPS)."""
+    from toollens.benchmark.latency import run_latency_benchmark
+
+    report = await asyncio.to_thread(run_latency_benchmark, persist=True)
+    return {**report.to_dict(), "cached": False}

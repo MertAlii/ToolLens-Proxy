@@ -24,7 +24,15 @@ from toollens.proxy.client_config import (
 )
 from toollens.proxy.guardrails import VALID_POLICIES
 from toollens.proxy.live_test import run_live_proxy_attack_test
+from toollens.proxy.mcp_install import (
+    compute_guard_telemetry,
+    get_mcp_server_status,
+    install_toollens_mcp,
+    uninstall_toollens_mcp,
+)
 from toollens.proxy.pins import PinStore
+from toollens.proxy._config_io import is_already_wrapped
+from toollens.web.notifications import is_synthetic_proxy_event
 from toollens.web.state import WebSettingsPatch, load_web_settings, save_web_settings
 
 router = APIRouter(prefix="/api/guard", tags=["guard"])
@@ -88,24 +96,86 @@ def _resolve_target(client_id: str, workspace: str | None = None) -> Any:
 
 @router.get("/status")
 async def guard_status() -> dict[str, Any]:
-    """Return active proxy policy, pin count, and recent proxy events."""
+    """Return active proxy policy, pin count, real vs synthetic counts, and recent proxy events."""
     settings = load_web_settings()
     pins = PinStore().list_pins()
+    disc = discover_all_client_mcps()
+    wrapped_cnt = sum(1 for c in disc.configs if is_already_wrapped(c.command, c.args))
     with ToolLensStore() as store:
-        events = store.list_proxy_events(limit=50)
-    blocked = sum(1 for e in events if e.action == "block")
-    allowed = sum(1 for e in events if e.action == "allow")
-    trifecta_alerts = sum(1 for e in events if _is_trifecta_event(e))
+        all_events = store.list_proxy_events(limit=200, include_synthetic=True)
+    real_events = [e for e in all_events if not is_synthetic_proxy_event(e)]
+    synthetic_cnt = len(all_events) - len(real_events)
+    real_blocked = sum(1 for e in real_events if e.action == "block")
+    real_allowed = sum(1 for e in real_events if e.action == "allow")
+    trifecta_alerts = sum(1 for e in real_events if _is_trifecta_event(e))
     return {
         "policy": settings.proxy_policy,
         "dlp_mode": settings.dlp_mode,
         "pins_count": len(pins),
-        "events_count": len(events),
-        "blocked_count": blocked,
-        "allowed_count": allowed,
+        "events_count": len(real_events),
+        "blocked_count": real_blocked,
+        "allowed_count": real_allowed,
+        "real_events_count": len(real_events),
+        "real_blocked_count": real_blocked,
+        "real_allowed_count": real_allowed,
+        "synthetic_count": synthetic_cnt,
+        "wrapped_servers_count": wrapped_cnt,
+        "total_servers_count": len(disc.configs),
         "trifecta_alerts": trifecta_alerts,
-        "recent_events": [e.model_dump(mode="json") for e in events],
+        "recent_events": [e.model_dump(mode="json") for e in real_events[:50]],
     }
+
+
+@router.get("/telemetry")
+async def guard_telemetry(
+    window: Literal["60s", "24h"] = "60s",
+    include_synthetic: bool = False,
+    workspace: str | None = None,
+) -> dict[str, Any]:
+    """Return 24-bucket Guard telemetry and active server summary."""
+    ws = Path(workspace) if workspace else None
+    pins = {p.server_name for p in PinStore().list_pins()}
+    disc = discover_all_client_mcps(workspace=ws)
+    wrapped_srvs = [
+        {"server_name": c.server_name, "wrapped": is_already_wrapped(c.command, c.args)}
+        for c in disc.configs
+    ]
+    with ToolLensStore() as store:
+        events = store.list_proxy_events(limit=500, include_synthetic=True)
+    return compute_guard_telemetry(
+        events,
+        window=window,
+        include_synthetic=include_synthetic,
+        pinned_names=pins,
+        wrapped_servers=wrapped_srvs,
+    )
+
+
+@router.get("/mcp-server")
+async def guard_mcp_server_status(workspace: str | None = None) -> dict[str, Any]:
+    """Return ToolLens MCP server command, snippets, tools, and 7-client install status."""
+    ws = Path(workspace) if workspace else None
+    return get_mcp_server_status(workspace=ws)
+
+
+@router.post("/mcp-server/install/{client_id}")
+async def guard_mcp_server_install(client_id: str, workspace: str | None = None) -> dict[str, Any]:
+    """1-click install ToolLens (`toollens mcp`) into an AI client's MCP configuration."""
+    ws = Path(workspace) if workspace else None
+    try:
+        return install_toollens_mcp(client_id, apply=True, workspace=ws)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.delete("/mcp-server/install/{client_id}")
+async def guard_mcp_server_uninstall(client_id: str, workspace: str | None = None) -> dict[str, Any]:
+    """Remove only the `toollens` MCP server entry from an AI client's configuration."""
+    ws = Path(workspace) if workspace else None
+    try:
+        return uninstall_toollens_mcp(client_id, apply=True, workspace=ws)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @router.put("/policy")

@@ -76,6 +76,109 @@ export interface SkillBenchmarkReport {
   markdown?: string;
 }
 
+export interface NotificationItem {
+  id: string;
+  ts: string;
+  kind: "proxy_block" | "rug_pull" | "trifecta" | "hitl_pending" | "scan_alert" | "system_test" | string;
+  severity: "info" | "low" | "medium" | "high" | "critical" | string;
+  title_tr: string;
+  title_en: string;
+  body_tr: string;
+  body_en: string;
+  route?: string;
+  read: boolean;
+  metadata?: Record<string, unknown>;
+}
+
+export interface GuardTelemetryBucket {
+  ts: string;
+  label: string;
+  allowed: number;
+  blocked: number;
+  hitl: number;
+  synthetic: number;
+}
+
+export interface GuardActiveServer {
+  server_name: string;
+  allowed: number;
+  blocked: number;
+  pinned?: boolean;
+  last_seen?: string | null;
+  wrapped?: boolean;
+}
+
+export interface GuardTelemetryResponse {
+  window: "60s" | "24h" | string;
+  real_total: number;
+  real_allowed: number;
+  real_blocked: number;
+  real_hitl: number;
+  synthetic_total: number;
+  buckets: GuardTelemetryBucket[];
+  active_servers: GuardActiveServer[];
+}
+
+export interface McpServerClientRow {
+  client_id: string;
+  path: string;
+  exists: boolean;
+  installed: boolean;
+}
+
+export interface McpServerStatusResponse {
+  command: string;
+  args: string[];
+  tools: string[];
+  snippets: { json: string; toml: string };
+  clients: McpServerClientRow[];
+}
+
+export interface AblationRow {
+  config_id: string;
+  label_en: string;
+  label_tr: string;
+  tp: number;
+  fp: number;
+  tn: number;
+  fn: number;
+  precision: number;
+  recall: number;
+  f1: number;
+  fpr: number;
+  avg_ms: number;
+}
+
+export interface AblationReport {
+  timestamp?: string;
+  total_cases?: number;
+  rows: AblationRow[];
+  latex?: string;
+  markdown?: string;
+}
+
+export interface LatencyCategoryStat {
+  category_id: string;
+  label_en: string;
+  label_tr: string;
+  samples: number;
+  p50_ms: number;
+  p95_ms: number;
+  p99_ms: number;
+  mean_ms: number;
+  max_ms: number;
+  throughput_fps: number;
+}
+
+export interface LatencyReport {
+  timestamp?: string;
+  total_samples?: number;
+  overall: LatencyCategoryStat;
+  categories: LatencyCategoryStat[];
+  latex?: string;
+  markdown?: string;
+}
+
 export interface AiProviderInfo {
   name: string;
   label?: string;

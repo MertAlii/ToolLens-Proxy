@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -26,6 +26,7 @@ from toollens.core.scoring import compute_risk_score, deduplicate_findings
 from toollens.core.ssrf import SSRFError
 from toollens.core.store import ScanDelta, ToolLensStore
 from toollens.proxy.client_config import discover_all_client_mcps
+from toollens.web.notifications import emit_scan_alert_notification
 from toollens.web.state import load_web_settings
 
 LOCAL_PC_TARGET = "__local_pc__"
@@ -163,7 +164,7 @@ def _serialize_report(
 
 
 @router.post("/api/scans")
-async def create_scan(req: ScanCreateRequest) -> dict[str, Any]:
+async def create_scan(req: ScanCreateRequest, request: Request) -> dict[str, Any]:
     """Run unified static/live/honeypot/research scan and persist report."""
     settings = load_web_settings()
     lang = resolve_lang(config_lang=settings.lang)
@@ -197,6 +198,7 @@ async def create_scan(req: ScanCreateRequest) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=f"Blocked by SSRF policy: {exc}") from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    emit_scan_alert_notification(request.app.state.web.notifications, report)
     return _serialize_report(report, delta, lang, project_id=str(project["id"]))
 
 
@@ -205,7 +207,7 @@ def _sse_frame(event_name: str, payload: dict[str, Any]) -> str:
 
 
 @router.post("/api/scans/stream")
-async def stream_scan(req: ScanCreateRequest) -> StreamingResponse:
+async def stream_scan(req: ScanCreateRequest, request: Request) -> StreamingResponse:
     """Run unified scan while streaming real stage progress events and final report."""
     settings = load_web_settings()
     lang = resolve_lang(config_lang=settings.lang)
@@ -319,6 +321,7 @@ async def stream_scan(req: ScanCreateRequest) -> StreamingResponse:
                 target=report.target,
                 last_scan_id=report.scan_id,
             )
+        emit_scan_alert_notification(request.app.state.web.notifications, report)
         serialized = _serialize_report(report, delta, lang, project_id=str(project["id"]))
         yield _sse_frame("complete", {"report": serialized})
 

@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { Copy, Menu, Minus, PanelLeft, Sparkles, Square, X } from "lucide-react";
+import { Bell, Copy, Menu, Minus, PanelLeft, Sparkles, Square, X } from "lucide-react";
 import { useApp } from "../../lib/theme";
+import { useDataCache } from "../../lib/dataCache";
+import { NotificationCenter } from "./NotificationCenter";
 import {
   isDesktopApp,
   winClose,
@@ -34,9 +36,12 @@ export function WindowChrome({
   minimal?: boolean;
 }) {
   const { aiOpen, setAiOpen, t } = useApp();
+  const { unreadNotifications } = useDataCache();
   const location = useLocation();
   const desktop = isDesktopApp();
   const [maximized, setMaximized] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const notifBtnRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!desktop) return;
@@ -131,7 +136,7 @@ export function WindowChrome({
                 color: "var(--accent-ink)",
               }}
             >
-              v3.1.1
+              v3.2.0
             </span>
             {!minimal && (
               <span className="hidden sm:inline" style={{ color: "var(--muted)", fontSize: "var(--text-meta)" }}>
@@ -145,23 +150,45 @@ export function WindowChrome({
 
         <div className="flex items-center gap-1.5 shrink-0" data-tauri-drag-region="false">
           {!minimal && (
-            <button
-              type="button"
-              onClick={() => setAiOpen(!aiOpen)}
-              className="h-7 px-3 inline-flex items-center gap-1.5 cursor-pointer border"
-              style={{
-                borderRadius: "var(--r-full)",
-                background: aiOpen ? "var(--violet-soft)" : "var(--surface)",
-                borderColor: aiOpen ? "var(--violet-border)" : "var(--border)",
-                color: aiOpen ? "var(--violet)" : "var(--fg)",
-                fontSize: "var(--text-meta)",
-                fontWeight: 500,
-              }}
-              data-testid="titlebar-copilot-btn"
-            >
-              <Sparkles className="w-3.5 h-3.5" style={{ color: aiOpen ? "var(--violet)" : "var(--muted)" }} />
-              <span>{t("topbar.ai")}</span>
-            </button>
+            <>
+              <button
+                ref={notifBtnRef}
+                type="button"
+                onClick={() => setNotifOpen((v) => !v)}
+                className="btn-ghost !h-7 !w-7 !p-0 relative"
+                aria-label="Notifications"
+                data-testid="titlebar-notifications-btn"
+              >
+                <Bell className="w-3.5 h-3.5" />
+                {unreadNotifications > 0 && (
+                  <span
+                    className="absolute -top-0.5 -right-0.5 min-w-[14px] h-[14px] px-1 rounded-full tabular-num text-[9.5px] font-semibold leading-[14px] text-center"
+                    style={{ background: "var(--critical)", color: "#ffffff" }}
+                    data-testid="titlebar-notifications-badge"
+                  >
+                    {unreadNotifications > 9 ? "9+" : unreadNotifications}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAiOpen(!aiOpen)}
+                className="h-7 px-3 inline-flex items-center gap-1.5 cursor-pointer border"
+                style={{
+                  borderRadius: "var(--r-full)",
+                  background: aiOpen ? "var(--violet-soft)" : "var(--surface)",
+                  borderColor: aiOpen ? "var(--violet-border)" : "var(--border)",
+                  color: aiOpen ? "var(--violet)" : "var(--fg)",
+                  fontSize: "var(--text-meta)",
+                  fontWeight: 500,
+                }}
+                data-testid="titlebar-copilot-btn"
+              >
+                <Sparkles className="w-3.5 h-3.5" style={{ color: aiOpen ? "var(--violet)" : "var(--muted)" }} />
+                <span>{t("topbar.ai")}</span>
+              </button>
+            </>
           )}
 
           {desktop && (
@@ -197,6 +224,11 @@ export function WindowChrome({
           )}
         </div>
       </header>
+      <NotificationCenter
+        open={notifOpen}
+        anchorEl={notifBtnRef.current}
+        onClose={() => setNotifOpen(false)}
+      />
     </>
   );
 }

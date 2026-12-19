@@ -28,6 +28,7 @@
     "allow-set-background-tray",
     "allow-save-export-file",
     "allow-pick-local-path",
+    "allow-send-native-notification",
     "allow-win-minimize",
     "allow-win-toggle-maximize",
     "allow-win-is-maximized",

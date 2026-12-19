@@ -7,6 +7,7 @@ import { WindowChrome } from "./WindowChrome";
 import { Sidebar } from "./Sidebar";
 import { TerminalPanel } from "./TerminalPanel";
 import { AiAssistantDrawer } from "./AiAssistantDrawer";
+import { NotificationToasts } from "./NotificationToasts";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { setSettingsOpen, aiOpen, setAiOpen, resolvedReducedMotion } = useApp();
@@ -111,6 +112,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <AiAssistantDrawer />
         </div>
       </div>
+
+      <NotificationToasts />
     </div>
   );
 }

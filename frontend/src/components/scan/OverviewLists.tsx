@@ -112,9 +112,9 @@ export function OverviewLists({
           onChange={setTab}
           ariaLabel={tr ? "Genel bakış sekmeleri" : "Overview tabs"}
           options={[
-            { value: "local", label: `${tr ? "Bilgisayarımdaki MCP'ler" : "Local MCPs"} (${localCount})` },
-            { value: "scans", label: `${tr ? "Son Taramalar" : "Recent Scans"} (${history.length})` },
-            { value: "projects", label: `${tr ? "Projelerim" : "Projects"} (${projects.length})` },
+            { value: "local", label: `${tr ? "Yerel MCP" : "Local MCP"} (${localCount})` },
+            { value: "scans", label: `${tr ? "Taramalar" : "Scans"} (${history.length})` },
+            { value: "projects", label: `${tr ? "Projeler" : "Projects"} (${projects.length})` },
           ]}
         />
 

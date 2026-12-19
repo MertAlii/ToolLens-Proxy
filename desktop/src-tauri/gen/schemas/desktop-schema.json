@@ -405,6 +405,12 @@
           "markdownDescription": "Enables the save_export_file command without any pre-configured scope."
         },
         {
+          "description": "Enables the send_native_notification command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-send-native-notification",
+          "markdownDescription": "Enables the send_native_notification command without any pre-configured scope."
+        },
+        {
           "description": "Enables the set_background_tray command without any pre-configured scope.",
           "type": "string",
           "const": "allow-set-background-tray",
@@ -469,6 +475,12 @@
           "type": "string",
           "const": "deny-save-export-file",
           "markdownDescription": "Denies the save_export_file command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the send_native_notification command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-send-native-notification",
+          "markdownDescription": "Denies the send_native_notification command without any pre-configured scope."
         },
         {
           "description": "Denies the set_background_tray command without any pre-configured scope.",

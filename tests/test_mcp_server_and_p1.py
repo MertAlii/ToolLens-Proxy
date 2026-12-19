@@ -44,11 +44,11 @@ async def test_mcp_server_handshake_tools_and_safety_guards(tmp_path: Path) -> N
     ping = await handle_jsonrpc_message({"jsonrpc": "2.0", "id": 2, "method": "ping"})
     assert ping == {"jsonrpc": "2.0", "id": 2, "result": {}}
 
-    # tools/list exposes all 3 read-only tools
+    # tools/list exposes all 4 read-only tools
     listed = await handle_jsonrpc_message({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
     assert listed is not None
     names = {t["name"] for t in listed["result"]["tools"]}
-    assert names == {"scan_skill", "scan_mcp", "check_local_mcps"}
+    assert names == {"scan_skill", "scan_mcp", "check_local_mcps", "get_guard_status"}
 
     # scan_skill on a malicious SKILL.md -> DO_NOT_INSTALL / HIGH_RISK
     skill_dir = tmp_path / "bad_skill"

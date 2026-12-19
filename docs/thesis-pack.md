@@ -1,6 +1,6 @@
 # ToolLens — Sivas Cumhuriyet Üniversitesi Bitirme Tezi Hazırlık Paketi
 
-**Proje:** ToolLens v3.1.0 — Yerel Öncelikli MCP ve Ajan Eklentisi (Skill) Güvenlik Tarayıcısı ve Gerçek Zamanlı Koruma Proxy'si  
+**Proje:** ToolLens v3.2.0 — Yerel Öncelikli MCP ve Ajan Eklentisi (Skill) Güvenlik Tarayıcısı ve Gerçek Zamanlı Koruma Proxy'si  
 **Kurum:** Sivas Cumhuriyet Üniversitesi — Mühendislik Fakültesi  
 **Lisans:** MIT · **Depo:** `https://github.com/MertAlii/ToolLens-Proxy`
 
@@ -10,9 +10,9 @@
 
 Model Context Protocol (MCP) ve yapay zeka ajan eklentileri (Agent Skills, eklentiler, hook'lar ve kurallar), büyük dil modellerinin yerel dosya sistemine, ağ uç noktalarına ve geliştirici araçlarına doğrudan erişmesini sağlamaktadır. Ancak bu ekosistem; araç açıklamalarına gizlenmiş istem enjeksiyonları (tool poisoning), oturum ortasında sözleşme değiştiren *rug-pull* saldırıları, bellek zehirlenmesi, aşırı yetki talebi, çapraz sunucu veri sızdırma zincirleri (*Lethal Trifecta*) ve tedarik zinciri açıkları gibi yeni güvenlik riskleri doğurmaktadır.
 
-Bu çalışmada, MCP sunucularını, ajan eklentilerini ve canlı JSON-RPC trafiğini **%100 yerelde** denetleyen **ToolLens v3.1.0** geliştirilmiştir. Sistem dört katmanlı bir savunma mimarisi sunar: (1) Unicode/ANSI/homoglyph normalizasyonu, OWASP MCP Top 10:2025 ve SkillSpector tabanlı kurallar ile bağımsız YARA motoru; (2) Python, TypeScript, JavaScript ve Go için çok dilli Tree-sitter AST analizi, OSV.dev CVE taraması ve zip-slip korumalı `.zip` paket incelemesi; (3) canlı MCP (`2025-03-26`) yoklayıcısı, kök yetkisiz Docker honeypot ve rastgele *nonce* ile enjeksiyona dayanıklı LLM Meta-Adjudicator; (4) `stdio` ve Streamable HTTP/SSE üzerinde çalışan, süreçler arası kilitli SHA-256 TOFU sabitleme (`-32099`), enjeksiyon/DLP/PII maskeleme (`-32098`), canlı çapraz sunucu *Lethal Trifecta* tespiti ve etkileşimli insan onaylı (HITL) çalışma zamanı MITM proxy'si.
+Bu çalışmada, MCP sunucularını, ajan eklentilerini ve canlı JSON-RPC trafiğini **%100 yerelde** denetleyen **ToolLens v3.2.0** geliştirilmiştir. Sistem dört katmanlı bir savunma mimarisi sunar: (1) Unicode/ANSI/homoglyph normalizasyonu, OWASP MCP Top 10:2025 (OAuth wildcard redirect, token passthrough, elicitation phishing dahil) ve SkillSpector tabanlı kurallar ile bağımsız YARA motoru; (2) Python, TypeScript, JavaScript ve Go için çok dilli Tree-sitter AST analizi, OSV.dev CVE taraması ve zip-slip korumalı `.zip` paket incelemesi; (3) canlı MCP (`2025-03-26`) yoklayıcısı, kök yetkisiz Docker honeypot ve rastgele *nonce* ile enjeksiyona dayanıklı LLM Meta-Adjudicator; (4) `stdio` ve Streamable HTTP/SSE üzerinde çalışan, süreçler arası kilitli SHA-256 TOFU sabitleme (`-32099`), enjeksiyon/DLP/PII maskeleme (`-32098`), `sampling/createMessage` ve `elicitation/create` protokol koruması, bildirimsel `toollens-policy.yaml` motoru, canlı çapraz sunucu *Lethal Trifecta* tespiti ve etkileşimli insan onaylı (HITL) çalışma zamanı MITM proxy'si.
 
-Sistem toplam **84 etiketli vaka** üzerinde deneysel olarak değerlendirilmiştir: 4 harici gerçek MCP deposundan oluşan 64 vakalık MCP benchmark'ında **%100,0 Kesinlik (Precision)**, **%93,1 Duyarlılık (Recall)**, **%96,4 F1** ve **%0,0 Yanlış Pozitif Oranı (FPR)** elde edilmiştir. 20 vakalık etiketli Skill benchmark'ında ise **%100,0 Kesinlik**, **%100,0 Duyarlılık**, **%100,0 F1** ve **%0,0 FPR** sonucuna ulaşılmıştır.
+Sistem hem çekirdek 4 depo (`N=64` MCP + `20` Skill = `84` vaka: MCP %100,0 Kesinlik / %93,1 Duyarlılık / %0,0 FPR) hem de **9 gerçek açık kaynak depoya genişletilmiş `N=80` MCP + `20` Skill = `100` vakalık** dürüst değerlendirme kümesi üzerinde ölçülmüştür. Genişletilmiş `N=80` MCP kümesinde aşırı uyum (overfitting) yapılmadan **%92,1 Kesinlik**, **%83,3 Duyarlılık**, **%87,5 F1** ve **%7,9 FPR** elde edilmiş; 4 aşamalı ablasyon çalışması AST + Metadata katmanının F1 skorunu %74,0'ten %87,5'e (+13,5 puan) yükselttiğini ve 400 çerçevelik proxy gecikme mikro-benchmark'ı medyan (p50) **0,16 ms** (3.953 çerçeve/sn) denetim ek yükünü doğrulamıştır.
 
 ---
 
@@ -20,9 +20,9 @@ Sistem toplam **84 etiketli vaka** üzerinde deneysel olarak değerlendirilmişt
 
 The Model Context Protocol (MCP) and AI agent extensions (Skills, plugins, hooks, and instruction rules) allow large language models to interact directly with local filesystems, network endpoints, and developer tooling. This rapid expansion introduces distinct attack surfaces, including tool poisoning, mid-session rug-pull schema mutations, persistent memory poisoning, over-privileged tool grants, cross-server data exfiltration chains (*Lethal Trifecta*), and software supply-chain vulnerabilities.
 
-This thesis presents **ToolLens v3.1.0**, a local-first MCP and Agent Skill security workbench and real-time runtime guard proxy. ToolLens implements a four-layer defense architecture: (1) canonical Unicode/ANSI/homoglyph normalization, OWASP MCP Top 10:2025 and SkillSpector-inspired rules, custom YAML rules, and a zero-dependency YARA rule engine; (2) multi-language Tree-sitter AST analysis (Python, TypeScript, JavaScript, Go), OSV.dev CVE auditing, and zip-slip-safe `.zip` bundle inspection; (3) live MCP (`2025-03-26`) probing, a rootless Docker honeypot, and a randomized-nonce anti-jailbreak LLM Meta-Adjudicator; and (4) an inline JSON-RPC MITM proxy supporting `stdio` and Streamable HTTP/SSE with cross-process locked SHA-256 TOFU pinning (`-32099`), prompt-injection/DLP/PII redaction (`-32098`), live cross-server Lethal Trifecta detection, and interactive human-in-the-loop (HITL) approvals.
+This thesis presents **ToolLens v3.2.0**, a local-first MCP and Agent Skill security workbench and real-time runtime guard proxy. ToolLens implements a four-layer defense architecture: (1) canonical Unicode/ANSI/homoglyph normalization, OWASP MCP Top 10:2025 (including OAuth wildcard redirect, token passthrough, and elicitation phishing) and SkillSpector-inspired rules, custom YAML rules, and a zero-dependency YARA rule engine; (2) multi-language Tree-sitter AST analysis (Python, TypeScript, JavaScript, Go), OSV.dev CVE auditing, and zip-slip-safe `.zip` bundle inspection; (3) live MCP (`2025-03-26`) probing, a rootless Docker honeypot, and a randomized-nonce anti-jailbreak LLM Meta-Adjudicator; and (4) an inline JSON-RPC MITM proxy supporting `stdio` and Streamable HTTP/SSE with cross-process locked SHA-256 TOFU pinning (`-32099`), prompt-injection/DLP/PII redaction (`-32098`), `sampling/createMessage` & `elicitation/create` protocol guards, declarative `toollens-policy.yaml` rules, live cross-server Lethal Trifecta detection, and interactive human-in-the-loop (HITL) approvals.
 
-Empirical evaluation across **84 labeled cases** demonstrates **100.0% Precision**, **93.1% Recall**, **96.4% F1**, and **0.0% FPR** on 64 real-world MCP servers across four public repositories (0 skipped), and **100.0% Precision**, **100.0% Recall**, **100.0% F1**, and **0.0% FPR** on 20 labeled Agent Skill test cases.
+Empirical evaluation spans both the core 4-repo MCP corpus (**64 cases**: 100.0% Precision, 93.1% Recall, 96.4% F1, 0.0% FPR), the **expanded 9-repo honest MCP corpus (80 cases: 92.1% Precision, 83.3% Recall, 87.5% F1, 7.9% FPR without rule overfitting)**, and the **20-case Agent Skill corpus (100.0% Precision, 100.0% Recall, 100.0% F1, 0.0% FPR)**. A 4-stage ablation study shows Tree-sitter AST + metadata analysis lifts F1 from 74.0% to 87.5% (+13.5 pp), while a 400-frame proxy latency micro-benchmark measures **0.16 ms p50** and **0.95 ms p99** overhead (**3,953 frames/s**).
 
 ---
 
@@ -140,7 +140,37 @@ Tekrarlama komutları:
 toollens bench --sync
 toollens bench --real --latex
 toollens bench --skills --json
+toollens bench --ablation --latex
+toollens bench --latency --latex
 ```
+
+### 6.3 Genişletilmiş 9 Depolu Dürüst Değerlendirme (`N = 80` MCP), Ablasyon ve Proxy Gecikmesi
+
+Aşırı uyum (overfitting) yapılmadan 5 ek gerçek açık kaynak depo (`invariantlabs-ai/mcp-injection-experiments`, `appsecco/vulnerable-mcp-servers-lab`, `Repello-AI/mcp-exploit-demo`, `upstash/context7`, `microsoft/playwright-mcp`) eklendiğinde toplam **80 gerçek MCP vakası** (`38` güvenli, `42` zafiyetli) elde edilir: **TP=35, FP=3, TN=35, FN=7** (**Kesinlik %92,1** `[%78,6, %98,3]`, **Duyarlılık %83,3** `[%68,6, %93,0]`, **F1 %87,5**, **FPR %7,9** `[%1,7, %21,4]`).
+
+#### Ablasyon Çalışması (`N = 80` MCP)
+
+| Yapılandırma | TP / FP / TN / FN | Kesinlik | Duyarlılık | F1 | FPR | Ort. Süre (ms) |
+|---|---|---:|---:|---:|---:|---:|
+| Yalnızca Regex Kuralları (`rules_raw`) | `27 / 4 / 34 / 15` | %87,1 | %64,3 | %74,0 | %10,5 | 13,62 |
+| Kurallar + Normalizasyon (`rules_norm`) | `27 / 4 / 34 / 15` | %87,1 | %64,3 | %74,0 | %10,5 | 14,54 |
+| Kurallar + Norm + AST & Metadata (`rules_norm_ast`) | `35 / 3 / 35 / 7` | **%92,1** | **%83,3** | **%87,5** | **%7,9** | 21,87 |
+| Tam Boru Hattı + SCA (`full_static_sca`) | `35 / 3 / 35 / 7` | **%92,1** | **%83,3** | **%87,5** | **%7,9** | 23,03 |
+
+#### Proxy Denetim Gecikmesi Mikro-Benchmark'ı (`N = 400` JSON-RPC Çerçevesi)
+
+| Trafik Kategorisi | N | p50 (ms) | p95 (ms) | p99 (ms) | Akış (FPS) |
+|---|---:|---:|---:|---:|---:|
+| Temiz `tools/call` | 200 | 0,100 | 0,126 | 0,213 | 9.586,6 |
+| Zehirli `tools/call` (Engel) | 100 | 0,162 | 0,266 | 0,437 | 5.643,6 |
+| `tools/list` TOFU Rug-Pull | 50 | 0,834 | 1,123 | 7,640 | 1.005,1 |
+| `sampling` / `elicitation` Koruması | 50 | 0,248 | 0,404 | 0,414 | 3.888,5 |
+| **Genel Toplam** | **400** | **0,157** | **0,841** | **0,951** | **3.953,1** |
+
+#### Dürüst Hata Analizi (FN / FP)
+
+- **Yanlış Negatifler (`FN = 7`):** `dvmcp/identity/challenge12–13` (yalnızca çalışma zamanında gözlemlenebilen iş mantığı/IDOR zafiyetleri) ile `appsecco_lab` içindeki harici uzak uç nokta/paket sürüm tabanlı 5 vaka (`outdated-pacakges`, `namespace-typosquatting`, `indirect-prompt-injection-remote-mcp`, `wikipedia-http-streamable`, `filesystem-workspace-actions`) statik analiz sınırlarını dürüstçe ortaya koyar; çalışma zamanı proxy ve `--osv` bayrağı bu boşluğu kapatır.
+- **Yanlış Pozitifler (`FP = 3`):** Üretim sunucuları `context7/mcp`, `context7/admin-mcp` ve `playwright_mcp/root` meşru dinamik HTTP `fetch` ve yerel CLI/dosya yardımcıları içerdiği için bağlam duyarlı veri akışı (inter-procedural taint) gerektiren `MCP07-SSRF-SINK` ve `MCP02-PATH-TRAVERSAL` uyarıları üretmiştir.
 
 ---
 

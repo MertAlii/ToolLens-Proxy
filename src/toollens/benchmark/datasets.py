@@ -81,6 +81,46 @@ DATASET_SPECS: tuple[DatasetSpec, ...] = (
         description_en=DATASET_DESCRIPTIONS["bad_mcp"][0],
         description_tr=DATASET_DESCRIPTIONS["bad_mcp"][1],
     ),
+    DatasetSpec(
+        id="invariant_mcp",
+        label="Invariant Labs MCP Injection Experiments",
+        repo_url="https://github.com/invariantlabs-ai/mcp-injection-experiments.git",
+        role="vulnerable",
+        description_en=DATASET_DESCRIPTIONS["invariant_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["invariant_mcp"][1],
+    ),
+    DatasetSpec(
+        id="appsecco_lab",
+        label="Appsecco Vulnerable MCP Servers Lab",
+        repo_url="https://github.com/appsecco/vulnerable-mcp-servers-lab.git",
+        role="vulnerable",
+        description_en=DATASET_DESCRIPTIONS["appsecco_lab"][0],
+        description_tr=DATASET_DESCRIPTIONS["appsecco_lab"][1],
+    ),
+    DatasetSpec(
+        id="repello_demo",
+        label="Repello AI MCP Exploit Demo",
+        repo_url="https://github.com/Repello-AI/mcp-exploit-demo.git",
+        role="vulnerable",
+        description_en=DATASET_DESCRIPTIONS["repello_demo"][0],
+        description_tr=DATASET_DESCRIPTIONS["repello_demo"][1],
+    ),
+    DatasetSpec(
+        id="context7",
+        label="Upstash Context7 MCP",
+        repo_url="https://github.com/upstash/context7.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["context7"][0],
+        description_tr=DATASET_DESCRIPTIONS["context7"][1],
+    ),
+    DatasetSpec(
+        id="playwright_mcp",
+        label="Microsoft Playwright MCP",
+        repo_url="https://github.com/microsoft/playwright-mcp.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["playwright_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["playwright_mcp"][1],
+    ),
 )
 
 
@@ -244,6 +284,24 @@ def _discover_repo_subdirs(
         if srv_root.is_dir():
             for d in sorted((p for p in srv_root.iterdir() if p.is_dir()), key=lambda p: p.name.lower()):
                 targets.append((f"bad_mcp/{d.name}", d.name, d))
+    elif spec.id == "invariant_mcp":
+        for py_file in sorted(repo_dir.glob("*.py"), key=lambda p: p.name.lower()):
+            targets.append((f"invariant_mcp/{py_file.stem}", py_file.name, py_file))
+    elif spec.id == "appsecco_lab":
+        for d in sorted((p for p in repo_dir.iterdir() if p.is_dir() and p.name.startswith("vulnerable-mcp-server-")), key=lambda p: p.name.lower()):
+            short = d.name.removeprefix("vulnerable-mcp-server-")
+            targets.append((f"appsecco_lab/{short}", short, d))
+    elif spec.id == "repello_demo":
+        srv = repo_dir / "server.py"
+        if srv.is_file():
+            targets.append(("repello_demo/server", "server.py", srv))
+    elif spec.id == "context7":
+        for pkg_name in ("mcp", "admin-mcp"):
+            pkg_src = repo_dir / "packages" / pkg_name / "src"
+            if pkg_src.is_dir():
+                targets.append((f"context7/{pkg_name}", f"packages/{pkg_name}", pkg_src))
+    elif spec.id == "playwright_mcp":
+        targets.append(("playwright_mcp/root", "playwright-mcp", repo_dir))
 
     expected_vuln = spec.role == "vulnerable"
     specs: list[BenchmarkCaseSpec] = []

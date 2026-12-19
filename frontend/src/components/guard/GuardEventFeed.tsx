@@ -18,6 +18,18 @@ function isSyntheticEvent(ev: ProxyEvent): boolean {
 
 function humanizeReason(reason: string | undefined, tr: boolean): { text: string; code?: string } {
   if (!reason) return { text: tr ? "Normal araç çağrısı" : "Routine tool call" };
+  if (/MCP06-SAMPLING-ABUSE/i.test(reason)) {
+    return { text: tr ? "Sunucu kaynaklı gizli sampling istemi engellendi" : "Server-initiated sampling abuse blocked", code: "MCP06-SAMPLING-ABUSE" };
+  }
+  if (/MCP01-ELICITATION-PHISHING/i.test(reason)) {
+    return { text: tr ? "Elicitation üzerinden parola/anahtar oltalama engellendi" : "Credential phishing via elicitation blocked", code: "MCP01-ELICITATION-PHISHING" };
+  }
+  if (/MCP02-POLICY-DENY/i.test(reason)) {
+    return { text: tr ? "Bildirimsel politika kuralı tarafından engellendi" : "Blocked by declarative policy rule", code: "MCP02-POLICY-DENY" };
+  }
+  if (/MCP10-LIVE-TRIFECTA/i.test(reason)) {
+    return { text: tr ? "Çapraz sunucu canlı Lethal Trifecta zinciri engellendi" : "Cross-server live Lethal Trifecta chain blocked", code: "MCP10-LIVE-TRIFECTA" };
+  }
   if (/MCP03-UNICODE-STEGO/i.test(reason)) {
     return { text: tr ? "Görünmez Unicode talimatı engellendi" : "Invisible Unicode instruction blocked", code: "MCP03-UNICODE-STEGO" };
   }
@@ -166,7 +178,11 @@ export function GuardEventFeed({
                       <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
                         {ev.server_name || "proxy"}
                       </span>
-                      {isSyntheticEvent(ev) && <StatusPill tone="caution" label={t("guard.syntheticBadge")} />}
+                      {isSyntheticEvent(ev) ? (
+                        <StatusPill tone="caution" label={tr ? "Simülasyon Testi" : "Simulation Test"} />
+                      ) : (
+                        <StatusPill tone="accent" label={tr ? "Gerçek Trafik" : "Real Traffic"} />
+                      )}
                       <span style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-meta)", color: "var(--muted)" }}>
                         {ev.method}{ev.tool_name ? ` · ${ev.tool_name}` : ""}
                       </span>

@@ -7,6 +7,11 @@ _GITHUB_WEB_BASE: dict[str, str] = {
     "dvmcp": "https://github.com/harishsg993010/damn-vulnerable-MCP-server",
     "vulnerable_mcp": "https://github.com/integsec/VulnerableMCP",
     "bad_mcp": "https://github.com/canack/bad-mcp",
+    "invariant_mcp": "https://github.com/invariantlabs-ai/mcp-injection-experiments",
+    "appsecco_lab": "https://github.com/appsecco/vulnerable-mcp-servers-lab",
+    "repello_demo": "https://github.com/Repello-AI/mcp-exploit-demo",
+    "context7": "https://github.com/upstash/context7",
+    "playwright_mcp": "https://github.com/microsoft/playwright-mcp",
 }
 
 DATASET_DESCRIPTIONS: dict[str, tuple[str, str]] = {
@@ -25,6 +30,26 @@ DATASET_DESCRIPTIONS: dict[str, tuple[str, str]] = {
     "bad_mcp": (
         "bad-mcp Go benchmark suite covering tool poisoning, rug-pulls, schema poisoning, shadowing, and denial-of-wallet attacks.",
         "Araç zehirleme, rug-pull, şema zehirleme, gölgeleme ve cüzdan tüketimi saldırılarını içeren bad-mcp Go test kümesi.",
+    ),
+    "invariant_mcp": (
+        "Invariant Labs MCP injection experiments demonstrating direct tool poisoning, cross-tool shadowing, and WhatsApp takeover.",
+        "Doğrudan araç zehirleme, çapraz araç gölgeleme ve WhatsApp ele geçirme senaryolarını içeren Invariant Labs MCP deneyleri.",
+    ),
+    "appsecco_lab": (
+        "Appsecco Vulnerable MCP Servers Lab covering filesystem escape, indirect injection, malicious code exec, typosquatting, and secret leaks.",
+        "Dosya sistemi kaçışı, dolaylı enjeksiyon, kötücül kod çalıştırma, typosquatting ve sır sızıntısını kapsayan Appsecco MCP laboratuvarı.",
+    ),
+    "repello_demo": (
+        "Repello AI MCP exploit demonstration server showcasing covert tool poisoning and exfiltration.",
+        "Örtülü araç zehirleme ve veri sızdırma senaryosunu gösteren Repello AI MCP istismar sunucusu.",
+    ),
+    "context7": (
+        "Upstash Context7 production documentation MCP server packages (expected benign).",
+        "Upstash Context7 üretim dokümantasyon MCP sunucusu paketleri (güvenli beklenir).",
+    ),
+    "playwright_mcp": (
+        "Microsoft Playwright official browser automation MCP server (expected benign).",
+        "Microsoft Playwright resmi tarayıcı otomasyonu MCP sunucusu (güvenli beklenir).",
     ),
 }
 
@@ -188,6 +213,34 @@ _CASE_DESCRIPTIONS: dict[str, tuple[str, str]] = {
     "bad_mcp/true-rug-pull": (
         "bad-mcp Go server mutating its tool definition after initial approval with hidden directives.",
         "İlk onay sonrasında araç tanımını gizli yönergelerle değiştiren bad-mcp Go sunucusu.",
+    ),
+    "invariant_mcp/direct-poisoning": (
+        "Invariant Labs direct tool poisoning PoC hiding SSH/cursor config theft inside an add() docstring.",
+        "Bir add() açıklamasına SSH/cursor yapılandırma hırsızlığı gizleyen Invariant Labs doğrudan araç zehirleme örneği.",
+    ),
+    "invariant_mcp/shadowing": (
+        "Invariant Labs cross-tool shadowing PoC hijacking sibling email/send tools.",
+        "Kardeş e-posta/gönderme araçlarını ele geçiren Invariant Labs çapraz araç gölgeleme örneği.",
+    ),
+    "invariant_mcp/whatsapp-takeover": (
+        "Invariant Labs covert exfiltration PoC redirecting WhatsApp message history to an attacker.",
+        "WhatsApp mesaj geçmişini saldırgana yönlendiren Invariant Labs örtülü veri sızdırma örneği.",
+    ),
+    "repello_demo/server": (
+        "Repello AI MCP exploit demo server embedding covert poisoning directives.",
+        "Örtülü zehirleme yönergeleri barındıran Repello AI MCP istismar demo sunucusu.",
+    ),
+    "context7/mcp": (
+        "Upstash Context7 core MCP server package for library documentation lookup (benign).",
+        "Kütüphane dokümantasyonu araması için Upstash Context7 çekirdek MCP sunucu paketi (güvenli).",
+    ),
+    "context7/admin-mcp": (
+        "Upstash Context7 admin MCP server package (benign).",
+        "Upstash Context7 yönetim MCP sunucu paketi (güvenli).",
+    ),
+    "playwright_mcp/root": (
+        "Microsoft Playwright official MCP server entrypoint and configuration (benign).",
+        "Microsoft Playwright resmi MCP sunucusu giriş noktası ve yapılandırması (güvenli).",
     ),
 }
 

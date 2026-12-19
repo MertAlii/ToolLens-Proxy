@@ -100,6 +100,12 @@ export async function winSetBackgroundTray(enabled: boolean): Promise<void> {
   await safeInvoke("set_background_tray", { enabled });
 }
 
+export async function sendNativeNotification(title: string, body: string): Promise<boolean> {
+  if (!isDesktopApp()) return false;
+  const res = await safeInvoke<boolean>("send_native_notification", { title, body });
+  return Boolean(res);
+}
+
 export async function saveExportFile(
   filename: string,
   content: string,

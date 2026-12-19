@@ -63,6 +63,15 @@ _TOOL_DEFINITIONS: list[dict[str, Any]] = [
         },
         "annotations": {"readOnlyHint": True, "destructiveHint": False},
     },
+    {
+        "name": "get_guard_status",
+        "description": "Return active ToolLens Guard policy, DLP mode, pin count, protected server counts, and recent real blocks.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+        },
+        "annotations": {"readOnlyHint": True, "destructiveHint": False},
+    },
 ]
 
 
@@ -212,6 +221,46 @@ def _tool_check_local_mcps() -> dict[str, Any]:
     }
 
 
+def _tool_get_guard_status() -> dict[str, Any]:
+    from toollens.core.config import load_config
+    from toollens.core.store import ToolLensStore
+    from toollens.proxy.pins import PinStore
+
+    cfg = load_config()
+    pins = PinStore().list_pins()
+    disc = discover_all_client_mcps()
+    protected = sum(1 for c in disc.configs if is_already_wrapped(c.command, c.args))
+    with ToolLensStore() as store:
+        events = store.list_proxy_events(limit=200)
+    real_events = [
+        ev for ev in events
+        if not ((ev.metadata or {}).get("synthetic") is True or ev.server_name == "live-test-server")
+    ]
+    real_blocks = [ev for ev in real_events if ev.action == "block"]
+    real_allows = [ev for ev in real_events if ev.action == "allow"]
+    return {
+        "proxy_policy": str(cfg.proxy_policy),
+        "dlp_mode": str(getattr(cfg, "dlp_mode", "block")),
+        "pins_count": len(pins),
+        "protected_servers_count": protected,
+        "total_servers_count": len(disc.configs),
+        "real_blocked_count": len(real_blocks),
+        "real_allowed_count": len(real_allows),
+        "recent_blocks": [
+            {
+                "event_id": ev.event_id,
+                "timestamp": ev.timestamp.isoformat(),
+                "server_name": ev.server_name,
+                "method": ev.method,
+                "tool_name": ev.tool_name,
+                "reason": ev.reason,
+                "rule_ids": [f.rule_id for f in ev.findings],
+            }
+            for ev in real_blocks[:5]
+        ],
+    }
+
+
 def _jsonrpc_ok(msg_id: Any, result: dict[str, Any]) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": msg_id, "result": result}
 
@@ -269,6 +318,8 @@ async def handle_jsonrpc_message(msg: Any) -> dict[str, Any] | None:
                 payload = await _tool_scan_mcp(arguments)
             elif name == "check_local_mcps":
                 payload = _tool_check_local_mcps()
+            elif name == "get_guard_status":
+                payload = _tool_get_guard_status()
             else:
                 return _jsonrpc_err(msg_id, -32602, f"Unknown tool: {name!r}")
         except Exception as exc:

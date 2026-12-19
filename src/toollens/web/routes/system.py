@@ -30,6 +30,7 @@ from toollens.core.ssrf import SSRFError
 from toollens.core.store import ToolLensStore
 from toollens.core.subprocess_util import no_window_kwargs
 from toollens.core.updater import apply_windows_update, check_for_update
+from toollens.proxy.notify import send_os_notification_async
 from toollens.proxy.pins import PinStore
 from toollens.web.state import (
     WebSettingsPatch,
@@ -422,3 +423,74 @@ async def pick_local_path(req: PickPathRequest | None = None) -> dict[str, Any]:
     mode: Literal["folder", "file"] = req.mode if req is not None else "folder"
     selected = await asyncio.to_thread(_pick_path_sync, mode)
     return {"path": selected, "cancelled": not bool(selected)}
+
+
+class NotificationReadRequest(BaseModel):
+    """Payload for POST /api/system/notifications/read."""
+
+    id: str | None = None
+
+
+@router.get("/notifications")
+async def list_notifications(request: Request) -> dict[str, Any]:
+    """Return persisted in-app notifications newest-first with unread_count."""
+    items, unread = request.app.state.web.notifications.list_items()
+    return {"items": items, "unread_count": unread}
+
+
+@router.post("/notifications/read")
+async def mark_notifications_read(request: Request, req: NotificationReadRequest | None = None) -> dict[str, Any]:
+    """Mark a single notification or all notifications as read."""
+    item_id = req.id if req is not None else None
+    unread = request.app.state.web.notifications.mark_read(item_id)
+    return {"ok": True, "unread_count": unread}
+
+
+@router.delete("/notifications")
+async def clear_notifications(request: Request) -> dict[str, Any]:
+    """Clear all notifications from the NotificationHub."""
+    cleared = request.app.state.web.notifications.clear()
+    return {"ok": True, "cleared": cleared}
+
+
+@router.post("/notifications/test")
+async def send_test_notification(request: Request) -> dict[str, Any]:
+    """Emit a synthetic system_test notification to in-app hub, SSE stream, and OS fallback."""
+    item = request.app.state.web.notifications.push(
+        kind="system_test",
+        severity="info",
+        title_tr="ToolLens Test Bildirimi",
+        title_en="ToolLens Test Notification",
+        body_tr="Canlı bildirim kanalı ve masaüstü uyarıları sorunsuz çalışıyor.",
+        body_en="Live notification stream and desktop alerts are working properly.",
+        route="/guard",
+        metadata={"test": True},
+    )
+    send_os_notification_async(item.title_en, item.body_en, severity="low")
+    return item.model_dump(mode="json")
+
+
+@router.get("/notifications/stream")
+async def stream_notifications(request: Request, limit: int | None = None) -> StreamingResponse:
+    """Stream live NotificationItem events over SSE with periodic keepalive comments."""
+    hub = request.app.state.web.notifications
+
+    async def _gen() -> AsyncIterator[str]:
+        queue = hub.subscribe()
+        sent = 0
+        try:
+            yield ": connected\n\n"
+            while not await request.is_disconnected():
+                try:
+                    item = await asyncio.wait_for(queue.get(), timeout=15.0)
+                except asyncio.TimeoutError:
+                    yield ": keepalive\n\n"
+                    continue
+                yield f"event: notification\ndata: {item.model_dump_json()}\n\n"
+                sent += 1
+                if limit is not None and sent >= limit:
+                    return
+        finally:
+            hub.unsubscribe(queue)
+
+    return StreamingResponse(_gen(), media_type="text/event-stream")

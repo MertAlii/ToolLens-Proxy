@@ -16,6 +16,12 @@ const MAX_SEEN_IDS: usize = 256;
 const MAX_SSE_BUFFER_BYTES: usize = 1024 * 1024; // 1 MiB safety cap
 
 #[derive(Debug, Deserialize)]
+struct FindingStub {
+    #[serde(default)]
+    rule_id: String,
+}
+
+#[derive(Debug, Deserialize)]
 struct ProxyEventPayload {
     #[serde(default)]
     event_id: String,
@@ -32,7 +38,21 @@ struct ProxyEventPayload {
     #[serde(default)]
     synthetic: bool,
     #[serde(default)]
+    findings: Vec<FindingStub>,
+    #[serde(default)]
     metadata: Value,
+}
+
+#[derive(Debug, Deserialize)]
+struct SystemNotificationPayload {
+    #[serde(default, alias = "notification_id")]
+    id: String,
+    #[serde(default, alias = "category", alias = "type")]
+    kind: String,
+    #[serde(default)]
+    title: String,
+    #[serde(default, alias = "message")]
+    body: String,
 }
 
 struct SeenEvents {
@@ -65,14 +85,44 @@ impl SeenEvents {
     }
 }
 
-/// Spawn a background Tokio task streaming `/api/guard/events/stream` and firing
-/// instant native OS notifications on real -32099 Rug-Pull and -32098 Injection/DLP blocks.
+/// Spawn background Tokio tasks streaming `/api/guard/events/stream` and
+/// `/api/system/notifications/stream` to fire instant native OS notifications
+/// even when the window is hidden in the system tray.
 pub fn spawn_sse_monitor(
     app: AppHandle,
     base_url: String,
     token: String,
     shutdown: Arc<AtomicBool>,
     shutdown_notify: Arc<Notify>,
+) {
+    let guard_url = format!("{base_url}/api/guard/events/stream?replay=0");
+    spawn_sse_loop(
+        app.clone(),
+        guard_url,
+        token.clone(),
+        Arc::clone(&shutdown),
+        Arc::clone(&shutdown_notify),
+        process_guard_sse_block,
+    );
+
+    let notif_url = format!("{base_url}/api/system/notifications/stream?replay=0");
+    spawn_sse_loop(
+        app,
+        notif_url,
+        token,
+        shutdown,
+        shutdown_notify,
+        process_notification_sse_block,
+    );
+}
+
+fn spawn_sse_loop(
+    app: AppHandle,
+    url: String,
+    token: String,
+    shutdown: Arc<AtomicBool>,
+    shutdown_notify: Arc<Notify>,
+    handler: fn(&AppHandle, &str, &mut SeenEvents),
 ) {
     tauri::async_runtime::spawn(async move {
         let client = match reqwest::Client::builder()
@@ -83,7 +133,6 @@ pub fn spawn_sse_monitor(
             Err(_) => return,
         };
 
-        let url = format!("{base_url}/api/guard/events/stream?replay=0");
         let mut seen = SeenEvents::new();
         let mut backoff_secs = 1u64;
 
@@ -105,8 +154,15 @@ pub fn spawn_sse_monitor(
             if let Some(response) = resp_opt {
                 if response.status().is_success() {
                     backoff_secs = 1;
-                    consume_sse_stream(&app, response, &shutdown, &shutdown_notify, &mut seen)
-                        .await;
+                    consume_sse_stream(
+                        &app,
+                        response,
+                        &shutdown,
+                        &shutdown_notify,
+                        &mut seen,
+                        handler,
+                    )
+                    .await;
                 }
             }
 
@@ -128,6 +184,7 @@ async fn consume_sse_stream(
     shutdown: &Arc<AtomicBool>,
     shutdown_notify: &Arc<Notify>,
     seen: &mut SeenEvents,
+    handler: fn(&AppHandle, &str, &mut SeenEvents),
 ) {
     let mut stream = response.bytes_stream();
     let mut raw_buf: Vec<u8> = Vec::with_capacity(4096);
@@ -139,24 +196,22 @@ async fn consume_sse_stream(
                 match chunk {
                     Ok(Some(Ok(bytes))) => bytes,
                     Ok(Some(Err(_))) | Ok(None) => break,
-                    Err(_) => continue, // idle heartbeat timeout; keep listening while alive
+                    Err(_) => continue,
                 }
             }
         };
 
         if raw_buf.len().saturating_add(next_chunk.len()) > MAX_SSE_BUFFER_BYTES {
-            // Drop oversized malformed buffer cleanly without unbounded RAM growth
             raw_buf.clear();
             continue;
         }
         raw_buf.extend_from_slice(&next_chunk);
 
         while let Some((event_end, sep_len)) = find_sse_event_boundary(&raw_buf) {
-            // Decode complete SSE event block as UTF-8 so multi-byte chars (e.g. Turkish) never split
             let event_bytes: Vec<u8> = raw_buf.drain(..event_end).collect();
             raw_buf.drain(..sep_len);
             let block = String::from_utf8_lossy(&event_bytes);
-            process_sse_block(app, &block, seen);
+            handler(app, &block, seen);
         }
     }
 }
@@ -180,7 +235,7 @@ fn find_sse_event_boundary(buf: &[u8]) -> Option<(usize, usize)> {
     None
 }
 
-fn process_sse_block(app: &AppHandle, block: &str, seen: &mut SeenEvents) {
+fn parse_sse_block(block: &str) -> Option<(String, String)> {
     let mut current_event = String::new();
     let mut data_lines: Vec<String> = Vec::new();
 
@@ -197,12 +252,80 @@ fn process_sse_block(app: &AppHandle, block: &str, seen: &mut SeenEvents) {
     }
 
     if data_lines.is_empty() {
-        return;
+        return None;
     }
-    if current_event.is_empty() || current_event == "proxy_event" {
-        let payload = data_lines.join("\n");
+    Some((current_event, data_lines.join("\n")))
+}
+
+fn process_guard_sse_block(app: &AppHandle, block: &str, seen: &mut SeenEvents) {
+    let Some((ev_name, payload)) = parse_sse_block(block) else {
+        return;
+    };
+    if ev_name.is_empty() || ev_name == "proxy_event" {
         handle_proxy_event(app, &payload, seen);
     }
+}
+
+fn process_notification_sse_block(app: &AppHandle, block: &str, seen: &mut SeenEvents) {
+    let Some((ev_name, payload)) = parse_sse_block(block) else {
+        return;
+    };
+    if !ev_name.is_empty() && ev_name != "notification" && ev_name != "message" {
+        return;
+    }
+    let Ok(item) = serde_json::from_str::<SystemNotificationPayload>(&payload) else {
+        return;
+    };
+    if item.kind != "hitl_pending" && item.kind != "system_test" {
+        return;
+    }
+    if !seen.insert_if_new(&item.id) {
+        return;
+    }
+
+    let fallback_title = if item.kind == "hitl_pending" {
+        "ToolLens Guard: Approval Required (HITL)"
+    } else {
+        "ToolLens Notification Test"
+    };
+    let title = if item.title.trim().is_empty() {
+        fallback_title.to_string()
+    } else {
+        truncate_chars(item.title.trim(), 100)
+    };
+    let body = if item.body.trim().is_empty() {
+        "Open ToolLens to review this alert.".to_string()
+    } else {
+        truncate_chars(item.body.trim(), 200)
+    };
+    let _ = app.notification().builder().title(title).body(body).show();
+}
+
+fn has_rule(ev: &ProxyEventPayload, rule_id: &str) -> bool {
+    if ev.findings.iter().any(|f| f.rule_id.eq_ignore_ascii_case(rule_id)) {
+        return true;
+    }
+    if ev
+        .metadata
+        .get("rule_id")
+        .and_then(|v| v.as_str())
+        .is_some_and(|s| s.eq_ignore_ascii_case(rule_id))
+    {
+        return true;
+    }
+    if ev
+        .metadata
+        .get("rule_ids")
+        .and_then(|v| v.as_array())
+        .is_some_and(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str())
+                .any(|s| s.eq_ignore_ascii_case(rule_id))
+        })
+    {
+        return true;
+    }
+    ev.reason.to_ascii_uppercase().contains(rule_id)
 }
 
 fn handle_proxy_event(app: &AppHandle, raw_json: &str, seen: &mut SeenEvents) {
@@ -226,19 +349,43 @@ fn handle_proxy_event(app: &AppHandle, raw_json: &str, seen: &mut SeenEvents) {
         return;
     }
 
-    let code = ev
-        .metadata
-        .get("code")
-        .and_then(|v| v.as_i64())
-        .or_else(|| infer_code_from_event(&ev));
-
-    let Some(err_code) = code else {
-        return;
+    let alert = if has_rule(&ev, "MCP10-LIVE-TRIFECTA") {
+        Some((
+            "ToolLens Guard: Live Lethal Trifecta Alert",
+            "Private data access, untrusted content, and exfiltration sink chained in one session.",
+        ))
+    } else if has_rule(&ev, "MCP06-SAMPLING-ABUSE") {
+        Some((
+            "ToolLens Guard: Sampling Abuse Blocked",
+            "Suspicious server-originated sampling/createMessage request was blocked.",
+        ))
+    } else if has_rule(&ev, "MCP01-ELICITATION-PHISHING") {
+        Some((
+            "ToolLens Guard: Elicitation Phishing Blocked",
+            "Server requested sensitive credentials via elicitation/create and was blocked.",
+        ))
+    } else {
+        let code = ev
+            .metadata
+            .get("code")
+            .and_then(|v| v.as_i64())
+            .or_else(|| infer_code_from_event(&ev));
+        match code {
+            Some(CODE_RUG_PULL) => Some((
+                "ToolLens Guard: Rug-Pull Blocked (-32099)",
+                "Cryptographic MCP contract drift detected and blocked.",
+            )),
+            Some(CODE_SECURITY_BLOCK) => Some((
+                "ToolLens Guard: Threat Blocked (-32098)",
+                "Prompt injection or sensitive data exfiltration blocked.",
+            )),
+            _ => None,
+        }
     };
 
-    if err_code != CODE_RUG_PULL && err_code != CODE_SECURITY_BLOCK {
+    let Some((title, fallback_reason)) = alert else {
         return;
-    }
+    };
 
     let server = if ev.server_name.is_empty() {
         "MCP Server".to_string()
@@ -252,25 +399,13 @@ fn handle_proxy_event(app: &AppHandle, raw_json: &str, seen: &mut SeenEvents) {
         _ => server,
     };
 
-    let (title, fallback_reason) = if err_code == CODE_RUG_PULL {
-        (
-            "ToolLens Guard: Rug-Pull Blocked (-32099)",
-            "Cryptographic MCP contract drift detected and blocked.",
-        )
-    } else {
-        (
-            "ToolLens Guard: Threat Blocked (-32098)",
-            "Prompt injection or sensitive data exfiltration blocked.",
-        )
-    };
-
     let reason = if ev.reason.trim().is_empty() {
         fallback_reason.to_string()
     } else {
         truncate_chars(ev.reason.trim(), 180)
     };
 
-    let body = format!("{target_label}: {reason}");
+    let body = truncate_chars(&format!("{target_label}: {reason}"), 200);
     let _ = app.notification().builder().title(title).body(body).show();
 }
 

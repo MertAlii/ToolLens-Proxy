@@ -233,7 +233,7 @@ export function LocalClientsCard({
         <div className={`divide-y divide-[var(--border)] ${embedded ? "" : "max-h-[300px] overflow-y-auto mac-scroll"}`}>
           {rows.map((row) => (
             <div key={row.key} className="row flex-wrap sm:flex-nowrap gap-3 !border-b-0 rounded-[8px]">
-              <div className="flex items-center gap-3 min-w-0 flex-1">
+              <div className="flex items-center gap-3 min-w-0 flex-1 basis-full sm:basis-auto">
                 <ClientIcon name={row.clientId} size={18} />
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">

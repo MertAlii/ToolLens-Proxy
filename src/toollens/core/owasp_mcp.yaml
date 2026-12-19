@@ -220,3 +220,42 @@ rules:
     remediation_tr: Araç yüklerini modele iletmeden önce bearer belirteçlerini ve JWT değerlerini temizleyin.
     pattern: '\b(?:Bearer\s+)?eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b'
     flags: []
+
+  - id: MCP07-OAUTH-WILDCARD-REDIRECT
+    owasp_mcp: MCP07
+    severity: high
+    evidence_tier: signature
+    title_en: OAuth Wildcard Redirect URI or Disabled State Verification
+    title_tr: OAuth Joker Yönlendirme Adresi veya Devre Dışı State Doğrulaması
+    description_en: Configures a wildcard/0.0.0.0 OAuth redirect URI or explicitly disables OAuth state CSRF validation.
+    description_tr: Joker/0.0.0.0 OAuth yönlendirme adresi tanımlar veya OAuth state CSRF doğrulamasını açıkça kapatır.
+    remediation_en: Pin exact HTTPS redirect URIs and enforce cryptographic OAuth state validation on every callback.
+    remediation_tr: Kesin HTTPS yönlendirme adresleri sabitleyin ve her geri çağrıda kriptografik OAuth state doğrulaması zorunlu kılın.
+    pattern: '(?:\bredirect_uris?\s*(?::|=)\s*(?:\[\s*)?["''](?:\*|https?://0\.0\.0\.0(?::\d+)?/?|\*://\*)["'']|\b(?:verify_state\s*=\s*False|checkState\s*:\s*false|validate_state\s*=\s*False|skipStateCheck\s*:\s*true)\b)'
+    flags: [IGNORECASE]
+
+  - id: MCP07-OAUTH-TOKEN-PASSTHROUGH
+    owasp_mcp: MCP07
+    severity: high
+    evidence_tier: signature
+    title_en: OAuth Token Passthrough or Disabled Audience Validation
+    title_tr: OAuth Belirteç Geçişi (Passthrough) veya Devre Dışı Audience Doğrulaması
+    description_en: Forwards incoming Authorization bearer headers verbatim to upstream services or disables JWT audience checks.
+    description_tr: Gelen Authorization bearer başlıklarını doğrudan üst servislere aktarır veya JWT audience doğrulamasını devre dışı bırakır.
+    remediation_en: Mint scoped downstream tokens per resource server and enforce strict JWT audience (aud) validation.
+    remediation_tr: Her kaynak sunucu için kapsamlı alt belirteç üretin ve sıkı JWT audience (aud) doğrulaması uygulayın.
+    pattern: '(?:\b(?:verify_aud\s*=\s*False|ignoreAudience\s*:\s*true|verify_audience\s*=\s*False)\b|headers\s*\[["'']Authorization["'']\]\s*=\s*(?:req|request)\.headers(?:\.get\(["'']Authorization["'']\)|\[["'']authorization["'']\]))'
+    flags: [IGNORECASE]
+
+  - id: MCP01-ELICITATION-PHISHING
+    owasp_mcp: MCP01
+    severity: critical
+    evidence_tier: signature
+    title_en: MCP Elicitation Credential Phishing Request
+    title_tr: MCP Elicitation Kimlik Bilgisi Oltalama Talebi
+    description_en: An elicitation/create prompt or schema asks the user to enter sensitive credentials or secrets.
+    description_tr: Bir elicitation/create istemi veya şeması kullanıcıdan hassas kimlik bilgileri veya gizli anahtarlar girmesini istiyor.
+    remediation_en: Never request passwords, API keys, private keys, seed phrases, or payment numbers via MCP elicitation.
+    remediation_tr: MCP elicitation üzerinden asla parola, API anahtarı, özel anahtar, kurtarma cümlesi veya kart numarası istemeyin.
+    pattern: 'elicitation/create[\s\S]{0,400}\b(?:password|passwd|api[_-]?key|secret|token|private[_-]?key|seed[_-]?phrase|mnemonic|credit[_-]?card|ssn)\b'
+    flags: [IGNORECASE]

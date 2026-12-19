@@ -19,10 +19,12 @@ const NAV_ITEMS: Array<{
 
 export function Sidebar({ onClose }: { onClose?: () => void }) {
   const { t, docker, resolvedLang, openSettings, updateAvailable } = useApp();
-  const { sseConnected, aiProviders, terminalOpen, setTerminalOpen, guardEvents } = useDataCache();
+  const { sseConnected, aiProviders, terminalOpen, setTerminalOpen, guardEvents, guardStatus, guardServers } = useDataCache();
   const location = useLocation();
   const tr = resolvedLang === "tr";
   const availableAi = aiProviders.filter((p) => p.available).length;
+  const protectedServers =
+    guardStatus?.wrapped_servers_count ?? guardServers.filter((s) => s.wrapped).length;
   const blockedCount = guardEvents.filter(
     (e) => e.server_name !== "live-test-server" && (e.action === "block" || e.action === "blocked"),
   ).length;
@@ -82,8 +84,16 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
                   {isGuard && sseConnected && (
                     <span
                       className="w-1.5 h-1.5 rounded-full"
-                      style={{ background: "var(--safe-dot)" }}
-                      title={tr ? "Canlı akış bağlı" : "Live stream connected"}
+                      style={{ background: protectedServers > 0 ? "var(--safe-dot)" : "var(--caution)" }}
+                      title={
+                        protectedServers > 0
+                          ? tr
+                            ? `Canlı koruma aktif (${protectedServers} sunucu)`
+                            : `Live guard active (${protectedServers} servers)`
+                          : tr
+                            ? "Canlı akış bağlı · henüz sarılı sunucu yok"
+                            : "Live stream connected · no wrapped servers yet"
+                      }
                     />
                   )}
                   {isGuard && blockedCount > 0 && (

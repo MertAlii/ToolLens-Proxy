@@ -22,19 +22,19 @@ $$p_L = \begin{cases} 0, & k = 0 \\ I^{-1}_{\alpha/2}(k,\, n - k + 1), & k > 0 \
 
 where $\alpha = 0.05$ yields exact $95\%$ coverage without normal-approximation artifacts at $k=0$ or $k=n$.
 
-## 3. Empirical Comparison: ToolLens v3.1.0 vs. Baseline
+## 3. Empirical Comparison: ToolLens v3.2.0 vs. Baseline
 
-| Metric | Legacy Baseline | ToolLens v3.1.0 (64 MCP) | ToolLens v3.1.0 (20 Skill) |
-|---|---:|---:|---:|
-| **Evaluated Cases** | 21 + 1 skip (`bad_mcp` skipped) | **64 (`0` skipped)** | **20 (`0` skipped)** |
-| **TP / FP / TN / FN** | `10 / 2 / 5 / 4` | **`27 / 0 / 35 / 2`** | **`10 / 0 / 10 / 0`** |
-| **Precision** | 83.33% | **100.0%** `[87.2%, 100.0%]` | **100.0%** `[69.2%, 100.0%]` |
-| **Recall** | 71.43% | **93.1%** `[77.2%, 99.2%]` | **100.0%** `[69.2%, 100.0%]` |
-| **F1 Score** | 76.92% | **96.4%** | **100.0%** |
-| **False Positive Rate (FPR)** | 28.57% | **0.0%** `[0.0%, 10.0%]` | **0.0%** `[0.0%, 30.8%]` |
-| **Accuracy** | 71.43% | **96.9%** | **100.0%** |
+| Metric | Legacy Baseline | ToolLens Core (64 MCP) | ToolLens Expanded (80 MCP, 9 Repos) | ToolLens Skills (20 Skill) |
+|---|---:|---:|---:|---:|
+| **Evaluated Cases** | 21 + 1 skip (`bad_mcp` skipped) | **64 (`0` skipped)** | **80 (`0` skipped)** | **20 (`0` skipped)** |
+| **TP / FP / TN / FN** | `10 / 2 / 5 / 4` | **`27 / 0 / 35 / 2`** | **`35 / 3 / 35 / 7`** | **`10 / 0 / 10 / 0`** |
+| **Precision** | 83.33% | **100.0%** `[87.2%, 100.0%]` | **92.1%** `[78.6%, 98.3%]` | **100.0%** `[69.2%, 100.0%]` |
+| **Recall** | 71.43% | **93.1%** `[77.2%, 99.2%]` | **83.3%** `[68.6%, 93.0%]` | **100.0%** `[69.2%, 100.0%]` |
+| **F1 Score** | 76.92% | **96.4%** | **87.5%** | **100.0%** |
+| **False Positive Rate (FPR)** | 28.57% | **0.0%** `[0.0%, 10.0%]` | **7.9%** `[1.7%, 21.4%]` | **0.0%** `[0.0%, 30.8%]` |
+| **Accuracy** | 71.43% | **96.9%** | **87.5%** | **100.0%** |
 
-Combined across all **84 cases** (64 real MCP + 20 labeled Skill): **TP=37, FP=0, TN=45, FN=2** — **Precision 100.0%**, **Recall 94.9%**, **F1 97.4%**, **FPR 0.0%**. See [docs/thesis-pack.md](thesis-pack.md) for combined LaTeX tables.
+The expanded 9-repository corpus adds 5 real public repositories (`invariantlabs-ai/mcp-injection-experiments`, `appsecco/vulnerable-mcp-servers-lab`, `Repello-AI/mcp-exploit-demo`, `upstash/context7`, `microsoft/playwright-mcp`) without cherry-picking or rule overfitting. See [docs/thesis-pack.md](thesis-pack.md) for the full Ablation Study (`rules_raw` -> `full_static_sca`, F1 +13.5 pp), Proxy Latency Micro-Benchmark (`0.157 ms p50`, `0.951 ms p99`, `3,953.1 FPS`), and honest FN/FP failure analysis.
 
 ## 4. Reproducible CLI Command & Ready-to-Paste `booktabs` LaTeX Output
 
@@ -44,6 +44,8 @@ Run the real corpus evaluation and emit thesis-ready LaTeX:
 toollens bench --sync
 toollens bench --real --latex
 toollens bench --skills --json
+toollens bench --ablation --latex
+toollens bench --latency --latex
 ```
 
 Summary table produced by `toollens bench --real --latex`:

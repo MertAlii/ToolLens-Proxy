@@ -264,6 +264,12 @@ export interface GuardStatus {
   events_count?: number;
   blocked_count?: number;
   allowed_count?: number;
+  real_events_count?: number;
+  real_blocked_count?: number;
+  real_allowed_count?: number;
+  synthetic_count?: number;
+  wrapped_servers_count?: number;
+  total_servers_count?: number;
   trifecta_alerts?: number;
   recent_events?: ProxyEvent[];
 }

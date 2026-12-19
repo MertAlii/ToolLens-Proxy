@@ -321,7 +321,11 @@ export function ScanPage() {
                 </span>
               </div>
               <div className="text-[11px] mt-0.5" style={{ color: "var(--muted)" }}>
-                {t(`guard.policy.${guardStatus?.policy || settings.proxy_policy || "enforce"}` as Parameters<typeof t>[0])}
+                {(guardStatus?.policy || settings.proxy_policy || "enforce") === "audit"
+                  ? tr ? "Yalnızca izleme" : "Log only"
+                  : (guardStatus?.policy || settings.proxy_policy || "enforce") === "hitl"
+                    ? tr ? "İnsan onaylı" : "Human approval"
+                    : tr ? "Otomatik engel" : "Auto-block"}
               </div>
             </div>
           </div>

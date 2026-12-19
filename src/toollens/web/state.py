@@ -30,6 +30,7 @@ from toollens.core.config import (
     save_config,
 )
 from toollens.proxy.guardrails import SSEEventBroker
+from toollens.web.notifications import NotificationHub
 
 
 class WebSettings(BaseModel):
@@ -208,6 +209,7 @@ class WebAppState:
 
     ipc_token: str | None = None
     broker: SSEEventBroker = field(default_factory=SSEEventBroker)
+    notifications: NotificationHub = field(default_factory=NotificationHub)
     pending_approvals: dict[str, tuple[Any, ...]] = field(default_factory=dict)
     _published_ids: deque[str] = field(default_factory=lambda: deque(maxlen=1000))
     _pub_lock: threading.Lock = field(default_factory=threading.Lock)

@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api, getIpcToken } from "./api";
+import { sendNativeNotification } from "./windowBridge";
 import type { ChatMessage } from "../components/layout/CopilotMessages";
 import type {
   AiProviderInfo,
@@ -9,6 +10,7 @@ import type {
   GuardStatus,
   LocalClientInfo,
   LocalMcpEntry,
+  NotificationItem,
   PinEntry,
   ProjectItem,
   ProxyEvent,
@@ -67,6 +69,14 @@ interface DataCacheValue {
   setCopilotStreaming: React.Dispatch<React.SetStateAction<boolean>>;
   copilotSessionId: string;
   setCopilotSessionId: React.Dispatch<React.SetStateAction<string>>;
+
+  notifications: NotificationItem[];
+  unreadNotifications: number;
+  notificationToasts: NotificationItem[];
+  dismissToast: (id: string) => void;
+  markNotificationsRead: (id?: string | null) => Promise<void>;
+  clearNotifications: () => Promise<void>;
+  sendTestNotification: () => Promise<NotificationItem | null>;
 }
 
 const DataCacheContext = createContext<DataCacheValue | null>(null);
@@ -96,6 +106,9 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
   const [copilotMessages, setCopilotMessages] = useState<ChatMessage[]>([]);
   const [copilotStreaming, setCopilotStreaming] = useState(false);
   const [copilotSessionId, setCopilotSessionId] = useState("");
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [notificationToasts, setNotificationToasts] = useState<NotificationItem[]>([]);
+  const seenNotifIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     logsPausedRef.current = logsPaused;
@@ -199,6 +212,14 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
       .getSystemLogs(200)
       .then((initial) => setLogs(initial))
       .catch(() => {});
+    api
+      .getNotifications()
+      .then((res) => {
+        const items = res.items ?? [];
+        for (const it of items) seenNotifIdsRef.current.add(it.id);
+        setNotifications(items);
+      })
+      .catch(() => {});
   }, [refreshScans, refreshProjects, refreshGuard, loadCachedSkills, refreshBenchmark, refreshAiProviders]);
 
   // Single persistent global Guard SSE stream
@@ -297,82 +318,91 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const clearLogs = useCallback(() => setLogs([]), []);
+  const dismissToast = useCallback((id: string) => {
+    setNotificationToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const pushIncomingNotification = useCallback((item: NotificationItem) => {
+    if (!item?.id || seenNotifIdsRef.current.has(item.id)) return;
+    seenNotifIdsRef.current.add(item.id);
+    setNotifications((prev) => [item, ...prev.filter((x) => x.id !== item.id)].slice(0, 100));
+    setNotificationToasts((prev) => [item, ...prev.filter((x) => x.id !== item.id)].slice(0, 4));
+    const isTr = (document.documentElement.lang || "tr").toLowerCase().startsWith("tr");
+    void sendNativeNotification(isTr ? item.title_tr : item.title_en, isTr ? item.body_tr : item.body_en);
+    window.setTimeout(() => {
+      setNotificationToasts((prev) => prev.filter((t) => t.id !== item.id));
+    }, 5200);
+  }, []);
+
+  useEffect(() => {
+    const token = getIpcToken();
+    const url = token
+      ? `/api/system/notifications/stream?token=${encodeURIComponent(token)}`
+      : "/api/system/notifications/stream";
+    let es: EventSource | null = null;
+    const ingest = (raw: string) => {
+      try {
+        const parsed = JSON.parse(raw) as NotificationItem;
+        if (parsed?.id) pushIncomingNotification(parsed);
+      } catch { /* ignore keepalive */ }
+    };
+    try {
+      es = new EventSource(url);
+      es.addEventListener("notification", (ev) => ingest((ev as MessageEvent).data));
+      es.onmessage = (m) => ingest(m.data);
+    } catch { /* ignore */ }
+    return () => es?.close();
+  }, [pushIncomingNotification]);
+
+  const markNotificationsRead = useCallback(async (id: string | null = null) => {
+    setNotifications((prev) => prev.map((n) => (id === null || n.id === id ? { ...n, read: true } : n)));
+    try { await api.markNotificationsRead(id); } catch { /* optimistic */ }
+  }, []);
+
+  const clearNotifications = useCallback(async () => {
+    setNotifications([]);
+    setNotificationToasts([]);
+    try { await api.clearNotifications(); } catch { /* optimistic */ }
+  }, []);
+
+  const sendTestNotification = useCallback(async (): Promise<NotificationItem | null> => {
+    try {
+      const created = await api.sendTestNotification();
+      if (created?.id) pushIncomingNotification(created);
+      return created;
+    } catch {
+      return null;
+    }
+  }, [pushIncomingNotification]);
+
+  const unreadNotifications = useMemo(
+    () => notifications.filter((n) => !n.read).length,
+    [notifications],
+  );
 
   const value = useMemo<DataCacheValue>(
     () => ({
-      scans,
-      setScans,
-      refreshScans,
-      projects,
-      setProjects,
-      refreshProjects,
-      activeProjectId,
-      setActiveProjectId,
-      guardStatus,
-      setGuardStatus,
-      guardClients,
-      guardServers,
-      guardPins,
-      setGuardPins,
-      guardEvents,
-      setGuardEvents,
-      trifecta,
-      shadowing,
-      sseConnected,
-      refreshGuard,
-      skillsData,
-      setSkillsData,
-      skillsBusy,
-      loadCachedSkills,
-      refreshSkills,
-      benchmarkStatus,
-      setBenchmarkStatus,
-      refreshBenchmark,
-      aiProviders,
-      refreshAiProviders,
-      logs,
-      logsPaused,
-      setLogsPaused,
-      clearLogs,
-      terminalOpen,
-      setTerminalOpen,
-      copilotMessages,
-      setCopilotMessages,
-      copilotStreaming,
-      setCopilotStreaming,
-      copilotSessionId,
-      setCopilotSessionId,
+      scans, setScans, refreshScans,
+      projects, setProjects, refreshProjects, activeProjectId, setActiveProjectId,
+      guardStatus, setGuardStatus, guardClients, guardServers, guardPins, setGuardPins,
+      guardEvents, setGuardEvents, trifecta, shadowing, sseConnected, refreshGuard,
+      skillsData, setSkillsData, skillsBusy, loadCachedSkills, refreshSkills,
+      benchmarkStatus, setBenchmarkStatus, refreshBenchmark,
+      aiProviders, refreshAiProviders,
+      logs, logsPaused, setLogsPaused, clearLogs,
+      terminalOpen, setTerminalOpen,
+      copilotMessages, setCopilotMessages, copilotStreaming, setCopilotStreaming, copilotSessionId, setCopilotSessionId,
+      notifications, unreadNotifications, notificationToasts, dismissToast,
+      markNotificationsRead, clearNotifications, sendTestNotification,
     }),
     [
-      scans,
-      refreshScans,
-      projects,
-      refreshProjects,
-      activeProjectId,
-      guardStatus,
-      guardClients,
-      guardServers,
-      guardPins,
-      guardEvents,
-      trifecta,
-      shadowing,
-      sseConnected,
-      refreshGuard,
-      skillsData,
-      skillsBusy,
-      loadCachedSkills,
-      refreshSkills,
-      benchmarkStatus,
-      refreshBenchmark,
-      aiProviders,
-      refreshAiProviders,
-      logs,
-      logsPaused,
-      clearLogs,
-      terminalOpen,
-      copilotMessages,
-      copilotStreaming,
-      copilotSessionId,
+      scans, refreshScans, projects, refreshProjects, activeProjectId,
+      guardStatus, guardClients, guardServers, guardPins, guardEvents, trifecta, shadowing, sseConnected, refreshGuard,
+      skillsData, skillsBusy, loadCachedSkills, refreshSkills, benchmarkStatus, refreshBenchmark,
+      aiProviders, refreshAiProviders, logs, logsPaused, clearLogs, terminalOpen,
+      copilotMessages, copilotStreaming, copilotSessionId,
+      notifications, unreadNotifications, notificationToasts, dismissToast,
+      markNotificationsRead, clearNotifications, sendTestNotification,
     ],
   );
 

@@ -453,26 +453,118 @@ def honeypot(
     print_honeypot_payload(payload, console=_console)
 
 
-@app.command()
-def mcp() -> None:
-    """Run ToolLens in MCP Server Mode (stdio JSON-RPC 2.0 security audit tools)."""
-    from toollens.mcp_server import run_mcp_server
+mcp_app = typer.Typer(
+    help="Run ToolLens in MCP Server Mode or manage 1-click AI client installation.",
+    no_args_is_help=False,
+)
+app.add_typer(mcp_app, name="mcp")
 
-    raise typer.Exit(code=_run_async(run_mcp_server()))
+
+@mcp_app.callback(invoke_without_command=True)
+def mcp_callback(ctx: typer.Context) -> None:
+    """Run ToolLens in stdio JSON-RPC 2.0 MCP Server Mode when no subcommand is given."""
+    if ctx.invoked_subcommand is None:
+        from toollens.mcp_server import run_mcp_server
+
+        raise typer.Exit(code=_run_async(run_mcp_server()))
+
+
+@mcp_app.command("status")
+def mcp_status(
+    ctx: typer.Context,
+    workspace: Annotated[Optional[Path], typer.Option("--workspace", help="Workspace directory.")] = None,
+    json_flag: Annotated[bool, typer.Option("--json", help="Emit JSON output.")] = False,
+) -> None:
+    """Show ToolLens MCP server command, tools, snippets, and 7-client install status."""
+    from toollens.proxy.mcp_install import get_mcp_server_status
+
+    info = get_mcp_server_status(workspace=workspace)
+    if _is_json(ctx, json_flag):
+        _emit(json.dumps(info, indent=2, ensure_ascii=False))
+        return
+    table = Table(title="ToolLens MCP Server Status")
+    for col in ("Client", "Exists", "Installed", "Config Path"):
+        table.add_column(col)
+    for c in info["clients"]:
+        table.add_row(c["client_id"], str(c["exists"]), str(c["installed"]), c["path"])
+    _console.print(table)
+
+
+@mcp_app.command("install")
+def mcp_install(
+    ctx: typer.Context,
+    client: Annotated[str, typer.Argument(help=f"Client ID: {', '.join(SUPPORTED_CLIENTS)}")],
+    apply: Annotated[bool, typer.Option("--apply", help="Apply atomic config update with backup.")] = False,
+    workspace: Annotated[Optional[Path], typer.Option("--workspace", help="Workspace directory.")] = None,
+    json_flag: Annotated[bool, typer.Option("--json", help="Emit JSON output.")] = False,
+) -> None:
+    """Preview or install ToolLens (`toollens mcp`) into an AI client's MCP config."""
+    from toollens.proxy.mcp_install import install_toollens_mcp
+
+    try:
+        res = install_toollens_mcp(client, apply=apply, workspace=workspace)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    if _is_json(ctx, json_flag):
+        _emit(json.dumps(res, indent=2, ensure_ascii=False))
+        return
+    _console.print(f"[bold]{res['client_id']}[/bold] ({res['path']}): changed={res['changed']}, applied={res['applied']}")
+    if res["diff"]:
+        _console.print(res["diff"], markup=False)
+
+
+@mcp_app.command("uninstall")
+def mcp_uninstall(
+    ctx: typer.Context,
+    client: Annotated[str, typer.Argument(help=f"Client ID: {', '.join(SUPPORTED_CLIENTS)}")],
+    apply: Annotated[bool, typer.Option("--apply", help="Apply atomic removal with backup.")] = False,
+    workspace: Annotated[Optional[Path], typer.Option("--workspace", help="Workspace directory.")] = None,
+    json_flag: Annotated[bool, typer.Option("--json", help="Emit JSON output.")] = False,
+) -> None:
+    """Preview or remove only the `toollens` MCP server entry from an AI client's config."""
+    from toollens.proxy.mcp_install import uninstall_toollens_mcp
+
+    try:
+        res = uninstall_toollens_mcp(client, apply=apply, workspace=workspace)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    if _is_json(ctx, json_flag):
+        _emit(json.dumps(res, indent=2, ensure_ascii=False))
+        return
+    _console.print(f"[bold]{res['client_id']}[/bold] ({res['path']}): changed={res['changed']}, applied={res['applied']}")
+    if res["diff"]:
+        _console.print(res["diff"], markup=False)
 
 
 register_phase4_commands(app, run_async_fn=_run_async, is_json_fn=_is_json, emit_fn=_emit, lang_fn=_lang, console=_console)
 register_phase5_commands(app, run_async_fn=_run_async, is_json_fn=_is_json, emit_fn=_emit, console=_console)
 
-# Enhance `bench` command with `--skills` (20-case Skill Benchmark) while preserving all Phase 4 options.
+# Enhance `bench` command with `--skills`, `--ablation`, and `--latency` while preserving Phase 4 options.
 _orig_bench = next((c.callback for c in app.registered_commands if (c.name or (c.callback.__name__ if c.callback else "")) == "bench"), None)
 app.registered_commands = [c for c in app.registered_commands if (c.name or (c.callback.__name__ if c.callback else "")) != "bench"]
+
+
+def _emit_bench_result(ctx: typer.Context, res: Any, *, label: str, latex: bool, markdown: bool, json_flag: bool, out: Path | None) -> None:
+    from dataclasses import asdict, is_dataclass
+
+    data = res.to_dict() if hasattr(res, "to_dict") else (asdict(res) if is_dataclass(res) else res)
+    if latex:
+        _emit(getattr(res, "latex", None) or (data.get("latex") if isinstance(data, dict) else ""), out=out)
+    elif markdown:
+        _emit(getattr(res, "markdown", None) or (data.get("markdown") if isinstance(data, dict) else ""), out=out)
+    elif _is_json(ctx, json_flag):
+        _emit(json.dumps(data, indent=2, ensure_ascii=False, default=str), out=out)
+    else:
+        summary = data.get("metrics", data.get("overall", data)) if isinstance(data, dict) else data
+        _console.print(f"{label} completed: {json.dumps(summary, default=str)}")
 
 
 @app.command()
 def bench(
     ctx: typer.Context,
     skills: Annotated[bool, typer.Option("--skills", help="Run the 20-case labeled Skill Benchmark.")] = False,
+    ablation: Annotated[bool, typer.Option("--ablation", help="Run 4-configuration ablation study.")] = False,
+    latency: Annotated[bool, typer.Option("--latency", help="Run proxy latency micro-benchmark.")] = False,
     sync_real: Annotated[bool, typer.Option("--sync-real", help="Sync real MCP benchmark repositories.")] = False,
     real: Annotated[bool, typer.Option("--real", help="Run evaluation over real cached MCP servers.")] = False,
     markdown: Annotated[bool, typer.Option("--markdown", help="Export Markdown benchmark report.")] = False,
@@ -481,22 +573,21 @@ def bench(
     out: Annotated[Optional[Path], typer.Option("--out", "-o", help="Write report output to file.")] = None,
     json_flag: Annotated[bool, typer.Option("--json", help="Emit JSON benchmark output.")] = False,
 ) -> None:
-    """Run the OWASP MCP or 20-case Skill Benchmark suite."""
+    """Run the OWASP MCP, 20-case Skill, Ablation, or Latency Benchmark suite."""
+    if ablation:
+        from toollens.benchmark.ablation import run_ablation_study
+
+        _emit_bench_result(ctx, _run_async(run_ablation_study()), label="Ablation Study", latex=latex, markdown=markdown, json_flag=json_flag, out=out)
+        return
+    if latency:
+        from toollens.benchmark.latency import run_latency_benchmark
+
+        _emit_bench_result(ctx, run_latency_benchmark(), label="Latency Benchmark", latex=latex, markdown=markdown, json_flag=json_flag, out=out)
+        return
     if skills:
-        from dataclasses import asdict, is_dataclass
-        from toollens.benchmark.export import export_benchmark_latex, export_benchmark_markdown
         from toollens.benchmark.skill_bench import run_skill_benchmark
 
-        res: Any = run_skill_benchmark()
-        data = res.to_dict() if hasattr(res, "to_dict") else (asdict(res) if is_dataclass(res) else res)
-        if latex:
-            _emit(getattr(res, "latex", None) or (data.get("latex") if isinstance(data, dict) else None) or export_benchmark_latex(res), out=out)
-        elif markdown:
-            _emit(getattr(res, "markdown", None) or (data.get("markdown") if isinstance(data, dict) else None) or export_benchmark_markdown(res), out=out)
-        elif _is_json(ctx, json_flag):
-            _emit(json.dumps(data, indent=2, ensure_ascii=False, default=str), out=out)
-        else:
-            _console.print(f"Skill Benchmark completed: {json.dumps(data.get('metrics', data) if isinstance(data, dict) else data, default=str)}")
+        _emit_bench_result(ctx, run_skill_benchmark(), label="Skill Benchmark", latex=latex, markdown=markdown, json_flag=json_flag, out=out)
         return
     if _orig_bench is not None:
         _orig_bench(ctx=ctx, sync_real=sync_real, real=real, markdown=markdown, latex=latex, csv_out=csv_out, out=out, json_flag=json_flag)

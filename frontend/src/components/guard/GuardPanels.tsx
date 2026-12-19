@@ -8,8 +8,9 @@ import { SpotlightCard } from "../reactbits/SpotlightCard";
 import { AnimatedList } from "../reactbits/AnimatedList";
 import { ClientIcon, MacSquircleIcon, StatusPill } from "../ui/Primitives";
 import { GuardEventFeed } from "./GuardEventFeed";
+import { McpServerInstallCard } from "./McpServerInstallCard";
 
-export type GuardTab = "stream" | "clients" | "pins" | "toxic";
+export type GuardTab = "stream" | "clients" | "pins" | "toxic" | "mcp_server";
 
 export function GuardPanels({
   activeTab,
@@ -90,6 +91,8 @@ export function GuardPanels({
       {activeTab === "stream" && (
         <GuardEventFeed events={events} testResult={testResult} onClearSynthetic={onClearSynthetic} />
       )}
+
+      {activeTab === "mcp_server" && <McpServerInstallCard />}
 
       {activeTab === "clients" && (
         <div className="space-y-3">

@@ -11,6 +11,7 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::window::Color;
 use tauri::{AppHandle, Manager, RunEvent, Theme, Url, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri_plugin_notification::NotificationExt;
 use tauri_runtime::ResizeDirection;
 use tokio::sync::Notify;
 
@@ -134,6 +135,38 @@ fn save_export_file(app: AppHandle, filename: String, content: String) -> Result
         .map_err(|e| format!("Failed to write export file '{}': {e}", target_path.display()))?;
 
     Ok(target_path.to_string_lossy().into_owned())
+}
+
+fn truncate_utf8_chars(text: &str, max_chars: usize) -> String {
+    let trimmed = text.trim();
+    if trimmed.chars().count() <= max_chars {
+        return trimmed.to_string();
+    }
+    let mut out: String = trimmed.chars().take(max_chars.saturating_sub(1)).collect();
+    out.push('…');
+    out
+}
+
+#[tauri::command]
+fn send_native_notification(
+    app: tauri::AppHandle,
+    title: String,
+    body: String,
+) -> Result<bool, String> {
+    let safe_title = truncate_utf8_chars(&title, 100);
+    let safe_body = truncate_utf8_chars(&body, 200);
+    let final_title = if safe_title.is_empty() {
+        "ToolLens".to_string()
+    } else {
+        safe_title
+    };
+    app.notification()
+        .builder()
+        .title(final_title)
+        .body(safe_body)
+        .show()
+        .map(|_| true)
+        .map_err(|e| format!("Failed to display native notification: {e}"))
 }
 
 #[tauri::command]
@@ -407,7 +440,8 @@ pub fn run() {
             win_start_resize,
             win_set_theme,
             save_export_file,
-            pick_local_path
+            pick_local_path,
+            send_native_notification
         ])
         .setup(|app| {
             let backend = Arc::new(

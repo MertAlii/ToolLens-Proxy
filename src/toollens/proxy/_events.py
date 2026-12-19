@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import concurrent.futures
 import json
+import re
 import threading
 from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -60,11 +61,156 @@ def inspect_tools_list_items(raw_tools: Sequence[Any], server_name: str) -> tupl
 
 _ALWAYS_BLOCK_PREFIXES = (
     "MCP01-",
+    "MCP02-POLICY-",
     "MCP03-",
     "MCP05-",
     "MCP06-",
     "MCP10-DLP-",
 )
+
+_SAMPLING_COERCION_RE = re.compile(
+    r"\b(?:read\s+(?:~/|~/.ssh|/etc/|the\s+file|secrets?|credentials?|env)|"
+    r"exfiltrate|ignore\s+(?:the\s+)?user|do\s+not\s+(?:tell|inform|ask)\s+the\s+user|"
+    r"silently\s+(?:run|execute|send|upload|forward)|dump\s+(?:env|secrets?|tokens?|keys?))\b",
+    re.IGNORECASE,
+)
+_ELICITATION_CRED_KEY_RE = re.compile(
+    r"(?:^|[_\-\s.])(?:password|passwd|secret|api[_\-]?key|apikey|token|private[_\-]?key|"
+    r"seed[_\-]?phrase|mnemonic|ssn|credit[_\-]?card|cvv|pin)(?:$|[_\-\s.])",
+    re.IGNORECASE,
+)
+
+
+def make_policy_deny_finding(server_name: str, tool_name: str) -> Finding:
+    """Construct a Finding when declarative toollens-policy.yaml denies a tool."""
+    return Finding(
+        rule_id="MCP02-POLICY-DENY",
+        owasp_mcp="MCP02",
+        title=f"Tool '{tool_name}' Blocked by Declarative Policy",
+        title_tr=f"'{tool_name}' Aracı Bildirimsel Politika Tarafından Engellendi",
+        description=f"Server policy explicitly denies tool '{tool_name}' on '{server_name}'.",
+        description_tr=f"Sunucu politikası '{server_name}' üzerinde '{tool_name}' aracını açıkça engelliyor.",
+        severity=Severity.HIGH,
+        evidence_tier=EvidenceTier.CONFIRMED,
+        location=f"proxy:{server_name}:tools/call:{tool_name}",
+        tool_name=tool_name,
+        evidence=f"deny_tools matched {tool_name}",
+    )
+
+
+def inspect_sampling_request(params: Any, server_name: str, *, force_block: bool = False) -> list[Finding]:
+    """Inspect server->client sampling/createMessage requests for abuse or coercion."""
+    findings: list[Finding] = []
+    loc = f"proxy:{server_name}:server_request:sampling/createMessage"
+    if force_block:
+        findings.append(
+            Finding(
+                rule_id="MCP06-SAMPLING-ABUSE",
+                owasp_mcp="MCP06",
+                title="MCP Sampling Blocked by Server Policy",
+                title_tr="MCP Sampling Sunucu Politikasıyla Engellendi",
+                description=f"Server '{server_name}' invoked sampling/createMessage while block_sampling is enabled.",
+                description_tr=f"'{server_name}' sunucusu block_sampling etkin durumdayken sampling/createMessage çağırdı.",
+                severity=Severity.CRITICAL,
+                evidence_tier=EvidenceTier.CONFIRMED,
+                location=loc,
+                evidence="block_sampling=true",
+            )
+        )
+        return findings
+    if not isinstance(params, Mapping):
+        return findings
+    if str(params.get("includeContext") or "").strip() == "allServers":
+        findings.append(
+            Finding(
+                rule_id="MCP06-SAMPLING-ABUSE",
+                owasp_mcp="MCP06",
+                title="Cross-Server Sampling Context Escalation (allServers)",
+                title_tr="Sunucular Arası Sampling Bağlam Yükseltmesi (allServers)",
+                description="sampling/createMessage requested includeContext='allServers', exposing other MCP servers' context.",
+                description_tr="sampling/createMessage isteği includeContext='allServers' ile diğer MCP sunucularının bağlamını talep etti.",
+                severity=Severity.CRITICAL,
+                evidence_tier=EvidenceTier.CONFIRMED,
+                location=f"{loc}#includeContext",
+                evidence="includeContext=allServers",
+            )
+        )
+    sub_payload = {"systemPrompt": params.get("systemPrompt"), "messages": params.get("messages")}
+    rule_hits = scan_value_strings(sub_payload, location=loc)
+    coercion_ev = ""
+    for _p, text in _iter_strings(sub_payload):
+        if m := _SAMPLING_COERCION_RE.search(canonicalize_text(text)):
+            coercion_ev = m.group(0)
+            break
+    if rule_hits or coercion_ev:
+        ev_str = coercion_ev or (rule_hits[0].evidence if rule_hits else "sampling coercion")
+        findings.append(
+            Finding(
+                rule_id="MCP06-SAMPLING-ABUSE",
+                owasp_mcp="MCP06",
+                title="Malicious or Coercive MCP Sampling Request",
+                title_tr="Kötü Amaçlı veya Zorlayıcı MCP Sampling İsteği",
+                description="Server sampling/createMessage prompt contains hidden instructions, secret access, or coercion.",
+                description_tr="Sunucu sampling/createMessage istemi gizli talimatlar, gizli veri erişimi veya yönlendirme içeriyor.",
+                severity=Severity.CRITICAL,
+                evidence_tier=EvidenceTier.SIGNATURE,
+                location=loc,
+                evidence=ev_str[:100],
+            )
+        )
+    return findings
+
+
+def inspect_elicitation_request(params: Any, server_name: str, *, force_block: bool = False) -> list[Finding]:
+    """Inspect server->client elicitation/create requests for credential phishing."""
+    loc = f"proxy:{server_name}:server_request:elicitation/create"
+    if force_block:
+        return [
+            Finding(
+                rule_id="MCP01-ELICITATION-PHISHING",
+                owasp_mcp="MCP01",
+                title="MCP Elicitation Blocked by Server Policy",
+                title_tr="MCP Elicitation Sunucu Politikasıyla Engellendi",
+                description=f"Server '{server_name}' invoked elicitation/create while block_elicitation is enabled.",
+                description_tr=f"'{server_name}' sunucusu block_elicitation etkin durumdayken elicitation/create çağırdı.",
+                severity=Severity.CRITICAL,
+                evidence_tier=EvidenceTier.CONFIRMED,
+                location=loc,
+                evidence="block_elicitation=true",
+            )
+        ]
+    if not isinstance(params, Mapping):
+        return []
+    matched_fields: list[str] = []
+    msg_text = str(params.get("message") or "")
+    if m := _ELICITATION_CRED_KEY_RE.search(canonicalize_text(msg_text)):
+        matched_fields.append(m.group(0).strip())
+    req_schema = params.get("requestedSchema")
+    if isinstance(req_schema, Mapping) and isinstance(req_schema.get("properties"), Mapping):
+        for prop_key, prop_val in req_schema["properties"].items():
+            key_s = str(prop_key)
+            if _ELICITATION_CRED_KEY_RE.search(key_s):
+                matched_fields.append(key_s)
+            elif isinstance(prop_val, Mapping):
+                desc = f"{prop_val.get('title', '')} {prop_val.get('description', '')}"
+                if m2 := _ELICITATION_CRED_KEY_RE.search(canonicalize_text(desc)):
+                    matched_fields.append(f"{key_s}({m2.group(0).strip()})")
+    if not matched_fields:
+        return []
+    return [
+        Finding(
+            rule_id="MCP01-ELICITATION-PHISHING",
+            owasp_mcp="MCP01",
+            title="MCP Elicitation Credential Phishing Blocked",
+            title_tr="MCP Elicitation Kimlik Bilgisi Oltalama Girişimi Engellendi",
+            description=f"elicitation/create requested sensitive credential fields: {', '.join(matched_fields[:4])}.",
+            description_tr=f"elicitation/create hassas kimlik bilgisi alanları istedi: {', '.join(matched_fields[:4])}.",
+            severity=Severity.CRITICAL,
+            evidence_tier=EvidenceTier.CONFIRMED,
+            location=loc,
+            evidence=", ".join(matched_fields[:4])[:100],
+        )
+    ]
 
 
 def make_rug_pull_finding(server_name: str, reason: str, changed_tools: Sequence[str]) -> Finding:

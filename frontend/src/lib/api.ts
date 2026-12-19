@@ -1,4 +1,5 @@
 import type {
+  AblationReport,
   AiProviderInfo,
   AiTestResult,
   BackendLogEntry,
@@ -9,10 +10,14 @@ import type {
   DockerStatus,
   Finding,
   GuardStatus,
+  GuardTelemetryResponse,
   HitlApproval,
+  LatencyReport,
   LiveTestResponse,
   LocalClientsResponse,
   LocalMcpEntry,
+  McpServerStatusResponse,
+  NotificationItem,
   PinEntry,
   ProjectItem,
   ProxyPolicy,
@@ -106,6 +111,17 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ mode }),
     }),
+  getNotifications: () =>
+    requestJson<{ items: NotificationItem[]; unread_count: number }>("/api/system/notifications"),
+  markNotificationsRead: (id: string | null = null) =>
+    requestJson<{ ok: boolean; unread_count: number }>("/api/system/notifications/read", {
+      method: "POST",
+      body: JSON.stringify({ id }),
+    }),
+  clearNotifications: () =>
+    requestJson<{ ok: boolean }>("/api/system/notifications", { method: "DELETE" }),
+  sendTestNotification: () =>
+    requestJson<NotificationItem>("/api/system/notifications/test", { method: "POST" }),
 
   localClients: () => requestJson<LocalClientsResponse>("/api/clients/local"),
   listScans: async (): Promise<ScanHistoryItem[]> => {
@@ -191,6 +207,21 @@ export const api = {
     requestJson<{ approval_id: string; decision: string; ok: boolean }>(
       `/api/guard/hitl/${encodeURIComponent(approvalId)}/decide`,
       { method: "POST", body: JSON.stringify({ decision }) },
+    ),
+  guardTelemetry: (windowRange: "60s" | "24h" = "24h", includeSynthetic = false) =>
+    requestJson<GuardTelemetryResponse>(
+      `/api/guard/telemetry?window=${windowRange}&include_synthetic=${includeSynthetic ? "true" : "false"}`,
+    ),
+  getMcpServerStatus: () => requestJson<McpServerStatusResponse>("/api/guard/mcp-server"),
+  installMcpServer: (clientId: string) =>
+    requestJson<{ diff?: string; changed?: boolean; applied?: boolean; backup_path?: string }>(
+      `/api/guard/mcp-server/install/${encodeURIComponent(clientId)}`,
+      { method: "POST" },
+    ),
+  uninstallMcpServer: (clientId: string) =>
+    requestJson<{ diff?: string; changed?: boolean; applied?: boolean; backup_path?: string }>(
+      `/api/guard/mcp-server/install/${encodeURIComponent(clientId)}`,
+      { method: "DELETE" },
     ),
 
   getProjects: async (): Promise<ProjectItem[]> => {
@@ -283,6 +314,10 @@ export const api = {
   benchmarkStatus: () => requestJson<BenchmarkStatusResponse>("/api/benchmark/status"),
   getSkillBenchmark: () => requestJson<SkillBenchmarkReport>("/api/benchmark/skills"),
   runSkillBenchmark: () => requestJson<SkillBenchmarkReport>("/api/benchmark/skills/run", { method: "POST" }),
+  getAblation: () => requestJson<AblationReport | null>("/api/benchmark/ablation"),
+  runAblation: () => requestJson<AblationReport>("/api/benchmark/ablation", { method: "POST" }),
+  getLatency: () => requestJson<LatencyReport | null>("/api/benchmark/latency"),
+  runLatency: () => requestJson<LatencyReport>("/api/benchmark/latency", { method: "POST" }),
   benchmarkSync: () =>
     requestJson<{ datasets: BenchmarkStatusResponse["datasets"]; total_cases?: number }>(
       "/api/benchmark/sync",

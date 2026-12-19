@@ -15,8 +15,11 @@ from toollens.core.store import ToolLensStore
 from toollens.proxy._events import (
     GuardrailOutcome,
     SSEEventBroker,
+    inspect_elicitation_request,
+    inspect_sampling_request,
     inspect_tools_list_items,
     jsonrpc_error,
+    make_policy_deny_finding,
     make_rug_pull_finding,
     make_smuggling_finding,
     persist_event_async,
@@ -34,6 +37,7 @@ from toollens.proxy.framing import (
 from toollens.proxy.hitl import HitlApprovalStore
 from toollens.proxy.notify import send_os_notification_async
 from toollens.proxy.pins import PinStore, PinStoreError, build_contract_payload
+from toollens.proxy.policy import PolicyRulesEngine
 from toollens.proxy.trifecta import LiveTrifectaTracker, get_shared_trifecta_tracker
 
 ERR_RUG_PULL = -32099
@@ -65,6 +69,7 @@ class ProxyGuardrails:
         hitl_store: HitlApprovalStore | None = None,
         hitl_timeout: float = 30.0,
         trifecta_tracker: LiveTrifectaTracker | None = None,
+        policy_engine: PolicyRulesEngine | None = None,
     ) -> None:
         self._auto_policy = policy == "auto"
         cfg = load_config() if (policy is None or self._auto_policy or dlp_mode in (None, "auto")) else None
@@ -87,6 +92,7 @@ class ProxyGuardrails:
         self.hitl_enabled = self._explicit_hitl or (self.policy == "hitl")
         self.hitl_store, self.hitl_timeout = hitl_store, hitl_timeout
         self.trifecta_tracker = trifecta_tracker if trifecta_tracker is not None else get_shared_trifecta_tracker()
+        self.policy_engine = policy_engine or PolicyRulesEngine()
         self.pending = PendingRequests()
         self._pending_tool_calls: OrderedDict[tuple[str, str | int], str] = OrderedDict()
         self._session_instructions = ""
@@ -198,6 +204,15 @@ class ProxyGuardrails:
         if method == "tools/call" and isinstance(params, Mapping):
             raw_name = params.get("name")
             tool_name = str(raw_name) if raw_name is not None else None
+            tool_decision = self.policy_engine.evaluate_tool(self.server_name, tool_name)
+            if tool_decision == "deny" and tool_name:
+                deny_finding = make_policy_deny_finding(self.server_name, tool_name)
+                _, reply, ev = self._block_or_audit(
+                    msg_id=msg.msg_id, method=method, tool_name=tool_name,
+                    code=ERR_SECURITY_BLOCK, reason=f"Tool '{tool_name}' denied by policy",
+                    findings=[deny_finding], force_block=True,
+                )
+                return None, (reply if msg.kind == "request" else None), ev
             if eff_policy == "strict":
                 try:
                     pin = self.pin_store.get_pin(self.server_name, fail_closed=True)
@@ -237,6 +252,12 @@ class ProxyGuardrails:
                 code=ERR_SECURITY_BLOCK, reason=reason, findings=findings,
             )
             return None, (reply if msg.kind == "request" else None), ev
+
+        if method == "tools/call" and tool_name and self.policy_engine.evaluate_tool(self.server_name, tool_name) == "hitl":
+            pol_findings = findings or [make_policy_deny_finding(self.server_name, tool_name).model_copy(
+                update={"rule_id": "MCP02-POLICY-HITL", "title": f"HITL approval required for '{tool_name}'"}
+            )]
+            return self._inspect_hitl(msg, method, tool_name, f"Policy requires HITL approval for '{tool_name}'", pol_findings)
 
         if findings:
             ev = self._build_event(
@@ -357,14 +378,25 @@ class ProxyGuardrails:
             return msg.payload, None
 
         if msg.kind in ("request", "notification"):
-            findings = scan_value_strings(msg.payload.get("params"), location=f"proxy:{self.server_name}:server_{msg.kind}:{method}")
+            srv_rule = self.policy_engine.resolve_server(self.server_name)
+            params = msg.payload.get("params")
+            proto_findings: list[Finding] = []
+            if msg.kind == "request" and method == "sampling/createMessage":
+                proto_findings = inspect_sampling_request(params, self.server_name, force_block=srv_rule.block_sampling)
+            elif msg.kind == "request" and method == "elicitation/create":
+                proto_findings = inspect_elicitation_request(params, self.server_name, force_block=srv_rule.block_elicitation)
+            findings = [*proto_findings, *scan_value_strings(params, location=f"proxy:{self.server_name}:server_{msg.kind}:{method}")]
             if should_block_findings(findings, eff_policy):
                 redacted = self._try_redact_dlp(msg.payload, "params", method=method, tool_name=findings[0].tool_name, findings=findings)
                 if redacted is not None:
                     return redacted
+                reason = f"Blocked server {msg.kind} {method} due to {findings[0].rule_id}"
+                if msg.kind == "request" and method == "sampling/createMessage" and (eff_policy == "hitl" or self.hitl_enabled):
+                    fwd, reply, ev = self._inspect_hitl(msg, method, None, reason, findings)
+                    return (fwd if fwd is not None else reply), ev
                 blocked, err, ev = self._block_or_audit(
                     msg_id=msg.msg_id, method=method, tool_name=findings[0].tool_name, code=ERR_SECURITY_BLOCK,
-                    reason=f"Blocked server {msg.kind} {method} due to {findings[0].rule_id}", findings=findings,
+                    reason=reason, findings=findings,
                 )
                 if blocked:
                     return (err if msg.kind == "request" else None), ev

@@ -18,6 +18,8 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 from toollens import __version__
 from toollens.core.store import ToolLensStore
+from toollens.proxy.hitl import HitlApprovalStore
+from toollens.web.notifications import emit_hitl_notification, emit_proxy_event_notification
 from toollens.web.routes import ai, benchmark, guard, projects, scans, settings, skills, system
 from toollens.web.routes._skills_cache import scan_changed_skills_if_needed
 from toollens.web.state import WebAppState, attach_log_buffer, load_web_settings
@@ -91,6 +93,8 @@ async def _poll_proxy_events_loop(app: FastAPI, *, interval: float = 0.5) -> Non
     web_state: WebAppState = app.state.web
     store: ToolLensStore | None = None
     last_rowid = 0
+    seen_hitl_ids: set[str] = set()
+    hitl_store = HitlApprovalStore()
 
     def _init_store() -> tuple[ToolLensStore, int, list[str]]:
         s = ToolLensStore()
@@ -121,6 +125,15 @@ async def _poll_proxy_events_loop(app: FastAPI, *, interval: float = 0.5) -> Non
                     if not web_state.was_published(ev.event_id):
                         web_state.mark_published(ev.event_id)
                         web_state.broker.publish(ev)
+                        emit_proxy_event_notification(web_state.notifications, ev)
+                pending_hitl = await asyncio.to_thread(hitl_store.list_pending)
+                for rec in pending_hitl:
+                    aid = str(rec.get("id") or "")
+                    if aid and aid not in seen_hitl_ids:
+                        seen_hitl_ids.add(aid)
+                        emit_hitl_notification(web_state.notifications, rec)
+                if len(seen_hitl_ids) > 500:
+                    seen_hitl_ids = {str(r.get("id") or "") for r in pending_hitl if r.get("id")}
             except asyncio.CancelledError:
                 raise
             except Exception as exc:

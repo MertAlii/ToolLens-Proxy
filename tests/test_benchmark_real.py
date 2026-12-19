@@ -67,7 +67,17 @@ def test_discover_real_cached_benchmark_cases() -> None:
 
     cases, meta = discover_benchmark_cases(real_dir)
     assert len(cases) >= 45
-    assert set(meta.keys()) == {"official_servers", "dvmcp", "vulnerable_mcp", "bad_mcp"}
+    assert set(meta.keys()) == {
+        "official_servers",
+        "dvmcp",
+        "vulnerable_mcp",
+        "bad_mcp",
+        "appsecco_lab",
+        "context7",
+        "invariant_mcp",
+        "playwright_mcp",
+        "repello_demo",
+    }
 
     official = [c for c in cases if c.dataset_id == "official_servers"]
     dvmcp = [c for c in cases if c.dataset_id == "dvmcp"]
@@ -121,7 +131,7 @@ def test_sync_datasets_records_git_sha_and_manifest(
     meta = sync_datasets(bench_dir)
     assert (bench_dir / "manifest.json").is_file()
     manifest = json.loads((bench_dir / "manifest.json").read_text(encoding="utf-8"))
-    assert len(manifest["datasets"]) == 4
+    assert len(manifest["datasets"]) == 9
     assert all(m.commit_sha == "a" * 40 for m in meta.values())
     assert meta["official_servers"].case_count == 1
     assert meta["bad_mcp"].case_count == 1

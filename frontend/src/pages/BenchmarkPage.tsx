@@ -15,6 +15,7 @@ import { MacSquircleIcon } from "../components/ui/Primitives";
 import { MacSegmented } from "../components/ui/MacSegmented";
 import { BenchmarkBreakdown } from "../components/benchmark/BenchmarkBreakdown";
 import { SkillBenchmarkView } from "../components/benchmark/SkillBenchmarkView";
+import { AblationLatencyPanel } from "../components/benchmark/AblationLatencyPanel";
 import type {
   EnrichedCaseRecord,
   EnrichedDatasetMeta,
@@ -26,7 +27,7 @@ export function BenchmarkPage() {
   const { benchmarkStatus: data, setBenchmarkStatus: setData } = useDataCache();
   const tr = resolvedLang === "tr";
 
-  const [suiteTab, setSuiteTab] = useState<"mcp" | "skills">("mcp");
+  const [suiteTab, setSuiteTab] = useState<"mcp" | "skills" | "ablation">("mcp");
   const [syncing, setSyncing] = useState(false);
   const [running, setRunning] = useState(false);
   const [copiedFmt, setCopiedFmt] = useState<string | null>(null);
@@ -166,13 +167,14 @@ export function BenchmarkPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
-          <MacSegmented<"mcp" | "skills">
+          <MacSegmented<"mcp" | "skills" | "ablation">
             value={suiteTab}
             onChange={setSuiteTab}
             ariaLabel="Benchmark suite"
             options={[
-              { value: "mcp", label: "MCP Benchmark (64)" },
-              { value: "skills", label: "Skill Benchmark (20)" },
+              { value: "mcp", label: "MCP" },
+              { value: "skills", label: "Skills" },
+              { value: "ablation", label: tr ? "Ablasyon & Gecikme" : "Ablation & Latency" },
             ]}
           />
           {suiteTab === "mcp" && (
@@ -198,6 +200,8 @@ export function BenchmarkPage() {
 
       {suiteTab === "skills" ? (
         <SkillBenchmarkView />
+      ) : suiteTab === "ablation" ? (
+        <AblationLatencyPanel />
       ) : (
         <>
       {hasMissingDatasets && (

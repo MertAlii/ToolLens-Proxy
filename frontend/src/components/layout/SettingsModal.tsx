@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Bot, Cpu, Download, Palette, Search, Settings2, Shield, X } from "lucide-react";
+import { Bell, Bot, Cpu, Download, Palette, Search, Settings2, Shield, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
@@ -34,7 +34,8 @@ const CATEGORIES: Array<{
 
 export function SettingsModal() {
   const { settings, resolvedLang, settingsOpen, setSettingsOpen, settingsTab, setThemePreview, updateSettings, setShowSplash, t } = useApp();
-  const { refreshAiProviders } = useDataCache();
+  const { refreshAiProviders, sendTestNotification } = useDataCache();
+  const [testingNotif, setTestingNotif] = useState(false);
   const wasOpenRef = useRef(false);
 
   const [activeTab, setActiveTab] = useState<SettingsTab>("general");
@@ -139,7 +140,7 @@ export function SettingsModal() {
                 </div>
 
                 <div className="hidden sm:block px-2 pt-2" style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>
-                  ToolLens 3.1.1
+                  ToolLens 3.2.0
                 </div>
               </aside>
 
@@ -166,7 +167,38 @@ export function SettingsModal() {
                     <AppearanceSection theme={settings.theme} onThemeChange={(next) => { setThemePreview(next); void updateSettings({ theme: next }); }} />
                   )}
                   {activeTab === "ai" && <AiProviderSection />}
-                  {activeTab === "guard" && <GuardSection />}
+                  {activeTab === "guard" && (
+                    <div className="space-y-4">
+                      <GuardSection />
+                      <div className="list-group overflow-hidden">
+                        <div className="setting-row">
+                          <div className="min-w-0">
+                            <div className="text-[13.5px] font-medium" style={{ color: "var(--fg)" }}>
+                              {tr ? "Masaüstü ve Uygulama Bildirimleri" : "Desktop & In-App Notifications"}
+                            </div>
+                            <div className="text-[12px]" style={{ color: "var(--muted)" }}>
+                              {tr
+                                ? "Canlı bildirim kanalını ve masaüstü uyarılarını doğrulamak için test bildirimi gönderin."
+                                : "Send a test notification to verify live in-app and OS alerts."}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={testingNotif}
+                            onClick={async () => {
+                              setTestingNotif(true);
+                              try { await sendTestNotification(); } finally { setTestingNotif(false); }
+                            }}
+                            className="btn-secondary shrink-0"
+                            data-testid="settings-test-notification-btn"
+                          >
+                            <Bell className="w-3.5 h-3.5" />
+                            <span>{tr ? "Test Bildirimi Gönder" : "Send Test Notification"}</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                   {activeTab === "environment" && <EnvironmentSection />}
                   {activeTab === "updates" && (
                     <div className="list-group overflow-hidden">

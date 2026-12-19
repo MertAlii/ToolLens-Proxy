@@ -17,7 +17,7 @@ export function MacSegmented<T extends string | number>({
   const groupId = useId();
 
   return (
-    <div className={`segmented ${className}`} role="radiogroup" aria-label={ariaLabel}>
+    <div className={`segmented max-w-full overflow-x-auto mac-scroll ${className}`} role="radiogroup" aria-label={ariaLabel}>
       {options.map((opt) => {
         const active = opt.value === value;
         return (
@@ -27,7 +27,7 @@ export function MacSegmented<T extends string | number>({
             role="radio"
             aria-checked={active}
             onClick={() => onChange(opt.value)}
-            className={`seg-btn ${active ? "is-active" : ""}`}
+            className={`seg-btn shrink-0 whitespace-nowrap ${active ? "is-active" : ""}`}
             data-testid={opt.testId}
           >
             {active && (
