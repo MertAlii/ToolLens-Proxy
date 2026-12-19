@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from collections.abc import AsyncIterator
@@ -234,7 +235,8 @@ async def delete_ai_session(session_id: str) -> dict[str, Any]:
 async def list_ai_providers() -> dict[str, Any]:
     """Discover local CLI and BYOK HTTP AI providers."""
     settings = load_web_settings()
-    providers = [{"id": p.name, **asdict(p)} for p in discover_providers(settings=settings)]
+    found = await asyncio.to_thread(discover_providers, settings=settings)
+    providers = [{"id": p.name, **asdict(p)} for p in found]
     return {
         "providers": providers,
         "active_provider": settings.ai_provider,
