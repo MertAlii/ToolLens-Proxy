@@ -305,7 +305,7 @@ def compute_guard_telemetry(
         if is_syn:
             synthetic_total += 1
         else:
-            if action == "allow":
+            if action in ("allow", "pin_tofu"):
                 real_allowed += 1
             elif action == "block":
                 real_blocked += 1
@@ -324,7 +324,7 @@ def compute_guard_telemetry(
                     "wrapped": False,
                 },
             )
-            if action == "allow":
+            if action in ("allow", "pin_tofu"):
                 rec["allowed"] += 1
             elif action == "block":
                 rec["blocked"] += 1
@@ -341,7 +341,7 @@ def compute_guard_telemetry(
             else:
                 if is_hitl:
                     buckets[idx]["hitl"] += 1
-                if action == "allow":
+                if action in ("allow", "pin_tofu"):
                     buckets[idx]["allowed"] += 1
                 elif action == "block":
                     buckets[idx]["blocked"] += 1

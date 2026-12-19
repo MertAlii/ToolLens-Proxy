@@ -260,9 +260,17 @@ def resolve_toollens_command() -> str:
     return "toollens"
 
 
+def is_toollens_mcp_self(cmd: str, args: Sequence[str]) -> bool:
+    """Return True if a command/args pair launches ToolLens's own `toollens mcp` server."""
+    base = Path(cmd.replace("\\", "/")).name.lower()
+    if base in ("toollens", "toollens.exe") and args and args[0] == "mcp":
+        return True
+    return "python" in base and len(args) >= 3 and args[0] == "-m" and args[1] == "toollens.cli" and args[2] == "mcp"
+
+
 def needs_wrapper_repair(cmd: str, args: Sequence[str]) -> bool:
-    """Return True if a wrapped `toollens proxy` command uses a relative or broken executable path."""
-    if not is_already_wrapped(cmd, args):
+    """Return True if a wrapped proxy or self-MCP command uses a relative or broken executable path."""
+    if not (is_already_wrapped(cmd, args) or is_toollens_mcp_self(cmd, args)):
         return False
     raw = (cmd or "").strip()
     if not raw:

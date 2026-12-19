@@ -22,13 +22,16 @@ from toollens.ai.discovery import (
 from toollens.ai.providers import call_http_provider
 from toollens.proxy._config_io import (
     ClientConfigTarget,
+    is_toollens_mcp_self,
     needs_wrapper_repair,
     resolve_toollens_command,
 )
 from toollens.proxy.client_config import wrap_client_config
 from toollens.proxy.guardrails import ProxyGuardrails
+from toollens.proxy.mcp_install import compute_guard_telemetry
 from toollens.proxy.notify import _WIN_TOAST_SCRIPT
 from toollens.proxy.pins import PinStore
+from toollens.core.models import ProxyEvent
 from toollens.web.state import WebSettings, WebSettingsPatch, load_web_settings, save_web_settings
 
 
@@ -86,6 +89,7 @@ def test_matched_tools_list_emits_allow_event(tmp_path: Path) -> None:
         server_name="real-srv",
         policy="enforce",
         pin_store=PinStore(tmp_path / "pins.json"),
+        db_path=tmp_path / "toollens.db",
         notify_on_block=False,
     )
     req = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
@@ -100,6 +104,45 @@ def test_matched_tools_list_emits_allow_event(tmp_path: Path) -> None:
     guard.inspect_client_payload(req2)
     out2 = guard.inspect_server_payload(resp2)
     assert any(e.action == "allow" and e.method == "tools/list" for e in out2.events)
+
+
+def test_self_mcp_repaired_without_self_wrapping_and_pin_tofu_telemetry(tmp_path: Path) -> None:
+    real_bin = tmp_path / "toollens.exe"
+    real_bin.write_bytes(b"stub")
+    assert is_toollens_mcp_self(r".\toollens.EXE", ["mcp"]) is True
+    assert needs_wrapper_repair(r".\toollens.EXE", ["mcp"]) is True
+    assert is_toollens_mcp_self(str(real_bin), ["proxy", "--", "node"]) is False
+
+    cfg_path = tmp_path / "mcp_config.json"
+    cfg_path.write_text(
+        json.dumps(
+            {
+                "mcpServers": {
+                    "toollens": {"command": r".\toollens.EXE", "args": ["mcp"]},
+                    "blender": {
+                        "command": r".\toollens.EXE",
+                        "args": ["proxy", "--server-name", "antigravity:blender", "--policy", "enforce", "--", "uvx", "mcp-for-blender"],
+                    },
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    target = ClientConfigTarget("antigravity", cfg_path, "json", "mcpServers")
+    res = wrap_client_config(target, policy="enforce", apply=True, toollens_bin=str(real_bin))
+    assert res.applied is True
+    assert set(res.wrapped_servers) == {"toollens", "blender"}
+    updated = json.loads(cfg_path.read_text(encoding="utf-8"))
+    assert updated["mcpServers"]["toollens"] == {"command": str(real_bin), "args": ["mcp"]}
+    assert updated["mcpServers"]["blender"]["command"] == str(real_bin)
+
+    ev = ProxyEvent(server_name="antigravity:blender", method="tools/list", action="pin_tofu", reason="pinned")
+    tel = compute_guard_telemetry([ev], window="24h")
+    assert tel["real_allowed"] == 1
+    assert tel["real_total"] == 1
+    assert sum(b["allowed"] for b in tel["buckets"]) == 1
+    assert tel["active_servers"][0]["server_name"] == "antigravity:blender"
+    assert tel["active_servers"][0]["allowed"] == 1
 
 
 def test_notify_script_has_registered_aumid_and_audio_xml() -> None:

@@ -31,7 +31,7 @@ from toollens.proxy.mcp_install import (
     uninstall_toollens_mcp,
 )
 from toollens.proxy.pins import PinStore
-from toollens.proxy._config_io import is_already_wrapped, needs_wrapper_repair
+from toollens.proxy._config_io import is_already_wrapped, is_toollens_mcp_self, needs_wrapper_repair
 from toollens.web.notifications import is_synthetic_proxy_event
 from toollens.web.state import WebSettingsPatch, load_web_settings, save_web_settings
 
@@ -101,7 +101,9 @@ async def guard_status() -> dict[str, Any]:
     pins = PinStore().list_pins()
     disc = discover_all_client_mcps()
     wrapped_cnt = sum(1 for c in disc.configs if is_already_wrapped(c.command, c.args))
-    wrappable_stdio_cnt = sum(1 for c in disc.configs if bool(c.command))
+    wrappable_stdio_cnt = sum(
+        1 for c in disc.configs if bool(c.command) and not is_toollens_mcp_self(c.command, c.args)
+    )
     remote_cnt = sum(1 for c in disc.configs if not c.command and bool(c.url))
     repair_needed_cnt = sum(1 for c in disc.configs if needs_wrapper_repair(c.command, c.args))
     healthy_wrapped_cnt = sum(
@@ -112,7 +114,7 @@ async def guard_status() -> dict[str, Any]:
     real_events = [e for e in all_events if not is_synthetic_proxy_event(e)]
     synthetic_cnt = len(all_events) - len(real_events)
     real_blocked = sum(1 for e in real_events if e.action == "block")
-    real_allowed = sum(1 for e in real_events if e.action == "allow")
+    real_allowed = sum(1 for e in real_events if e.action in ("allow", "pin_tofu"))
     trifecta_alerts = sum(1 for e in real_events if _is_trifecta_event(e))
     return {
         "policy": settings.proxy_policy,
@@ -208,6 +210,7 @@ async def guard_clients(workspace: str | None = None) -> dict[str, Any]:
     by_client: dict[str, list[dict[str, Any]]] = {c: [] for c in SUPPORTED_CLIENTS}
     all_servers: list[dict[str, Any]] = []
     for srv in disc.configs:
+        is_self_mcp = is_toollens_mcp_self(srv.command, srv.args)
         wrapped = is_already_wrapped(srv.command, srv.args)
         needs_repair = needs_wrapper_repair(srv.command, srv.args)
         transport = "stdio" if srv.command else "remote"
@@ -220,10 +223,11 @@ async def guard_clients(workspace: str | None = None) -> dict[str, Any]:
             "url": srv.url,
             "config_path": srv.source_path,
             "transport": transport,
+            "is_self_mcp": is_self_mcp,
             "wrapped": wrapped,
             "needs_repair": needs_repair,
             "wrappable": bool(srv.command or srv.url),
-            "wrappable_stdio": bool(srv.command),
+            "wrappable_stdio": bool(srv.command) and not is_self_mcp,
         }
         by_client.setdefault(srv.client_name, []).append(entry)
         all_servers.append(entry)
@@ -241,7 +245,7 @@ async def guard_clients(workspace: str | None = None) -> dict[str, Any]:
                 "server_count": len(servers),
                 "wrapped_count": sum(1 for s in servers if s["wrapped"]),
                 "needs_repair_count": sum(1 for s in servers if s["needs_repair"]),
-                "wrappable_stdio_count": sum(1 for s in servers if s["transport"] == "stdio"),
+                "wrappable_stdio_count": sum(1 for s in servers if s["wrappable_stdio"]),
             }
         )
     return {
