@@ -76,13 +76,6 @@ const DEFAULT_SETTINGS: SystemSettings = {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-const resolveTheme = (opt: ThemeOption): "light" | "dark" =>
-  opt === "light" || opt === "dark"
-    ? opt
-    : typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)").matches
-      ? "dark"
-      : "light";
-
 function readInitialUiScale(): UiScale {
   try {
     const rawUi = Number(localStorage.getItem("toollens.uiScale"));
@@ -163,10 +156,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
   }, [reducedMotion, systemReducedMotion]);
 
+  const syncOsTheme = useCallback(async () => {
+    try {
+      const res = await api.getOsTheme();
+      if (res?.theme === "dark" || res?.theme === "light") {
+        setSystemDark(res.theme === "dark");
+        return res.theme;
+      }
+    } catch { /* fallback to matchMedia */ }
+    const dark = typeof window !== "undefined" ? Boolean(window.matchMedia?.("(prefers-color-scheme: dark)").matches) : true;
+    setSystemDark(dark);
+    return dark ? "dark" : "light";
+  }, []);
+
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", resolvedTheme);
     document.documentElement.lang = resolvedLang;
-    void winSetTheme(resolvedTheme);
+    void winSetTheme(settings.theme);
     try {
       localStorage.setItem("toollens.theme", settings.theme);
       localStorage.setItem("toollens.lang", settings.lang);
@@ -174,7 +180,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [resolvedTheme, resolvedLang, settings.theme, settings.lang]);
 
   useEffect(() => {
-    if (typeof window === "undefined" || !window.matchMedia) return;
+    void syncOsTheme();
+    if (typeof window === "undefined") return;
+    const onFocus = () => {
+      if (settings.theme === "system") void syncOsTheme();
+    };
+    window.addEventListener("focus", onFocus);
+    if (!window.matchMedia) return () => window.removeEventListener("focus", onFocus);
     const mqDark = window.matchMedia("(prefers-color-scheme: dark)");
     const mqRm = window.matchMedia("(prefers-reduced-motion: reduce)");
     const onDark = (e: MediaQueryListEvent) => setSystemDark(e.matches);
@@ -182,10 +194,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     mqDark.addEventListener("change", onDark);
     mqRm.addEventListener("change", onRm);
     return () => {
+      window.removeEventListener("focus", onFocus);
       mqDark.removeEventListener("change", onDark);
       mqRm.removeEventListener("change", onRm);
     };
-  }, []);
+  }, [settings.theme, syncOsTheme]);
 
   const refreshDocker = useCallback(async (force = false) => {
     setDockerChecking(true);
@@ -229,6 +242,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updateSettings = useCallback(async (patch: Partial<SystemSettings> & { ai_api_key?: string }) => {
     setSettings((prev) => ({ ...prev, ...patch }));
+    if (patch.theme === "system") {
+      void syncOsTheme();
+    }
     if (typeof patch.onboarding_completed === "boolean") {
       try { localStorage.setItem("toollens.onboarding_completed", patch.onboarding_completed ? "true" : "false"); } catch { /* ignore */ }
     }
@@ -242,12 +258,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const saved = await api.updateSettings(patch);
       setSettings((prev) => ({ ...prev, ...saved }));
     } catch { /* keep optimistic state */ }
-  }, []);
+  }, [syncOsTheme]);
 
   const setThemePreview = useCallback((theme: ThemeOption) => {
     setSettings((prev) => ({ ...prev, theme }));
-    document.documentElement.setAttribute("data-theme", resolveTheme(theme));
-  }, []);
+    if (theme === "system") {
+      document.documentElement.setAttribute("data-theme", systemDark ? "dark" : "light");
+      void syncOsTheme().then((resolved) => {
+        document.documentElement.setAttribute("data-theme", resolved);
+      });
+    } else {
+      document.documentElement.setAttribute("data-theme", theme);
+    }
+  }, [systemDark, syncOsTheme]);
 
   const setLangPreview = useCallback((lang: LangOption) => setSettings((prev) => ({ ...prev, lang })), []);
   const openSettings = useCallback((tab?: string) => { if (tab) setSettingsTab(tab); setSettingsOpen(true); }, []);

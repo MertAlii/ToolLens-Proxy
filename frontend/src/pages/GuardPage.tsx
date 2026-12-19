@@ -10,9 +10,7 @@ import { getTipCopy } from "../lib/tipCopy";
 import { MacSegmented } from "../components/ui/MacSegmented";
 import { StatusPill } from "../components/ui/Primitives";
 import { SpotlightCard } from "../components/reactbits/SpotlightCard";
-import { Orb } from "../components/reactbits/Orb";
 import { CountUp } from "../components/reactbits/CountUp";
-import { MacBorderBeam } from "../components/libraries/MacBorderBeam";
 import { GuardPanels, type GuardTab } from "../components/guard/GuardPanels";
 import { HitlApprovalBanner } from "../components/guard/HitlApprovalBanner";
 
@@ -126,8 +124,7 @@ export function GuardPage() {
 
   const latest = guardEvents[0];
   const latestBlocked = Boolean(latest && (latest.action === "block" || latest.action === "blocked"));
-  const orbHue = latestBlocked ? 350 : activePolicy === "audit" ? 38 : 152;
-  const strokeColor = latestBlocked ? "var(--critical)" : "var(--safe)";
+  const strokeColor = latestBlocked ? "var(--critical)" : "var(--safe-dot)";
 
   const tabs: Array<{ id: GuardTab; label: string; count?: number }> = [
     { id: "stream", label: t("guard.tab.stream"), count: guardEvents.length },
@@ -165,73 +162,63 @@ export function GuardPage() {
         }
       />
 
-      <MacBorderBeam active={sseConnected} variant={latestBlocked ? "sunset" : "forest"} size="md" borderRadius={20} strength={0.7}>
-        <SpotlightCard
-          className="p-5 grid grid-cols-1 md:grid-cols-[auto_1fr_auto] items-center gap-6"
-          style={{ borderRadius: 20 }}
+      <SpotlightCard
+        className="p-5 grid grid-cols-1 md:grid-cols-[1fr_minmax(280px,340px)] items-center gap-6"
+        style={{ borderRadius: 12 }}
+      >
+        <div className="min-w-0 space-y-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusPill tone={sseConnected ? "safe" : "caution"} label={sseConnected ? t("guard.connected") : t("guard.reconnecting")} />
+            <StatusPill tone="neutral" label={t(`guard.policy.${activePolicy}`)} />
+            {(guardStatus?.trifecta_alerts ?? 0) > 0 && (
+              <StatusPill
+                tone="critical"
+                label={`${tr ? "Canlı Trifecta" : "Live Trifecta"} · ${guardStatus?.trifecta_alerts}`}
+              />
+            )}
+          </div>
+          <div style={{ fontSize: "var(--text-title)", fontWeight: 500, color: "var(--ink-strong)" }}>
+            {tr ? (
+              <>Proxy dinliyor. <CountUp to={protectedServers} /> sunucu korunuyor.</>
+            ) : (
+              <>Proxy listening. <CountUp to={protectedServers} /> servers protected.</>
+            )}
+          </div>
+          <div style={{ fontSize: "var(--text-body)", color: "var(--muted)" }}>
+            {tr ? (
+              <>Son 24 saatte <CountUp to={blockedCount} /> çağrı engellendi, <CountUp to={allowedCount} /> çağrıya izin verildi.</>
+            ) : (
+              <><CountUp to={blockedCount} /> calls blocked and <CountUp to={allowedCount} /> allowed in the last 24h.</>
+            )}
+          </div>
+        </div>
+
+        <div
+          className="w-full p-3.5 space-y-2.5"
+          style={{ background: "var(--elevated)", border: "1px solid var(--border)", borderRadius: "var(--r-lg)" }}
         >
-          <Orb size={116} hue={orbHue} hoverIntensity={latestBlocked ? 0.45 : 0.25} forceHoverState={latestBlocked || testing} />
-
-          <div className="min-w-0 space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <StatusPill tone={sseConnected ? "safe" : "caution"} label={sseConnected ? t("guard.connected") : t("guard.reconnecting")} />
-              <StatusPill tone="accent" label={t(`guard.policy.${activePolicy}`)} />
-              {(guardStatus?.trifecta_alerts ?? 0) > 0 && (
-                <StatusPill
-                  tone="critical"
-                  label={`${tr ? "Canlı Trifecta" : "Live Trifecta"} · ${guardStatus?.trifecta_alerts}`}
-                />
-              )}
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <div style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>{t("guard.filter.blocked")}</div>
+              <div className="tl-readout-num" style={{ fontSize: "var(--text-title)", color: blockedCount > 0 ? "var(--critical)" : "var(--ink-strong)" }}>
+                <CountUp to={blockedCount} />
+              </div>
             </div>
-            <div style={{ fontSize: "var(--text-title)", fontWeight: 600, color: "var(--fg)" }}>
-              {tr ? (
-                <>Proxy dinliyor. <CountUp to={protectedServers} /> sunucu korunuyor.</>
-              ) : (
-                <>Proxy listening. <CountUp to={protectedServers} /> servers protected.</>
-              )}
-            </div>
-            <div style={{ fontSize: "var(--text-body)", color: "var(--muted)" }}>
-              {tr ? (
-                <>Son 24 saatte <CountUp to={blockedCount} /> çağrı engellendi, <CountUp to={allowedCount} /> çağrıya izin verildi.</>
-              ) : (
-                <><CountUp to={blockedCount} /> calls blocked and <CountUp to={allowedCount} /> allowed in the last 24h.</>
-              )}
+            <div className="text-right">
+              <div style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>{t("guard.tab.pins")}</div>
+              <div className="tl-readout-num" style={{ fontSize: "var(--text-title)", color: "var(--ink-strong)" }}>
+                <CountUp to={guardPins.length} />
+              </div>
             </div>
           </div>
 
-          <div
-            className="w-full md:w-[290px] p-3.5 space-y-2.5"
-            style={{ background: "var(--subtle)", border: "1px solid var(--border)", borderRadius: "var(--r-lg)" }}
-          >
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <div style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>{t("guard.filter.blocked")}</div>
-                <div className="tl-readout-num" style={{ fontSize: "var(--text-title)", color: blockedCount > 0 ? "var(--critical)" : "var(--fg)" }}>
-                  <CountUp to={blockedCount} />
-                </div>
-              </div>
-              <div className="text-right">
-                <div style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>{t("guard.tab.pins")}</div>
-                <div className="tl-readout-num" style={{ fontSize: "var(--text-title)", color: "var(--fg)" }}>
-                  <CountUp to={guardPins.length} />
-                </div>
-              </div>
-            </div>
-
-            <svg width="260" height="56" viewBox="0 0 260 56" className="w-full h-14 overflow-visible" aria-hidden="true">
-              <defs>
-                <linearGradient id="tl-guard-spark" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={strokeColor} stopOpacity="0.34" />
-                  <stop offset="100%" stopColor={strokeColor} stopOpacity="0.02" />
-                </linearGradient>
-              </defs>
-              <path d={areaPath} fill="url(#tl-guard-spark)" />
-              <path d={linePath} fill="none" stroke={strokeColor} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            <div style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>{t("guard.sparkLabel")}</div>
-          </div>
-        </SpotlightCard>
-      </MacBorderBeam>
+          <svg width="260" height="56" viewBox="0 0 260 56" className="w-full h-14 overflow-visible" aria-hidden="true">
+            <path d={areaPath} fill={latestBlocked ? "var(--critical-bg)" : "var(--safe-bg)"} />
+            <path d={linePath} fill="none" stroke={strokeColor} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <div style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>{t("guard.sparkLabel")}</div>
+        </div>
+      </SpotlightCard>
 
       <HitlApprovalBanner approvals={pendingHitl} onDecide={handleHitlDecision} />
 

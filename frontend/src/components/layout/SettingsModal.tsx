@@ -95,13 +95,13 @@ export function SettingsModal() {
             transition={{ type: "spring", stiffness: 460, damping: 34 }}
           >
             <GlassSurface
-              radius={22}
+              radius={16}
               className="tl-modal flex flex-col sm:flex-row overflow-hidden"
               style={{ width: "min(800px, 94vw)", height: "min(580px, 86vh)" }}
             >
               <aside
                 className="sm:w-[228px] shrink-0 p-3 flex flex-col justify-between gap-3"
-                style={{ background: "var(--subtle)", borderRight: "1px solid var(--border)" }}
+                style={{ background: "var(--bg-sidebar)", borderRight: "1px solid var(--border)" }}
               >
                 <div className="space-y-3">
                   <div className="relative">
@@ -139,7 +139,7 @@ export function SettingsModal() {
                 </div>
 
                 <div className="hidden sm:block px-2 pt-2" style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>
-                  ToolLens 3.1.0
+                  ToolLens 3.1.1
                 </div>
               </aside>
 

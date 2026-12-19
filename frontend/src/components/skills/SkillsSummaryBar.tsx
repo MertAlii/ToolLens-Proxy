@@ -50,7 +50,7 @@ export function SkillsCustomPathBar({
   const tr = resolvedLang === "tr";
 
   return (
-    <GlassSurface radius={16} className="p-3">
+    <GlassSurface radius={12} className="p-3">
       <form
         onSubmit={(e) => {
           e.preventDefault();

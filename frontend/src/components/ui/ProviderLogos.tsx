@@ -7,7 +7,7 @@ const PROVIDER_ASSET_MAP: Record<string, { src: string; mono?: boolean }> = {
   claude_desktop: { src: "/providers/claude-color.svg" },
   claude_code: { src: "/providers/claude.svg" },
   anthropic: { src: "/providers/anthropic.svg", mono: true },
-  codex: { src: "/providers/codex.svg", mono: true },
+  codex: { src: "/providers/codex.svg" },
   openai: { src: "/providers/openai.svg", mono: true },
   custom_openai: { src: "/providers/openai.svg", mono: true },
   chatgpt: { src: "/providers/openai.svg", mono: true },

@@ -83,7 +83,7 @@ export function OnboardingScreen() {
 
       <div className="flex-1 overflow-y-auto mac-scroll flex items-center justify-center p-4 sm:p-8">
         <div
-          className="w-full max-w-[600px] surface-card p-6 sm:p-8 space-y-6"
+          className="w-full max-w-[600px] gleap-block p-6 sm:p-8 space-y-6"
           data-testid="splash-setup-card"
         >
           <div className="flex items-center justify-between gap-3">

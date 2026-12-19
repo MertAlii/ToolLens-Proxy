@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { Copy, Menu, Minus, PanelLeft, Settings, Square, X } from "lucide-react";
+import { Copy, Menu, Minus, PanelLeft, Sparkles, Square, X } from "lucide-react";
 import { useApp } from "../../lib/theme";
 import {
   isDesktopApp,
@@ -12,7 +12,6 @@ import {
   winToggleMaximize,
   type ResizeDirection,
 } from "../../lib/windowBridge";
-import { AgentThinkingOrb } from "../libraries/AgentThinkingOrb";
 
 const RESIZE_GRIPS: Array<{ dir: ResizeDirection; className: string; cursor: string }> = [
   { dir: "North", className: "top-0 left-2 right-2 h-[5px]", cursor: "ns-resize" },
@@ -34,7 +33,7 @@ export function WindowChrome({
   onOpenMobileNav?: () => void;
   minimal?: boolean;
 }) {
-  const { aiOpen, setAiOpen, openSettings, updateAvailable, t } = useApp();
+  const { aiOpen, setAiOpen, t } = useApp();
   const location = useLocation();
   const desktop = isDesktopApp();
   const [maximized, setMaximized] = useState(false);
@@ -82,7 +81,8 @@ export function WindowChrome({
           if ((e.target as HTMLElement).closest("button, a, input, [role='button']")) return;
           void winToggleMaximize().then(setMaximized);
         }}
-        className="relative z-30 h-[42px] px-3 flex items-center justify-between gap-3 shrink-0 select-none"
+        className="relative z-30 h-[46px] px-3 flex items-center justify-between gap-3 shrink-0 select-none border-b border-[var(--border)]"
+        style={{ background: "var(--bg-sidebar)" }}
       >
         <div className="flex items-center gap-2 min-w-0" data-tauri-drag-region>
           {!minimal && onOpenMobileNav && (
@@ -116,20 +116,22 @@ export function WindowChrome({
               height={22}
               className="w-[22px] h-[22px] rounded-[6px] object-contain shrink-0 pointer-events-none"
             />
-            <span style={{ fontSize: "var(--text-body)", fontWeight: 600, color: "var(--fg)" }}>
+            <span style={{ fontSize: "var(--text-body)", fontWeight: 600, color: "var(--ink-strong)" }}>
               ToolLens
             </span>
             <span
               className="px-1.5 py-0.5"
               style={{
                 borderRadius: "var(--r-xs)",
-                background: "var(--subtle)",
+                background: "var(--accent-soft)",
+                border: "1px solid var(--accent-border)",
                 fontFamily: "var(--font-mono)",
                 fontSize: "10.5px",
-                color: "var(--muted)",
+                fontWeight: 600,
+                color: "var(--accent-ink)",
               }}
             >
-              v3.1
+              v3.1.1
             </span>
             {!minimal && (
               <span className="hidden sm:inline" style={{ color: "var(--muted)", fontSize: "var(--text-meta)" }}>
@@ -143,41 +145,23 @@ export function WindowChrome({
 
         <div className="flex items-center gap-1.5 shrink-0" data-tauri-drag-region="false">
           {!minimal && (
-            <>
-              <button
-                type="button"
-                onClick={() => setAiOpen(!aiOpen)}
-                className="h-7 px-2.5 inline-flex items-center gap-1.5 cursor-pointer border"
-                style={{
-                  borderRadius: "var(--r-full)",
-                  background: aiOpen ? "var(--accent-soft)" : "var(--glass-bg)",
-                  borderColor: aiOpen ? "var(--accent-border)" : "var(--border)",
-                  color: aiOpen ? "var(--accent-ink)" : "var(--fg)",
-                  fontSize: "var(--text-meta)",
-                  fontWeight: 500,
-                }}
-                data-testid="titlebar-copilot-btn"
-              >
-                <AgentThinkingOrb mode={aiOpen ? "thinking" : "idle"} size={20} />
-                <span>{t("topbar.ai")}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => openSettings(updateAvailable ? "updates" : undefined)}
-                className="btn-ghost !h-7 !w-7 !p-0 relative"
-                aria-label={t("topbar.settings")}
-              >
-                <Settings className="w-3.5 h-3.5" />
-                {updateAvailable && (
-                  <span
-                    className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full"
-                    style={{ background: "var(--accent)" }}
-                    aria-label="Update available"
-                  />
-                )}
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={() => setAiOpen(!aiOpen)}
+              className="h-7 px-3 inline-flex items-center gap-1.5 cursor-pointer border"
+              style={{
+                borderRadius: "var(--r-full)",
+                background: aiOpen ? "var(--violet-soft)" : "var(--surface)",
+                borderColor: aiOpen ? "var(--violet-border)" : "var(--border)",
+                color: aiOpen ? "var(--violet)" : "var(--fg)",
+                fontSize: "var(--text-meta)",
+                fontWeight: 500,
+              }}
+              data-testid="titlebar-copilot-btn"
+            >
+              <Sparkles className="w-3.5 h-3.5" style={{ color: aiOpen ? "var(--violet)" : "var(--muted)" }} />
+              <span>{t("topbar.ai")}</span>
+            </button>
           )}
 
           {desktop && (
@@ -203,8 +187,8 @@ export function WindowChrome({
               <button
                 type="button"
                 onClick={() => void winClose()}
-                className="btn-ghost !h-7 !w-8 !p-0 hover:!bg-[var(--critical)] hover:!text-white"
-                aria-label={t("common.close")}
+                className="btn-ghost !h-7 !w-8 !p-0 hover:!bg-[var(--critical-bg)] hover:!text-[var(--critical)]"
+                aria-label="Close"
                 data-testid="win-close-btn"
               >
                 <X className="w-3.5 h-3.5" />

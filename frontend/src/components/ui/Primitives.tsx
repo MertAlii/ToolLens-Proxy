@@ -23,13 +23,22 @@ const STATUS_BG: Record<StatusTone, string> = {
   accent: "var(--info-bg)",
 };
 
-const SQUIRCLE_GRAD: Record<SquircleTone, string> = {
-  blue: "linear-gradient(145deg, #38a2ff, #0066ff)",
-  emerald: "linear-gradient(145deg, #34d399, #18804e)",
-  violet: "linear-gradient(145deg, #a78bfa, #5856d6)",
-  amber: "linear-gradient(145deg, #fbbf24, #d97706)",
-  crimson: "linear-gradient(145deg, #fb7185, #d70015)",
-  slate: "linear-gradient(145deg, #94a3b8, #475569)",
+const STATUS_DOT: Record<StatusTone, string> = {
+  neutral: "var(--muted)",
+  safe: "var(--safe-dot)",
+  caution: "var(--caution)",
+  high: "var(--high)",
+  critical: "var(--critical)",
+  accent: "var(--accent)",
+};
+
+const SQUIRCLE_STYLE: Record<SquircleTone, { bg: string; color: string; border: string }> = {
+  blue: { bg: "var(--accent-soft)", color: "var(--accent)", border: "var(--accent-border)" },
+  emerald: { bg: "var(--safe-bg)", color: "var(--safe)", border: "rgba(16, 185, 129, 0.28)" },
+  violet: { bg: "var(--violet-soft)", color: "var(--violet)", border: "var(--violet-border)" },
+  amber: { bg: "var(--caution-bg)", color: "var(--caution)", border: "rgba(245, 158, 11, 0.30)" },
+  crimson: { bg: "var(--critical-bg)", color: "var(--critical)", border: "rgba(239, 68, 68, 0.28)" },
+  slate: { bg: "var(--subtle)", color: "var(--muted)", border: "var(--border)" },
 };
 
 export function MacSquircleIcon({
@@ -42,16 +51,17 @@ export function MacSquircleIcon({
   size?: number;
 }) {
   const iconPx = Math.max(11, Math.round(size * 0.56));
+  const palette = SQUIRCLE_STYLE[tone] ?? SQUIRCLE_STYLE.blue;
   return (
     <span
       className="inline-flex items-center justify-center shrink-0"
       style={{
         width: size,
         height: size,
-        borderRadius: Math.round(size * 0.28),
-        background: SQUIRCLE_GRAD[tone],
-        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.35), 0 1px 3px rgba(0,0,0,0.16)",
-        color: "#ffffff",
+        borderRadius: "var(--r-sm)",
+        background: palette.bg,
+        border: `1px solid ${palette.border}`,
+        color: palette.color,
       }}
       aria-hidden="true"
     >
@@ -80,7 +90,7 @@ export function StatusPill({
         fontWeight: 600,
       }}
     >
-      <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: STATUS_COLOR[tone] }} />
+      <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: STATUS_DOT[tone] }} />
       <span>{label}</span>
     </span>
   );
@@ -132,9 +142,10 @@ export function StatusDot({
   className?: string;
 }) {
   const color = STATUS_COLOR[tone];
+  const dot = STATUS_DOT[tone];
   return (
     <span className={`status-dot ${className}`} style={{ color: tone === "neutral" ? "var(--muted)" : color }}>
-      <span className="status-dot-circle" style={{ background: color }} aria-hidden="true" />
+      <span className="status-dot-circle" style={{ background: dot }} aria-hidden="true" />
       {label && <span>{label}</span>}
     </span>
   );
@@ -156,7 +167,7 @@ export function ListGroup({
       {(title || action) && (
         <div className="flex items-center justify-between gap-2 pb-2" style={{ borderBottom: "1px solid var(--border)" }}>
           {title && (
-            <h2 className="m-0" style={{ fontSize: "var(--text-title)", fontWeight: 600, color: "var(--fg)" }}>
+            <h2 className="m-0" style={{ fontSize: "var(--text-title)", fontWeight: 500, color: "var(--ink-strong)" }}>
               {title}
             </h2>
           )}

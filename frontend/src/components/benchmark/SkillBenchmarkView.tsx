@@ -115,14 +115,14 @@ export function SkillBenchmarkView() {
         </div>
       )}
 
-      <SpotlightCard className="p-5 space-y-4" style={{ borderRadius: 18 }}>
+      <SpotlightCard className="p-5 space-y-4" style={{ borderRadius: 12 }}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="w-10 h-10 rounded-xl flex items-center justify-center bg-[var(--accent-soft)] text-[var(--accent)]">
-              <Award className="w-5 h-5" />
+            <span className="w-9 h-9 rounded-[8px] flex items-center justify-center bg-[var(--subtle-soft)] border border-[var(--border)] text-[var(--ink-strong)]">
+              <Award className="w-4.5 h-4.5" />
             </span>
             <div>
-              <div className="text-[14px] font-semibold text-[var(--fg)]">
+              <div className="text-[14px] font-medium text-[var(--ink-strong)]">
                 {tr ? "Skill Benchmark (20 Etiketli Vaka)" : "Skill Benchmark (20 Labeled Cases)"}
               </div>
               <div className="text-[12px] text-[var(--muted)]">
@@ -154,9 +154,9 @@ export function SkillBenchmarkView() {
             { label: tr ? "F1 Skoru" : "F1 Score", val: f1, ci: "" },
             { label: tr ? "Yanlış Pozitif (FPR)" : "False Positive (FPR)", val: fpr, ci: fmtCi(m?.fpr_ci) },
           ].map((k) => (
-            <div key={k.label} className="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--subtle)] space-y-0.5">
+            <div key={k.label} className="p-3.5 rounded-[10px] border border-[var(--border)] bg-[var(--subtle-soft)] space-y-0.5">
               <div className="text-[11.5px] text-[var(--muted)]">{k.label}</div>
-              <div className="tl-readout-num text-[24px] font-semibold text-[var(--fg)]">
+              <div className="tl-readout-num text-[24px] font-medium text-[var(--ink-strong)]">
                 <CountUp to={k.val} decimals={1} suffix="%" />
               </div>
               {k.ci && <div className="font-mono text-[10.5px] text-[var(--muted)]">95% CI {k.ci}</div>}

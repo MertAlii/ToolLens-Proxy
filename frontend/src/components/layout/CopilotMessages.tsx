@@ -3,7 +3,6 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import type { ToolCallItem } from "../../lib/types";
 import { useApp } from "../../lib/theme";
 import { StatusDot } from "../ui/Primitives";
-import { AgentThinkingOrb } from "../libraries/AgentThinkingOrb";
 import { CopilotMarkdown } from "./CopilotMarkdown";
 
 export interface PendingApproval {
@@ -40,7 +39,7 @@ function ToolCallTrace({ item }: { item: ToolCallItem }) {
           <StatusDot tone={failed ? "critical" : "safe"} />
           <span
             className="shrink-0"
-            style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-meta)", color: "var(--fg)", fontWeight: 500 }}
+            style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-meta)", color: failed ? "var(--critical)" : "var(--violet)", fontWeight: 600 }}
           >
             {item.tool_name}
           </span>
@@ -97,22 +96,30 @@ export function CopilotMessages({
 
   if (messages.length === 0) {
     return (
-      <div className="py-8 flex flex-col items-start gap-3">
-        <AgentThinkingOrb mode="idle" size={32} />
+      <div className="py-6 flex flex-col items-start gap-2.5">
+        <div
+          className="w-8 h-8 rounded-[9px] flex items-center justify-center text-[12px] font-semibold"
+          style={{ background: "linear-gradient(135deg, var(--accent), var(--violet))", color: "#ffffff" }}
+        >
+          TL
+        </div>
         <div className="space-y-1">
-          <div style={{ fontSize: "var(--text-title)", fontWeight: 600, color: "var(--fg)" }}>
+          <div style={{ fontSize: "var(--text-title)", fontWeight: 500, color: "var(--ink-strong)" }}>
             ToolLens Copilot
           </div>
-          <p className="m-0" style={{ fontSize: "var(--text-body)", lineHeight: "20px", color: "var(--muted)" }}>
+          <p className="m-0" style={{ fontSize: "var(--text-meta)", lineHeight: "19px", color: "var(--muted)" }}>
             {tr
               ? "Taramaları, OWASP MCP bulgularını, canlı proxy engellemelerini ve eklenti risklerini inceleyebilirim."
               : "Ask about scans, OWASP MCP findings, live proxy blocks, or plugin risks on this screen."}
           </p>
         </div>
         {aiContext?.title && (
-          <div style={{ fontSize: "var(--text-meta)", color: "var(--accent)", fontWeight: 500 }}>
+          <span
+            className="px-2.5 py-0.5 text-[11px] font-medium"
+            style={{ background: "var(--subtle)", color: "var(--ink-strong)", borderRadius: "var(--r-full)" }}
+          >
             {aiContext.title}
-          </div>
+          </span>
         )}
       </div>
     );
@@ -131,9 +138,8 @@ export function CopilotMessages({
             <div
               className="px-3.5 py-2 whitespace-pre-wrap break-words max-w-[88%]"
               style={{
-                background: "var(--accent-soft)",
-                color: "var(--fg)",
-                border: "1px solid var(--accent-border)",
+                background: "var(--accent)",
+                color: "var(--accent-fg)",
                 borderRadius: "var(--r-lg)",
                 fontSize: "var(--text-body)",
                 lineHeight: "20px",
@@ -150,7 +156,7 @@ export function CopilotMessages({
                   type="button"
                   onClick={() => onToggleThought(m.id)}
                   className="inline-flex items-center gap-1 bg-transparent border-0 p-0 cursor-pointer"
-                  style={{ fontSize: "var(--text-meta)", color: "var(--muted)", fontWeight: 500 }}
+                  style={{ fontSize: "var(--text-meta)", color: "var(--violet)", fontWeight: 500 }}
                 >
                   <span>{t("ai.thought")}</span>
                   <ChevronDown

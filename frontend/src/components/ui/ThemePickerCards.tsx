@@ -3,14 +3,12 @@ import { useApp } from "../../lib/theme";
 
 function MiniMacWindow({ mode }: { mode: "light" | "dark" }) {
   const isDark = mode === "dark";
-  const wall = isDark
-    ? "linear-gradient(180deg, #000000 0%, #09090b 100%)"
-    : "radial-gradient(circle at 20% 20%, #bae6fd 0%, #e0e7ff 50%, #fce7f3 100%)";
-  const winBg = isDark ? "#0e0e11" : "rgba(255, 255, 255, 0.90)";
-  const sidebarBg = isDark ? "#070709" : "rgba(15, 23, 42, 0.05)";
+  const wall = isDark ? "#000000" : "#f2f3f7";
+  const winBg = isDark ? "#111115" : "#ffffff";
+  const sidebarBg = isDark ? "#0b0b0e" : "#f2f3f7";
   const barBg = isDark ? "#0a84ff" : "#007aff";
-  const lineBg = isDark ? "rgba(255,255,255,0.22)" : "rgba(15,23,42,0.16)";
-  const lineSoft = isDark ? "rgba(255,255,255,0.08)" : "rgba(15,23,42,0.07)";
+  const lineBg = isDark ? "rgba(229,229,234,0.28)" : "rgba(17,24,39,0.22)";
+  const lineSoft = isDark ? "#18181f" : "#ebedf2";
 
   return (
     <div className="relative w-full h-full overflow-hidden" style={{ background: wall }}>
@@ -38,9 +36,8 @@ function MiniMacWindow({ mode }: { mode: "light" | "dark" }) {
           }}
         >
           <div className="flex items-center gap-[2px] mb-0.5">
-            <span className="w-[4px] h-[4px] rounded-full" style={{ background: "#FF5F56" }} />
-            <span className="w-[4px] h-[4px] rounded-full" style={{ background: "#FFBD2E" }} />
-            <span className="w-[4px] h-[4px] rounded-full" style={{ background: "#27C93F" }} />
+            <span className="w-[4px] h-[4px] rounded-full" style={{ background: "#4cc02b" }} />
+            <span className="w-3 h-[3px] rounded-full" style={{ background: lineBg }} />
           </div>
           <span className="w-full h-1 rounded-[2px]" style={{ background: barBg }} />
           <span className="w-4/5 h-0.5 rounded-full" style={{ background: lineBg }} />

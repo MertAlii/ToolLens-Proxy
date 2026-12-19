@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, ArrowLeft, Puzzle, Radar, ShieldAlert, ShieldCheck } from "lucide-react";
+import { AlertTriangle, ArrowLeft } from "lucide-react";
 import { api, streamScan } from "../lib/api";
 import { ScanStreamServerError } from "../lib/scanStream";
 import { useApp } from "../lib/theme";
@@ -7,14 +7,17 @@ import { useDataCache } from "../lib/dataCache";
 import type { ProjectItem, ScanReport } from "../lib/types";
 import type { ScanProgressEvent } from "../lib/typesExtra";
 import { PageHeader } from "../components/ui/PageHeader";
-import { MacSquircleIcon } from "../components/ui/Primitives";
-import { SpotlightCard } from "../components/reactbits/SpotlightCard";
 import { CountUp } from "../components/reactbits/CountUp";
 import { CommandField, type HeaderRow } from "../components/scan/CommandField";
 import { ScanProgressPanel } from "../components/scan/ScanProgressPanel";
-import { EmptyLensHero } from "../components/scan/VerdictReadout";
 import { ReportView } from "../components/scan/ReportView";
 import { OverviewLists } from "../components/scan/OverviewLists";
+
+const STARTER_TARGETS = [
+  { label: "server-memory", cmd: "npx -y @modelcontextprotocol/server-memory" },
+  { label: "server-filesystem", cmd: "npx -y @modelcontextprotocol/server-filesystem ." },
+  { label: "server-fetch", cmd: "uvx mcp-server-fetch" },
+];
 
 export function ScanPage() {
   const { settings, resolvedLang, t } = useApp();
@@ -188,6 +191,7 @@ export function ScanPage() {
         target={target}
         onTargetChange={setTarget}
         onSubmit={() => void executeScan()}
+        onScanMyPc={() => void handleScanMyPc()}
         scanning={scanning}
         honeypot={honeypot}
         onHoneypotChange={(v) => {
@@ -202,6 +206,25 @@ export function ScanPage() {
         headerRows={headerRows}
         onHeaderRowsChange={setHeaderRows}
       />
+
+      {scans.length === 0 && !report && !scanning && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11.5px] mr-1" style={{ color: "var(--muted)" }}>
+            {tr ? "Hızlı hedefler:" : "Quick targets:"}
+          </span>
+          {STARTER_TARGETS.map((st) => (
+            <button
+              key={st.label}
+              type="button"
+              onClick={() => void executeScan(st.cmd)}
+              className="btn-ghost !h-6 !px-2.5 text-[11.5px] mono-num border border-[var(--border)]"
+              style={{ borderRadius: "var(--r-full)", background: "var(--surface)" }}
+            >
+              {st.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {error && (
         <div
@@ -228,63 +251,79 @@ export function ScanPage() {
         </div>
       ) : (
         <>
-          {scans.length === 0 && (
-            <SpotlightCard className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4" style={{ borderRadius: 16 }}>
-              <div className="min-w-0 space-y-1">
-                <h2 className="m-0 text-[15px] font-semibold text-[var(--fg)]">{t("overview.scanMyPc")}</h2>
-                <p className="m-0 text-[12.5px] text-[var(--muted)]">{t("overview.scanMyPcSub")}</p>
+          {/* Compact 4-Cell Security Posture Strip */}
+          <div
+            className="grid grid-cols-2 lg:grid-cols-4 rounded-[12px] border border-[var(--border)] overflow-hidden tabular-num"
+            style={{ background: "var(--surface)" }}
+            data-testid="security-posture-strip"
+          >
+            <div className="px-4 py-3 flex flex-col justify-center min-h-[72px]">
+              <div className="text-[11.5px]" style={{ color: "var(--muted)" }}>
+                {tr ? "Korunan MCP" : "Protected MCPs"}
               </div>
-              <button
-                type="button"
-                onClick={() => void handleScanMyPc()}
-                className="btn-primary !h-9 !px-4 text-[13px] shrink-0"
-                data-testid="scan-my-pc-cta"
+              <div className="tl-readout-num flex items-baseline gap-1 text-[20px] font-semibold leading-tight mt-0.5" style={{ color: "var(--ink-strong)" }}>
+                <CountUp to={wrappedServersCount} />
+                <span className="text-[13px] font-normal" style={{ color: "var(--muted)" }}>/ {totalDiscoveredServers}</span>
+              </div>
+              <div className="text-[11px] mt-0.5" style={{ color: "var(--muted)" }}>
+                {tr ? `${totalClientsCount} istemci destekli` : `${totalClientsCount} clients supported`}
+              </div>
+            </div>
+
+            <div className="px-4 py-3 flex flex-col justify-center min-h-[72px] border-l border-[var(--border)]">
+              <div className="text-[11.5px]" style={{ color: "var(--muted)" }}>
+                {tr ? "Engellenen" : "Blocked"}
+              </div>
+              <div
+                className="tl-readout-num text-[20px] font-semibold leading-tight mt-0.5"
+                style={{ color: blockedCount > 0 ? "var(--critical)" : "var(--ink-strong)" }}
               >
-                <Radar className="w-4 h-4" />
-                <span>{t("overview.scanMyPc")}</span>
-              </button>
-            </SpotlightCard>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <SpotlightCard className="p-4 flex items-center gap-3.5" style={{ borderRadius: 16 }}>
-              <MacSquircleIcon icon={ShieldCheck} tone="emerald" size={36} />
-              <div className="min-w-0">
-                <div className="text-[12px] text-[var(--muted)]">{tr ? "Korunan MCP" : "Protected MCPs"}</div>
-                <div className="tl-readout-num flex items-baseline gap-1 text-[22px] leading-tight">
-                  <CountUp to={wrappedServersCount} />
-                  <span className="text-[14px] text-[var(--muted)]">/ {totalDiscoveredServers} {t("scan.servers")}</span>
-                </div>
-                <div className="text-[11px] text-[var(--muted)]">
-                  {tr ? `${totalClientsCount} istemci destekli` : `${totalClientsCount} clients supported`}
-                </div>
+                <CountUp to={blockedCount} />
               </div>
-            </SpotlightCard>
-
-            <SpotlightCard className="p-4 flex items-center gap-3.5" style={{ borderRadius: 16 }}>
-              <MacSquircleIcon icon={ShieldAlert} tone={blockedCount > 0 ? "crimson" : "amber"} size={36} />
-              <div className="min-w-0">
-                <div className="text-[12px] text-[var(--muted)]">{t("scan.blockedLabel")}</div>
-                <div className="tl-readout-num text-[22px] leading-tight">
-                  <CountUp to={blockedCount} />
-                </div>
+              <div className="text-[11px] mt-0.5" style={{ color: "var(--muted)" }}>
+                {tr ? "Son 24 saat" : "Last 24 hours"}
               </div>
-            </SpotlightCard>
+            </div>
 
-            <SpotlightCard className="p-4 flex items-center gap-3.5" style={{ borderRadius: 16 }}>
-              <MacSquircleIcon icon={Puzzle} tone="violet" size={36} />
-              <div className="min-w-0">
-                <div className="text-[12px] text-[var(--muted)]">{t("scan.scannedPlugins")}</div>
-                <div className="tl-readout-num flex items-baseline gap-1.5 text-[22px] leading-tight">
-                  <CountUp to={skillItems.length} />
-                  <span className="text-[12px] text-[var(--safe)]">
-                    {skillsData?.scanned === false
-                      ? tr ? "henüz taranmadı" : "not scanned"
-                      : `${safeSkillsCount} ${t("verdict.safe").toLowerCase()}`}
-                  </span>
-                </div>
+            <div className="px-4 py-3 flex flex-col justify-center min-h-[72px] border-t lg:border-t-0 lg:border-l border-[var(--border)]">
+              <div className="text-[11.5px]" style={{ color: "var(--muted)" }}>
+                {tr ? "Eklentiler & Skills" : "Plugins & Skills"}
               </div>
-            </SpotlightCard>
+              <div className="tl-readout-num text-[20px] font-semibold leading-tight mt-0.5" style={{ color: "var(--ink-strong)" }}>
+                <CountUp to={skillItems.length} />
+              </div>
+              <div
+                className="text-[11px] mt-0.5"
+                style={{ color: skillsData?.scanned === false ? "var(--muted)" : "var(--safe)" }}
+              >
+                {skillsData?.scanned === false
+                  ? tr ? "Henüz taranmadı" : "Not scanned yet"
+                  : `${safeSkillsCount} ${t("verdict.safe").toLowerCase()}`}
+              </div>
+            </div>
+
+            <div className="px-4 py-3 flex flex-col justify-center min-h-[72px] border-t lg:border-t-0 border-l border-[var(--border)]">
+              <div className="text-[11.5px]" style={{ color: "var(--muted)" }}>
+                {tr ? "Canlı Politika" : "Live Policy"}
+              </div>
+              <div className="flex items-center gap-2 mt-1">
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{
+                    background:
+                      (guardStatus?.policy || settings.proxy_policy) === "audit"
+                        ? "var(--caution)"
+                        : "var(--safe-dot)",
+                  }}
+                />
+                <span className="text-[16px] font-semibold capitalize" style={{ color: "var(--ink-strong)" }}>
+                  {guardStatus?.policy || settings.proxy_policy || "enforce"}
+                </span>
+              </div>
+              <div className="text-[11px] mt-0.5" style={{ color: "var(--muted)" }}>
+                {t(`guard.policy.${guardStatus?.policy || settings.proxy_policy || "enforce"}` as Parameters<typeof t>[0])}
+              </div>
+            </div>
           </div>
 
           <OverviewLists
@@ -296,8 +335,6 @@ export function ScanPage() {
             onSelectScan={(id, pid) => void handleSelectScan(id, pid)}
             onDeleteScan={(id) => void handleDeleteScan(id)}
           />
-
-          {scans.length === 0 && <EmptyLensHero onQuickScan={(tgt) => void executeScan(tgt)} />}
         </>
       )}
     </div>

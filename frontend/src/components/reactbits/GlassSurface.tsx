@@ -3,7 +3,7 @@ import React from "react";
 export function GlassSurface({
   children,
   className = "",
-  radius = 20,
+  radius = 12,
   style,
   ...rest
 }: {
@@ -15,11 +15,9 @@ export function GlassSurface({
   return (
     <div
       {...rest}
-      className={`mac-glass-surface ${className}`}
+      className={`gleap-block ${className}`}
       style={{
         borderRadius: radius,
-        WebkitBackdropFilter: "blur(24px) saturate(180%)",
-        backdropFilter: "blur(24px) saturate(180%)",
         ...style,
       }}
     >

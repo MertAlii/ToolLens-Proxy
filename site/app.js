@@ -13,16 +13,16 @@
       "nav.download": "Download",
       "nav.docs": "Docs →",
       "nav.cta": "Download",
-      "hero.badge": "ToolLens v3.1.0 · MCP & Skill Security, YARA & HITL Proxy →",
+      "hero.badge": "ToolLens v3.1.1 · MCP & Skill Security, YARA & HITL Proxy →",
       "hero.title": "Security clarity before your AI <em>trusts any tool</em>.",
       "hero.subtitle":
         "Inspect MCP servers, Agent Skills, and live JSON-RPC traffic 100% locally. Catch rug-pulls, hidden instructions, and secret leaks before they reach your model.",
-      "hero.ctaPrimary": "Download v3.1.0 Setup",
+      "hero.ctaPrimary": "Download v3.1.1 Setup",
       "hero.ctaSecondary": "View on GitHub →",
       "art1.kicker": "Empirical Benchmark · N=64",
       "art1.title": "Real-World MCP Evaluation",
       "art1.colMetric": "Metric",
-      "art1.colValue": "v3.1",
+      "art1.colValue": "v3.1.1",
       "art2.kicker": "Runtime Guard Proxy",
       "art2.title": "Mid-Flight Interception",
       "art2.ev1": "SHA-256 contract drift blocked against TOFU pin.",
@@ -66,7 +66,7 @@
       "dl.eyebrow": "Install & Run",
       "dl.title": "Ready in seconds on <em>Windows, macOS & Linux</em>.",
       "dl.lead": "Choose the zero-Python Windows Setup Wizard or run directly via uv from source.",
-      "dl.winTitle": "ToolLens-Setup-3.1.0-x64.exe",
+      "dl.winTitle": "ToolLens-Setup-3.1.1-x64.exe",
       "dl.winBody":
         "Next → Next → Finish Windows Setup Wizard bundling the Tauri v2 desktop app, standalone backend sidecar, and global toollens CLI on PATH.",
       "dl.winCta": "Download Windows Setup →",
@@ -81,8 +81,8 @@
       "footer.colClients": "Clients",
       "footer.colProject": "Project",
       "footer.thesisPack": "Thesis Pack",
-      "footer.releaseNotes": "v3.1.0 Release Notes",
-      "footer.academic": "ToolLens v3.1.0 · Developed as a graduation thesis project at Sivas Cumhuriyet University",
+      "footer.releaseNotes": "v3.1.1 Release Notes",
+      "footer.academic": "ToolLens v3.1.1 · Developed as a graduation thesis project at Sivas Cumhuriyet University",
     },
     tr: {
       pageTitle: "ToolLens — Yerel Öncelikli MCP Güvenlik Platformu ve Çalışma Zamanı Koruması",
@@ -92,16 +92,16 @@
       "nav.download": "İndir",
       "nav.docs": "Belgeler →",
       "nav.cta": "İndir",
-      "hero.badge": "ToolLens v3.1.0 · MCP ve Skill Güvenliği, YARA ve HITL Proxy →",
+      "hero.badge": "ToolLens v3.1.1 · MCP ve Skill Güvenliği, YARA ve HITL Proxy →",
       "hero.title": "Yapay zekanız araca güvenmeden önce <em>tam görünürlük</em>.",
       "hero.subtitle":
         "MCP sunucularını, Agent Skill dosyalarını ve canlı JSON-RPC trafiğini %100 yerelde denetleyin. Rug-pull, gizli talimat ve anahtar sızıntılarını modele ulaşmadan durdurun.",
-      "hero.ctaPrimary": "v3.1.0 Kurulumu İndir",
+      "hero.ctaPrimary": "v3.1.1 Kurulumu İndir",
       "hero.ctaSecondary": "GitHub'da İncele →",
       "art1.kicker": "Ampirik Benchmark · N=64",
       "art1.title": "Gerçek Dünya MCP Değerlendirmesi",
       "art1.colMetric": "Metrik",
-      "art1.colValue": "v3.1",
+      "art1.colValue": "v3.1.1",
       "art2.kicker": "Çalışma Zamanı Proxy",
       "art2.title": "Uçuş Anı Müdahale",
       "art2.ev1": "TOFU pinine karşı SHA-256 sözleşme sapması engellendi.",
@@ -145,7 +145,7 @@
       "dl.eyebrow": "Kur ve Çalıştır",
       "dl.title": "<em>Windows, macOS ve Linux</em> üzerinde saniyeler içinde hazır.",
       "dl.lead": "Python gerektirmeyen Windows kurulum sihirbazını veya uv CLI kurulumunu seçin.",
-      "dl.winTitle": "ToolLens-Setup-3.1.0-x64.exe",
+      "dl.winTitle": "ToolLens-Setup-3.1.1-x64.exe",
       "dl.winBody":
         "İleri → İleri → Bitir Windows kurulum sihirbazı; Tauri v2 masaüstü uygulamasını, bağımsız arka ucu ve PATH üzerinde toollens CLI'ı kurar.",
       "dl.winCta": "Windows Kurulumu İndir →",
@@ -159,8 +159,8 @@
       "footer.colClients": "İstemciler",
       "footer.colProject": "Proje",
       "footer.thesisPack": "Tez Paketi",
-      "footer.releaseNotes": "v3.1.0 Sürüm Notları",
-      "footer.academic": "ToolLens v3.1.0 · Sivas Cumhuriyet Üniversitesi bitirme projesi olarak geliştirilmiştir",
+      "footer.releaseNotes": "v3.1.1 Sürüm Notları",
+      "footer.academic": "ToolLens v3.1.1 · Sivas Cumhuriyet Üniversitesi bitirme projesi olarak geliştirilmiştir",
     },
     de: {
       pageTitle: "ToolLens — Lokale MCP-Sicherheitsworkbench & Runtime-Proxy",
@@ -170,16 +170,16 @@
       "nav.download": "Download",
       "nav.docs": "Doku →",
       "nav.cta": "Download",
-      "hero.badge": "ToolLens v3.1.0 · MCP- & Skill-Sicherheit, YARA & HITL-Proxy →",
+      "hero.badge": "ToolLens v3.1.1 · MCP- & Skill-Sicherheit, YARA & HITL-Proxy →",
       "hero.title": "Sicherheitsklarheit, bevor Ihre KI <em>einem Tool vertraut</em>.",
       "hero.subtitle":
         "Prüfen Sie MCP-Server, Agent Skills und Live-JSON-RPC-Traffic zu 100 % lokal. Stoppen Sie Rug-Pulls, versteckte Anweisungen und Secret-Leaks.",
-      "hero.ctaPrimary": "v3.1.0 Setup laden",
+      "hero.ctaPrimary": "v3.1.1 Setup laden",
       "hero.ctaSecondary": "Auf GitHub ansehen →",
       "art1.kicker": "Empirischer Benchmark · N=64",
       "art1.title": "Reale MCP-Evaluierung",
       "art1.colMetric": "Metrik",
-      "art1.colValue": "v3.1",
+      "art1.colValue": "v3.1.1",
       "art2.kicker": "Runtime-Guard-Proxy",
       "art2.title": "Echtzeit-Prüfung",
       "art2.ev1": "SHA-256-Vertragsänderung gegen TOFU-Pin blockiert.",
@@ -223,7 +223,7 @@
       "dl.eyebrow": "Installieren & Starten",
       "dl.title": "In Sekunden bereit auf <em>Windows, macOS & Linux</em>.",
       "dl.lead": "Nutzen Sie den Windows-Installer ohne Python oder starten Sie direkt über uv.",
-      "dl.winTitle": "ToolLens-Setup-3.1.0-x64.exe",
+      "dl.winTitle": "ToolLens-Setup-3.1.1-x64.exe",
       "dl.winBody":
         "Windows-Installationsassistent mit Tauri-v2-Desktop-App, lokalem Backend-Sidecar und globaler toollens-CLI im PATH.",
       "dl.winCta": "Windows-Setup laden →",
@@ -237,8 +237,8 @@
       "footer.colClients": "Clients",
       "footer.colProject": "Projekt",
       "footer.thesisPack": "Thesis-Paket",
-      "footer.releaseNotes": "v3.1.0 Versionshinweise",
-      "footer.academic": "ToolLens v3.1.0 · Abschlussarbeit an der Sivas Cumhuriyet Universität",
+      "footer.releaseNotes": "v3.1.1 Versionshinweise",
+      "footer.academic": "ToolLens v3.1.1 · Abschlussarbeit an der Sivas Cumhuriyet Universität",
     },
     es: {
       pageTitle: "ToolLens — Banco de Seguridad MCP Local y Proxy en Tiempo Real",
@@ -248,16 +248,16 @@
       "nav.download": "Descargar",
       "nav.docs": "Docs →",
       "nav.cta": "Descargar",
-      "hero.badge": "ToolLens v3.1.0 · Seguridad MCP/Skills, YARA y Proxy HITL →",
+      "hero.badge": "ToolLens v3.1.1 · Seguridad MCP/Skills, YARA y Proxy HITL →",
       "hero.title": "Claridad de seguridad antes de que tu IA <em>confíe en una herramienta</em>.",
       "hero.subtitle":
         "Inspecciona servidores MCP, Agent Skills y tráfico JSON-RPC en vivo 100% en local. Bloquea rug-pulls, instrucciones ocultas y fugas de secretos.",
-      "hero.ctaPrimary": "Descargar Setup v3.1.0",
+      "hero.ctaPrimary": "Descargar Setup v3.1.1",
       "hero.ctaSecondary": "Ver en GitHub →",
       "art1.kicker": "Benchmark Empírico · N=64",
       "art1.title": "Evaluación MCP Real",
       "art1.colMetric": "Métrica",
-      "art1.colValue": "v3.1",
+      "art1.colValue": "v3.1.1",
       "art2.kicker": "Proxy de Protección",
       "art2.title": "Intercepción en Vuelo",
       "art2.ev1": "Cambio de contrato SHA-256 bloqueado frente al pin TOFU.",
@@ -301,7 +301,7 @@
       "dl.eyebrow": "Instalar y Ejecutar",
       "dl.title": "Listo en segundos en <em>Windows, macOS y Linux</em>.",
       "dl.lead": "Usa el instalador de Windows sin Python o ejecútalo directamente con uv.",
-      "dl.winTitle": "ToolLens-Setup-3.1.0-x64.exe",
+      "dl.winTitle": "ToolLens-Setup-3.1.1-x64.exe",
       "dl.winBody":
         "Asistente de instalación de Windows con app Tauri v2, backend local integrado y CLI toollens en PATH.",
       "dl.winCta": "Descargar Setup Windows →",
@@ -315,8 +315,8 @@
       "footer.colClients": "Clientes",
       "footer.colProject": "Proyecto",
       "footer.thesisPack": "Paquete de Tesis",
-      "footer.releaseNotes": "Notas de v3.1.0",
-      "footer.academic": "ToolLens v3.1.0 · Proyecto de tesis de grado en la Universidad Sivas Cumhuriyet",
+      "footer.releaseNotes": "Notas de v3.1.1",
+      "footer.academic": "ToolLens v3.1.1 · Proyecto de tesis de grado en la Universidad Sivas Cumhuriyet",
     },
     ja: {
       pageTitle: "ToolLens — ローカルファースト MCP セキュリティ & ランタイムガード",
@@ -326,16 +326,16 @@
       "nav.download": "ダウンロード",
       "nav.docs": "ドキュメント →",
       "nav.cta": "ダウンロード",
-      "hero.badge": "ToolLens v3.1.0 · MCP・Skill セキュリティ、YARA & HITL プロキシ →",
+      "hero.badge": "ToolLens v3.1.1 · MCP・Skill セキュリティ、YARA & HITL プロキシ →",
       "hero.title": "AIがツールを<em>信頼する前に</em>、確かな安全性を。",
       "hero.subtitle":
         "MCPサーバー、Agent Skills、JSON-RPC通信を100%ローカルで検査。ラグプルや隠し指示、認証情報の漏洩をリアルタイムに遮断します。",
-      "hero.ctaPrimary": "v3.1.0 Setup をダウンロード",
+      "hero.ctaPrimary": "v3.1.1 Setup をダウンロード",
       "hero.ctaSecondary": "GitHub で見る →",
       "art1.kicker": "実証ベンチマーク · N=64",
       "art1.title": "実世界 MCP 評価",
       "art1.colMetric": "指標",
-      "art1.colValue": "v3.1",
+      "art1.colValue": "v3.1.1",
       "art2.kicker": "ランタイムガード",
       "art2.title": "通信中インターセプト",
       "art2.ev1": "TOFUピンに対するSHA-256契約変更を遮断。",
@@ -378,7 +378,7 @@
       "dl.eyebrow": "インストール",
       "dl.title": "<em>Windows・macOS・Linux</em> で数秒で開始。",
       "dl.lead": "Python不要のWindowsインストーラー、またはuvから直接実行できます。",
-      "dl.winTitle": "ToolLens-Setup-3.1.0-x64.exe",
+      "dl.winTitle": "ToolLens-Setup-3.1.1-x64.exe",
       "dl.winBody":
         "Tauri v2デスクトップアプリ、独立バックエンド、PATH登録済みtoollens CLIを含むWindowsセットアップ。",
       "dl.winCta": "Windows Setup を取得 →",
@@ -392,8 +392,8 @@
       "footer.colClients": "クライアント",
       "footer.colProject": "プロジェクト",
       "footer.thesisPack": "卒業研究パック",
-      "footer.releaseNotes": "v3.1.0 リリースノート",
-      "footer.academic": "ToolLens v3.1.0 · Sivas Cumhuriyet 大学 卒業研究プロジェクト",
+      "footer.releaseNotes": "v3.1.1 リリースノート",
+      "footer.academic": "ToolLens v3.1.1 · Sivas Cumhuriyet 大学 卒業研究プロジェクト",
     },
     zh: {
       pageTitle: "ToolLens — 本地优先的 MCP 安全工作台与运行时守护代理",
@@ -403,16 +403,16 @@
       "nav.download": "下载",
       "nav.docs": "文档 →",
       "nav.cta": "下载",
-      "hero.badge": "ToolLens v3.1.0 · MCP 与 Skill 安全、YARA 与 HITL 代理 →",
+      "hero.badge": "ToolLens v3.1.1 · MCP 与 Skill 安全、YARA 与 HITL 代理 →",
       "hero.title": "在 AI <em>信任任何工具</em>之前，先看清安全边界。",
       "hero.subtitle":
         "100% 本地审计 MCP 服务器、Agent Skills 与实时 JSON-RPC 流量，在到达模型前拦截 Rug-Pull 突变、隐藏指令与密钥泄露。",
-      "hero.ctaPrimary": "下载 v3.1.0 安装包",
+      "hero.ctaPrimary": "下载 v3.1.1 安装包",
       "hero.ctaSecondary": "在 GitHub 查看 →",
       "art1.kicker": "实证基准测试 · N=64",
       "art1.title": "真实 MCP 评估",
       "art1.colMetric": "指标",
-      "art1.colValue": "v3.1",
+      "art1.colValue": "v3.1.1",
       "art2.kicker": "运行时守护代理",
       "art2.title": "实时流量拦截",
       "art2.ev1": "已拦截与 TOFU 指纹不符的 SHA-256 合约变更。",
@@ -451,7 +451,7 @@
       "dl.eyebrow": "安装与运行",
       "dl.title": "在 <em>Windows、macOS 与 Linux</em> 上秒级就绪。",
       "dl.lead": "可选择免 Python 的 Windows 安装程序，或通过 uv 直接从源码运行。",
-      "dl.winTitle": "ToolLens-Setup-3.1.0-x64.exe",
+      "dl.winTitle": "ToolLens-Setup-3.1.1-x64.exe",
       "dl.winBody": "Windows 安装向导内置 Tauri v2 桌面应用、独立本地后端及 PATH 中的全局 toollens CLI。",
       "dl.winCta": "下载 Windows 安装程序 →",
       "dl.cliTitle": "使用 uv 运行 (macOS / Linux / Windows)",
@@ -464,8 +464,8 @@
       "footer.colClients": "客户端",
       "footer.colProject": "项目",
       "footer.thesisPack": "论文资料包",
-      "footer.releaseNotes": "v3.1.0 发布说明",
-      "footer.academic": "ToolLens v3.1.0 · Sivas Cumhuriyet 大学毕业设计项目",
+      "footer.releaseNotes": "v3.1.1 发布说明",
+      "footer.academic": "ToolLens v3.1.1 · Sivas Cumhuriyet 大学毕业设计项目",
     },
   };
 
@@ -619,6 +619,23 @@ Tools: 4 | Files: 12 | Findings: 2
     });
   }
 
+  function wirePreviewToggle() {
+    const img = document.getElementById("hero-app-preview");
+    const lightBtn = document.getElementById("preview-light-btn");
+    const darkBtn = document.getElementById("preview-dark-btn");
+    if (!img || !lightBtn || !darkBtn) return;
+    lightBtn.addEventListener("click", () => {
+      img.setAttribute("src", "./assets/app-preview-light.png");
+      lightBtn.classList.add("is-active");
+      darkBtn.classList.remove("is-active");
+    });
+    darkBtn.addEventListener("click", () => {
+      img.setAttribute("src", "./assets/app-preview-dark.png");
+      darkBtn.classList.add("is-active");
+      lightBtn.classList.remove("is-active");
+    });
+  }
+
   function init() {
     const sel = document.getElementById("lang-select");
     if (sel) {
@@ -631,6 +648,7 @@ Tools: 4 | Files: 12 | Findings: 2
       });
     });
     wireCopy();
+    wirePreviewToggle();
     applyLang(currentLang, false);
     selectArch("ast");
   }

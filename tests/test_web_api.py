@@ -1213,3 +1213,17 @@ async def test_stage1_hitl_policy_dlp_mode_remote_wrappable_and_provider_ids(
         provs = r_prov.json()["providers"]
         assert len(provs) >= 1
         assert all(p.get("id") == p.get("name") and bool(p.get("id")) for p in provs)
+
+
+async def test_system_os_theme_endpoint(
+    tmp_path: Path,
+    _isolated_home: Path,
+) -> None:
+    """GET /api/system/os-theme returns 200 with theme in ('light', 'dark', None)."""
+    web_app = create_app(static_dir=tmp_path / "no_static")
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=web_app), base_url="http://127.0.0.1:8765") as client:
+        res = await client.get("/api/system/os-theme")
+        assert res.status_code == 200
+        data = res.json()
+        assert "theme" in data
+        assert data["theme"] in ("light", "dark", None)

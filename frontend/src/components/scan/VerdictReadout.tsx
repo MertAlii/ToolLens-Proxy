@@ -122,7 +122,7 @@ export function EmptyLensHero({ onQuickScan }: { onQuickScan: (target: string) =
   const tr = resolvedLang === "tr";
 
   return (
-    <SpotlightCard className="p-5 space-y-4" style={{ borderRadius: 16 }}>
+    <SpotlightCard className="p-5 space-y-4" style={{ borderRadius: 12 }}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <span className="text-[11px] font-mono text-[var(--muted)]">{tr ? "Hızlı referans hedefleri" : "Reference targets"}</span>
@@ -140,13 +140,13 @@ export function EmptyLensHero({ onQuickScan }: { onQuickScan: (target: string) =
             onClick={() => onQuickScan(s.target)}
             className="text-left border-0 bg-transparent p-0 cursor-pointer"
           >
-            <SpotlightCard className="p-3.5 flex items-center gap-3 h-full" style={{ borderRadius: 14 }}>
+            <div className="gleap-stone-block !p-3.5 flex items-center gap-3 h-full">
               <MacSquircleIcon icon={s.icon} tone={s.tone} size={30} />
               <div className="min-w-0">
-                <div className="truncate font-mono text-[13px] font-semibold text-[var(--fg)]">{s.label}</div>
+                <div className="truncate font-mono text-[13px] font-medium text-[var(--ink-strong)]">{s.label}</div>
                 <div className="truncate text-[12px] text-[var(--muted)]">{tr ? s.descTr : s.descEn}</div>
               </div>
-            </SpotlightCard>
+            </div>
           </button>
         ))}
       </div>

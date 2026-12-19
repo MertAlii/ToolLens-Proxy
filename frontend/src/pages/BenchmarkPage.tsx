@@ -152,7 +152,7 @@ export function BenchmarkPage() {
         <div className="flex items-center gap-3 min-w-0">
           <MacSquircleIcon icon={BarChart3} tone="emerald" size={34} />
           <div className="min-w-0">
-            <h1 className="m-0" style={{ color: "var(--fg)", fontWeight: 600 }}>
+            <h1 className="m-0" style={{ color: "var(--ink-strong)", fontWeight: 500 }}>
               {t("bench.title")}
             </h1>
             <p className="m-0 mt-0.5" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
@@ -165,7 +165,7 @@ export function BenchmarkPage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
           <MacSegmented<"mcp" | "skills">
             value={suiteTab}
             onChange={setSuiteTab}
@@ -291,7 +291,7 @@ export function BenchmarkPage() {
                 </div>
 
                 {/* Thesis Export Pills (LaTeX / Markdown / CSV) */}
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
                   {(["latex", "markdown", "csv"] as const).map((fmt) => (
                     <div
                       key={fmt}

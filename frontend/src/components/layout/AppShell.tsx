@@ -54,24 +54,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="relative h-screen w-screen flex flex-col overflow-hidden" style={{ background: "var(--bg)" }}>
-      <Aurora className="fixed inset-0 z-0 opacity-75" />
+      <Aurora />
 
       <WindowChrome
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
         onOpenMobileNav={() => setMobileNavOpen(true)}
       />
 
-      {/* BAMA Floating Inset 3-Pane Workspace */}
-      <div className="relative z-10 flex-1 min-h-0 flex gap-2 px-2 pb-2">
+      {/* Seamless Edge-to-Edge NavigationSplitView */}
+      <div className="flex-1 min-h-0 flex gap-0 p-0">
         {sidebarOpen && (
-          <aside className="hidden min-[900px]:block shrink-0 h-full overflow-y-auto mac-scroll" style={{ width: 240 }} aria-label="Sidebar">
+          <aside className="hidden min-[900px]:block shrink-0 h-full overflow-hidden" style={{ width: 232 }} aria-label="Sidebar">
             <Sidebar />
           </aside>
         )}
 
         {mobileNavOpen && (
           <div
-            className="fixed inset-0 z-40 min-[900px]:hidden flex p-2"
+            className="fixed inset-0 z-50 min-[900px]:hidden flex"
             style={{ background: "var(--backdrop)" }}
             onClick={(e) => {
               if (e.target === e.currentTarget) setMobileNavOpen(false);
@@ -83,18 +83,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
-        {/* Center Content Stage + Frosted Terminal Drawer */}
-        <div className="flex-1 min-w-0 flex flex-col gap-2 min-h-0 tl-canvas-container">
-          <main className="flex-1 min-h-0 overflow-y-auto mac-scroll">
-            <div className="w-full max-w-[1240px] mx-auto px-3 sm:px-6 py-4">
+        <div className="flex-1 min-w-0 flex flex-col min-h-0 tl-canvas-container">
+          <main
+            className="flex-1 min-h-0 overflow-y-auto mac-scroll"
+            style={{ background: "var(--bg)" }}
+          >
+            <div className="w-full max-w-[1040px] mx-auto px-5 sm:px-6 py-6">
               {resolvedReducedMotion ? (
                 <div>{children}</div>
               ) : (
                 <motion.div
                   key={location.pathname}
-                  initial={{ opacity: 0, y: 6 }}
+                  initial={{ opacity: 0, y: 4 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                  transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
                 >
                   {children}
                 </motion.div>
@@ -105,7 +107,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <TerminalPanel />
         </div>
 
-        {/* Floating 20px-Radius Right Copilot Frame */}
         <div className="tl-copilot-frame shrink-0 h-full">
           <AiAssistantDrawer />
         </div>

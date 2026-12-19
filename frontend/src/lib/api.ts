@@ -72,6 +72,7 @@ async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> 
 
 export const api = {
   health: () => requestJson<{ status: string; version?: string }>("/api/system/health"),
+  getOsTheme: () => requestJson<{ theme: "light" | "dark" | null }>("/api/system/os-theme"),
   dockerStatus: (refresh = false) =>
     requestJson<DockerStatus>(`/api/system/docker?refresh=${refresh ? "true" : "false"}`),
   getSettings: () => requestJson<SystemSettings>("/api/system/settings"),

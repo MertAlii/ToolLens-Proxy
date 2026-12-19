@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { ArrowUp, Maximize2, Minimize2, Plus, Trash2, X } from "lucide-react";
+import { ArrowUp, Maximize2, Minimize2, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { api, streamAiChat } from "../../lib/api";
 import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
 import type { ChatSession } from "../../lib/types";
 import { MacSelect } from "../ui/MacSelect";
 import { ProviderLogo } from "../ui/ProviderLogos";
-import { AgentThinkingOrb } from "../libraries/AgentThinkingOrb";
-import { CopilotVoiceGlow } from "../libraries/CopilotVoiceGlow";
 import { CopilotMessages, type ChatMessage } from "./CopilotMessages";
 import {
   applyAiStreamEvent,
@@ -241,7 +239,8 @@ export function AiAssistantDrawer() {
   };
 
   const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant");
-  const orbMode = hasError ? "error" : streaming ? (lastAssistant?.text ? "streaming" : "thinking") : "idle";
+  void lastAssistant;
+  void hasError;
   const providerOptions = aiProviders.length === 0
     ? [{ value: "", label: "Auto", icon: <ProviderLogo name="antigravity" size={14} /> }]
     : aiProviders.map((p) => ({
@@ -261,130 +260,143 @@ export function AiAssistantDrawer() {
   const panelBody = (
     <div
       className="h-full flex flex-col"
-      style={{ background: "var(--surface)", borderLeft: "1px solid var(--border)" }}
+      style={{ background: "var(--surface)" }}
       data-testid="copilot-pane"
     >
-      <div className="px-4 py-2.5 shrink-0 space-y-2 border-b border-[var(--border)]">
-        <div className="h-7 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <AgentThinkingOrb mode={orbMode} size={20} />
-            <span className="text-[13px] font-semibold text-[var(--fg)]">{t("ai.title")}</span>
-          </div>
-
-          <div className="flex items-center gap-1 shrink-0">
-            <MacSelect
-              value={selectedProvider}
-              onChange={setSelectedProvider}
-              ariaLabel="AI Provider"
-              options={providerOptions}
-              className="max-w-[140px]"
-            />
-            <button type="button" onClick={() => setExpanded((v) => !v)} className="btn-ghost !h-7 !w-7 !p-0 hidden min-[1180px]:inline-flex" aria-label={expanded ? "Compact Copilot" : "Expand Copilot"}>
-              {expanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-            </button>
-            <button type="button" onClick={() => setAiOpen(false)} className="btn-ghost !h-7 !w-7 !p-0" aria-label={t("common.close")}>
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <MacSelect
-            value={activeSessionId}
-            onChange={handleSelectSession}
-            ariaLabel={t("ai.chatHistory")}
-            options={sessionOptions}
-            className="flex-1 min-w-0"
-          />
-          <button
-            type="button"
-            onClick={() => void handleNewChat()}
-            disabled={streaming}
-            className="btn-secondary !h-7 !px-2 text-[11px] shrink-0"
-            data-testid="copilot-new-chat-btn"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>{t("ai.newChat")}</span>
-          </button>
-          {activeSessionId && (
-            <button
-              type="button"
-              onClick={() => void handleDeleteSession()}
-              disabled={streaming}
-              className="btn-ghost !h-7 !w-7 !p-0 text-[var(--muted)] shrink-0"
-              aria-label={t("ai.deleteChat")}
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-
-        <div className="truncate text-[12px] text-[var(--muted)]">
-          {activeProject ? activeProject.name : routeLabel}
-          {aiContext?.title && aiContext.title !== activeProject?.name ? ` › ${aiContext.title}` : ""}
-        </div>
-      </div>
-
-      <div className="flex-1 overflow-y-auto mac-scroll px-4 py-4">
-        <CopilotMessages
-          messages={messages}
-          streaming={streaming}
-          openThoughts={openThoughts}
-          onToggleThought={(id) => setOpenThoughts((prev) => ({ ...prev, [id]: !prev[id] }))}
-          onConfirm={(mId, aId, ok) => void handleConfirm(mId, aId, ok)}
-        />
-        <div ref={bottomRef} />
-      </div>
-
-      <div className="px-4 pb-3.5 pt-2 space-y-2.5 shrink-0">
-        {followUpsOpen && (
-          <div className="p-2.5 space-y-1 border border-[var(--border)] rounded-[var(--r-lg)]">
-            <div className="flex items-center justify-between px-1">
-              <span className="text-[11px] font-medium text-[var(--muted)]">{t("ai.followUps")}</span>
-              <button type="button" onClick={() => setFollowUpsOpen(false)} className="btn-ghost !h-5 !w-5 !p-0" aria-label={t("common.close")}>
-                <X className="w-3 h-3" />
-              </button>
-            </div>
-            {followUps.map((q) => (
-              <button
-                key={q}
-                type="button"
-                disabled={streaming}
-                onClick={() => void sendPrompt(q)}
-                className="w-full px-1.5 py-1 text-left border-0 bg-transparent cursor-pointer row-interactive rounded-[6px] text-[12px] text-[var(--fg)]"
-              >
-                {q}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <CopilotVoiceGlow active={streaming} level={streaming ? 0.65 : 0} borderRadius={20}>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void sendPrompt(input);
+      <div className="px-4 h-11 shrink-0 flex items-center justify-between gap-2 border-b border-[var(--border)]">
+        <div className="flex items-center gap-2 min-w-0">
+          <span
+            className="w-6 h-6 inline-flex items-center justify-center rounded-[7px] shrink-0"
+            style={{
+              background: "var(--violet-soft)",
+              border: "1px solid var(--violet-border)",
+              color: "var(--violet)",
             }}
-            className="flex items-center gap-2 pl-3.5 pr-1.5 py-1.5 bg-[var(--input-bg)] border border-[var(--border)] rounded-[var(--r-xl)]"
           >
-            <input
-              type="text"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder={t("ai.placeholder")}
-              className="flex-1 min-w-0 border-0 bg-transparent focus:outline-none text-[13px] text-[var(--fg)]"
-            />
-            <button
-              type="submit"
-              disabled={streaming || !input.trim()}
-              className="w-7 h-7 rounded-full border-0 flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-40 bg-[var(--accent)] text-white"
-              aria-label={t("ai.send")}
-            >
-              <ArrowUp className="w-3.5 h-3.5" />
-            </button>
-          </form>
-        </CopilotVoiceGlow>
+            <Sparkles className="w-3.5 h-3.5" />
+          </span>
+          <span className="truncate font-semibold text-[13px]" style={{ color: "var(--ink-strong)" }}>
+            {t("ai.title")}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-0.5 shrink-0">
+          <button type="button" onClick={() => setExpanded((v) => !v)} className="btn-ghost !h-7 !w-7 !p-0 hidden min-[1180px]:inline-flex" aria-label={expanded ? "Compact Copilot" : "Expand Copilot"}>
+            {expanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+          </button>
+          <button type="button" onClick={() => setAiOpen(false)} className="btn-ghost !h-7 !w-7 !p-0" aria-label={t("common.close")}>
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
+
+      <div className="px-4 py-2.5 shrink-0 space-y-2 border-b border-[var(--border)]" style={{ background: "var(--bg-sidebar)" }}>
+            <div className="flex items-center gap-1.5">
+              <MacSelect
+                value={selectedProvider}
+                onChange={setSelectedProvider}
+                ariaLabel="AI Provider"
+                options={providerOptions}
+                className="flex-1 min-w-0"
+              />
+              <button
+                type="button"
+                onClick={() => void handleNewChat()}
+                disabled={streaming}
+                className="btn-secondary !h-7 !px-2.5 text-[11px] shrink-0"
+                data-testid="copilot-new-chat-btn"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{t("ai.newChat")}</span>
+              </button>
+              {activeSessionId && (
+                <button
+                  type="button"
+                  onClick={() => void handleDeleteSession()}
+                  disabled={streaming}
+                  className="btn-ghost !h-7 !w-7 !p-0 text-[var(--muted)] shrink-0"
+                  aria-label={t("ai.deleteChat")}
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <MacSelect
+                value={activeSessionId}
+                onChange={handleSelectSession}
+                ariaLabel={t("ai.chatHistory")}
+                options={sessionOptions}
+                className="flex-1 min-w-0"
+              />
+            </div>
+
+            <div className="truncate text-[11.5px] text-[var(--muted)]">
+              {activeProject ? activeProject.name : routeLabel}
+              {aiContext?.title && aiContext.title !== activeProject?.name ? ` › ${aiContext.title}` : ""}
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto mac-scroll px-4 py-4">
+            <CopilotMessages
+              messages={messages}
+              streaming={streaming}
+              openThoughts={openThoughts}
+              onToggleThought={(id) => setOpenThoughts((prev) => ({ ...prev, [id]: !prev[id] }))}
+              onConfirm={(mId, aId, ok) => void handleConfirm(mId, aId, ok)}
+            />
+            <div ref={bottomRef} />
+          </div>
+
+          <div className="px-4 pb-3.5 pt-2 space-y-2 shrink-0 border-t border-[var(--border)]">
+            {followUpsOpen && (
+              <div className="p-2 space-y-0.5 border border-[var(--border)] rounded-[var(--r-lg)]" style={{ background: "var(--bg-sidebar)" }}>
+                <div className="flex items-center justify-between px-1.5">
+                  <span className="text-[11px] font-medium text-[var(--muted)]">{t("ai.followUps")}</span>
+                  <button type="button" onClick={() => setFollowUpsOpen(false)} className="btn-ghost !h-5 !w-5 !p-0" aria-label={t("common.close")}>
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+                {followUps.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    disabled={streaming}
+                    onClick={() => void sendPrompt(q)}
+                    className="w-full px-1.5 py-1 text-left border-0 bg-transparent cursor-pointer row-interactive rounded-[6px] text-[12px] text-[var(--fg)]"
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void sendPrompt(input);
+              }}
+              className="flex items-center gap-2 pl-3.5 pr-1.5 py-1.5 bg-[var(--input-bg)] border border-[var(--border)] rounded-[var(--r-lg)] focus-within:border-[var(--border-strong)]"
+            >
+              <input
+                type="text"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder={t("ai.placeholder")}
+                className="flex-1 min-w-0 border-0 bg-transparent focus:outline-none text-[13px] text-[var(--ink-strong)]"
+              />
+              <button
+                type="submit"
+                disabled={streaming || !input.trim()}
+                className="w-7 h-7 rounded-full border-0 flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-40"
+                style={{ background: "linear-gradient(135deg, var(--accent), var(--violet))", color: "#ffffff" }}
+                aria-label={t("ai.send")}
+              >
+                <ArrowUp className="w-3.5 h-3.5" />
+              </button>
+            </form>
+          </div>
     </div>
   );
 
@@ -398,7 +410,7 @@ export function AiAssistantDrawer() {
         {panelBody}
       </aside>
       <div
-        className="fixed inset-0 z-40 flex justify-end min-[1180px]:hidden"
+        className="fixed inset-0 z-50 flex justify-end min-[1180px]:hidden"
         style={{ background: "var(--backdrop)" }}
         onClick={(e) => {
           if (e.target === e.currentTarget) setAiOpen(false);

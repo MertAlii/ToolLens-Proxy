@@ -31,7 +31,7 @@ export function HitlApprovalBanner({
     <SpotlightCard
       className="p-4 space-y-3"
       style={{
-        borderRadius: 16,
+        borderRadius: 12,
         border: "1px solid var(--caution)",
         background: "var(--caution-bg)",
       }}
@@ -40,7 +40,7 @@ export function HitlApprovalBanner({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <ShieldAlert className="w-4 h-4 shrink-0" style={{ color: "var(--caution)" }} />
-          <span className="text-[13.5px] font-semibold text-[var(--fg)]">
+          <span className="text-[13.5px] font-medium text-[var(--ink-strong)]">
             {tr ? "HITL Onay Bekleyen Çağrılar" : "Pending HITL Approvals"} ({approvals.length})
           </span>
         </div>

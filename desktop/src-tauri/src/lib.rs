@@ -99,13 +99,20 @@ fn win_start_resize(window: WebviewWindow, direction: String) {
 
 #[tauri::command]
 fn win_set_theme(window: WebviewWindow, theme: String) {
-    let (tauri_theme, dark_hint) = match theme.as_str() {
-        "dark" => (Some(Theme::Dark), Some(true)),
-        "light" => (Some(Theme::Light), Some(false)),
-        _ => (None, None),
-    };
-    let _ = window.set_theme(tauri_theme);
-    apply_native_vibrancy(&window, dark_hint);
+    match theme.as_str() {
+        "dark" => {
+            let _ = window.set_theme(Some(Theme::Dark));
+            apply_native_vibrancy(&window, Some(true));
+        }
+        "light" => {
+            let _ = window.set_theme(Some(Theme::Light));
+            apply_native_vibrancy(&window, Some(false));
+        }
+        _ => {
+            let _ = window.set_theme(None);
+            apply_native_vibrancy(&window, None);
+        }
+    }
 }
 
 #[tauri::command]
@@ -130,104 +137,27 @@ fn save_export_file(app: AppHandle, filename: String, content: String) -> Result
 }
 
 #[tauri::command]
-async fn pick_local_path(mode: String) -> Result<Option<String>, String> {
+async fn pick_local_path(window: WebviewWindow, mode: String) -> Result<Option<String>, String> {
     let pick_file = mode.eq_ignore_ascii_case("file");
-    tauri::async_runtime::spawn_blocking(move || pick_local_path_blocking(pick_file))
-        .await
-        .map_err(|e| format!("Path picker task failed: {e}"))?
-}
+    let title = if pick_file {
+        "Select File for ToolLens"
+    } else {
+        "Select Folder for ToolLens"
+    };
 
-fn pick_local_path_blocking(pick_file: bool) -> Result<Option<String>, String> {
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        use std::process::{Command, Stdio};
-
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let ps_script = if pick_file {
-            "Add-Type -AssemblyName System.Windows.Forms; \
-             $d = New-Object System.Windows.Forms.OpenFileDialog; \
-             $d.Title = 'Select File for ToolLens'; \
-             $d.Filter = 'All Files (*.*)|*.*'; \
-             if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { \
-               [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; \
-               Write-Output $d.FileName \
-             }"
+    tauri::async_runtime::spawn_blocking(move || {
+        let dialog = rfd::FileDialog::new()
+            .set_title(title)
+            .set_parent(&window);
+        let picked = if pick_file {
+            dialog.pick_file()
         } else {
-            "Add-Type -AssemblyName System.Windows.Forms; \
-             $d = New-Object System.Windows.Forms.FolderBrowserDialog; \
-             $d.Description = 'Select Folder for ToolLens'; \
-             $d.UseDescriptionForTitle = $true; \
-             if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { \
-               [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; \
-               Write-Output $d.SelectedPath \
-             }"
+            dialog.pick_folder()
         };
-
-        let output = Command::new("powershell")
-            .args(["-NoProfile", "-NonInteractive", "-STA", "-Command", ps_script])
-            .stdin(Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW)
-            .output()
-            .map_err(|e| format!("Failed to launch native path picker: {e}"))?;
-
-        if !output.status.success() {
-            return Err(format!("Native path picker exited with status {}", output.status));
-        }
-        let selected = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        return Ok(if selected.is_empty() { None } else { Some(selected) });
-    }
-
-    #[cfg(target_os = "macos")]
-    {
-        use std::process::{Command, Stdio};
-        let script = if pick_file {
-            "POSIX path of (choose file with prompt \"Select File for ToolLens\")"
-        } else {
-            "POSIX path of (choose folder with prompt \"Select Folder for ToolLens\")"
-        };
-        let output = Command::new("osascript")
-            .args(["-e", script])
-            .stdin(Stdio::null())
-            .output()
-            .map_err(|e| format!("Failed to launch macOS picker: {e}"))?;
-        if !output.status.success() {
-            return Ok(None);
-        }
-        let selected = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        return Ok(if selected.is_empty() { None } else { Some(selected) });
-    }
-
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        use std::process::{Command, Stdio};
-        let zenity_args: &[&str] = if pick_file {
-            &["--file-selection", "--title=Select File for ToolLens"]
-        } else {
-            &["--file-selection", "--directory", "--title=Select Folder for ToolLens"]
-        };
-        if let Ok(output) = Command::new("zenity").args(zenity_args).stdin(Stdio::null()).output() {
-            if output.status.success() {
-                let s = String::from_utf8_lossy(&output.stdout).trim().to_string();
-                return Ok(if s.is_empty() { None } else { Some(s) });
-            }
-            return Ok(None);
-        }
-        let kdialog_arg = if pick_file { "--getopenfilename" } else { "--getexistingdirectory" };
-        if let Ok(output) = Command::new("kdialog").args([kdialog_arg, "."]).stdin(Stdio::null()).output() {
-            if output.status.success() {
-                let s = String::from_utf8_lossy(&output.stdout).trim().to_string();
-                return Ok(if s.is_empty() { None } else { Some(s) });
-            }
-        }
-        return Ok(None);
-    }
-
-    #[cfg(not(any(target_os = "windows", unix)))]
-    {
-        let _ = pick_file;
-        Ok(None)
-    }
+        Ok(picked.map(|p| p.to_string_lossy().into_owned()))
+    })
+    .await
+    .map_err(|e| format!("Path picker task failed: {e}"))?
 }
 
 fn sanitize_export_filename(raw: &str) -> String {
@@ -260,7 +190,11 @@ fn fallback_downloads_dir() -> Option<PathBuf> {
 }
 
 fn apply_native_vibrancy(window: &WebviewWindow, dark: Option<bool>) {
-    let is_light = dark == Some(false);
+    let is_light = match dark {
+        Some(false) => true,
+        Some(true) => false,
+        None => matches!(window.theme(), Ok(Theme::Light)),
+    };
     if is_light {
         let _ = window.set_background_color(Some(Color(250, 250, 250, 255)));
     } else {

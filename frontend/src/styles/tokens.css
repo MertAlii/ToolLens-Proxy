@@ -1,24 +1,45 @@
 /* ==========================================================================
-   ToolLens v2.0 — macOS Tahoe Light & Midnight Glass Dark Tokens
+   ToolLens — Native Daylight & Pure Pitch-Black AMOLED (#000000) Tokens
+   System Blue (#007aff / #0a84ff), Indigo (#5856d6), Emerald (#34c759/#30d158).
    ========================================================================== */
 
 :root,
 [data-theme="light"] {
   color-scheme: light;
 
-  /* --- Core Surface & Ink Tokens (shared with Copilot widget contract) --- */
-  --bg: #fafafa;
-  --surface: rgba(255, 255, 255, 0.84);
-  --card: #ffffff;
+  /* --- Crisp Daylight Surfaces --- */
+  --bg: #ffffff;
+  --bg-sidebar: #f2f3f7;
+  --surface: #f7f8fa;
+  --card: #f7f8fa;
   --elevated: #ffffff;
   --surface-solid: #ffffff;
-  --subtle: rgba(15, 23, 42, 0.05);
-  --border: rgba(15, 23, 42, 0.09);
-  --border-strong: rgba(15, 23, 42, 0.16);
-  --fg: #0f172a;
-  --muted: #5b6475;
+  --subtle: #ebedf2;
+  --subtle-soft: #eef0f5;
+  --tile: #d1d5db;
+  --quartz: #e5e7eb;
+  --border: rgba(0, 0, 0, 0.085);
+  --border-strong: rgba(0, 0, 0, 0.16);
+  --ink-strong: #111827;
+  --fg: #1f2937;
+  --muted: #6b7280;
+  --ash: #9ca3af;
+  --nav: #374151;
 
-  /* --- macOS System Palette --- */
+  /* --- Vivid Semantic & System Accents --- */
+  --accent: #007aff;
+  --accent-hover: #0062cc;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(0, 122, 255, 0.10);
+  --accent-border: rgba(0, 122, 255, 0.28);
+  --accent-ink: #0062cc;
+  --accent-ring: rgba(0, 122, 255, 0.24);
+
+  --violet: #5856d6;
+  --violet-soft: rgba(88, 86, 214, 0.10);
+  --violet-border: rgba(88, 86, 214, 0.28);
+
+  --lime: #34c759;
   --mac-blue: #007aff;
   --mac-indigo: #5856d6;
   --mac-purple: #af52de;
@@ -27,61 +48,55 @@
   --mac-orange: #c96800;
   --mac-red: #d70015;
 
-  --accent: #007aff;
-  --accent-hover: #0062cc;
-  --accent-soft: rgba(0, 122, 255, 0.12);
-  --accent-border: rgba(0, 122, 255, 0.34);
-  --accent-ink: #0062cc;
-  --accent-ring: rgba(0, 122, 255, 0.26);
-
-  /* --- Severity Tokens (opaque hex for widget contract) --- */
-  --safe: #18794e;
-  --safe-bg: #e7f6ee;
-  --caution: #ad5700;
-  --caution-bg: #fdf1e2;
-  --high: #c4400c;
-  --high-bg: #fdece4;
-  --critical: #cd2b31;
-  --critical-bg: #fdebed;
+  /* --- Severity Tokens --- */
+  --safe: #248a3d;
+  --safe-dot: #34c759;
+  --safe-bg: rgba(52, 199, 89, 0.12);
+  --caution: #c96800;
+  --caution-bg: rgba(255, 149, 0, 0.12);
+  --high: #d9480f;
+  --high-bg: rgba(255, 95, 0, 0.12);
+  --critical: #d70015;
+  --critical-bg: rgba(255, 59, 48, 0.10);
   --info: #007aff;
-  --info-bg: #e8f2ff;
+  --info-bg: rgba(0, 122, 255, 0.10);
 
-  /* --- Frosted Glass & Layer Elevation --- */
-  --glass-bg: rgba(255, 255, 255, 0.72);
-  --glass-elevated: rgba(255, 255, 255, 0.88);
-  --glass-bevel: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  --glass-shadow: 0 10px 30px -12px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.05);
-  --popover-shadow: 0 16px 40px -12px rgba(15, 23, 42, 0.20), 0 0 0 1px var(--border);
-  --modal-shadow: 0 28px 72px -18px rgba(15, 23, 42, 0.28), 0 0 0 1px var(--border);
+  /* --- Surfaces & Controls --- */
+  --glass-bg: #f2f3f7;
+  --glass-elevated: #ffffff;
+  --glass-bevel: none;
+  --glass-shadow: none;
+  --card-shadow: none;
+  --popover-shadow: 0 12px 32px -12px rgba(17, 24, 39, 0.18), 0 0 0 1px rgba(0, 0, 0, 0.085);
+  --modal-shadow: 0 24px 64px -18px rgba(17, 24, 39, 0.24), 0 0 0 1px rgba(0, 0, 0, 0.10);
 
-  --input-bg: rgba(255, 255, 255, 0.85);
-  --code-bg: rgba(241, 245, 251, 0.86);
-  --switch-off: rgba(15, 23, 42, 0.18);
+  --input-bg: #ffffff;
+  --code-bg: #f4f5f8;
+  --switch-off: #d1d5db;
   --switch-on: #007aff;
-  --backdrop: rgba(15, 23, 42, 0.28);
-  --card-shadow: var(--glass-shadow);
+  --backdrop: rgba(17, 24, 39, 0.34);
   --mono-icon-filter: none;
 
   /* --- Typography & Scale --- */
   --ui-scale: 1;
-  --font-sans: "Instrument Sans", "Instrument Sans Fallback", -apple-system, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-sans: "Switzer", "Instrument Sans", "Instrument Sans Fallback", "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --text-caption: 0.846rem;
-  --text-meta: 0.923rem;
+  --text-caption: 0.815rem;
+  --text-meta: 0.889rem;
   --text-body: 1rem;
-  --text-title: 1.154rem;
-  --text-page: 1.692rem;
-  --text-readout: 2.462rem;
-  --text-verdict: 4.308rem;
+  --text-title: 1.111rem;
+  --text-page: 1.778rem;
+  --text-readout: 2.37rem;
+  --text-verdict: 4rem;
 
-  /* --- Concentric Radii (BAMA app-shell hierarchy) --- */
+  /* --- Concentric Radii --- */
   --r-xs: 5px;
   --r-sm: 8px;
   --r-md: 10px;
-  --r-lg: 16px;
-  --r-xl: 20px;
-  --r-modal: 22px;
+  --r-lg: 12px;
+  --r-xl: 14px;
+  --r-modal: 16px;
   --r-full: 999px;
 
   /* --- Motion Curves --- */
@@ -89,21 +104,19 @@
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --dur-press: 120ms;
   --dur-exit: 140ms;
-  --dur-enter: 220ms;
+  --dur-enter: 200ms;
 
   /* --- Compatibility Aliases --- */
   --bg-canvas: var(--bg);
-  --bg-sidebar: var(--glass-bg);
   --bg-panel: var(--surface);
   --bg-surface: var(--surface);
-  --bg-subtle: var(--subtle);
-  --bg-hover: var(--subtle);
-  --bg-active-row: var(--subtle);
-  --ink-strong: var(--fg);
+  --bg-subtle: var(--subtle-soft);
+  --bg-hover: var(--subtle-soft);
+  --bg-active-row: var(--subtle-soft);
   --ink-primary: var(--fg);
   --ink-secondary: var(--muted);
   --ink-muted: var(--muted);
-  --ink-quiet: var(--muted);
+  --ink-quiet: var(--ash);
   --hairline: var(--border);
   --hairline-strong: var(--border-strong);
   --system-blue: var(--accent);
@@ -111,11 +124,11 @@
   --system-green: var(--safe);
   --system-orange: var(--caution);
   --system-red: var(--critical);
-  --chip-bg: var(--subtle);
-  --chip-hover: var(--border);
-  --tabs-track: var(--subtle);
+  --chip-bg: var(--subtle-soft);
+  --chip-hover: var(--subtle);
+  --tabs-track: var(--subtle-soft);
   --tabs-pill: var(--surface-solid);
-  --tabs-pill-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+  --tabs-pill-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
   --keycap-bg: var(--surface-solid);
   --keycap-border: var(--border);
   --radius-card: var(--r-lg);
@@ -128,59 +141,73 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  /* --- True Pure Pitch-Black AMOLED Surfaces (ZERO navy/blue canvas tint) --- */
+  /* --- Pure Pitch-Black AMOLED (#000000) --- */
   --bg: #000000;
-  --surface: #0a0a0c;
-  --card: #0e0e11;
-  --elevated: #141418;
-  --surface-solid: #0e0e11;
-  --subtle: #16161a;
-  --border: rgba(255, 255, 255, 0.09);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --fg: #f4f4f6;
-  --muted: #8e8e98;
+  --bg-sidebar: #0b0b0e;
+  --surface: #111115;
+  --card: #111115;
+  --elevated: #1c1c22;
+  --surface-solid: #111115;
+  --subtle: #18181f;
+  --subtle-soft: #15151b;
+  --tile: #2c2c34;
+  --quartz: #22222a;
+  --border: rgba(255, 255, 255, 0.10);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --ink-strong: #f5f5f7;
+  --fg: #e5e5ea;
+  --muted: #98989f;
+  --ash: #6e6e73;
+  --nav: #d1d1d6;
 
-  /* --- macOS Dark System Colors --- */
+  /* --- Vivid Dark System Accents --- */
+  --accent: #0a84ff;
+  --accent-hover: #409cff;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(10, 132, 255, 0.16);
+  --accent-border: rgba(10, 132, 255, 0.38);
+  --accent-ink: #5ac8fa;
+  --accent-ring: rgba(10, 132, 255, 0.30);
+
+  --violet: #7d7aff;
+  --violet-soft: rgba(125, 122, 255, 0.16);
+  --violet-border: rgba(125, 122, 255, 0.36);
+
+  --lime: #30d158;
   --mac-blue: #0a84ff;
-  --mac-indigo: #5e5ce6;
+  --mac-indigo: #7d7aff;
   --mac-purple: #bf5af2;
   --mac-teal: #64d2ff;
   --mac-green: #30d158;
   --mac-orange: #ff9f0a;
   --mac-red: #ff453a;
 
-  --accent: #0a84ff;
-  --accent-hover: #409cff;
-  --accent-soft: rgba(10, 132, 255, 0.16);
-  --accent-border: rgba(10, 132, 255, 0.38);
-  --accent-ink: #64b5ff;
-  --accent-ring: rgba(10, 132, 255, 0.28);
-
   /* --- Severity Tokens (Dark) --- */
   --safe: #30d158;
-  --safe-bg: #0b2416;
+  --safe-dot: #30d158;
+  --safe-bg: rgba(48, 209, 88, 0.15);
   --caution: #ff9f0a;
-  --caution-bg: #2a1c06;
+  --caution-bg: rgba(255, 159, 10, 0.15);
   --high: #ff6933;
-  --high-bg: #2c140a;
+  --high-bg: rgba(255, 105, 51, 0.15);
   --critical: #ff453a;
-  --critical-bg: #2d0d10;
+  --critical-bg: rgba(255, 69, 58, 0.15);
   --info: #0a84ff;
-  --info-bg: #0d213d;
+  --info-bg: rgba(10, 132, 255, 0.16);
 
-  /* --- Pure AMOLED Surfaces (zero blue tint) --- */
-  --glass-bg: #0a0a0c;
-  --glass-elevated: #141418;
-  --glass-bevel: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  --glass-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.06);
-  --popover-shadow: 0 20px 52px -14px rgba(0, 0, 0, 0.92), 0 0 0 1px var(--border-strong);
-  --modal-shadow: 0 28px 80px -16px rgba(0, 0, 0, 0.95), 0 0 0 1px var(--border-strong);
+  /* --- Surfaces & Controls --- */
+  --glass-bg: #0b0b0e;
+  --glass-elevated: #1c1c22;
+  --glass-bevel: none;
+  --glass-shadow: none;
+  --card-shadow: none;
+  --popover-shadow: 0 20px 52px -14px rgba(0, 0, 0, 0.90), 0 0 0 1px var(--border-strong);
+  --modal-shadow: 0 28px 80px -16px rgba(0, 0, 0, 0.94), 0 0 0 1px var(--border-strong);
 
-  --input-bg: #0e0e11;
-  --code-bg: #050507;
-  --switch-off: rgba(255, 255, 255, 0.18);
+  --input-bg: #0c0c10;
+  --code-bg: #070709;
+  --switch-off: #2c2c34;
   --switch-on: #0a84ff;
   --backdrop: rgba(0, 0, 0, 0.78);
-  --card-shadow: var(--glass-shadow);
-  --mono-icon-filter: invert(1) brightness(1.15);
+  --mono-icon-filter: brightness(0) invert(1);
 }

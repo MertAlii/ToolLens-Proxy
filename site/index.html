@@ -17,10 +17,15 @@
     <meta property="og:url" content="https://mertalii.github.io/ToolLens-Proxy/" />
     <meta property="og:image" content="https://mertalii.github.io/ToolLens-Proxy/assets/toollens-logo.png" />
     <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+    <link rel="preconnect" href="https://api.fontshare.com" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500&family=JetBrains+Mono:wght@400;500&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;1,8..60,400&display=swap"
+      href="https://api.fontshare.com/v2/css?f[]=switzer@400,500,600&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="./styles.css" />
@@ -71,7 +76,7 @@
           <div class="hero-header">
             <a href="#download" class="announcement-pill">
               <span class="hero-dot" aria-hidden="true"></span>
-              <span data-i18n="hero.badge">ToolLens v3.1.0 · MCP &amp; Skill Security, YARA &amp; HITL Proxy →</span>
+              <span data-i18n="hero.badge">ToolLens v3.1.1 · MCP &amp; Skill Security, YARA &amp; HITL Proxy →</span>
             </a>
 
             <h1 class="hero-title" data-i18n-html="hero.title">
@@ -85,13 +90,13 @@
 
             <div class="hero-cta-row">
               <a href="#download" class="btn-pill btn-filled" data-i18n="hero.ctaPrimary">
-                Download v3.1.0 Setup
+                Download v3.1.1 Setup
               </a>
               <a
                 href="https://github.com/MertAlii/ToolLens-Proxy"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="btn-pill btn-ghost"
+                class="btn-pill btn-stone"
                 data-i18n="hero.ctaSecondary"
               >
                 View on GitHub →
@@ -99,7 +104,30 @@
             </div>
           </div>
 
-          <!-- 3 Crisp White Floating Product Artifacts -->
+          <!-- Real Product Window Showcase with Light (Warm Linen) / Dark (AMOLED) Toggle -->
+          <div class="hero-showcase-wrap">
+            <div class="hero-showcase-bar">
+              <div class="hero-showcase-caption">
+                <span class="hero-dot" aria-hidden="true"></span>
+                <span>ToolLens Desktop · 4-Pane Modular Workspace</span>
+              </div>
+              <div class="preview-toggle" role="group" aria-label="Theme preview">
+                <button type="button" id="preview-light-btn" class="is-active">Warm Linen</button>
+                <button type="button" id="preview-dark-btn">AMOLED Dark</button>
+              </div>
+            </div>
+            <div class="hero-window-frame">
+              <img
+                id="hero-app-preview"
+                src="./assets/app-preview-light.png"
+                alt="ToolLens modular desktop workspace preview"
+                width="1280"
+                height="820"
+              />
+            </div>
+          </div>
+
+          <!-- 3 Crisp White Product Artifacts -->
           <div class="artifact-grid" id="benchmark">
             <article class="artifact-card">
               <div>
@@ -113,7 +141,7 @@
                 <thead>
                   <tr>
                     <th data-i18n="art1.colMetric">Metric</th>
-                    <th class="num" data-i18n="art1.colValue">v3.1</th>
+                    <th class="num" data-i18n="art1.colValue">v3.1.1</th>
                     <th class="num">95% CI</th>
                   </tr>
                 </thead>
@@ -212,7 +240,7 @@
           </div>
 
           <div class="spotlight-grid">
-            <article class="spotlight-card is-peach">
+            <article class="spotlight-card is-stone">
               <div>
                 <div class="spotlight-icon" aria-hidden="true">
                   <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
@@ -351,14 +379,14 @@ Tools: 4 | Files: 12 | Findings: 2
             <article class="download-card">
               <div>
                 <span class="ghost-tag">WINDOWS 10/11 · X64</span>
-                <h3 data-i18n="dl.winTitle">ToolLens-Setup-3.1.0-x64.exe</h3>
+                <h3 data-i18n="dl.winTitle">ToolLens-Setup-3.1.1-x64.exe</h3>
                 <p data-i18n="dl.winBody">
                   Next → Next → Finish Windows Setup Wizard bundling the Tauri v2 desktop app, standalone backend sidecar, and global `toollens` CLI on PATH.
                 </p>
               </div>
               <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
                 <a
-                  href="https://github.com/MertAlii/ToolLens-Proxy/releases/download/v3.1.0/ToolLens-Setup-3.1.0-x64.exe"
+                  href="https://github.com/MertAlii/ToolLens-Proxy/releases/download/v3.1.1/ToolLens-Setup-3.1.1-x64.exe"
                   target="_blank"
                   rel="noopener noreferrer"
                   class="btn-pill btn-filled"
@@ -418,7 +446,7 @@ Tools: 4 | Files: 12 | Findings: 2
               <li><a href="https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/owasp-mcp-matrix.md" target="_blank" rel="noopener noreferrer">OWASP MCP01–10</a></li>
               <li><a href="https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/benchmark-methodology.md" target="_blank" rel="noopener noreferrer">Benchmark</a></li>
               <li><a href="https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/thesis-pack.md" target="_blank" rel="noopener noreferrer" data-i18n="footer.thesisPack">Thesis Pack</a></li>
-              <li><a href="https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/releases/v3.1.0.md" target="_blank" rel="noopener noreferrer" data-i18n="footer.releaseNotes">v3.1.0 Release Notes</a></li>
+              <li><a href="https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/releases/v3.1.1.md" target="_blank" rel="noopener noreferrer" data-i18n="footer.releaseNotes">v3.1.1 Release Notes</a></li>
             </ul>
           </div>
 
@@ -442,7 +470,7 @@ Tools: 4 | Files: 12 | Findings: 2
         </div>
 
         <div class="footer-bottom">
-          <span data-i18n="footer.academic">ToolLens v3.1.0 · Developed as a graduation thesis project at Sivas Cumhuriyet University</span>
+          <span data-i18n="footer.academic">ToolLens v3.1.1 · Developed as a graduation thesis project at Sivas Cumhuriyet University</span>
           <span>100% Local · OWASP MCP Top 10:2025 · SARIF 2.1.0</span>
         </div>
       </div>

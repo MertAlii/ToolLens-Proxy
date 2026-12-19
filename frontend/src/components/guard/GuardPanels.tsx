@@ -157,7 +157,7 @@ export function GuardPanels({
             const serverCount = c.server_count ?? c.servers?.length ?? 0;
             const detected = Boolean(c.exists ?? serverCount > 0);
             return (
-              <SpotlightCard key={id} className="p-4 flex flex-col justify-between gap-3" style={{ borderRadius: 16 }}>
+              <SpotlightCard key={id} className="p-4 flex flex-col justify-between gap-3" style={{ borderRadius: 12 }}>
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <ClientIcon name={id} size={18} />
@@ -230,7 +230,7 @@ export function GuardPanels({
           </div>
 
           {pluginServers.length > 0 && (
-            <SpotlightCard className="p-4 space-y-2" style={{ borderRadius: 16 }}>
+            <SpotlightCard className="p-4 space-y-2" style={{ borderRadius: 12 }}>
               <div className="text-[13px] font-semibold text-[var(--fg)]">
                 {tr ? "Eklenti MCP Sunucuları" : "Plugin MCP Servers"} ({pluginServers.length})
               </div>
@@ -252,7 +252,7 @@ export function GuardPanels({
       )}
 
       {activeTab === "pins" && (
-        <SpotlightCard className="p-4" style={{ borderRadius: 16 }}>
+        <SpotlightCard className="p-4" style={{ borderRadius: 12 }}>
           {pins.length === 0 ? (
             <p className="m-0 py-8 text-center" style={{ fontSize: "var(--text-body)", color: "var(--muted)" }}>
               {t("guard.pinsEmpty")}
@@ -286,7 +286,7 @@ export function GuardPanels({
       )}
 
       {activeTab === "toxic" && (
-        <SpotlightCard className="p-4" style={{ borderRadius: 16 }}>
+        <SpotlightCard className="p-4" style={{ borderRadius: 12 }}>
           {crossRisks.length === 0 ? (
             <p className="m-0 py-8 text-center" style={{ fontSize: "var(--text-body)", color: "var(--muted)" }}>
               {t("guard.trifectaClean")}

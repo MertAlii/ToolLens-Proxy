@@ -35,11 +35,11 @@ export function MacSegmented<T extends string | number>({
                 layoutId={`mac-seg-${groupId}`}
                 transition={{ type: "spring", stiffness: 520, damping: 38 }}
                 className="absolute inset-0"
-                style={{
-                  background: "var(--tabs-pill)",
-                  borderRadius: "var(--r-sm)",
-                  boxShadow: "var(--tabs-pill-shadow)",
-                }}
+                  style={{
+                    background: "var(--tabs-pill)",
+                    borderRadius: "var(--r-full)",
+                    boxShadow: "var(--tabs-pill-shadow)",
+                  }}
               />
             )}
             <span className="relative z-10">{opt.label}</span>

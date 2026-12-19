@@ -46,10 +46,12 @@ function buildCommandString(command?: string | null, args?: string[]): string {
 export function LocalClientsCard({
   clients,
   highlighted = false,
+  embedded = false,
   onScanTarget,
 }: {
   clients: LocalClientInfo[];
   highlighted?: boolean;
+  embedded?: boolean;
   onScanTarget: (target: string, clientName?: string) => void;
 }) {
   const { resolvedLang, settings, t } = useApp();
@@ -166,38 +168,33 @@ export function LocalClientsCard({
     }
   };
 
-  return (
-    <SpotlightCard
-      className="p-4 space-y-2.5"
-      style={{
-        borderRadius: 16,
-        boxShadow: highlighted ? "0 0 0 2px var(--accent)" : undefined,
-      }}
-      data-testid="local-mcps-card"
-    >
-      <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
-        <div className="min-w-0">
-          <h2 className="m-0 text-[15px] font-semibold text-[var(--fg)]">{t("overview.localMcps")}</h2>
-          <p className="m-0 text-[12px] text-[var(--muted)]">{t("overview.localMcpsSub")}</p>
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          {rows.length > 0 && (
-            <button
-              type="button"
-              disabled={wrappingAll || !hasUnprotected}
-              onClick={() => void handleWrapAll()}
-              className="btn-primary !h-7 !px-2.5 text-[11.5px] disabled:opacity-50"
-              data-testid="wrap-all-clients-btn"
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>{t("overview.wrapAll")}</span>
+  const body = (
+    <div className="space-y-2.5" data-testid="local-mcps-card">
+      {!embedded && (
+        <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
+          <div className="min-w-0">
+            <h2 className="m-0 text-[15px] font-medium text-[var(--ink-strong)]">{t("overview.localMcps")}</h2>
+            <p className="m-0 text-[12px] text-[var(--muted)]">{t("overview.localMcpsSub")}</p>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {rows.length > 0 && (
+              <button
+                type="button"
+                disabled={wrappingAll || !hasUnprotected}
+                onClick={() => void handleWrapAll()}
+                className="btn-primary !h-7 !px-2.5 text-[11.5px] disabled:opacity-50"
+                data-testid="wrap-all-clients-btn"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>{t("overview.wrapAll")}</span>
+              </button>
+            )}
+            <button type="button" onClick={() => navigate("/guard")} className="btn-ghost !h-7 !px-2 text-[12px]">
+              {t("scan.manage")}
             </button>
-          )}
-          <button type="button" onClick={() => navigate("/guard")} className="btn-ghost !h-7 !px-2 text-[12px]">
-            {t("scan.manage")}
-          </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {wrapNotice && (
         <div
@@ -219,21 +216,29 @@ export function LocalClientsCard({
       )}
 
       {rows.length === 0 ? (
-        <p className="m-0 py-5 text-center text-[12.5px] text-[var(--muted)]">
-          {tr
-            ? "Yerel AI istemcilerinde kayıtlı MCP sunucusu bulunamadı."
-            : "No MCP servers found in local desktop AI clients yet."}
-        </p>
+        <div className="py-10 px-4 text-center space-y-2">
+          <div className="inline-flex w-10 h-10 rounded-[10px] items-center justify-center" style={{ background: "var(--subtle)", color: "var(--muted)" }}>
+            <Shield className="w-5 h-5" />
+          </div>
+          <div className="text-[14px] font-medium" style={{ color: "var(--ink-strong)" }}>
+            {tr ? "Kayıtlı yerel MCP bulunamadı" : "No local MCP servers detected"}
+          </div>
+          <p className="m-0 text-[12.5px] text-[var(--muted)]">
+            {tr
+              ? "Yerel AI istemcilerinde kayıtlı MCP sunucusu bulunamadı."
+              : "No MCP servers found in local desktop AI clients yet."}
+          </p>
+        </div>
       ) : (
-        <div className="divide-y divide-[var(--border)] max-h-[300px] overflow-y-auto mac-scroll">
+        <div className={`divide-y divide-[var(--border)] ${embedded ? "" : "max-h-[300px] overflow-y-auto mac-scroll"}`}>
           {rows.map((row) => (
-            <div key={row.key} className="row flex-wrap sm:flex-nowrap gap-2 !border-b-0">
-              <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                <ClientIcon name={row.clientId} size={16} />
+            <div key={row.key} className="row flex-wrap sm:flex-nowrap gap-3 !border-b-0 rounded-[8px]">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <ClientIcon name={row.clientId} size={18} />
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="truncate text-[13px] font-medium text-[var(--fg)]">{row.serverName}</span>
-                    <span className="text-[11px] text-[var(--muted)] shrink-0">{row.clientLabel}</span>
+                    <span className="truncate text-[13.5px] font-medium text-[var(--ink-strong)]">{row.serverName}</span>
+                    <span className="text-[11.5px] text-[var(--muted)] shrink-0">{row.clientLabel}</span>
                     {row.pluginName && (
                       <span className="pill-neutral font-mono text-[10px]">plugin:{row.pluginName}</span>
                     )}
@@ -252,7 +257,7 @@ export function LocalClientsCard({
                     type="button"
                     disabled={wrappingId === row.clientId}
                     onClick={() => void handleWrap(row.clientId)}
-                    className="btn-secondary !h-6 !px-2 text-[11px]"
+                    className="btn-secondary !h-7 !px-2.5 text-[11.5px]"
                   >
                     <Shield className="w-3 h-3" />
                     <span>{t("overview.protect")}</span>
@@ -262,7 +267,7 @@ export function LocalClientsCard({
                   <button
                     type="button"
                     onClick={() => onScanTarget(row.target, row.clientLabel)}
-                    className="btn-primary !h-6 !px-2.5 text-[11px]"
+                    className="btn-primary !h-7 !px-3 text-[11.5px]"
                   >
                     <Radar className="w-3 h-3" />
                     <span>{t("scan.bento.scanNow")}</span>
@@ -273,6 +278,20 @@ export function LocalClientsCard({
           ))}
         </div>
       )}
+    </div>
+  );
+
+  if (embedded) return body;
+
+  return (
+    <SpotlightCard
+      className="p-4"
+      style={{
+        borderRadius: 12,
+        boxShadow: highlighted ? "0 0 0 2px var(--accent)" : undefined,
+      }}
+    >
+      {body}
     </SpotlightCard>
   );
 }

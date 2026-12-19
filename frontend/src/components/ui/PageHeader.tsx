@@ -12,7 +12,7 @@ export function PageHeader({
   return (
     <header className="flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
-        <h1 className="m-0" style={{ color: "var(--fg)", fontWeight: 600 }}>
+        <h1 className="m-0" style={{ color: "var(--ink-strong)", fontWeight: 500, letterSpacing: "-0.015em" }}>
           {title}
         </h1>
         {subtitle && (

@@ -88,36 +88,70 @@ def _sanitize_export_filename(raw: str) -> str:
     return cleaned[:180]
 
 
+def detect_os_theme() -> Literal["light", "dark"] | None:
+    """Detect the active OS application color theme (light/dark) or None if unknown."""
+    if sys.platform == "win32":
+        try:
+            import winreg
+
+            key_path = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path) as key:
+                val, _ = winreg.QueryValueEx(key, "AppsUseLightTheme")
+                return "dark" if int(val) == 0 else "light"
+        except Exception:
+            return None
+    if sys.platform == "darwin":
+        try:
+            res = subprocess.run(
+                ["defaults", "read", "-g", "AppleInterfaceStyle"],
+                capture_output=True,
+                text=True,
+                timeout=2,
+                check=False,
+            )
+            return "dark" if (res.stdout or "").strip() == "Dark" else "light"
+        except Exception:
+            return None
+    return None
+
+
 def _pick_path_sync(mode: Literal["folder", "file"]) -> str | None:
     if sys.platform == "win32":
         if mode == "folder":
             ps_script = (
                 "Add-Type -AssemblyName System.Windows.Forms; "
+                "$owner = New-Object System.Windows.Forms.Form; "
+                "$owner.TopMost = $true; $owner.StartPosition = 'Manual'; $owner.Location = New-Object System.Drawing.Point(-32000, -32000); "
                 "$d = New-Object System.Windows.Forms.FolderBrowserDialog; "
                 "$d.Description = 'Select folder for ToolLens'; "
-                "if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $d.SelectedPath }"
+                "try { if ($d.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $d.SelectedPath } } "
+                "finally { $d.Dispose(); $owner.Dispose() }"
             )
         else:
             ps_script = (
                 "Add-Type -AssemblyName System.Windows.Forms; "
+                "$owner = New-Object System.Windows.Forms.Form; "
+                "$owner.TopMost = $true; $owner.StartPosition = 'Manual'; $owner.Location = New-Object System.Drawing.Point(-32000, -32000); "
                 "$d = New-Object System.Windows.Forms.OpenFileDialog; "
                 "$d.Title = 'Select file for ToolLens'; "
-                "if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $d.FileName }"
+                "try { if ($d.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $d.FileName } } "
+                "finally { $d.Dispose(); $owner.Dispose() }"
             )
         try:
             res = subprocess.run(
                 ["powershell", "-NoProfile", "-NonInteractive", "-STA", "-Command", ps_script],
                 capture_output=True,
                 text=True,
-                timeout=120,
+                timeout=60,
                 check=False,
                 **no_window_kwargs(),
             )
             chosen = (res.stdout or "").strip()
             if res.returncode == 0 and chosen:
                 return chosen
-            if res.returncode == 0:
-                return None
+            return None
+        except subprocess.TimeoutExpired:
+            return None
         except Exception:
             pass
     try:
@@ -137,6 +171,12 @@ def _pick_path_sync(mode: Literal["folder", "file"]) -> str | None:
             root.destroy()
     except Exception:
         return None
+
+
+@router.get("/os-theme")
+async def get_os_theme() -> dict[str, Literal["light", "dark"] | None]:
+    """Return the active OS application theme ('light', 'dark', or None)."""
+    return {"theme": detect_os_theme()}
 
 
 @router.get("/health")

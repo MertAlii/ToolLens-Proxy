@@ -2,15 +2,15 @@
 
 <img src="site/assets/toollens-logo.png" alt="ToolLens Logo" width="84" />
 
-# ToolLens v3.1.0
+# ToolLens v3.1.1
 
 **Local-First MCP & Agent Skill Security Scanner, YARA/AST Analyzer & Real-Time Runtime Guard Proxy**
 
-[English](README.md) · [Türkçe](README.tr.md) · [Architecture](docs/architecture.md) · [OWASP Matrix](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Thesis Pack](docs/thesis-pack.md) · [v3.1.0 Release Notes](docs/releases/v3.1.0.md)
+[English](README.md) · [Türkçe](README.tr.md) · [Architecture](docs/architecture.md) · [OWASP Matrix](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Thesis Pack](docs/thesis-pack.md) · [v3.1.1 Release Notes](docs/releases/v3.1.1.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB.svg)](pyproject.toml)
-[![Release v3.1.0](https://img.shields.io/badge/Release-v3.1.0-111827.svg)](docs/releases/v3.1.0.md)
+[![Release v3.1.1](https://img.shields.io/badge/Release-v3.1.1-111827.svg)](docs/releases/v3.1.1.md)
 [![OWASP MCP Top 10:2025](https://img.shields.io/badge/OWASP-MCP%20Top%2010%3A2025-0d44e8.svg)](docs/owasp-mcp-matrix.md)
 [![84-Case Benchmark](https://img.shields.io/badge/84--Case%20Benchmark-100%25%20Precision%20%7C%200%25%20FPR-10b981.svg)](docs/benchmark-methodology.md)
 
@@ -28,7 +28,7 @@ ToolLens audits Model Context Protocol (MCP) servers, AI agent skills, `.zip` bu
 
 ### Cross-Platform Installers (Zero Python Required)
 
-Download [`ToolLens-Setup-3.1.0-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/download/v3.1.0/ToolLens-Setup-3.1.0-x64.exe) (Windows), `.dmg` (macOS), or `.AppImage` (Linux) from GitHub Releases and verify its digest against `SHA256SUMS.txt`. The desktop package bundles the standalone app (Light and Pure Pitch-Black AMOLED themes), local FastAPI backend, and global `toollens` CLI on `PATH`.
+Download [`ToolLens-Setup-3.1.1-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/download/v3.1.1/ToolLens-Setup-3.1.1-x64.exe) (Windows), `.dmg` (macOS), or `.AppImage` (Linux) from GitHub Releases and verify its digest against `SHA256SUMS.txt`. The desktop package bundles the standalone app (Light and Pure Pitch-Black AMOLED themes), local FastAPI backend, and global `toollens` CLI on `PATH`.
 
 ### Python CLI & Web Workbench (`uv` / `pip`)
 
@@ -170,7 +170,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Run ToolLens MCP Security Scan
-        uses: MertAlii/ToolLens-Proxy@v3.1.0
+        uses: MertAlii/ToolLens-Proxy@v3.1.1
         with:
           target: "."
           fail-on: "high"
@@ -227,6 +227,6 @@ Global flags: `--lang tr|en` (auto-detects OS locale), `--json`.
 - [OWASP MCP01–MCP10 Traceability Matrix](docs/owasp-mcp-matrix.md)
 - [Benchmark Methodology & Clopper–Pearson CIs](docs/benchmark-methodology.md)
 - [Sivas Cumhuriyet University Thesis Pack](docs/thesis-pack.md)
-- [ToolLens v3.1.0 Release Notes](docs/releases/v3.1.0.md)
+- [ToolLens v3.1.1 Release Notes](docs/releases/v3.1.1.md)
 
 Licensed under the [MIT License](LICENSE). Developed as a graduation thesis project at **Sivas Cumhuriyet University**.
