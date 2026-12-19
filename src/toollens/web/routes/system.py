@@ -456,6 +456,7 @@ async def clear_notifications(request: Request) -> dict[str, Any]:
 @router.post("/notifications/test")
 async def send_test_notification(request: Request) -> dict[str, Any]:
     """Emit a synthetic system_test notification to in-app hub, SSE stream, and OS fallback."""
+    settings = load_web_settings()
     item = request.app.state.web.notifications.push(
         kind="system_test",
         severity="info",
@@ -466,7 +467,13 @@ async def send_test_notification(request: Request) -> dict[str, Any]:
         route="/guard",
         metadata={"test": True},
     )
-    send_os_notification_async(item.title_en, item.body_en, severity="low")
+    is_tr = str(settings.lang).lower().startswith("tr")
+    send_os_notification_async(
+        item.title_tr if is_tr else item.title_en,
+        item.body_tr if is_tr else item.body_en,
+        severity="low",
+        sound=bool(settings.notification_sound),
+    )
     return item.model_dump(mode="json")
 
 

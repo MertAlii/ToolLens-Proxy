@@ -225,20 +225,58 @@ def load_structured_config(target: ClientConfigTarget) -> tuple[str, dict[str, A
 
 
 def resolve_toollens_command() -> str:
-    """Resolve the real `toollens` executable path so GUI MCP clients can spawn it reliably."""
+    """Resolve an absolute `toollens` executable path so GUI MCP clients can spawn it reliably."""
+    exe_name = "toollens.exe" if sys.platform == "win32" else "toollens"
+    local_app = os.environ.get("LOCALAPPDATA", "").strip()
+
+    # Check PATH first, but ALWAYS resolve relative hits (e.g. `.\toollens.EXE`) to absolute paths.
     found = shutil.which("toollens")
     if found:
-        return found
-    exe_name = "toollens.exe" if sys.platform == "win32" else "toollens"
-    sibling = Path(sys.executable).resolve().with_name(exe_name)
-    if sibling.is_file():
-        return str(sibling)
-    local_app = os.environ.get("LOCALAPPDATA", "").strip()
+        try:
+            resolved = Path(found).resolve()
+            if resolved.is_file() and resolved.is_absolute():
+                return str(resolved)
+        except OSError:
+            pass
+
+    candidates: list[Path] = []
     if local_app:
-        installed = Path(local_app) / "Programs" / "ToolLens" / "bin" / "toollens.exe"
-        if installed.is_file():
-            return str(installed)
+        candidates.append(Path(local_app) / "Programs" / "ToolLens" / "bin" / exe_name)
+        candidates.append(Path(local_app) / "Programs" / "ToolLens" / exe_name)
+    try:
+        sys_dir = Path(sys.executable).resolve().parent
+        candidates.append(sys_dir / exe_name)
+        if getattr(sys, "frozen", False):
+            candidates.append(sys_dir / "bin" / exe_name)
+    except OSError:
+        pass
+
+    for cand in candidates:
+        try:
+            if cand.is_file():
+                return str(cand.resolve())
+        except OSError:
+            continue
     return "toollens"
+
+
+def needs_wrapper_repair(cmd: str, args: Sequence[str]) -> bool:
+    """Return True if a wrapped `toollens proxy` command uses a relative or broken executable path."""
+    if not is_already_wrapped(cmd, args):
+        return False
+    raw = (cmd or "").strip()
+    if not raw:
+        return True
+    if raw.startswith("."):
+        return True
+    if "/" in raw or "\\" in raw:
+        try:
+            return not Path(raw).is_file()
+        except OSError:
+            return True
+    if raw.lower() in ("toollens", "toollens.exe"):
+        return shutil.which("toollens") is None
+    return False
 
 
 def is_already_wrapped(cmd: str, args: Sequence[str]) -> bool:

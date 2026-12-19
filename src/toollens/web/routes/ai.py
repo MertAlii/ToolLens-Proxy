@@ -13,7 +13,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from toollens.ai.assistant import AiAssistant, AssistantTurnResult
-from toollens.ai.discovery import check_provider
+from toollens.ai.discovery import check_provider, list_provider_models
 from toollens.ai.providers import discover_providers
 from toollens.core.config import AiPolicy
 from toollens.core.i18n import resolve_lang
@@ -99,6 +99,25 @@ def _summarize_tool_output(tool_name: str, status: str, output: Any) -> str:
     if tool_name == "reset_pin":
         srv = output.get("server_name") or ""
         return f"pin removed: {srv}" if output.get("removed") else f"pin not found: {srv}"
+    if tool_name == "get_guard_status":
+        return f"{output.get('policy', 'enforce')} · {output.get('wrapped_servers_count', 0)}/{output.get('wrappable_servers_count', 0)} wrapped · {output.get('real_blocked_count', 0)} blocked"
+    if tool_name == "get_proxy_events":
+        return f"{len(output.get('events') or [])} proxy event(s)"
+    if tool_name == "list_pins":
+        return f"{output.get('count', len(output.get('pins') or []))} pinned contract(s)"
+    if tool_name == "get_benchmark_summary":
+        m = output.get("metrics") or output
+        if isinstance(m, dict) and m.get("f1") is not None:
+            return f"F1 {round(float(m['f1']) * 100, 1)}% · {m.get('total_cases', 0)} cases"
+        return str(output.get("status") or "benchmark summary")
+    if tool_name == "inspect_file_snippet":
+        return f"{output.get('path', 'file')}:{output.get('start_line', 1)}-{output.get('end_line', 1)}"
+    if tool_name == "run_live_attack_test":
+        return "passed (-32099/-32098)" if output.get("passed") else "failed"
+    if tool_name == "wrap_all_clients":
+        return f"wrapped/repaired {len(output.get('wrapped_servers') or [])} server(s)"
+    if tool_name == "set_guard_policy":
+        return f"policy -> {output.get('policy', '?')}"
     return status
 
 
@@ -231,6 +250,17 @@ async def test_ai_provider(req: AiTestRequest) -> dict[str, Any]:
     return await check_provider(
         req.provider.strip(),
         model=req.model,
+        base_url=req.base_url,
+        api_key=req.api_key,
+        settings=load_web_settings(),
+    )
+
+
+@router.post("/models")
+async def fetch_ai_provider_models(req: AiTestRequest) -> dict[str, Any]:
+    """Fetch live model IDs for the given AI provider (with curated fallback)."""
+    return await list_provider_models(
+        req.provider.strip(),
         base_url=req.base_url,
         api_key=req.api_key,
         settings=load_web_settings(),

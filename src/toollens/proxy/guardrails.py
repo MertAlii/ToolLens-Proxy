@@ -350,6 +350,14 @@ class ProxyGuardrails:
             )
             self._emit_event(ev)
             return msg.payload, ev
+        if check.status == "matched":
+            ev = self._build_event(
+                method="tools/list", tool_name=None, action="allow",
+                reason=f"Verified pinned contract {actual_hash[:12]} ({len(all_tools)} tools)",
+                contract_hash=actual_hash,
+            )
+            self._emit_event(ev)
+            return msg.payload, ev
         return msg.payload, None
 
     def _inspect_server_msg(self, msg: FramedMessage) -> tuple[dict[str, Any] | None, ProxyEvent | None]:

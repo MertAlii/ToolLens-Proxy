@@ -53,6 +53,7 @@ class WebSettings(BaseModel):
     default_research: bool = True
     auto_update_check: bool = True
     auto_scan_skills: bool = False
+    notification_sound: bool = True
 
     def public_dict(self) -> dict[str, Any]:
         """Return settings payload without echoing raw ai_api_key."""
@@ -81,6 +82,7 @@ class WebSettingsPatch(BaseModel):
     default_research: bool | None = None
     auto_update_check: bool | None = None
     auto_scan_skills: bool | None = None
+    notification_sound: bool | None = None
 
 
 def get_web_settings_path() -> Path:

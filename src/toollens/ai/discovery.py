@@ -38,8 +38,52 @@ _API_LABELS = {
     "openai": "OpenAI",
     "anthropic": "Anthropic",
     "gemini_api": "Google Gemini API",
+    "groq": "Groq",
     "custom_openai": "Custom OpenAI-compatible",
 }
+
+DEFAULT_MODELS: dict[str, str] = {
+    "openai": "gpt-6.2-sol",
+    "anthropic": "claude-sonnet-5-5",
+    "gemini_api": "gemini-4-hydrogen",
+    "groq": "openai/gpt-oss-120b",
+    "custom_openai": "",
+}
+
+CURATED_MODELS: dict[str, list[str]] = {
+    "openai": [
+        "gpt-6.3-astra",
+        "gpt-6.2-sol",
+        "gpt-6.1-terra",
+        "gpt-6-luna",
+        "gpt-5",
+        "gpt-5-mini",
+    ],
+    "anthropic": [
+        "claude-opus-5-5",
+        "claude-sonnet-5-5",
+        "claude-haiku-5-5",
+        "claude-fable-5-2",
+    ],
+    "gemini_api": [
+        "gemini-4-hydrogen",
+        "gemini-4-neon",
+        "gemini-4-carbon",
+        "gemini-3.8-flash",
+        "gemini-3.5-flash-lite",
+    ],
+    "groq": [
+        "openai/gpt-oss-120b",
+        "openai/gpt-oss-20b",
+        "qwen/qwen3.8-27b",
+    ],
+    "custom_openai": [],
+}
+
+_NON_CHAT_MODEL_RE = re.compile(
+    r"(?:whisper|tts|dall-e|embedding|moderation|realtime|audio|transcribe|sora|babbage|davinci|omni-moderation|playai|distil-whisper|canopylabs)",
+    re.IGNORECASE,
+)
 _WIN_EXTS = (".exe", ".cmd", ".bat", "")
 _NPM_SHIM_JS_RE = re.compile(r'"%(?:dp0|~dp0)%\\([^"\r\n]+\.(?:c?m?js))"', re.IGNORECASE)
 
@@ -268,21 +312,24 @@ def discover_all_providers(
                 model=saved_model if saved_ok and saved_model else model,
                 details="API key configured" if (env_ok or saved_ok) else "no API key configured",
                 category="api", label=_API_LABELS[name],
+                models=list(CURATED_MODELS.get(name, ())),
             )
         )
 
-    gem_model = active_env.get("TOOLLENS_GEMINI_MODEL", "gemini-2.5-flash")
+    gem_model = active_env.get("TOOLLENS_GEMINI_MODEL", DEFAULT_MODELS["gemini_api"])
     custom_env_url = (active_env.get("TOOLLENS_CUSTOM_OPENAI_URL") or active_env.get("OPENAI_BASE_URL") or "").strip()
     _api("openai", bool((active_env.get("OPENAI_API_KEY") or "").strip()), "https://api.openai.com/v1/chat/completions",
-         active_env.get("TOOLLENS_OPENAI_MODEL", "gpt-4o-mini"), saved_provider == "openai" and bool(saved_key))
+         active_env.get("TOOLLENS_OPENAI_MODEL", DEFAULT_MODELS["openai"]), saved_provider == "openai" and bool(saved_key))
     _api("anthropic", bool((active_env.get("ANTHROPIC_API_KEY") or "").strip()), "https://api.anthropic.com/v1/messages",
-         active_env.get("TOOLLENS_ANTHROPIC_MODEL", "claude-3-5-sonnet-latest"), saved_provider == "anthropic" and bool(saved_key))
+         active_env.get("TOOLLENS_ANTHROPIC_MODEL", DEFAULT_MODELS["anthropic"]), saved_provider == "anthropic" and bool(saved_key))
     _api("gemini_api", bool((active_env.get("GEMINI_API_KEY") or active_env.get("GOOGLE_API_KEY") or "").strip()),
          f"https://generativelanguage.googleapis.com/v1beta/models/{gem_model}:generateContent", gem_model,
          saved_provider == "gemini_api" and bool(saved_key))
+    _api("groq", bool((active_env.get("GROQ_API_KEY") or "").strip()), "https://api.groq.com/openai/v1/chat/completions",
+         active_env.get("TOOLLENS_GROQ_MODEL", DEFAULT_MODELS["groq"]), saved_provider == "groq" and bool(saved_key))
     custom_saved = saved_provider == "custom_openai" and bool(saved_url)
     _api("custom_openai", bool(custom_env_url), (saved_url if custom_saved else custom_env_url),
-         active_env.get("TOOLLENS_CUSTOM_MODEL", "gpt-4o-mini"), custom_saved)
+         active_env.get("TOOLLENS_CUSTOM_MODEL", DEFAULT_MODELS["custom_openai"]), custom_saved)
     return out
 
 
@@ -330,6 +377,7 @@ async def check_provider(
             "openai": os.environ.get("OPENAI_API_KEY", ""),
             "anthropic": os.environ.get("ANTHROPIC_API_KEY", ""),
             "gemini_api": os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "",
+            "groq": os.environ.get("GROQ_API_KEY", ""),
             "custom_openai": os.environ.get("OPENAI_API_KEY", ""),
         }
         saved_key = _setting(settings, "ai_api_key") if _setting(settings, "ai_provider") == provider else ""
@@ -360,3 +408,209 @@ async def check_provider(
             return _done(False, f"{type(exc).__name__}: {msg[:200]}")
 
     return _done(False, f"Unknown provider: {provider!r}")
+
+
+def _normalize_models_url(provider: str, base_url: str | None) -> str:
+    raw = (base_url or "").strip().rstrip("/")
+    if provider == "groq":
+        raw = raw or "https://api.groq.com/openai/v1"
+    elif provider == "openai":
+        raw = raw or "https://api.openai.com/v1"
+    elif provider == "anthropic":
+        raw = raw or "https://api.anthropic.com/v1"
+    elif provider == "gemini_api":
+        raw = raw or "https://generativelanguage.googleapis.com/v1beta"
+    if raw.endswith("/chat/completions"):
+        raw = raw[: -len("/chat/completions")]
+    if raw.endswith("/messages"):
+        raw = raw[: -len("/messages")]
+    if ":generateContent" in raw:
+        raw = raw.split("/models/")[0]
+    if raw.endswith("/models"):
+        return raw
+    if provider == "gemini_api":
+        return f"{raw}/models" if raw.endswith(("/v1beta", "/v1")) else f"{raw}/v1beta/models"
+    if raw.endswith(("/v1", "/openai/v1")):
+        return f"{raw}/models"
+    return f"{raw}/v1/models"
+
+
+def _filter_chat_models(raw_ids: list[str]) -> list[str]:
+    cleaned = []
+    seen: set[str] = set()
+    for mid in raw_ids:
+        val = mid.strip()
+        if not val or val in seen:
+            continue
+        if _NON_CHAT_MODEL_RE.search(val):
+            continue
+        seen.add(val)
+        cleaned.append(val)
+    return sorted(cleaned)
+
+
+def _fetch_models_sync(
+    provider: str,
+    url: str,
+    api_key: str,
+    *,
+    resolver: ResolverFn | None = None,
+    transport: httpx.BaseTransport | None = None,
+    timeout: float = 12.0,
+) -> list[str]:
+    from toollens.core.ssrf import safe_fetch
+
+    validated = validate_url(url, resolver=resolver)
+    headers: dict[str, str] = {"Accept": "application/json"}
+    if provider == "anthropic":
+        headers["x-api-key"] = api_key
+        headers["anthropic-version"] = "2023-06-01"
+    elif provider == "gemini_api":
+        headers["x-goog-api-key"] = api_key
+    elif api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
+    with safe_http_client(follow_redirects=False, timeout=timeout, transport=transport) as client:
+        resp = safe_fetch(validated, method="GET", client=client, resolver=resolver, headers=headers)
+        resp.raise_for_status()
+        payload = resp.json()
+
+    if provider == "gemini_api":
+        models_raw = payload.get("models") or []
+        ids: list[str] = []
+        for item in models_raw:
+            if not isinstance(item, dict):
+                continue
+            methods = item.get("supportedGenerationMethods") or []
+            if methods and "generateContent" not in methods:
+                continue
+            name = str(item.get("name") or "").strip()
+            if name.startswith("models/"):
+                name = name[len("models/") :]
+            if name:
+                ids.append(name)
+        return _filter_chat_models(ids)
+
+    data = payload.get("data") or payload.get("models") or []
+    raw_ids = [
+        str(item.get("id") or item.get("name") or "")
+        for item in data
+        if isinstance(item, dict)
+    ]
+    return _filter_chat_models(raw_ids)
+
+
+async def list_provider_models(
+    provider: str,
+    *,
+    base_url: str | None = None,
+    api_key: str | None = None,
+    settings: Any = None,
+    resolver: ResolverFn | None = None,
+    transport: httpx.BaseTransport | None = None,
+) -> dict[str, Any]:
+    """Fetch live model IDs from provider's `/models` endpoint with curated fallback."""
+    prov = (provider or "").strip().lower()
+    curated = list(CURATED_MODELS.get(prov, ()))
+    default_model = DEFAULT_MODELS.get(prov, "")
+
+    if prov == "ollama":
+        host = (base_url or (_setting(settings, "ai_base_url") if _setting(settings, "ai_provider") == "ollama" else "") or None)
+        running, tags = await asyncio.to_thread(probe_ollama_daemon, host, resolver=resolver)
+        return {
+            "ok": running,
+            "provider": prov,
+            "models": tags,
+            "source": "live" if running else "fallback",
+            "default_model": tags[0] if tags else "llama3.2",
+            "error": "" if running else "Ollama daemon is not running.",
+        }
+
+    if prov in ("agy", "claude", "codex", "gemini"):
+        present = bool(find_cli_binary(prov))
+        return {
+            "ok": present,
+            "provider": prov,
+            "models": [],
+            "source": "cli",
+            "default_model": "",
+            "error": "" if present else f"{prov} CLI not found.",
+        }
+
+    if prov not in _API_LABELS:
+        return {
+            "ok": False,
+            "provider": prov,
+            "models": [],
+            "source": "fallback",
+            "default_model": "",
+            "error": f"Unknown provider: {prov!r}",
+        }
+
+    env_key_map = {
+        "openai": os.environ.get("OPENAI_API_KEY", ""),
+        "anthropic": os.environ.get("ANTHROPIC_API_KEY", ""),
+        "gemini_api": os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "",
+        "groq": os.environ.get("GROQ_API_KEY", ""),
+        "custom_openai": os.environ.get("OPENAI_API_KEY", ""),
+    }
+    saved_key = _setting(settings, "ai_api_key") if _setting(settings, "ai_provider") == prov else ""
+    key = (api_key if api_key is not None and api_key.strip() else (saved_key or env_key_map.get(prov, ""))).strip()
+    saved_url = _setting(settings, "ai_base_url") if _setting(settings, "ai_provider") == prov else ""
+    eff_base = (
+        base_url
+        or saved_url
+        or (os.environ.get("TOOLLENS_CUSTOM_OPENAI_URL") or os.environ.get("OPENAI_BASE_URL") or "" if prov == "custom_openai" else "")
+    ).strip()
+
+    if prov == "custom_openai" and not eff_base:
+        return {
+            "ok": False,
+            "provider": prov,
+            "models": curated,
+            "source": "fallback",
+            "default_model": default_model,
+            "error": "Base URL is required.",
+        }
+    if not key:
+        return {
+            "ok": False,
+            "provider": prov,
+            "models": curated,
+            "source": "fallback",
+            "default_model": default_model,
+            "error": "API key required to fetch live models; showing recommended list.",
+        }
+
+    models_url = _normalize_models_url(prov, eff_base or None)
+    try:
+        live = await asyncio.to_thread(
+            _fetch_models_sync,
+            prov,
+            models_url,
+            key,
+            resolver=resolver,
+            transport=transport,
+        )
+        merged = live or curated
+        chosen_default = default_model if (default_model and default_model in merged) else (merged[0] if merged else "")
+        return {
+            "ok": True,
+            "provider": prov,
+            "models": merged,
+            "source": "live" if live else "fallback",
+            "default_model": chosen_default,
+            "error": "",
+        }
+    except Exception as exc:
+        msg = str(exc)
+        if key:
+            msg = msg.replace(key, "***")
+        return {
+            "ok": False,
+            "provider": prov,
+            "models": curated,
+            "source": "fallback",
+            "default_model": default_model,
+            "error": f"{type(exc).__name__}: {msg[:180]}",
+        }

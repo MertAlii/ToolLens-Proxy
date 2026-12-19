@@ -27,6 +27,7 @@ from toollens.core.scoring import compute_risk_score
 _CACHE_LOCK = Lock()
 _JSON_NAMES = frozenset({"plugin.json", "settings.json", "hooks.json", "mcp.json", ".mcp.json", "config.toml"})
 _SEV_ORDER = {"critical": 4, "high": 3, "medium": 2, "low": 1, "info": 0}
+_VALID_VERDICTS = frozenset({"safe", "caution", "high_risk", "critical_risk"})
 
 
 def get_skill_cache_path() -> Path:
@@ -184,6 +185,7 @@ def _scan_one(path: Path, now_iso: str, stat: os.stat_result) -> dict[str, Any]:
         "client": client,
         "kind": classify_kind(str(path)),
         "name": _item_name(path),
+        "static_verdict": verdict_value,
         "verdict": verdict_value,
         "score": score if findings else 0.0,
         "findings": findings,
@@ -208,25 +210,63 @@ def _enumerate_files(roots: Iterable[Path]) -> list[Path]:
     return out
 
 
+def enumerate_skill_files(*, workspace: Path | None = None, paths: Sequence[Path] | None = None) -> list[Path]:
+    """Return deduplicated list of scannable skill, plugin, hook, rule, and script files."""
+    roots = [Path(p).expanduser() for p in paths] if paths else discover_skill_and_plugin_roots(workspace=workspace)
+    return _enumerate_files(roots)
+
+
+def save_cache_entry_ai_review(path_key: str, ai_data: dict[str, Any], *, flush: bool = True) -> dict[str, Any] | None:
+    """Persist AI review fields onto an existing skill cache entry and return formatted item."""
+    with _CACHE_LOCK:
+        cache = _load_cache()
+        entry = cache.get(path_key)
+        if not isinstance(entry, dict):
+            return None
+        updated = dict(entry)
+        updated.update(ai_data)
+        if ai_data.get("ai_verdict") in _VALID_VERDICTS:
+            updated["verdict"] = ai_data["ai_verdict"]
+        cache[path_key] = updated
+        if flush:
+            _save_cache(cache)
+    return _format_item(path_key, updated, cached=False)
+
+
 def _format_item(key: str, entry: dict[str, Any], *, cached: bool) -> dict[str, Any]:
     findings = [_enrich_finding(x) for x in (entry.get("findings") or []) if isinstance(x, dict)]
     top = max((_SEV_ORDER.get(str(x.get("severity")), 0) for x in findings), default=-1)
     kind = str(entry.get("kind") or classify_kind(key))
-    verdict = str(entry.get("verdict") or ("safe" if not findings else "caution"))
+    static_verdict = str(entry.get("static_verdict") or entry.get("verdict") or ("safe" if not findings else "caution"))
+    ai_reviewed = bool(entry.get("ai_reviewed"))
+    ai_verdict = str(entry.get("ai_verdict") or "") if ai_reviewed else ""
+    verdict = ai_verdict if (ai_reviewed and ai_verdict in _VALID_VERDICTS) else static_verdict
     return {
         "path": key,
         "client": str(entry.get("client") or classify_client(key)),
         "kind": kind,
         "artifact_kind": kind,
         "name": str(entry.get("name") or _item_name(Path(key))),
+        "static_verdict": static_verdict,
         "verdict": verdict,
         "risk_level": verdict,
-        "score": entry.get("score"),
+        "score": 0.0 if (ai_reviewed and verdict == "safe") else entry.get("score"),
         "finding_count": len(findings),
         "max_severity": next((k for k, v in _SEV_ORDER.items() if v == top), None),
         "findings": findings,
         "cached": cached,
         "scanned_at": entry.get("scanned_at"),
+        "ai_reviewed": ai_reviewed,
+        "ai_provider": entry.get("ai_provider") if ai_reviewed else None,
+        "ai_verdict": ai_verdict or None,
+        "ai_false_positive": bool(entry.get("ai_false_positive")) if ai_reviewed else False,
+        "ai_confidence": entry.get("ai_confidence") if ai_reviewed else None,
+        "ai_subtitle_tr": entry.get("ai_subtitle_tr") if ai_reviewed else None,
+        "ai_subtitle_en": entry.get("ai_subtitle_en") if ai_reviewed else None,
+        "ai_why_tr": entry.get("ai_why_tr") if ai_reviewed else None,
+        "ai_why_en": entry.get("ai_why_en") if ai_reviewed else None,
+        "ai_action_tr": entry.get("ai_action_tr") if ai_reviewed else None,
+        "ai_action_en": entry.get("ai_action_en") if ai_reviewed else None,
     }
 
 

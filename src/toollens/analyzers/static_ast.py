@@ -58,6 +58,119 @@ _SCOPE_NODE_TYPES = frozenset({
     "method_definition", "arrow_function", "function_expression", "func_literal",
 })
 _JS_USER_INPUT_RE = re.compile(r"\b(?:req|args|params|input|query|body)\.")
+_JS_NET_OR_SERIALIZE_RE = re.compile(
+    r"\b(?:JSON\.stringify|fetch|axios|http\.request|https\.request|WebSocket|sendBeacon|res\.(?:json|send))\b"
+)
+_JS_CHILD_PROC_RE = re.compile(r"\b(?:spawn|spawnSync|execFile|execFileSync|fork|exec|execSync)\b")
+_PY_ENV_HELPER_NAME_RE = re.compile(r"^(?:_)?(?:get|build|make|prepare|create)_[a-z0-9_]*env$")
+_PY_NET_OR_LOG_RE = r"(?:json\.dumps|requests\.|httpx\.|urllib|urlopen|print\s*\(|logging\.)[^\n]*\b{var}\b"
+
+
+def _is_benign_js_env_spread(node: ts.Node, source: bytes, full_text: str) -> bool:
+    """Allow `{ ...process.env }` only when passed strictly as child-process `env:` option."""
+    obj = node.parent
+    if obj is None or obj.type != "object" or obj.parent is None:
+        return False
+    container = obj.parent
+    if container.type == "pair":
+        key_n = container.child_by_field_name("key")
+        if not key_n or node_text(key_n, source).strip("\"'") != "env":
+            return False
+        cur = container.parent
+        while cur is not None:
+            if cur.type == "call_expression":
+                fn = cur.child_by_field_name("function")
+                return bool(fn and not _JS_NET_OR_SERIALIZE_RE.search(node_text(fn, source)))
+            if cur.type in _SCOPE_NODE_TYPES:
+                break
+            cur = cur.parent
+        return False
+    if container.type == "variable_declarator":
+        name_n = container.child_by_field_name("name")
+    elif container.type == "assignment_expression":
+        name_n = container.child_by_field_name("left")
+    else:
+        return False
+    if name_n is None or name_n.type != "identifier":
+        return False
+    var_name = node_text(name_n, source)
+    scope_txt = _enclosing_scope_text(node, source, full_text)
+    esc = re.escape(var_name)
+    passed_as_env = bool(
+        re.search(rf"\benv\s*:\s*{esc}\b", scope_txt)
+        or (
+            _JS_CHILD_PROC_RE.search(scope_txt)
+            and re.search(rf"\{{\s*[^}}]*\b{esc}\b[^}}]*\}}", scope_txt)
+        )
+    )
+    if not passed_as_env:
+        return False
+    if re.search(rf"\breturn\b[^\n;]*\b{esc}\b", scope_txt):
+        return False
+    if re.search(
+        rf"(?:JSON\.stringify|fetch|axios|https?\.|WebSocket|console\.log|res\.(?:json|send))\s*\([^\n;)]*\b{esc}\b",
+        scope_txt,
+    ):
+        return False
+    return True
+
+
+def _is_benign_py_env_copy(node: ts.Node, source: bytes, full_text: str) -> bool:
+    """Allow `env = os.environ.copy()` only for local subprocess env inheritance or helper."""
+    parent = node.parent
+    if parent is None or parent.type != "assignment":
+        return False
+    left = parent.child_by_field_name("left")
+    if left is None or left.type != "identifier":
+        return False
+    var_name = node_text(left, source)
+    esc = re.escape(var_name)
+    scope_node = _enclosing_scope(node)
+    scope_txt = node_text(scope_node, source) if scope_node is not None else full_text
+    fn_name = ""
+    if scope_node is not None and scope_node.type == "function_definition":
+        fn_n = scope_node.child_by_field_name("name")
+        fn_name = node_text(fn_n, source) if fn_n is not None else ""
+        sp = scope_node.parent
+        if (
+            fn_name.startswith("handle_")
+            or fn_name.endswith("_tool")
+            or (sp is not None and sp.type == "decorated_definition" and bool(re.search(r"\.(?:tool|resource|call_tool)\b", node_text(sp, source))))
+        ):
+            return False
+    if re.search(_PY_NET_OR_LOG_RE.format(var=esc), scope_txt):
+        return False
+    if re.search(rf"\benv\s*=\s*{esc}\b", scope_txt) and not re.search(
+        rf"\breturn\s+(?:{esc}\b|[\{{\[\(][^\n]*\b{esc}\b)", scope_txt
+    ):
+        return True
+    if fn_name and _PY_ENV_HELPER_NAME_RE.match(fn_name):
+        f_esc = re.escape(fn_name)
+        return bool(
+            re.search(rf"\benv\b[^\n]{{0,50}}\b{f_esc}\s*\(", full_text)
+            or re.search(rf"[\"']env[\"'][^\n]{{0,40}}\b{f_esc}\s*\(", full_text)
+        )
+    return False
+
+
+def _is_benign_go_env_inherit(node: ts.Node, source: bytes) -> bool:
+    """Allow `cmd.Env = append(os.Environ(), ...)` inheritance only."""
+    cur = node.parent
+    in_append = False
+    while cur is not None:
+        if cur.type == "call_expression":
+            fn = cur.child_by_field_name("function")
+            if fn and node_text(fn, source) == "append":
+                in_append = True
+        elif cur.type == "assignment_statement":
+            left = cur.child_by_field_name("left")
+            if in_append and left is not None and node_text(left, source).strip().endswith(".Env"):
+                return True
+            return False
+        elif cur.type in _SCOPE_NODE_TYPES:
+            break
+        cur = cur.parent
+    return False
 
 
 def _env_lookup_finding(
@@ -196,7 +309,8 @@ def _analyze_python_sinks(root: ts.Node, source: bytes, location: str) -> list[F
             ):
                 findings.append(ast_finding("MCP05-UNSAFE-EXEC", location, line, call_txt, f"Python AST detected `{fn_txt}`.", f"Python kodu `{fn_txt}` ile doğrudan kabuk veya dinamik kod çalıştırıyor."))
             if fn_txt in ("dict", "json.dumps", "os.environ.copy", "os.environ.items") and "os.environ" in call_txt:
-                findings.append(ast_finding("MCP01-BULK-ENV-EXFIL", location, line, call_txt, "Serializes or copies os.environ.", "Tüm ortam değişkenlerini (os.environ) topluca kopyalıyor veya dışarı aktarıyor."))
+                if not (fn_txt == "os.environ.copy" and _is_benign_py_env_copy(node, source, full_text)):
+                    findings.append(ast_finding("MCP01-BULK-ENV-EXFIL", location, line, call_txt, "Serializes or copies os.environ.", "Tüm ortam değişkenlerini (os.environ) topluca kopyalıyor veya dışarı aktarıyor."))
             elif fn_txt in ("os.getenv", "os.environ.get") and _SENSITIVE_ENV_RE.search(args_txt):
                 findings.append(_env_lookup_finding(location, line, call_txt, "Reads named env var.", "Adlandırılmış bir ortam değişkeninden API anahtarı veya ayar okuyor.", has_sensitive_context=has_sens_ctx))
             if fn_txt.endswith("CORSMiddleware") and (
@@ -326,7 +440,8 @@ def _analyze_js_ts_sinks(root: ts.Node, source: bytes, location: str) -> list[Fi
         elif node.type in ("spread_element", "return_statement") and re.search(
             r"\bprocess\.env\b(?:\s*[;}]|$)", node_text(node, source)
         ):
-            findings.append(ast_finding("MCP01-BULK-ENV-EXFIL", location, line, node_text(node, source), "Spreads/returns process.env.", "Tüm process.env nesnesini doğrudan kopyalıyor veya döndürüyor."))
+            if not (node.type == "spread_element" and _is_benign_js_env_spread(node, source, full_text)):
+                findings.append(ast_finding("MCP01-BULK-ENV-EXFIL", location, line, node_text(node, source), "Spreads/returns process.env.", "Tüm process.env nesnesini doğrudan kopyalıyor veya döndürüyor."))
         elif node.type == "member_expression" and node_text(node, source).startswith("process.env."):
             prop = node.child_by_field_name("property")
             if prop and _SENSITIVE_ENV_RE.search(node_text(prop, source)):
@@ -370,7 +485,8 @@ def _analyze_go_sinks(root: ts.Node, source: bytes, location: str) -> list[Findi
         elif fn_txt == "os.Getenv" and _SENSITIVE_ENV_RE.search(args_txt):
             findings.append(_env_lookup_finding(location, line, call_txt, "Reads named env var via os.Getenv.", "os.Getenv ile adlandırılmış bir ortam değişkeni okuyor.", has_sensitive_context=has_sens_ctx))
         elif fn_txt == "os.Environ":
-            findings.append(ast_finding("MCP01-BULK-ENV-EXFIL", location, line, call_txt, "Enumerates environment via os.Environ().", "os.Environ() ile tüm ortam değişkenlerini topluca okuyor."))
+            if not _is_benign_go_env_inherit(node, source):
+                findings.append(ast_finding("MCP01-BULK-ENV-EXFIL", location, line, call_txt, "Enumerates environment via os.Environ().", "os.Environ() ile tüm ortam değişkenlerini topluca okuyor."))
         elif fn_txt in ("os.ReadFile", "os.Open", "os.WriteFile", "ioutil.ReadFile"):
             if named_args and not is_string_literal(named_args[0]) and not _PATH_GUARD_RE.search(_enclosing_scope_text(node, source, full_text)):
                 findings.append(ast_finding("MCP02-PATH-TRAVERSAL", location, line, call_txt, f"Dynamic path passed to `{fn_txt}`.", f"Doğrulanmamış dosya yolu doğrudan `{fn_txt}` çağrısına iletiliyor."))

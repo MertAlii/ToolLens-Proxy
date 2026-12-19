@@ -51,8 +51,16 @@ struct SystemNotificationPayload {
     kind: String,
     #[serde(default)]
     title: String,
+    #[serde(default)]
+    title_tr: String,
+    #[serde(default)]
+    title_en: String,
     #[serde(default, alias = "message")]
     body: String,
+    #[serde(default)]
+    body_tr: String,
+    #[serde(default)]
+    body_en: String,
 }
 
 struct SeenEvents {
@@ -276,27 +284,47 @@ fn process_notification_sse_block(app: &AppHandle, block: &str, seen: &mut SeenE
     let Ok(item) = serde_json::from_str::<SystemNotificationPayload>(&payload) else {
         return;
     };
-    if item.kind != "hitl_pending" && item.kind != "system_test" {
+    if !matches!(
+        item.kind.as_str(),
+        "hitl_pending" | "system_test" | "proxy_block" | "rug_pull" | "trifecta" | "scan_alert"
+    ) {
         return;
     }
     if !seen.insert_if_new(&item.id) {
         return;
     }
 
-    let fallback_title = if item.kind == "hitl_pending" {
-        "ToolLens Guard: Approval Required (HITL)"
-    } else {
-        "ToolLens Notification Test"
+    let fallback_title = match item.kind.as_str() {
+        "hitl_pending" => "ToolLens Guard: Approval Required (HITL)",
+        "rug_pull" => "ToolLens Guard: Rug-Pull Blocked (-32099)",
+        "trifecta" => "ToolLens Guard: Live Lethal Trifecta Alert",
+        "proxy_block" => "ToolLens Guard: Threat Blocked (-32098)",
+        "scan_alert" => "ToolLens Scan Alert",
+        _ => "ToolLens Notification Test",
     };
-    let title = if item.title.trim().is_empty() {
+    let raw_title = if !item.title.trim().is_empty() {
+        item.title.trim()
+    } else if !item.title_tr.trim().is_empty() {
+        item.title_tr.trim()
+    } else {
+        item.title_en.trim()
+    };
+    let raw_body = if !item.body.trim().is_empty() {
+        item.body.trim()
+    } else if !item.body_tr.trim().is_empty() {
+        item.body_tr.trim()
+    } else {
+        item.body_en.trim()
+    };
+    let title = if raw_title.is_empty() {
         fallback_title.to_string()
     } else {
-        truncate_chars(item.title.trim(), 100)
+        truncate_chars(raw_title, 100)
     };
-    let body = if item.body.trim().is_empty() {
+    let body = if raw_body.is_empty() {
         "Open ToolLens to review this alert.".to_string()
     } else {
-        truncate_chars(item.body.trim(), 200)
+        truncate_chars(raw_body, 200)
     };
     let _ = app.notification().builder().title(title).body(body).show();
 }

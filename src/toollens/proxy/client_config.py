@@ -29,6 +29,7 @@ from toollens.proxy._config_io import (
     get_plugin_mcp_targets,
     is_already_wrapped as _is_already_wrapped,
     load_structured_config,
+    needs_wrapper_repair as _needs_wrapper_repair,
     resolve_toollens_command as _resolve_toollens_command,
     unwrap_command as _unwrap_command,
 )
@@ -338,6 +339,9 @@ def wrap_client_config(
                 namespaced = f"{target.client_name}:{proj_tag}:{srv_name}"
             if cmd:
                 if _is_already_wrapped(cmd, args):
+                    if _needs_wrapper_repair(cmd, args) and resolved_bin != cmd:
+                        cfg["command"] = resolved_bin
+                        wrapped_names.append(str(srv_name))
                     continue
                 cfg["command"] = resolved_bin
                 cfg["args"] = ["proxy", "--server-name", namespaced, "--policy", policy, "--", cmd, *args]

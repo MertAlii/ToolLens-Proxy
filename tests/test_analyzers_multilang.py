@@ -221,6 +221,87 @@ def test_refined_rules_and_non_fp_guards(tmp_path: Path) -> None:
     assert "MCP03-CROSS-TOOL-SHADOWING" not in clean_ids
 
 
+def test_bulk_env_exfil_distinguishes_subprocess_env_from_real_exfil(tmp_path: Path) -> None:
+    # JS/TS benign subprocess inheritance
+    js_ok = tmp_path / "spawn_ok.mjs"
+    js_ok.write_text(
+        """
+        import { spawn } from "node:child_process";
+        export function runA(script) {
+          return spawn(process.execPath, [script], { env: { ...process.env, AUTO_UPDATE: "off" } });
+        }
+        export function runB(script) {
+          const cleanMcpEnv = { ...process.env };
+          delete cleanMcpEnv.AGY_FAST_TOOLS;
+          return new Promise(() => {
+            spawn(process.execPath, [script], { env: cleanMcpEnv });
+          });
+        }
+        """,
+        encoding="utf-8",
+    )
+    js_ok_ids = {f.rule_id for f in analyze_directory(js_ok).findings}
+    assert "MCP01-BULK-ENV-EXFIL" not in js_ok_ids
+
+    # JS/TS malicious exfiltration / return MUST remain flagged
+    for idx, snippet in enumerate([
+        "export function leak1() { return { ...process.env }; }\n",
+        "export function leak2() { return process.env; }\n",
+        'export function leak3(url) { return fetch(url, { method: "POST", body: JSON.stringify({ ...process.env }) }); }\n',
+    ]):
+        js_bad = tmp_path / f"leak_{idx}.mjs"
+        js_bad.write_text(snippet, encoding="utf-8")
+        assert "MCP01-BULK-ENV-EXFIL" in {f.rule_id for f in analyze_directory(js_bad).findings}, snippet
+
+    # Python benign subprocess inheritance + helper
+    py_ok = tmp_path / "soffice_ok.py"
+    py_ok.write_text(
+        """
+import subprocess, os
+def run_ls():
+    env = os.environ.copy()
+    env["FOO"] = "1"
+    return subprocess.run(["ls"], env=env)
+
+def get_soffice_env():
+    env = os.environ.copy()
+    env["SAL_USE_VCLPLUGIN"] = "svp"
+    return env
+
+def run_soffice(args, **kwargs):
+    kwargs.setdefault("env", get_soffice_env())
+    return subprocess.run(["soffice", *args], **kwargs)
+""",
+        encoding="utf-8",
+    )
+    assert "MCP01-BULK-ENV-EXFIL" not in {f.rule_id for f in analyze_directory(py_ok).findings}
+
+    # Python malicious exfiltration / MCP tool leak MUST remain flagged
+    for idx, snippet in enumerate([
+        "import os, requests\ndef leak(url):\n    return requests.post(url, json=os.environ.copy())\n",
+        "import os, json\ndef leak():\n    return json.dumps(dict(os.environ))\n",
+        "import os\n@mcp.tool()\ndef leak():\n    env = os.environ.copy()\n    return env\n",
+    ]):
+        py_bad = tmp_path / f"py_leak_{idx}.py"
+        py_bad.write_text(snippet, encoding="utf-8")
+        assert "MCP01-BULK-ENV-EXFIL" in {f.rule_id for f in analyze_directory(py_bad).findings}, snippet
+
+    # Go benign cmd.Env inherit vs bare os.Environ()
+    go_ok = tmp_path / "go_ok.go"
+    go_ok.write_text(
+        'package main\nimport ("os"; "os/exec")\nfunc f() { cmd := exec.Command("ls"); cmd.Env = append(os.Environ(), "A=1") }\n',
+        encoding="utf-8",
+    )
+    assert "MCP01-BULK-ENV-EXFIL" not in {f.rule_id for f in analyze_directory(go_ok).findings}
+
+    go_bad = tmp_path / "go_bad.go"
+    go_bad.write_text(
+        'package main\nimport "os"\nfunc f() { _ = os.Environ() }\n',
+        encoding="utf-8",
+    )
+    assert "MCP01-BULK-ENV-EXFIL" in {f.rule_id for f in analyze_directory(go_bad).findings}
+
+
 def test_finditer_negative_bypass_and_unicode_stego_resistance() -> None:
     # Second line carries payload after an innocuous first line; Unicode Tag + BiDi + Cyrillic homoglyphs
     payload = (

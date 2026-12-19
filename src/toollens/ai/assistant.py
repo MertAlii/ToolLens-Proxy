@@ -9,6 +9,16 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from toollens.ai._tools import (
+    exec_get_benchmark_summary,
+    exec_get_guard_status,
+    exec_get_proxy_events,
+    exec_inspect_file_snippet,
+    exec_list_pins,
+    exec_run_live_attack_test,
+    exec_set_guard_policy,
+    exec_wrap_all_clients,
+)
 from toollens.ai.copilot_prompt import render_copilot_system_prompt
 from toollens.ai.providers import StreamEvent, StreamTagParser, discover_providers, invoke_provider
 from toollens.analyzers.orchestrator import scan_target as run_scan_target
@@ -27,9 +37,23 @@ from toollens.proxy.client_config import (
 from toollens.proxy.pins import PinStore
 
 READ_ONLY_TOOLS: frozenset[str] = frozenset(
-    {"scan_target", "list_local_mcps", "scan_skills", "get_report", "search_docs"}
+    {
+        "scan_target",
+        "list_local_mcps",
+        "scan_skills",
+        "get_report",
+        "search_docs",
+        "get_guard_status",
+        "get_proxy_events",
+        "list_pins",
+        "get_benchmark_summary",
+        "inspect_file_snippet",
+        "run_live_attack_test",
+    }
 )
-MUTATING_TOOLS: frozenset[str] = frozenset({"wrap_client", "restore_client", "reset_pin"})
+MUTATING_TOOLS: frozenset[str] = frozenset(
+    {"wrap_client", "wrap_all_clients", "restore_client", "reset_pin", "set_guard_policy"}
+)
 
 ProviderFn = Callable[[str, list[dict[str, Any]], str], Awaitable[str]]
 ApprovalCallback = Callable[["PendingToolApproval"], Awaitable[bool] | bool]
@@ -128,9 +152,17 @@ def _build_system_prompt(lang: str, policy: AiPolicy) -> str:
         "- scan_skills(paths?, workspace?): scan skills/plugins/hooks\n"
         "- get_report(scan_id?, target?): fetch saved scan report\n"
         "- search_docs(target_url): SSRF-safe README/doc summary\n"
+        "- get_guard_status(): live proxy policy, wrapped/repair/remote counts, real allow/block stats\n"
+        "- get_proxy_events(limit?, action?, server_name?): recent real proxy events\n"
+        "- list_pins(): TOFU-pinned MCP contracts\n"
+        "- get_benchmark_summary(): real MCP benchmark precision/recall/F1 metrics\n"
+        "- inspect_file_snippet(path, start_line?, end_line?): read up to 60 lines of a flagged file to verify false positives\n"
+        "- run_live_attack_test(): run isolated synthetic -32099/-32098 proxy verification\n"
         "- wrap_client(client, policy?, workspace?): wrap client MCP config [mutating]\n"
+        "- wrap_all_clients(policy?, workspace?): wrap & repair all local/plugin MCP configs [mutating]\n"
         "- restore_client(client, workspace?): restore client MCP config [mutating]\n"
-        "- reset_pin(server_name): remove contract pin [mutating]"
+        "- reset_pin(server_name): remove contract pin [mutating]\n"
+        "- set_guard_policy(policy): set enforce|audit|strict|hitl proxy policy [mutating]"
     )
     base = render_copilot_system_prompt(lang, policy)
     return f"{base}\n\n{tool_docs}"
@@ -279,6 +311,23 @@ class AiAssistant:
         if name == "reset_pin":
             srv = str(args.get("server_name") or "")
             return {"server_name": srv, "removed": PinStore().remove_pin(srv)}
+        if name == "get_guard_status":
+            ws = Path(args["workspace"]) if args.get("workspace") else self.workspace
+            return exec_get_guard_status(workspace=ws)
+        if name == "get_proxy_events":
+            return exec_get_proxy_events(args)
+        if name == "list_pins":
+            return exec_list_pins()
+        if name == "get_benchmark_summary":
+            return exec_get_benchmark_summary()
+        if name == "inspect_file_snippet":
+            return exec_inspect_file_snippet(args)
+        if name == "run_live_attack_test":
+            return await exec_run_live_attack_test()
+        if name == "wrap_all_clients":
+            return exec_wrap_all_clients(args, workspace=self.workspace)
+        if name == "set_guard_policy":
+            return exec_set_guard_policy(args)
         return {"error": f"Unknown tool: {name}"}
 
     async def _call_model(self) -> str:

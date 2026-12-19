@@ -330,22 +330,39 @@ def _call_http_sync(
     resolver: ResolverFn | None = None,
     transport: httpx.BaseTransport | None = None,
 ) -> str:
-    from toollens.ai.discovery import format_openai_messages, normalize_anthropic_url, normalize_gemini_url
+    from toollens.ai.discovery import (
+        DEFAULT_MODELS,
+        format_openai_messages,
+        normalize_anthropic_url,
+        normalize_gemini_url,
+    )
 
     env = os.environ
     with safe_http_client(follow_redirects=False, timeout=timeout, transport=transport) as client:
-        if provider in ("openai", "custom_openai"):
+        if provider in ("openai", "groq", "custom_openai"):
+            default_endpoint = (
+                "https://api.groq.com/openai/v1/chat/completions"
+                if provider == "groq"
+                else "https://api.openai.com/v1/chat/completions"
+            )
             url = (
                 base_url
                 or (env.get("TOOLLENS_CUSTOM_OPENAI_URL") or env.get("OPENAI_BASE_URL") if provider == "custom_openai" else "")
-                or "https://api.openai.com/v1/chat/completions"
+                or default_endpoint
             ).strip().rstrip("/")
-            if url.endswith("/v1"):
+            if url.endswith("/v1") or url.endswith("/openai/v1"):
                 url += "/chat/completions"
             validated = validate_url(url, resolver=resolver)
-            key = api_key or env.get("OPENAI_API_KEY", "")
+            key = api_key or (env.get("GROQ_API_KEY", "") if provider == "groq" else env.get("OPENAI_API_KEY", ""))
             hdrs = {"Content-Type": "application/json", **({"Authorization": f"Bearer {key}"} if key else {})}
-            body = {"model": model or "gpt-4o-mini", "messages": format_openai_messages(messages, system_prompt)}
+            default_model = (
+                env.get("TOOLLENS_GROQ_MODEL", DEFAULT_MODELS["groq"])
+                if provider == "groq"
+                else env.get("TOOLLENS_OPENAI_MODEL", DEFAULT_MODELS["openai"])
+                if provider == "openai"
+                else env.get("TOOLLENS_CUSTOM_MODEL", DEFAULT_MODELS["openai"])
+            )
+            body = {"model": model or default_model, "messages": format_openai_messages(messages, system_prompt)}
             resp = safe_fetch(validated, method="POST", client=client, resolver=resolver, headers=hdrs, json=body)
             resp.raise_for_status()
             return str(resp.json()["choices"][0]["message"]["content"])
@@ -354,7 +371,8 @@ def _call_http_sync(
             url = validate_url(normalize_anthropic_url(base_url), resolver=resolver)
             key = api_key or env.get("ANTHROPIC_API_KEY", "")
             hdrs = {"Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01"}
-            body: dict[str, Any] = {"model": model or "claude-3-5-sonnet-latest", "max_tokens": 2048, "messages": merge_consecutive_tool_messages(messages)}
+            anth_model = model or env.get("TOOLLENS_ANTHROPIC_MODEL", DEFAULT_MODELS["anthropic"])
+            body: dict[str, Any] = {"model": anth_model, "max_tokens": 2048, "messages": merge_consecutive_tool_messages(messages)}
             if system_prompt:
                 body["system"] = system_prompt
             resp = safe_fetch(url, method="POST", client=client, resolver=resolver, headers=hdrs, json=body)
@@ -362,7 +380,7 @@ def _call_http_sync(
             return "\n".join(str(p.get("text", "")) for p in (resp.json().get("content") or []) if isinstance(p, dict))
 
         if provider == "gemini_api":
-            gem_model = model or env.get("TOOLLENS_GEMINI_MODEL", "gemini-2.5-flash")
+            gem_model = model or env.get("TOOLLENS_GEMINI_MODEL", DEFAULT_MODELS["gemini_api"])
             key = api_key or env.get("GEMINI_API_KEY") or env.get("GOOGLE_API_KEY") or ""
             url = validate_url(normalize_gemini_url(base_url, gem_model), resolver=resolver)
             contents = [
