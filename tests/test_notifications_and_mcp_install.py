@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import tomllib
 from pathlib import Path
 
@@ -283,18 +284,22 @@ async def test_guard_status_real_vs_synthetic_and_telemetry_api(tmp_path: Path) 
 
 
 def test_cli_mcp_subapp_and_bench_ablation_latency_flags() -> None:
+    ansi_re = re.compile(r"\x1b\[[0-9;]*m")
+    cli_env = {"NO_COLOR": "1", "FORCE_COLOR": "", "COLUMNS": "120"}
     runner = CliRunner()
-    res_mcp = runner.invoke(cli_app, ["mcp", "--help"])
+    res_mcp = runner.invoke(cli_app, ["mcp", "--help"], env=cli_env)
     assert res_mcp.exit_code == 0
+    mcp_out = ansi_re.sub("", res_mcp.stdout)
     for sub in ("status", "install", "uninstall"):
-        assert sub in res_mcp.stdout
+        assert sub in mcp_out
 
-    res_status = runner.invoke(cli_app, ["mcp", "status", "--json"])
+    res_status = runner.invoke(cli_app, ["mcp", "status", "--json"], env=cli_env)
     assert res_status.exit_code == 0
     parsed = json.loads(res_status.stdout)
     assert len(parsed["clients"]) == 7
 
-    res_bench = runner.invoke(cli_app, ["bench", "--help"])
+    res_bench = runner.invoke(cli_app, ["bench", "--help"], env=cli_env)
     assert res_bench.exit_code == 0
-    assert "--ablation" in res_bench.stdout
-    assert "--latency" in res_bench.stdout
+    bench_out = ansi_re.sub("", res_bench.stdout)
+    assert "--ablation" in bench_out
+    assert "--latency" in bench_out
