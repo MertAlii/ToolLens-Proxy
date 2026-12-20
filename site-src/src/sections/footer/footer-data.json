@@ -1,0 +1,75 @@
+{
+  "cols": [
+    {
+      "title": "Platform",
+      "links": [
+        ["MCP Scanner", "#scanner"],
+        ["Live Runtime Proxy", "#proxy"],
+        ["Skills & Hooks", "#skills"],
+        ["AI Copilot", "#copilot"],
+        ["CLI & TUI", "#insights"],
+        ["Download v3.3.4", "#download"]
+      ]
+    },
+    {
+      "title": "Security",
+      "links": [
+        ["OWASP MCP Top 10", "https://owasp.org/www-project-mcp-top-10/"],
+        ["TOFU Pinning (-32099)", "#proxy"],
+        ["Injection Guard (-32098)", "#proxy"],
+        ["Hardened Sandbox", "#security"],
+        ["Architecture Guide", "https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/architecture.md"]
+      ]
+    },
+    {
+      "title": "Research",
+      "links": [
+        ["Final Thesis PDF", "https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf"],
+        ["Benchmark (247 cases)", "#benchmark"],
+        ["README (English)", "https://github.com/MertAlii/ToolLens-Proxy/blob/main/README.md"],
+        ["README (Türkçe)", "https://github.com/MertAlii/ToolLens-Proxy/blob/main/README.tr.md"]
+      ]
+    },
+    {
+      "title": "Releases",
+      "links": [
+        ["Latest (v3.3.4)", "https://github.com/MertAlii/ToolLens-Proxy/releases/tag/v3.3.4"],
+        ["All Releases", "https://github.com/MertAlii/ToolLens-Proxy/releases"],
+        ["Source Repository", "https://github.com/MertAlii/ToolLens-Proxy"],
+        ["Issue Tracker", "https://github.com/MertAlii/ToolLens-Proxy/issues"]
+      ]
+    },
+    {
+      "title": "Academic",
+      "links": [
+        ["Sivas Cumhuriyet Üniv.", "https://github.com/MertAlii/ToolLens-Proxy"],
+        ["Şarkışla UBYO", "https://github.com/MertAlii/ToolLens-Proxy"],
+        ["MIT License", "https://github.com/MertAlii/ToolLens-Proxy/blob/main/LICENSE"]
+      ]
+    }
+  ],
+  "legal": [
+    ["MIT License", "https://github.com/MertAlii/ToolLens-Proxy/blob/main/LICENSE"],
+    ["Releases", "https://github.com/MertAlii/ToolLens-Proxy/releases"],
+    ["Issues", "https://github.com/MertAlii/ToolLens-Proxy/issues"],
+    ["Thesis PDF", "https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf"]
+  ],
+  "social": [
+    {
+      "label": "GitHub Repository",
+      "href": "https://github.com/MertAlii/ToolLens-Proxy",
+      "svg": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z\" fill=\"currentColor\"/></svg>"
+    },
+    {
+      "label": "GitHub Releases",
+      "href": "https://github.com/MertAlii/ToolLens-Proxy/releases/tag/v3.3.4",
+      "svg": "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 3a1 1 0 0 1 1 1v9.59l3.3-3.3a1 1 0 1 1 1.4 1.42l-5 5a1 1 0 0 1-1.4 0l-5-5a1 1 0 0 1 1.4-1.42l3.3 3.3V4a1 1 0 0 1 1-1ZM4 19a1 1 0 0 1 1-1h14a1 1 0 1 1 0 2H5a1 1 0 0 1-1-1Z\" fill=\"currentColor\"/></svg>"
+    }
+  ],
+  "icons": [
+    "",
+    "<path d=\"M17.5 12C17.5 15.0376 15.0376 17.5 12 17.5C8.96243 17.5 6.5 15.0376 6.5 12C6.5 8.96243 8.96243 6.5 12 6.5C15.0376 6.5 17.5 8.96243 17.5 12Z\" fill=\"currentColor\"></path><path d=\"M12 1C12.5523 1 13 1.44772 13 2V3.5C13 4.05228 12.5523 4.5 12 4.5C11.4477 4.5 11 4.05228 11 3.5V2C11 1.44772 11.4477 1 12 1ZM4.22149 4.22149C4.61202 3.83097 5.24518 3.83097 5.6357 4.22149L6.69636 5.28215C7.08689 5.67268 7.08689 6.30584 6.69636 6.69636C6.30584 7.08689 5.67268 7.08689 5.28215 6.69636L4.22149 5.6357C3.83097 5.24518 3.83097 4.61201 4.22149 4.22149ZM19.7784 4.2216C20.1689 4.61213 20.1689 5.24529 19.7784 5.63582L18.7177 6.69648C18.3272 7.087 17.694 7.087 17.3035 6.69648C16.913 6.30595 16.913 5.67279 17.3035 5.28226L18.3642 4.2216C18.7547 3.83108 19.3879 3.83108 19.7784 4.2216ZM1 12C1 11.4477 1.44772 11 2 11H3.5C4.05228 11 4.5 11.4477 4.5 12C4.5 12.5523 4.05228 13 3.5 13H2C1.44772 13 1 12.5523 1 12ZM19.5 12C19.5 11.4477 19.9477 11 20.5 11H22C22.5523 11 23 11.4477 23 12C23 12.5523 22.5523 13 22 13H20.5C19.9477 13 19.5 12.5523 19.5 12ZM17.303 17.3035C17.6936 16.913 18.3267 16.913 18.7172 17.3035L19.7779 18.3642C20.1684 18.7547 20.1684 19.3879 19.7779 19.7784C19.3874 20.1689 18.7542 20.1689 18.3637 19.7784L17.303 18.7177C16.9125 18.3272 16.9125 17.694 17.303 17.3035ZM6.69685 17.3036C7.08738 17.6942 7.08738 18.3273 6.69685 18.7178L5.63619 19.7785C5.24567 20.169 4.6125 20.169 4.22198 19.7785C3.83145 19.388 3.83145 18.7548 4.22198 18.3643L5.28264 17.3036C5.67316 16.9131 6.30633 16.9131 6.69685 17.3036ZM12 19.5C12.5523 19.5 13 19.9477 13 20.5V22C13 22.5523 12.5523 23 12 23C11.4477 23 11 22.5523 11 22V20.5C11 19.9477 11.4477 19.5 12 19.5Z\" fill=\"currentColor\" fill-rule=\"evenodd\"></path>",
+    "<path d=\"M10.5163 2.04296C10.6958 2.27649 10.722 2.59345 10.5832 2.85326C9.99927 3.9469 9.66792 5.19607 9.66792 6.52485C9.66792 10.8367 13.1633 14.3321 17.4751 14.3321C18.8039 14.3321 20.0531 14.0007 21.1467 13.4168C21.4065 13.278 21.7235 13.3042 21.957 13.4837C22.1906 13.6632 22.2974 13.9627 22.2302 14.2495C21.1556 18.8349 17.0409 22.25 12.1269 22.25C6.39589 22.25 1.75 17.6041 1.75 11.8731C1.75 6.95906 5.16505 2.84445 9.7505 1.76979C10.0373 1.70258 10.3368 1.80944 10.5163 2.04296Z\" fill=\"currentColor\"></path>"
+  ],
+  "system": "<path d=\"M15.553 2.75H8.44559C7.31278 2.74998 6.38702 2.74996 5.65617 2.84822C4.89222 2.95093 4.22988 3.17321 3.70119 3.70191C3.1725 4.2306 2.95021 4.89294 2.8475 5.65689C2.74924 6.38774 2.74926 7.31345 2.74928 8.44627V15.75H21.2493V8.44632C21.2493 7.31351 21.2493 6.38774 21.1511 5.65689C21.0484 4.89294 20.8261 4.2306 20.2974 3.70191C19.7687 3.17321 19.1063 2.95093 18.3424 2.84822C17.6115 2.74996 16.6858 2.74998 15.553 2.75Z\" fill=\"currentColor\"></path><path d=\"M21.8168 17.25H2.18199L0.909524 19.3935C0.901861 19.4065 0.894588 19.4196 0.887713 19.4329C0.44234 20.2975 1.10832 21.25 2.0152 21.25H21.9836C22.8905 21.25 23.5565 20.2975 23.1111 19.4329C23.1042 19.4196 23.0969 19.4065 23.0893 19.3935L21.8168 17.25Z\" fill=\"currentColor\"></path>"
+}

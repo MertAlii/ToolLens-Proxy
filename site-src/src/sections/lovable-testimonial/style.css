@@ -1,0 +1,36 @@
+@font-face {font-family:Geist;src:url('https://assets.21st.dev/42nd/studio/18e39815118eb58b2c9e346dc08b91c3308a0e279977fa343f6d1efa3038047a/assets/geist.woff2') format('woff2');font-weight:100 900;font-style:normal;font-display:swap}
+
+@scope (.lovable-testimonial-root) {
+* {box-sizing:border-box}
+:scope {-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;margin:0;font-family:Geist,Arial,sans-serif;background:#fff;color:#0d0d0d}
+.testimonial {min-height:227px;padding:33.484375px 0 83.734375px}
+.quote-strip {max-width:1200px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:24px}
+.quotes {display:grid}
+.quote {grid-area:1/1;max-width:880px;margin:0;font-size:22px;font-weight:400;line-height:1.45;letter-spacing:-.015em;text-wrap:pretty;opacity:0;visibility:hidden;transition:opacity .4s,visibility 0s linear .4s}
+.quote.is-active {opacity:1;visibility:visible;transition:opacity .4s}
+.attribution {display:flex;align-items:center;margin-top:18px;font-size:14px;letter-spacing:0;color:#92928e}
+.attribution b {font-weight:inherit;color:#5b5b58}
+.logo {display:grid;place-items:center;flex:0 0 auto;width:28px;height:28px;margin-right:10px}
+.logo img {display:block;width:22px;height:22px;object-fit:contain}
+.separator {white-space:pre}
+.dots {display:flex;margin-right:-9px}
+.dot {position:relative;width:24px;height:28px;padding:0;border:0;background:transparent;cursor:pointer}
+.dot::before {content:'';position:absolute;top:50%;left:50%;margin:-3px 0 0 -3px;width:6px;height:6px;border-radius:50%;background:#e9e9e6;transition:background-color .2s}
+.dot:hover::before {background:#92928e}
+.dot.is-active::before {background:#0d0d0d}
+.dot:focus-visible {outline:2px solid #085dff;outline-offset:2px;border-radius:6px}
+@media(max-width:1279px) {
+.quote-strip {margin-inline:40px}
+}
+@media(max-width:809px) {
+.quote {font-size:18px}
+.quote-strip {margin-inline:24px}
+}
+@media(max-width:640px) {
+.quote-strip {grid-template-columns:minmax(0,1fr)}
+.dots {margin:-6px 0 -6px -16px}
+.dot {width:40px;height:40px}
+.attribution {flex-wrap:wrap}
+.testimonial {padding-bottom:48px}
+}
+}

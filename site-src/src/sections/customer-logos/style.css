@@ -1,0 +1,36 @@
+@font-face {
+  font-family: Geist;
+  src: url('https://assets.21st.dev/42nd/studio/914ba5f210265f9c5e969c1431e1f3f14e1c4ac734cc384beb452dc2f8895216/fonts/geist.woff2') format('woff2');
+  font-weight: 400;
+  unicode-range: U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+304, U+308, U+329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  font-display: swap;
+}
+@font-face { font-family: GeistFallback; src: local('Arial'); size-adjust: 104.755%; ascent-override: 95.9379%; descent-override: 28.1609%; line-gap-override: 0%; }
+
+@scope (.customer-logos-root) {
+* { box-sizing: border-box; }
+:scope { -webkit-font-smoothing: antialiased; }
+:scope { margin: 0; color: #0d0d0d; background: #fff; font-family: Geist, GeistFallback, system-ui, sans-serif; font-size: 15px; line-height: 1.55; }
+.customer-logos { --logo-height: 22px; padding-top: 88px; }
+.logo-container { width: 100%; max-width: 1264px; padding-inline: 32px; margin-inline: auto; }
+.logo-grid { display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); gap: 4px; margin: 0; padding: 0; list-style: none; }
+.logo-tile { position: relative; aspect-ratio: 1.9 / 1; border-radius: 12px; transition: background-color .2s; }
+.logo-tile:hover { background-color: rgb(13 13 13 / 4%); }
+.logo-mask { position: absolute; inset: 0; background-color: #818181; mask-repeat: no-repeat; mask-position: center; mask-size: auto calc(var(--logo-height) * var(--scale)); transition: background-color .2s, opacity .2s; }
+.logo-tile:hover .logo-mask { background-color: #0d0d0d; }
+.logo-tile:hover .has-color { opacity: 0; }
+.logo-color { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.logo-color img { display: block; width: auto; height: calc(var(--logo-height) * var(--scale)); }
+.logo-tile:hover .logo-color { opacity: 1; }
+.customer-link { display: grid; place-items: center; }
+.customer-link a { color: #5b5b58; font-size: 14px; text-decoration: none; transition: color .16s; }
+.customer-link a:hover { color: #0d0d0d; }
+@media (max-width: 899px) {
+.logo-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.logo-mask { height: calc(var(--logo-height) * var(--scale)); inset: calc(50% - var(--logo-height) * var(--scale) / 2) 8px auto; mask-size: contain; }
+}
+@media (max-width: 809px) {
+.logo-container { padding-inline: 24px; }
+.customer-link a { padding-block: 9px; }
+}
+}

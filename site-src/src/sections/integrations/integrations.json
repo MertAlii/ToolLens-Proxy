@@ -1,0 +1,137 @@
+[
+  {
+    "reverse": false,
+    "items": [
+      {
+        "name": "Antigravity",
+        "badge": "A",
+        "color": "#3b5bff",
+        "href": "https://github.com/MertAlii/ToolLens-Proxy#readme"
+      },
+      {
+        "name": "Claude Code",
+        "badge": "CC",
+        "color": "#b45309",
+        "href": "https://github.com/MertAlii/ToolLens-Proxy#readme"
+      },
+      {
+        "name": "Claude Desktop",
+        "badge": "CD",
+        "color": "#d97706",
+        "href": "https://github.com/MertAlii/ToolLens-Proxy#readme"
+      },
+      {
+        "name": "Cursor",
+        "badge": "Cu",
+        "color": "#111111",
+        "href": "https://github.com/MertAlii/ToolLens-Proxy#readme"
+      },
+      {
+        "name": "Windsurf",
+        "badge": "W",
+        "color": "#0284c7",
+        "href": "https://github.com/MertAlii/ToolLens-Proxy#readme"
+      },
+      {
+        "name": "OpenAI Codex",
+        "badge": "Cx",
+        "color": "#171717",
+        "href": "https://github.com/MertAlii/ToolLens-Proxy#readme"
+      },
+      {
+        "name": "VS Code MCP",
+        "badge": "VS",
+        "color": "#2563eb",
+        "href": "https://github.com/MertAlii/ToolLens-Proxy#readme"
+      }
+    ]
+  },
+  {
+    "reverse": true,
+    "items": [
+      {
+        "name": "OWASP MCP Top 10",
+        "badge": "O",
+        "color": "#dc2626",
+        "href": "https://owasp.org/www-project-mcp-top-10/"
+      },
+      {
+        "name": "Tree-sitter AST",
+        "badge": "TS",
+        "color": "#16a34a",
+        "href": "https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/architecture.md"
+      },
+      {
+        "name": "YARA Signatures",
+        "badge": "Y",
+        "color": "#4f46e5",
+        "href": "https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/architecture.md"
+      },
+      {
+        "name": "OSV.dev SCA",
+        "badge": "OS",
+        "color": "#0f766e",
+        "href": "https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/architecture.md"
+      },
+      {
+        "name": "Docker Honeypot",
+        "badge": "D",
+        "color": "#0ea5e9",
+        "href": "https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/architecture.md"
+      },
+      {
+        "name": "GitHub SARIF 2.1.0",
+        "badge": "GH",
+        "color": "#18181b",
+        "href": "https://github.com/MertAlii/ToolLens-Proxy"
+      }
+    ]
+  },
+  {
+    "reverse": false,
+    "items": [
+      {
+        "name": "Ollama (Local)",
+        "badge": "Ol",
+        "color": "#27272a",
+        "href": "https://github.com/MertAlii/ToolLens-Proxy#readme"
+      },
+      {
+        "name": "Groq API",
+        "badge": "Gq",
+        "color": "#ea580c",
+        "href": "https://github.com/MertAlii/ToolLens-Proxy#readme"
+      },
+      {
+        "name": "OpenAI BYOK",
+        "badge": "OA",
+        "color": "#0d0d0d",
+        "href": "https://github.com/MertAlii/ToolLens-Proxy#readme"
+      },
+      {
+        "name": "Anthropic BYOK",
+        "badge": "An",
+        "color": "#92400e",
+        "href": "https://github.com/MertAlii/ToolLens-Proxy#readme"
+      },
+      {
+        "name": "Gemini BYOK",
+        "badge": "Gm",
+        "color": "#2563eb",
+        "href": "https://github.com/MertAlii/ToolLens-Proxy#readme"
+      },
+      {
+        "name": "Python / uv",
+        "badge": "uv",
+        "color": "#7c3aed",
+        "href": "https://github.com/MertAlii/ToolLens-Proxy/releases/tag/v3.3.4"
+      },
+      {
+        "name": "SQLite WAL",
+        "badge": "DB",
+        "color": "#0369a1",
+        "href": "https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/architecture.md"
+      }
+    ]
+  }
+]

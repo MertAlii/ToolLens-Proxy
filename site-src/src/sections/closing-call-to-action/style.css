@@ -1,0 +1,39 @@
+@font-face {font-family:Geist;src:url('https://assets.21st.dev/42nd/studio/36188c516f0f0510fadcb8e40546e6217991b1210300dc7775b08f018e75a2bb/assets/502b9851e13aed9b.woff2') format('woff2');font-style:normal;font-weight:100 900;font-display:swap}
+
+@scope (.closing-call-to-action-root) {
+* {box-sizing:border-box}
+:scope {margin:0;background:white;font-family:Geist,Arial,sans-serif;color:white}
+h1, p, ul {margin:0;padding:0}
+.closing {padding:100px 32px 64px;min-height:704px}
+.cta-card {max-width:1200px;min-height:540px;border-radius:24px;margin:auto;padding:72px 20px;display:grid;place-items:center;isolation:isolate;position:relative;overflow:hidden;background:#1256d8}
+.blue-field {position:absolute;inset:0;width:100%;height:100%;z-index:-2}
+.veil {position:absolute;inset:0;z-index:-1;opacity:.75;pointer-events:none;background:radial-gradient(60% 62% at 50% 50%,rgba(18,86,216,.82),rgba(18,86,216,.42) 62%,transparent 100%)}
+.cta-copy {width:100%;max-width:720px;display:grid;justify-items:center;gap:18px;text-align:center}
+.customer-logos {display:flex;gap:36px;margin-bottom:8px;list-style:none}
+.customer-logos li {width:120px;height:24px;position:relative}
+.logo {position:absolute;inset:0;background:#fff;mask-repeat:no-repeat;mask-position:center;mask-size:contain;opacity:0;transform:translateY(8px);transition:opacity .42s cubic-bezier(.2,.7,.2,1),transform .42s cubic-bezier(.2,.7,.2,1)}
+.logo.visible {opacity:.8;transform:none}
+h1 {font-size:clamp(32px,4.4vw,56px);font-weight:400;line-height:1.02;letter-spacing:-.04em;text-wrap:balance}
+h1 span {color:rgba(255,255,255,.82)}
+p {max-width:600px;font-size:clamp(16px,1.45vw,18px);line-height:1.55;color:rgba(255,255,255,.88);text-wrap:pretty}
+.actions {display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:12px}
+.pill {height:44px;padding:0 22px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;font-size:15px;font-weight:500;letter-spacing:-.005em;text-decoration:none;white-space:nowrap;transition:background-color .18s cubic-bezier(.2,.7,.2,1),transform .18s cubic-bezier(.2,.7,.2,1)}
+.primary {color:#0d0d0d;background:white}
+.primary:hover {background:#d9e4f9}
+.secondary {color:white;background:rgba(255,255,255,.16);backdrop-filter:blur(10px)}
+.secondary:hover {background:rgba(255,255,255,.26)}
+.pill:active {transform:translateY(1px)}
+.pill:focus-visible {outline:2px solid white;outline-offset:4px}
+@media(max-width:809px) {
+.closing {padding:56px 16px 48px;min-height:0}
+.cta-card {min-height:460px}
+.customer-logos {gap:14px;flex-wrap:wrap;justify-content:center}
+.customer-logos li {width:auto;min-width:112px;height:24px;padding:0 4px}
+h1 span {display:block}
+}
+@media(prefers-reduced-motion:reduce) {
+.logo, .pill {transition:none}
+}
+:scope {-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+.logo {width:100%;height:100%;object-fit:contain;background:none;filter:brightness(0) invert(1)}
+}

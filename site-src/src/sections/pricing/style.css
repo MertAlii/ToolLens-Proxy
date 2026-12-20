@@ -1,0 +1,37 @@
+@font-face {font-family:Geist;src:url('https://assets.21st.dev/42nd/studio/7d6b0c6dc218fbf0b82912392d9797688542f02a4832ab636ca26b28223ad5a3/assets/geist.woff2') format('woff2');font-style:normal;font-weight:100 900;font-display:swap}
+@font-face {font-family:'Geist Mono';src:url('https://assets.21st.dev/42nd/studio/7d6b0c6dc218fbf0b82912392d9797688542f02a4832ab636ca26b28223ad5a3/assets/geist-mono.woff2') format('woff2');font-style:normal;font-weight:100 900;font-display:swap}
+
+@scope (.pricing-root) {
+* {box-sizing:border-box}
+:scope {margin:0;background:#fff;color:#0d0d0d;font-family:Geist,Arial,sans-serif;font-size:15px;line-height:1.55}
+h2, dl, dd {margin:0}
+.pricing {padding-top:168px}
+.pricing-wrap {width:100%;max-width:1264px;padding-inline:32px;margin-inline:auto}
+.pricing-head {display:grid;gap:20px;margin-bottom:clamp(40px,5vw,64px)}
+.pricing-head h2 {font-size:clamp(32px,4.4vw,56px);line-height:1.02;letter-spacing:-.04em;font-weight:400;text-wrap:balance}
+.pricing-head h2 span {display:block;color:#999}
+.pricing-link {display:inline-flex;align-items:center;gap:12px;justify-self:start;white-space:nowrap;margin-top:4px;color:inherit;text-decoration:none;text-transform:uppercase;font-family:'Geist Mono',monospace;font-size:12px;letter-spacing:.06em;line-height:1.55}
+.pricing-link svg {width:16px;height:16px;flex:0 0 auto;transition:transform .2s cubic-bezier(.2,.7,.2,1)}
+.pricing-link:hover svg {transform:translateX(3px)}
+.pricing-link:focus-visible {outline:2px solid #0d0d0d;outline-offset:5px}
+.pricing-facts {display:grid}
+.pricing-fact {display:flex;flex-direction:column;gap:20px;padding:clamp(28px,3.6vw,48px) clamp(0px,2.6vw,36px)}
+.pricing-fact:last-child {padding-bottom:20px}
+.pricing-fact dd {order:-1;display:flex;align-items:baseline;gap:10px;font-size:clamp(44px,5vw,68px);line-height:1;letter-spacing:-.045em;font-weight:400}
+.pricing-fact small {font-size:15px;letter-spacing:0;color:#5b5b58;line-height:1}
+.pricing-fact dt {display:grid;gap:6px}
+.pricing-fact b {font-size:16px;font-weight:500}
+.pricing-fact dt span {font-size:14.5px;line-height:1.5;color:#5b5b58}
+@media(min-width:810px) {
+.pricing-head {grid-template-columns:1fr auto;align-items:end}
+.pricing-facts {grid-template-columns:repeat(3,minmax(0,1fr))}
+.pricing-fact {padding-bottom:20px}
+.pricing-fact:first-child {padding-left:0}
+}
+@media(max-width:809px) {
+.pricing {padding-top:104px}
+.pricing-wrap {padding-inline:16px}
+.pricing-link {margin-block:-11px;padding-block:11px}
+}
+:scope {-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+}

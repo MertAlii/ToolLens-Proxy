@@ -1,0 +1,33 @@
+@font-face {font-family:Geist;src:url('https://assets.21st.dev/42nd/studio/138ef20518b9fd0dd5436984bfa75bc47d7056ff470e41e525a6da8f840ce4e7/assets/geist.woff2') format('woff2');font-weight:100 900;font-style:normal;font-display:swap}
+
+@scope (.socialbu-testimonial-root) {
+* {box-sizing:border-box}
+:scope {margin:0;background:#fff;color:#0d0d0d;font-family:Geist,Arial,sans-serif;font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased}
+.testimonial-section {padding:60.953125px 32px 84.265625px;min-height:255px}
+.qst {max-width:1200px;margin:0 auto}
+.qst-strip {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:24px}
+.qst-qs {display:grid}
+.qst-q {grid-area:1/1;max-width:880px;margin:0;font-size:22px;font-weight:400;line-height:1.45;letter-spacing:-.015em;text-wrap:pretty;opacity:0;visibility:hidden;transition:opacity .4s,visibility 0s linear .4s}
+.qst-q.is-on {opacity:1;visibility:visible;transition:opacity .4s}
+.qst-by {display:flex;align-items:center;margin-top:18px;font-size:14px;letter-spacing:0;color:#92928e}
+.qst-by b {font-weight:inherit;color:#5b5b58}
+.qst-by i {font-style:normal}
+.qst-sep {white-space:pre}
+.qst-av {display:grid;place-items:center;flex:0 0 auto;width:28px;height:28px;margin-right:10px}
+.qst-av img {display:block;width:100%;height:100%;object-fit:cover;border-radius:50%}
+.qst-dots {display:flex;margin-right:-9px}
+.qst-d {position:relative;width:24px;height:28px;padding:0;border:0;background:transparent;cursor:pointer}
+.qst-d::before {content:'';position:absolute;top:50%;left:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#e9e9e6;transition:background-color .2s}
+.qst-d:hover::before {background:#92928e}
+.qst-d.is-on::before {background:#0d0d0d}
+.qst-d:focus-visible {outline:2px solid #3b5bff;outline-offset:2px;border-radius:6px}
+@media(max-width:809px) {
+.qst-q {font-size:18px}
+}
+@media(max-width:640px) {
+.testimonial-section {padding:64px 16px}
+.qst-strip {grid-template-columns:minmax(0,1fr)}
+.qst-dots {margin:-6px 0 -6px -16px}
+.qst-d {width:40px;height:40px}
+}
+}
