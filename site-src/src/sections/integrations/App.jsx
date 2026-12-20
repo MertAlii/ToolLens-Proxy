@@ -4,7 +4,7 @@ import rows from './integrations.json';
 
 const REPO = 'https://github.com/MertAlii/ToolLens-Proxy';
 
-function TileBadge({ label, color }) {
+function TileBadge({ icon, name }) {
   return (
     <span
       className="integration-logo"
@@ -13,16 +13,17 @@ function TileBadge({ label, color }) {
         placeItems: 'center',
         width: 24,
         height: 24,
-        borderRadius: 6,
-        background: color || '#111111',
-        color: '#ffffff',
-        fontSize: 11,
-        fontWeight: 600,
-        letterSpacing: '-0.02em',
       }}
       aria-hidden="true"
     >
-      {label}
+      <img
+        src={icon}
+        alt=""
+        width="22"
+        height="22"
+        draggable="false"
+        style={{ width: 22, height: 22, objectFit: 'contain', display: 'block' }}
+      />
     </span>
   );
 }
@@ -175,7 +176,7 @@ function IntegrationRow({ items, reverse, duration }) {
             aria-hidden={i >= items.length ? true : undefined}
             tabIndex={i >= items.length ? -1 : undefined}
           >
-            <TileBadge label={item.badge} color={item.color} />
+            <TileBadge icon={item.icon} name={item.name} />
             <span className="integration-name">{item.name}</span>
           </a>
         ))}

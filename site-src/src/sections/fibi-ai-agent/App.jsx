@@ -54,23 +54,22 @@ function Face({ large = false, tiny = false }) {
 }
 
 function ProviderIcon({ type }) {
-  const colors = ['#495aff', '#14d66e', '#ff7417', '#6d5ce7', '#0d0d0d'];
-  const labels = ['A', 'O', 'G', 'C', 'X'];
+  const srcs = [
+    './assets/providers/antigravity.svg',
+    './assets/providers/ollama.svg',
+    './assets/providers/groq.svg',
+    './assets/providers/claude-color.svg',
+    './assets/providers/codex.svg',
+  ];
   return (
-    <svg viewBox="0 0 24 24">
-      <rect x="2" y="2" width="20" height="20" rx="6" fill={colors[type]} />
-      <text
-        x="12"
-        y="16"
-        textAnchor="middle"
-        fill="white"
-        fontSize="12"
-        fontWeight="600"
-        fontFamily="Geist, Arial, sans-serif"
-      >
-        {labels[type]}
-      </text>
-    </svg>
+    <img
+      src={srcs[type]}
+      alt=""
+      width="20"
+      height="20"
+      style={{ width: 20, height: 20, objectFit: 'contain', display: 'block' }}
+      aria-hidden="true"
+    />
   );
 }
 

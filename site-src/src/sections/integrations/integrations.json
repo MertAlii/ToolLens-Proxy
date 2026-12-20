@@ -4,44 +4,37 @@
     "items": [
       {
         "name": "Antigravity",
-        "badge": "A",
-        "color": "#3b5bff",
+        "icon": "./assets/providers/antigravity.svg",
         "href": "https://github.com/MertAlii/ToolLens-Proxy#readme"
       },
       {
         "name": "Claude Code",
-        "badge": "CC",
-        "color": "#b45309",
+        "icon": "./assets/providers/claude.svg",
         "href": "https://github.com/MertAlii/ToolLens-Proxy#readme"
       },
       {
         "name": "Claude Desktop",
-        "badge": "CD",
-        "color": "#d97706",
+        "icon": "./assets/providers/claude-color.svg",
         "href": "https://github.com/MertAlii/ToolLens-Proxy#readme"
       },
       {
         "name": "Cursor",
-        "badge": "Cu",
-        "color": "#111111",
+        "icon": "./assets/providers/cursor.svg",
         "href": "https://github.com/MertAlii/ToolLens-Proxy#readme"
       },
       {
         "name": "Windsurf",
-        "badge": "W",
-        "color": "#0284c7",
+        "icon": "./assets/providers/windsurf.svg",
         "href": "https://github.com/MertAlii/ToolLens-Proxy#readme"
       },
       {
         "name": "OpenAI Codex",
-        "badge": "Cx",
-        "color": "#171717",
+        "icon": "./assets/providers/codex.svg",
         "href": "https://github.com/MertAlii/ToolLens-Proxy#readme"
       },
       {
         "name": "VS Code MCP",
-        "badge": "VS",
-        "color": "#2563eb",
+        "icon": "./assets/providers/vscode.svg",
         "href": "https://github.com/MertAlii/ToolLens-Proxy#readme"
       }
     ]
@@ -51,38 +44,32 @@
     "items": [
       {
         "name": "OWASP MCP Top 10",
-        "badge": "O",
-        "color": "#dc2626",
+        "icon": "./assets/providers/owasp.svg",
         "href": "https://owasp.org/www-project-mcp-top-10/"
       },
       {
         "name": "Tree-sitter AST",
-        "badge": "TS",
-        "color": "#16a34a",
+        "icon": "./assets/providers/treesitter.svg",
         "href": "https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/architecture.md"
       },
       {
         "name": "YARA Signatures",
-        "badge": "Y",
-        "color": "#4f46e5",
+        "icon": "./assets/providers/yara.svg",
         "href": "https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/architecture.md"
       },
       {
         "name": "OSV.dev SCA",
-        "badge": "OS",
-        "color": "#0f766e",
+        "icon": "./assets/providers/osv.svg",
         "href": "https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/architecture.md"
       },
       {
         "name": "Docker Honeypot",
-        "badge": "D",
-        "color": "#0ea5e9",
+        "icon": "./assets/providers/docker.svg",
         "href": "https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/architecture.md"
       },
       {
         "name": "GitHub SARIF 2.1.0",
-        "badge": "GH",
-        "color": "#18181b",
+        "icon": "./assets/providers/github.svg",
         "href": "https://github.com/MertAlii/ToolLens-Proxy"
       }
     ]
@@ -92,44 +79,37 @@
     "items": [
       {
         "name": "Ollama (Local)",
-        "badge": "Ol",
-        "color": "#27272a",
+        "icon": "./assets/providers/ollama.svg",
         "href": "https://github.com/MertAlii/ToolLens-Proxy#readme"
       },
       {
         "name": "Groq API",
-        "badge": "Gq",
-        "color": "#ea580c",
+        "icon": "./assets/providers/groq.svg",
         "href": "https://github.com/MertAlii/ToolLens-Proxy#readme"
       },
       {
-        "name": "OpenAI BYOK",
-        "badge": "OA",
-        "color": "#0d0d0d",
+        "name": "OpenAI / ChatGPT",
+        "icon": "./assets/providers/openai.svg",
         "href": "https://github.com/MertAlii/ToolLens-Proxy#readme"
       },
       {
-        "name": "Anthropic BYOK",
-        "badge": "An",
-        "color": "#92400e",
+        "name": "Anthropic",
+        "icon": "./assets/providers/anthropic.svg",
         "href": "https://github.com/MertAlii/ToolLens-Proxy#readme"
       },
       {
-        "name": "Gemini BYOK",
-        "badge": "Gm",
-        "color": "#2563eb",
+        "name": "Gemini",
+        "icon": "./assets/providers/gemini-color.svg",
         "href": "https://github.com/MertAlii/ToolLens-Proxy#readme"
       },
       {
         "name": "Python / uv",
-        "badge": "uv",
-        "color": "#7c3aed",
+        "icon": "./assets/providers/python.svg",
         "href": "https://github.com/MertAlii/ToolLens-Proxy/releases/tag/v3.3.4"
       },
       {
         "name": "SQLite WAL",
-        "badge": "DB",
-        "color": "#0369a1",
+        "icon": "./assets/providers/sqlite.svg",
         "href": "https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/architecture.md"
       }
     ]

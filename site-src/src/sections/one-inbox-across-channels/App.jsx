@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { useLang } from '../../i18n/LangContext.jsx';
 
 const clientTiles = [
-  { name: 'Antigravity', code: 'A', bg: '#3b5bff', fg: '#ffffff' },
-  { name: 'Claude Code', code: 'CC', bg: '#b45309', fg: '#ffffff' },
-  { name: 'Cursor', code: 'Cu', bg: '#111111', fg: '#ffffff' },
-  { name: 'Windsurf', code: 'W', bg: '#0284c7', fg: '#ffffff' },
-  { name: 'OpenAI Codex', code: 'Cx', bg: '#1f2937', fg: '#ffffff' },
-  { name: 'VS Code MCP', code: 'VS', bg: '#2563eb', fg: '#ffffff' },
+  { name: 'Antigravity', src: './assets/providers/antigravity.svg' },
+  { name: 'Claude Code', src: './assets/providers/claude-color.svg' },
+  { name: 'Cursor', src: './assets/providers/cursor.svg' },
+  { name: 'Windsurf', src: './assets/providers/windsurf.svg' },
+  { name: 'OpenAI Codex', src: './assets/providers/codex.svg' },
+  { name: 'VS Code MCP', src: './assets/providers/vscode.svg' },
 ];
 const names = clientTiles.map((c) => c.name);
 const clamp = (x) => Math.max(0, Math.min(1, x));
@@ -42,15 +42,20 @@ function Icon({ index }) {
         width: '100%',
         height: '100%',
         borderRadius: 'inherit',
-        background: c.bg,
-        color: c.fg,
-        fontSize: '0.42em',
-        fontWeight: 700,
-        letterSpacing: '-0.03em',
-        lineHeight: 1,
+        background: '#ffffff',
+        boxShadow: 'inset 0 0 0 1px rgba(13,13,13,0.08)',
       }}
     >
-      {c.code}
+      <img
+        src={c.src}
+        alt={c.name}
+        style={{
+          width: '62%',
+          height: '62%',
+          objectFit: 'contain',
+          display: 'block',
+        }}
+      />
     </span>
   );
 }
