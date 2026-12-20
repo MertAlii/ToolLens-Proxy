@@ -5,6 +5,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import socket
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -42,10 +43,12 @@ def _public_resolver(_host: str, port: int | None) -> list[Any]:
 def test_resolve_toollens_command_returns_absolute_path_never_relative(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    fake_exe = tmp_path / "toollens.exe"
+    fake_name = "toollens.exe" if sys.platform == "win32" else "toollens"
+    rel_hit = r".\toollens.EXE" if sys.platform == "win32" else "./toollens"
+    fake_exe = tmp_path / fake_name
     fake_exe.write_bytes(b"stub")
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr("shutil.which", lambda _name: ".\\toollens.EXE")
+    monkeypatch.setattr("shutil.which", lambda _name: rel_hit)
     resolved = resolve_toollens_command()
     assert not resolved.startswith(".")
     assert Path(resolved).is_absolute()
