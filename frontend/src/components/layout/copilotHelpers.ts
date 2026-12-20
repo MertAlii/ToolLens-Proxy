@@ -1,5 +1,26 @@
-import type { AiChatEvent, AiContextPayload, ResolvedLang } from "../../lib/types";
+import type {
+  AiChatReference,
+  AiContextPayload,
+  AiStreamEvent,
+  LocalMcpEntry,
+  ProjectItem,
+  ResolvedLang,
+  SkillDiscoverResponse,
+} from "../../lib/types";
 import type { ChatMessage } from "./CopilotMessages";
+
+export type CopilotReference = AiChatReference;
+
+export function formatStatusLabel(stage: string | undefined, tr: boolean): string {
+  const s = (stage || "").toLowerCase();
+  if (s.includes("tool") || s.includes("exec") || s.includes("run") || s.includes("scan")) {
+    return tr ? "Araç çalıştırıyor…" : "Running tool…";
+  }
+  if (s.includes("writ") || s.includes("synth") || s.includes("prepar") || s.includes("stream")) {
+    return tr ? "Yanıt hazırlanıyor…" : "Preparing response…";
+  }
+  return tr ? "Düşünüyor…" : "Thinking…";
+}
 
 export function summarizeToolFallback(output: unknown, status?: string): string {
   if (typeof output === "string") return output.slice(0, 120);
@@ -49,9 +70,130 @@ export function getFollowUpPrompts(pathname: string, lang: ResolvedLang): string
     : ["Summarize the top MCP security risks on this screen", "How do I safely wrap my local MCP clients?"];
 }
 
-export function applyAiStreamEvent(m: ChatMessage, ev: AiChatEvent, errorLabel: string): ChatMessage {
-  if (ev.type === "thought") return { ...m, thought: (m.thought || "") + (ev.text || "") };
-  if (ev.type === "text") return { ...m, text: m.text + (ev.text || "") };
+function formatRefKind(kind: string, tr: boolean): string {
+  const k = (kind || "").toLowerCase();
+  if (k === "directory" || k === "folder" || k === "dir") return tr ? "Klasör" : "Folder";
+  if (k === "git_url" || k === "github" || k === "git") return "Git";
+  if (k === "http" || k === "url" || k === "remote") return tr ? "Uzak" : "Remote";
+  if (k === "stdio") return "stdio";
+  if (k === "client") return tr ? "İstemci" : "Client";
+  return kind;
+}
+
+function formatRefVerdict(verdict: string, tr: boolean): string {
+  const v = (verdict || "").toLowerCase();
+  if (v === "safe") return tr ? "Güvenli" : "Safe";
+  if (v === "suspicious") return tr ? "Şüpheli" : "Suspicious";
+  if (v === "caution") return tr ? "Dikkat" : "Caution";
+  if (v === "high_risk") return tr ? "Yüksek risk" : "High risk";
+  if (v === "critical_risk") return tr ? "Kritik risk" : "Critical risk";
+  if (v === "insufficient_evidence") return tr ? "Yetersiz kanıt" : "Insufficient evidence";
+  return verdict;
+}
+
+export function buildAtReferences(
+  projects: ProjectItem[],
+  servers: LocalMcpEntry[],
+  query: string,
+  lang: ResolvedLang = "tr",
+): CopilotReference[] {
+  const tr = lang === "tr";
+  const q = query.trim().toLowerCase();
+  const out: CopilotReference[] = [];
+  const seen = new Set<string>();
+
+  for (const p of projects) {
+    const key = `project:${p.name}:${p.target}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const kindLabel = formatRefKind(p.kind, tr);
+    out.push({
+      kind: "project",
+      name: p.name,
+      target: p.target,
+      summary: p.last_scan?.verdict ? `${kindLabel} · ${formatRefVerdict(p.last_scan.verdict, tr)}` : kindLabel,
+    });
+  }
+
+  for (const s of servers) {
+    const name = s.server_name;
+    const key = `mcp:${s.client_id}:${name}`;
+    if (!name || seen.has(key)) continue;
+    seen.add(key);
+    const target = s.url || [s.command, ...(s.args ?? [])].filter(Boolean).join(" ") || s.config_path || "";
+    out.push({
+      kind: "mcp",
+      name,
+      target,
+      summary: `${s.client_id}${s.wrapped ? (tr ? " · sarılı" : " · wrapped") : ""}`,
+    });
+  }
+
+  if (!q) return out.slice(0, 16);
+  return out
+    .filter(
+      (r) =>
+        r.name.toLowerCase().includes(q) ||
+        (r.summary || "").toLowerCase().includes(q) ||
+        (r.target || "").toLowerCase().includes(q),
+    )
+    .slice(0, 16);
+}
+
+export function buildSlashReferences(
+  skillsData: SkillDiscoverResponse | null,
+  query: string,
+  lang: ResolvedLang = "tr",
+): CopilotReference[] {
+  const tr = lang === "tr";
+  const q = query.trim().toLowerCase();
+  const items = skillsData?.items ?? [];
+  const out: CopilotReference[] = items.map((it) => {
+    const rawKind = (it.artifact_kind || it.kind || "skill").toLowerCase();
+    const kind: "skill" | "plugin" = rawKind === "plugin" ? "plugin" : "skill";
+    const verdict = it.ai_verdict || it.verdict || "insufficient_evidence";
+    const findingsCount = it.findings?.length ?? 0;
+    return {
+      kind,
+      name: it.name,
+      target: it.path,
+      summary: `${it.client} · ${formatRefVerdict(verdict, tr)}${findingsCount > 0 ? ` (${findingsCount})` : ""}`,
+    };
+  });
+
+  if (!q) return out.slice(0, 18);
+  return out
+    .filter(
+      (r) =>
+        r.name.toLowerCase().includes(q) ||
+        (r.summary || "").toLowerCase().includes(q) ||
+        (r.target || "").toLowerCase().includes(q),
+    )
+    .slice(0, 18);
+}
+
+export function applyAiStreamEvent(m: ChatMessage, ev: AiStreamEvent, errorLabel: string): ChatMessage {
+  if (ev.type === "status") {
+    return {
+      ...m,
+      statusStage: ev.stage || m.statusStage || "thinking",
+      statusElapsed: typeof ev.elapsed_s === "number" ? ev.elapsed_s : m.statusElapsed,
+    };
+  }
+  if (ev.type === "thought") {
+    return {
+      ...m,
+      thought: (m.thought || "") + (ev.text || ""),
+      statusStage: "thinking",
+    };
+  }
+  if (ev.type === "text") {
+    return {
+      ...m,
+      text: m.text + (ev.text || ""),
+      statusStage: ev.text ? "writing" : m.statusStage,
+    };
+  }
   if (ev.type === "approval_required" && ev.approval_id) {
     if ((m.approvals || []).some((a) => a.approval_id === ev.approval_id)) return m;
     return {
@@ -70,6 +212,7 @@ export function applyAiStreamEvent(m: ChatMessage, ev: AiChatEvent, errorLabel: 
   if (ev.type === "tool_result") {
     return {
       ...m,
+      statusStage: "tool",
       toolCalls: [
         ...(m.toolCalls || []),
         {
@@ -82,7 +225,15 @@ export function applyAiStreamEvent(m: ChatMessage, ev: AiChatEvent, errorLabel: 
     };
   }
   if (ev.type === "error") {
-    return { ...m, text: m.text + `\n[${errorLabel}] ${ev.reason || ev.text || "Error"}` };
+    const errMsg = ev.reason || ev.text || errorLabel;
+    return {
+      ...m,
+      errorText: m.errorText ? `${m.errorText}\n${errMsg}` : errMsg,
+      statusStage: undefined,
+    };
+  }
+  if (ev.type === "done") {
+    return { ...m, statusStage: undefined };
   }
   return m;
 }

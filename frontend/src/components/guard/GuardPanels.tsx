@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, Lock, ShieldCheck, X } from "lucide-react";
+import { useState } from "react";
+import { AlertTriangle, Lock, ShieldCheck, X } from "lucide-react";
+import { Banner, Button, Card, Code, CodeBlock, Dialog, Divider, EmptyState, Heading, IconButton, Text } from "@astryxdesign/core";
 import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
 import type { Finding, LiveTestResponse, LocalClientInfo, PinEntry, ProxyEvent } from "../../lib/types";
 import type { WrapAllResult } from "../../lib/typesExtra";
-import { SpotlightCard } from "../reactbits/SpotlightCard";
 import { AnimatedList } from "../reactbits/AnimatedList";
 import { ClientIcon, MacSquircleIcon, StatusPill } from "../ui/Primitives";
 import { GuardEventFeed } from "./GuardEventFeed";
@@ -48,20 +48,6 @@ export function GuardPanels({
   const [wrapNotice, setWrapNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const tr = resolvedLang === "tr";
 
-  useEffect(() => {
-    if (!diffModal) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        e.stopImmediatePropagation();
-        setDiffModal(null);
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [diffModal]);
-
   const pluginServers = guardServers.filter((s) => Boolean(s.plugin_name));
 
   const handleDiffClick = async (client: LocalClientInfo) => {
@@ -95,15 +81,19 @@ export function GuardPanels({
       {activeTab === "mcp_server" && <McpServerInstallCard />}
 
       {activeTab === "clients" && (
-        <div className="space-y-3">
+        <div className="space-y-3 min-w-0">
           {onWrapAll && (
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[12.5px] text-[var(--muted)]">
+              <Text type="supporting" color="secondary">
                 {tr ? "Tüm yerel istemciler ve eklenti MCP'leri" : "All desktop AI clients & plugin MCPs"}
-              </span>
-              <button
-                type="button"
-                disabled={busyId === "__all__"}
+              </Text>
+              <Button
+                size="sm"
+                variant="primary"
+                isLoading={busyId === "__all__"}
+                icon={<ShieldCheck className="w-3.5 h-3.5" />}
+                label={t("overview.wrapAll")}
+                data-testid="guard-wrap-all-btn"
                 onClick={async () => {
                   setBusyId("__all__");
                   try {
@@ -125,234 +115,249 @@ export function GuardPanels({
                     setBusyId(null);
                   }
                 }}
-                className="btn-primary !h-8 !px-3 text-[12px]"
-                data-testid="guard-wrap-all-btn"
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>{t("overview.wrapAll")}</span>
-              </button>
+              />
             </div>
           )}
 
           {wrapNotice && (
-            <div
-              className="px-3.5 py-2.5 rounded-xl flex items-center justify-between gap-2 text-[12.5px]"
-              style={{
-                background: wrapNotice.ok ? "var(--safe-bg)" : "var(--critical-bg)",
-                color: wrapNotice.ok ? "var(--safe)" : "var(--critical)",
-              }}
-              data-testid="guard-wrap-notice"
-            >
-              <div className="flex items-center gap-2">
-                {wrapNotice.ok ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
-                <span>{wrapNotice.text}</span>
-              </div>
-              <button type="button" onClick={() => setWrapNotice(null)} className="btn-ghost !h-5 !w-5 !p-0">
-                <X className="w-3 h-3" />
-              </button>
+            <div data-testid="guard-wrap-notice">
+              <Banner
+                status={wrapNotice.ok ? "success" : "error"}
+                collapsible={false}
+                isDismissable
+                onDismiss={() => setWrapNotice(null)}
+                dismissLabel={tr ? "Kapat" : "Dismiss"}
+                title={wrapNotice.text}
+              />
             </div>
           )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {clients.map((c) => {
-            const id = c.id || c.client_id || c.name;
-            const busy = busyId === id;
-            const serverCount = c.server_count ?? c.servers?.length ?? 0;
-            const detected = Boolean(c.exists ?? serverCount > 0);
-            return (
-              <SpotlightCard key={id} className="p-4 flex flex-col justify-between gap-3" style={{ borderRadius: 12 }}>
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <ClientIcon name={id} size={18} />
-                    <div className="min-w-0">
-                      <div className="truncate" style={{ fontSize: "var(--text-body)", fontWeight: 600, color: "var(--fg)" }}>
-                        {c.label || c.name}
+            {clients.map((c) => {
+              const id = c.id || c.client_id || c.name;
+              const busy = busyId === id;
+              const serverCount = c.server_count ?? c.servers?.length ?? 0;
+              const detected = Boolean(c.exists ?? serverCount > 0);
+              return (
+                <Card key={id} padding={4} className="min-w-0">
+                  <div className="flex flex-col justify-between gap-3 h-full min-w-0">
+                    <div className="flex items-start justify-between gap-2 min-w-0">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <ClientIcon name={id} size={18} />
+                        <div className="min-w-0">
+                          <Text type="label" color="primary" weight="semibold" display="block" maxLines={1}>
+                            {c.label || c.name}
+                          </Text>
+                          <Text type="supporting" color="secondary" hasTabularNumbers display="block">
+                            {serverCount} {t("scan.servers")}
+                          </Text>
+                        </div>
                       </div>
-                      <div className="tabular-num" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
-                        {serverCount} {t("scan.servers")}
-                      </div>
+                      <StatusPill
+                        tone={c.wrapped ? "safe" : detected ? "caution" : "neutral"}
+                        label={c.wrapped ? t("scan.wrappedBadge") : detected ? t("scan.unprotected") : (tr ? "Yok" : "None")}
+                      />
+                    </div>
+
+                    {c.config_path && (
+                      <Text type="code" color="secondary" size="xsm" maxLines={1} display="block">
+                        {c.config_path}
+                      </Text>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        isDisabled={busy || !detected}
+                        label={t("guard.diff")}
+                        onClick={() => void handleDiffClick(c)}
+                      />
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        isLoading={busy}
+                        isDisabled={!detected}
+                        label={t("guard.wrap")}
+                        onClick={async () => {
+                          setBusyId(id);
+                          setWrapNotice(null);
+                          try {
+                            const res = await onWrap(id);
+                            if (!res || res.changed || res.applied) {
+                              setWrapNotice({
+                                ok: true,
+                                text: tr
+                                  ? `${c.label || c.name} ToolLens proxy ile korumaya alındı (yedek oluşturuldu). AI uygulamasını yeniden başlatın.`
+                                  : `${c.label || c.name} wrapped with ToolLens proxy (backup created). Restart AI client.`,
+                              });
+                            } else {
+                              setWrapNotice({
+                                ok: false,
+                                text: tr
+                                  ? `${c.label || c.name} yapılandırmasında sarılacak yeni sunucu bulunamadı.`
+                                  : `No new wrappable servers changed in ${c.label || c.name}.`,
+                              });
+                            }
+                          } catch (err) {
+                            setWrapNotice({ ok: false, text: err instanceof Error ? err.message : String(err) });
+                          } finally {
+                            setBusyId(null);
+                          }
+                        }}
+                      />
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        isDisabled={busy || !detected}
+                        label={t("guard.restore")}
+                        onClick={() => void runClientAction(id, onRestore)}
+                      />
                     </div>
                   </div>
-                  <StatusPill
-                    tone={c.wrapped ? "safe" : detected ? "caution" : "neutral"}
-                    label={c.wrapped ? t("scan.wrappedBadge") : detected ? t("scan.unprotected") : (tr ? "Yok" : "None")}
-                  />
-                </div>
-
-                {c.config_path && (
-                  <div className="truncate" style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-caption)", color: "var(--muted)" }} title={c.config_path}>
-                    {c.config_path}
-                  </div>
-                )}
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button type="button" disabled={busy || !detected} onClick={() => void handleDiffClick(c)} className="btn-secondary !h-7 !px-2.5" style={{ fontSize: "var(--text-meta)" }}>
-                    {t("guard.diff")}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy || !detected}
-                    onClick={async () => {
-                      setBusyId(id);
-                      setWrapNotice(null);
-                      try {
-                        const res = await onWrap(id);
-                        if (!res || res.changed || res.applied) {
-                          setWrapNotice({
-                            ok: true,
-                            text: tr
-                              ? `${c.label || c.name} ToolLens proxy ile korumaya alındı (yedek oluşturuldu). AI uygulamasını yeniden başlatın.`
-                              : `${c.label || c.name} wrapped with ToolLens proxy (backup created). Restart AI client.`,
-                          });
-                        } else {
-                          setWrapNotice({
-                            ok: false,
-                            text: tr
-                              ? `${c.label || c.name} yapılandırmasında sarılacak yeni sunucu bulunamadı.`
-                              : `No new wrappable servers changed in ${c.label || c.name}.`,
-                          });
-                        }
-                      } catch (err) {
-                        setWrapNotice({ ok: false, text: err instanceof Error ? err.message : String(err) });
-                      } finally {
-                        setBusyId(null);
-                      }
-                    }}
-                    className="btn-primary !h-7 !px-2.5"
-                    style={{ fontSize: "var(--text-meta)" }}
-                  >
-                    {t("guard.wrap")}
-                  </button>
-                  <button type="button" disabled={busy || !detected} onClick={() => void runClientAction(id, onRestore)} className="btn-ghost !h-7 !px-2" style={{ fontSize: "var(--text-meta)" }}>
-                    {t("guard.restore")}
-                  </button>
-                </div>
-              </SpotlightCard>
-            );
-          })}
+                </Card>
+              );
+            })}
           </div>
 
           {pluginServers.length > 0 && (
-            <SpotlightCard className="p-4 space-y-2" style={{ borderRadius: 12 }}>
-              <div className="text-[13px] font-semibold text-[var(--fg)]">
-                {tr ? "Eklenti MCP Sunucuları" : "Plugin MCP Servers"} ({pluginServers.length})
-              </div>
-              <div className="divide-y divide-[var(--border)]">
-                {pluginServers.map((s, idx) => (
-                  <div key={`${s.plugin_name}:${s.server_name}:${idx}`} className="row !border-b-0 flex-wrap gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                      <ClientIcon name={s.client_id} size={15} />
-                      <span className="font-medium text-[13px] text-[var(--fg)]">{s.server_name}</span>
-                      <span className="pill-neutral font-mono text-[10.5px]">{s.plugin_name}</span>
+            <Card padding={4} className="min-w-0">
+              <div className="space-y-2.5">
+                <Heading level={4} accessibilityLevel={3} className="m-0">
+                  {tr ? "Eklenti MCP Sunucuları" : "Plugin MCP Servers"} ({pluginServers.length})
+                </Heading>
+                <Divider variant="subtle" />
+                <div className="divide-y divide-[var(--border)]">
+                  {pluginServers.map((s, idx) => (
+                    <div key={`${s.plugin_name}:${s.server_name}:${idx}`} className="row !border-b-0 flex-wrap gap-2 !px-1">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+                        <ClientIcon name={s.client_id} size={15} />
+                        <Text type="label" color="primary" weight="medium">
+                          {s.server_name}
+                        </Text>
+                        <Code color="secondary" className="text-[11px]">{s.plugin_name}</Code>
+                      </div>
+                      <StatusPill
+                        tone={s.needs_repair ? "caution" : s.wrapped ? "safe" : s.transport === "remote" ? "neutral" : "caution"}
+                        label={
+                          s.needs_repair
+                            ? (tr ? "Yol Onarımı Gerekli" : "Repair Needed")
+                            : s.wrapped
+                              ? t("scan.wrappedBadge")
+                              : s.transport === "remote"
+                                ? (tr ? "Uzak HTTP" : "Remote HTTP")
+                                : t("scan.unprotected")
+                        }
+                      />
                     </div>
-                    <StatusPill
-                      tone={s.needs_repair ? "caution" : s.wrapped ? "safe" : s.transport === "remote" ? "neutral" : "caution"}
-                      label={
-                        s.needs_repair
-                          ? (tr ? "Yol Onarımı Gerekli" : "Repair Needed")
-                          : s.wrapped
-                            ? t("scan.wrappedBadge")
-                            : s.transport === "remote"
-                              ? (tr ? "Uzak HTTP" : "Remote HTTP")
-                              : t("scan.unprotected")
-                      }
-                    />
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
-            </SpotlightCard>
+            </Card>
           )}
         </div>
       )}
 
       {activeTab === "pins" && (
-        <SpotlightCard className="p-4" style={{ borderRadius: 12 }}>
+        <Card padding={4} className="min-w-0">
           {pins.length === 0 ? (
-            <p className="m-0 py-8 text-center" style={{ fontSize: "var(--text-body)", color: "var(--muted)" }}>
-              {t("guard.pinsEmpty")}
-            </p>
+            <EmptyState
+              isCompact
+              icon={<Lock className="w-5 h-5" />}
+              title={t("guard.pinsEmpty")}
+            />
           ) : (
             <AnimatedList className="divide-y divide-[var(--border)]">
               {pins.map((pin) => (
-                <div key={pin.server_name} className="row !border-b-0">
-                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                <div key={pin.server_name} className="row !border-b-0 flex-wrap gap-2 !px-1">
+                  <div className="flex flex-wrap items-center gap-2.5 min-w-0 flex-1">
                     <MacSquircleIcon icon={Lock} tone="blue" size={24} />
-                    <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
+                    <Text type="label" color="primary" weight="medium">
                       {pin.server_name}
-                    </span>
-                    <span style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-meta)", color: "var(--muted)" }}>
+                    </Text>
+                    <Code color="secondary" className="text-[11.5px]">
                       sha256:{pin.contract_hash.slice(0, 20)}…
-                    </span>
+                    </Code>
                   </div>
-                  <button
-                    type="button"
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    label={t("guard.revokePin")}
                     onClick={() => void onRevokePin(pin.server_name)}
-                    className="btn-danger !h-7 !px-2.5 shrink-0"
-                    style={{ fontSize: "var(--text-meta)" }}
-                  >
-                    {t("guard.revokePin")}
-                  </button>
+                  />
                 </div>
               ))}
             </AnimatedList>
           )}
-        </SpotlightCard>
+        </Card>
       )}
 
       {activeTab === "toxic" && (
-        <SpotlightCard className="p-4" style={{ borderRadius: 12 }}>
+        <Card padding={4} className="min-w-0">
           {crossRisks.length === 0 ? (
-            <p className="m-0 py-8 text-center" style={{ fontSize: "var(--text-body)", color: "var(--muted)" }}>
-              {t("guard.trifectaClean")}
-            </p>
+            <EmptyState
+              isCompact
+              icon={<ShieldCheck className="w-5 h-5" />}
+              title={t("guard.trifectaClean")}
+            />
           ) : (
             <AnimatedList className="divide-y divide-[var(--border)]">
               {crossRisks.map((item, idx) => (
                 <div key={`${item.rule_id}-${idx}`} className="py-3 space-y-1">
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
                     <MacSquircleIcon icon={AlertTriangle} tone="amber" size={22} />
-                    <span style={{ fontSize: "var(--text-body)", fontWeight: 600, color: "var(--fg)" }}>
+                    <Text type="label" color="primary" weight="semibold">
                       {tr && item.title_tr ? item.title_tr : item.title}
-                    </span>
+                    </Text>
                     <StatusPill tone="high" label={item.rule_id} />
                   </div>
-                  <p className="m-0 pl-8" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
+                  <Text type="supporting" color="secondary" as="p" className="m-0 pl-8">
                     {tr && item.description_tr ? item.description_tr : item.description}
-                  </p>
+                  </Text>
                 </div>
               ))}
             </AnimatedList>
           )}
-        </SpotlightCard>
+        </Card>
       )}
 
-      {diffModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          style={{ background: "var(--backdrop)" }}
-          onClick={(e) => { if (e.target === e.currentTarget) setDiffModal(null); }}
-          role="dialog"
-          aria-modal="true"
-          aria-label={`${diffModal.title} Diff`}
-        >
-          <div className="tl-modal modal-enter w-full max-w-[680px] max-h-[82vh] flex flex-col overflow-hidden">
-            <div className="px-5 py-3 flex items-center justify-between" style={{ borderBottom: "1px solid var(--border)" }}>
-              <h3 className="m-0" style={{ fontSize: "var(--text-title)", fontWeight: 600 }}>
+      <Dialog
+        isOpen={Boolean(diffModal)}
+        onOpenChange={(open) => {
+          if (!open) setDiffModal(null);
+        }}
+        width={720}
+        maxHeight="84dvh"
+        purpose="info"
+        padding={4}
+      >
+        {diffModal && (
+          <div className="space-y-3 min-w-0">
+            <div className="flex items-center justify-between gap-3">
+              <Heading level={3} className="m-0 truncate">
                 {diffModal.title} — {t("guard.diff")}
-              </h3>
-              <button type="button" onClick={() => setDiffModal(null)} className="btn-ghost !h-7 !w-7 !p-0">
-                <X className="w-4 h-4" />
-              </button>
+              </Heading>
+              <IconButton
+                size="sm"
+                variant="ghost"
+                label={tr ? "Kapat" : "Close"}
+                icon={<X className="w-4 h-4" />}
+                onClick={() => setDiffModal(null)}
+              />
             </div>
-            <pre
-              className="m-0 p-4 overflow-auto flex-1 mac-scroll"
-              style={{ background: "var(--code-bg)", color: "var(--fg)", fontFamily: "var(--font-mono)", fontSize: "var(--text-meta)" }}
-            >
-              {diffModal.diff}
-            </pre>
+            <CodeBlock
+              code={diffModal.diff}
+              language="json"
+              isDiff
+              width="100%"
+              maxHeight="60dvh"
+              size="sm"
+              hasCopyButton
+              container="card"
+            />
           </div>
-        </div>
-      )}
+        )}
+      </Dialog>
     </>
   );
 }

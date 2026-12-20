@@ -20,6 +20,9 @@ import type {
   McpServerStatusResponse,
   NotificationItem,
   PinEntry,
+  ProjectDetailResponse,
+  ProjectFileContentResponse,
+  ProjectFilesResponse,
   ProjectItem,
   ProxyPolicy,
   ScanHistoryItem,
@@ -229,6 +232,14 @@ export const api = {
     const res = await requestJson<{ projects?: ProjectItem[] }>("/api/projects");
     return res.projects ?? [];
   },
+  getProjectDetail: (projectId: string) =>
+    requestJson<ProjectDetailResponse>(`/api/projects/${encodeURIComponent(projectId)}`),
+  getProjectFiles: (projectId: string) =>
+    requestJson<ProjectFilesResponse>(`/api/projects/${encodeURIComponent(projectId)}/files`),
+  getProjectFile: (projectId: string, relPath: string) =>
+    requestJson<ProjectFileContentResponse>(
+      `/api/projects/${encodeURIComponent(projectId)}/file?path=${encodeURIComponent(relPath)}`,
+    ),
   createProject: (payload: {
     name: string;
     kind: string;

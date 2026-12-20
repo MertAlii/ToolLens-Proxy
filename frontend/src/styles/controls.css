@@ -1,6 +1,6 @@
 /* ==========================================================================
-   ToolLens — Gleap Modular Architectural Blocks, Pills & Controls
-   Zero backdrop blur on panels, explicit GPU transitions, neutral :disabled.
+   ToolLens — Astryx-Aligned Surface & Utility Classes
+   Zero backdrop blur on panels, explicit transitions (no `transition: all`).
    ========================================================================== */
 
 @keyframes tl-modal-enter {
@@ -24,18 +24,17 @@
   .tabular-num { font-variant-numeric: tabular-nums; }
   .mono-num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
   .tl-readout-num {
-    font-family: var(--font-sans);
-    font-weight: 400;
+    font-family: var(--font-family-heading, var(--font-sans));
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.025em;
   }
 
-  /* ToolLens Studio Architectural Surfaces */
+  /* Architectural Surface Containers */
   .gleap-block {
-    background: var(--surface);
+    background: var(--card);
     border: 1px solid var(--border);
     border-radius: var(--r-lg);
-    box-shadow: var(--card-shadow);
   }
   .gleap-stone-block {
     background: linear-gradient(135deg, var(--accent-soft), var(--violet-soft));
@@ -64,25 +63,19 @@
     font-size: var(--text-meta);
   }
 
-  .mac-glass-surface {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--r-lg);
-  }
-
+  .mac-glass-surface,
   .mac-glass-card,
   .tl-panel,
   .glass-card,
   .list-group {
-    background: var(--surface);
+    background: var(--card);
     border: 1px solid var(--border);
     border-radius: var(--r-lg);
-    box-shadow: var(--card-shadow);
   }
 
   .tl-modal,
   .glass-modal {
-    background: var(--glass-elevated);
+    background: var(--elevated);
     border: 1px solid var(--border-strong);
     border-radius: var(--r-modal);
     box-shadow: var(--modal-shadow);
@@ -90,7 +83,7 @@
 
   .tl-popover,
   .popover-anchor-top-right {
-    background: var(--glass-elevated);
+    background: var(--elevated);
     border: 1px solid var(--border-strong);
     border-radius: var(--r-lg);
     box-shadow: var(--popover-shadow);
@@ -107,7 +100,7 @@
     animation: mac-shimmer 3.2s linear infinite;
   }
 
-  /* Gleap Workspace Sidebar Tree */
+  /* Workspace Sidebar Tree */
   .sidebar-shell {
     background: var(--bg-sidebar);
     border: 1px solid var(--border);
@@ -133,7 +126,7 @@
     transition: background-color var(--dur-press) var(--ease-out), color var(--dur-press) var(--ease-out);
   }
   .sidebar-item.is-active {
-    background: var(--subtle-soft);
+    background: var(--color-neutral);
     color: var(--ink-strong);
     font-weight: 500;
   }
@@ -176,12 +169,12 @@
     transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out);
   }
   .option-card.is-selected {
-    background: var(--surface);
+    background: var(--card);
     border-color: var(--accent);
     box-shadow: 0 0 0 1px var(--accent);
   }
 
-  /* ToolLens Studio Buttons (10px crisp tactile radius) */
+  /* Compatibility Button Classes (for pages migrating in Phase 2) */
   .btn-primary, .btn-secondary, .btn-outline, .btn-danger, .btn-ghost {
     display: inline-flex;
     align-items: center;
@@ -203,13 +196,13 @@
   }
   .btn-secondary {
     border: 1px solid transparent;
-    background: var(--subtle);
-    color: var(--fg);
+    background: var(--color-neutral);
+    color: var(--ink-strong);
   }
   .btn-outline {
     border: 1px solid var(--border-strong);
     background: transparent;
-    color: var(--fg);
+    color: var(--ink-strong);
   }
   .btn-danger {
     border: 1px solid var(--critical);
@@ -238,13 +231,13 @@
   }
   .btn-ghost:disabled { color: var(--ash); opacity: 0.5; cursor: not-allowed; }
 
-  /* Inputs */
+  /* Compatibility Input Classes */
   .field, .glass-input {
     width: 100%;
     min-width: 0;
     height: 34px;
     padding: 0 12px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-strong);
     border-radius: var(--r-md);
     background: var(--input-bg);
     color: var(--ink-strong);
@@ -253,7 +246,7 @@
     transition: border-color 140ms var(--ease-out), box-shadow 140ms var(--ease-out);
   }
   .field::placeholder, .glass-input::placeholder { color: var(--ash); }
-  .field:focus, .glass-input:focus { outline: none; border-color: var(--border-strong); box-shadow: 0 0 0 3px var(--accent-ring); }
+  .field:focus, .glass-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
 
   /* Segmented & Underline Tabs */
   .segmented, .tabs-track {
@@ -261,7 +254,7 @@
     align-items: center;
     padding: 2px;
     border-radius: var(--r-full);
-    background: var(--subtle-soft);
+    background: var(--color-neutral);
     border: 1px solid var(--border);
   }
   .seg-btn {
@@ -315,7 +308,7 @@
     padding: 0 5px;
     border-radius: var(--r-xs);
     border: 1px solid var(--border);
-    background: var(--surface-solid);
+    background: var(--card);
     color: var(--muted);
     font-family: var(--font-mono);
     font-size: var(--text-caption);
@@ -324,32 +317,6 @@
 
   .status-dot { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-meta); font-weight: 500; white-space: nowrap; }
   .status-dot-circle { width: 6px; height: 6px; border-radius: var(--r-full); flex-shrink: 0; }
-
-  /* Toggle Switch (Electric Cobalt track, crisp #ffffff thumb in both themes) */
-  .t-toggle {
-    position: relative;
-    width: 34px;
-    height: 20px;
-    flex-shrink: 0;
-    border: 0;
-    border-radius: var(--r-full);
-    background: var(--switch-off);
-    padding: 0;
-    cursor: pointer;
-    transition: background-color 160ms var(--ease-out);
-  }
-  .t-toggle[aria-checked="true"] { background: var(--switch-on); }
-  .t-toggle-thumb {
-    position: absolute;
-    top: 2px; left: 2px;
-    width: 16px; height: 16px;
-    border-radius: var(--r-full);
-    background: #ffffff;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.24);
-    transform: translateX(0);
-    transition: transform 180ms var(--ease-drawer);
-  }
-  .t-toggle[aria-checked="true"] .t-toggle-thumb { transform: translateX(14px); }
 
   .t-acc-panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 180ms var(--ease-out); }
   .t-acc-panel.is-open { grid-template-rows: 1fr; }
@@ -376,12 +343,12 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .sidebar-item:hover { background: var(--subtle-soft); color: var(--ink-strong); }
-  .row-interactive:hover, .gleap-channel-row:hover { background: var(--subtle-soft); }
+  .sidebar-item:hover { background: var(--color-overlay-hover); color: var(--ink-strong); }
+  .row-interactive:hover, .gleap-channel-row:hover { background: var(--color-overlay-hover); }
   .option-card:hover { border-color: var(--border-strong); }
   .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
   .btn-secondary:hover:not(:disabled) { background: var(--quartz); }
-  .btn-outline:hover:not(:disabled) { background: var(--subtle-soft); border-color: var(--ink-strong); }
-  .btn-ghost:hover:not(:disabled) { background: var(--subtle-soft); color: var(--ink-strong); }
+  .btn-outline:hover:not(:disabled) { background: var(--color-overlay-hover); border-color: var(--ink-strong); }
+  .btn-ghost:hover:not(:disabled) { background: var(--color-overlay-hover); color: var(--ink-strong); }
   .tab-underline-btn:hover { color: var(--ink-strong); }
 }

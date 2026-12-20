@@ -220,7 +220,7 @@ async def _drain_stream(stream: asyncio.StreamReader | None, sink: list[bytes]) 
         pass
 
 
-_AGY_MAX_PROMPT_CHARS = 6500
+_AGY_MAX_PROMPT_CHARS = 24000
 
 
 def _truncate_agy_prompt(prompt: str, max_chars: int = _AGY_MAX_PROMPT_CHARS) -> str:
@@ -232,12 +232,22 @@ def _truncate_agy_prompt(prompt: str, max_chars: int = _AGY_MAX_PROMPT_CHARS) ->
     return f"{prompt[:head_len]}\n...[truncated {len(prompt) - max_chars} chars]...\n{prompt[-tail_len:]}"
 
 
+def _resolve_effective_effort(effort: str | None, speed_mode: str = "fast") -> str:
+    ev = (effort or "").strip().lower()
+    if ev in ("low", "medium", "high"):
+        return ev
+    return "high" if (speed_mode or "").strip().lower() == "deep" else "low"
+
+
 def _build_cli_invocation(
     cli_name: str,
     prompt: str,
     *,
     extra_args: Sequence[str] = (),
     model: str | None = None,
+    effort: str | None = None,
+    speed_mode: str = "fast",
+    output_format: str = "text",
     is_batch: bool = False,
 ) -> tuple[list[str], bool]:
     """Return (argv_args, use_stdin) for each supported local AI CLI.
@@ -247,18 +257,32 @@ def _build_cli_invocation(
     """
     if extra_args:
         return list(extra_args), True
+    eff_effort = _resolve_effective_effort(effort, speed_mode)
+    eff_model = (model or "").strip()
     if cli_name == "agy":
+        args = ["--disable-slash-commands", "--effort", eff_effort, "--output-format", output_format]
+        if eff_model:
+            args.extend(["--model", eff_model])
         if is_batch:
-            return ["--disable-slash-commands", "--output-format", "text"], True
-        return ["--disable-slash-commands", "--output-format", "text", f"-p={_truncate_agy_prompt(prompt)}"], False
+            return args, True
+        args.append(f"-p={_truncate_agy_prompt(prompt)}")
+        return args, False
     if cli_name == "claude":
-        return ["-p", "--output-format", "text"], True
+        args = ["-p", "--output-format", "text"]
+        if eff_model:
+            args.extend(["--model", eff_model])
+        return args, True
     if cli_name == "codex":
-        return ["exec", "-"], True
+        args = ["exec"]
+        if eff_model:
+            args.extend(["--model", eff_model])
+        args.append("-")
+        return args, True
     if cli_name == "gemini":
-        return ([], True) if is_batch else (["-p", prompt], False)
+        base = ["--model", eff_model] if eff_model else []
+        return (base, True) if is_batch else ([*base, "-p", prompt], False)
     if cli_name == "ollama":
-        return ["run", model or os.environ.get("TOOLLENS_OLLAMA_MODEL", "llama3.2")], True
+        return ["run", eff_model or os.environ.get("TOOLLENS_OLLAMA_MODEL", "llama3.2")], True
     return [], True
 
 
@@ -269,7 +293,9 @@ async def run_cli_provider(
     executable: str | None = None,
     extra_args: Sequence[str] = (),
     model: str | None = None,
-    timeout: float = 90.0,
+    effort: str | None = None,
+    speed_mode: str = "fast",
+    timeout: float = 180.0,
 ) -> str:
     """Invoke a local CLI provider using non-interactive flags and safe timeout handling."""
     from toollens.ai.discovery import find_cli_binary, resolve_safe_cli_exec
@@ -277,7 +303,13 @@ async def run_cli_provider(
     exe = executable or find_cli_binary(cli_name) or shutil.which(cli_name) or cli_name
     cmd_prefix, is_batch = resolve_safe_cli_exec(exe)
     args, use_stdin = _build_cli_invocation(
-        cli_name, prompt, extra_args=extra_args, model=model, is_batch=is_batch
+        cli_name,
+        prompt,
+        extra_args=extra_args,
+        model=model,
+        effort=effort,
+        speed_mode=speed_mode,
+        is_batch=is_batch,
     )
 
     proc_env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
@@ -425,29 +457,260 @@ async def invoke_provider(
     base_url: str | None = None,
     api_key: str | None = None,
     model: str | None = None,
+    effort: str | None = None,
+    speed_mode: str = "fast",
     resolver: ResolverFn | None = None,
     transport: httpx.BaseTransport | None = None,
-    timeout: float = 90.0,
+    timeout: float = 180.0,
 ) -> str:
     """Invoke a local CLI (stdin/flag), Ollama (/api/chat), or an SSRF-safe HTTP provider."""
+    from toollens.ai.discovery import DEFAULT_MODELS, FAST_DEFAULT_MODELS
+
     eff = (provider or "").strip()
     if not eff or eff.lower() == "auto":
         avail = [p.name for p in discover_providers() if p.available]
         if not avail:
             raise RuntimeError("No available AI provider detected.")
         eff = avail[0]
+    eff_speed = "deep" if (speed_mode or "").strip().lower() == "deep" else "fast"
+    eff_effort = _resolve_effective_effort(effort, eff_speed)
+    eff_model = (model or "").strip() or (
+        FAST_DEFAULT_MODELS.get(eff, "") if eff_speed == "fast" else DEFAULT_MODELS.get(eff, "")
+    ) or None
     if eff == "ollama":
         from toollens.ai.discovery import call_ollama
 
         return await call_ollama(
-            messages, model=model, host=base_url, system_prompt=system_prompt, timeout=max(timeout, 120.0), resolver=resolver
+            messages, model=eff_model, host=base_url, system_prompt=system_prompt, timeout=max(timeout, 120.0), resolver=resolver
         )
     if eff in LOCAL_CLI_NAMES:
         lines = [f"[SYSTEM]\n{system_prompt}"] if system_prompt else []
         lines += [f"[{str(m.get('role', 'user')).upper()}]\n{m.get('content', '')}" for m in messages]
-        return await run_cli_provider(eff, "\n\n".join(lines), model=model, timeout=timeout)
+        return await run_cli_provider(
+            eff, "\n\n".join(lines), model=eff_model, effort=eff_effort, speed_mode=eff_speed, timeout=timeout
+        )
     return await call_http_provider(
         eff, messages,
         system_prompt=system_prompt, base_url=base_url, api_key=api_key,
-        model=model, resolver=resolver, transport=transport, timeout=timeout,
+        model=eff_model, resolver=resolver, transport=transport, timeout=timeout,
     )
+
+
+async def invoke_provider_with_fallback(
+    provider: str,
+    messages: Sequence[Mapping[str, Any]],
+    *,
+    fallback_providers: Sequence[str] = (),
+    settings: Any = None,
+    system_prompt: str = "",
+    base_url: str | None = None,
+    api_key: str | None = None,
+    model: str | None = None,
+    effort: str | None = None,
+    speed_mode: str = "fast",
+    resolver: ResolverFn | None = None,
+    transport: httpx.BaseTransport | None = None,
+    timeout: float = 180.0,
+    invoker: Any = None,
+) -> tuple[str, str]:
+    """Try primary provider, then fail over through configured fallback providers.
+
+    Returns (reply_text, provider_used).
+    """
+    from toollens.ai.discovery import DEFAULT_MODELS, FAST_DEFAULT_MODELS
+
+    fn = invoker or invoke_provider
+    chain: list[str] = []
+    prim = (provider or "").strip()
+    if prim and prim.lower() != "auto":
+        chain.append(prim)
+    for fb in fallback_providers:
+        fb_name = str(fb or "").strip()
+        if fb_name and fb_name.lower() != "auto" and fb_name not in chain:
+            chain.append(fb_name)
+    if not chain:
+        avail = [p.name for p in discover_providers(settings=settings) if p.available]
+        chain = avail[:3]
+    if not chain:
+        raise RuntimeError("No available AI provider detected.")
+
+    eff_speed = "deep" if (speed_mode or "").strip().lower() == "deep" else "fast"
+    eff_effort = _resolve_effective_effort(effort, eff_speed)
+    saved_prov = str(getattr(settings, "ai_provider", "") or "").strip() if settings else ""
+    saved_key = str(getattr(settings, "ai_api_key", "") or "") if settings else ""
+    saved_url = str(getattr(settings, "ai_base_url", "") or "") if settings else ""
+    last_exc: Exception | None = None
+
+    for idx, name in enumerate(chain):
+        is_primary = idx == 0
+        cand_model = (model or "").strip() if is_primary else ""
+        if not cand_model:
+            cand_model = FAST_DEFAULT_MODELS.get(name, "") if eff_speed == "fast" else DEFAULT_MODELS.get(name, "")
+        cand_key = api_key if (is_primary and api_key) else (saved_key if name == saved_prov else None)
+        cand_url = base_url if (is_primary and base_url) else (saved_url if name == saved_prov else None)
+        try:
+            reply = await fn(
+                name,
+                messages,
+                system_prompt=system_prompt,
+                base_url=cand_url or None,
+                api_key=cand_key or None,
+                model=cand_model or None,
+                effort=eff_effort,
+                speed_mode=eff_speed,
+                resolver=resolver,
+                transport=transport,
+                timeout=timeout,
+            )
+            return str(reply), name
+        except Exception as exc:
+            last_exc = exc
+            continue
+    raise last_exc or RuntimeError("All AI providers failed.")
+
+
+async def stream_provider_tokens(
+    provider: str,
+    messages: Sequence[Mapping[str, Any]],
+    *,
+    system_prompt: str = "",
+    base_url: str | None = None,
+    api_key: str | None = None,
+    model: str | None = None,
+    effort: str | None = None,
+    speed_mode: str = "fast",
+    resolver: ResolverFn | None = None,
+    timeout: float = 180.0,
+):
+    """Async generator yielding live text chunks for OpenAI-compatible/Groq, Ollama, and agy CLI."""
+    from toollens.ai.discovery import DEFAULT_MODELS, FAST_DEFAULT_MODELS, format_openai_messages, find_cli_binary, resolve_safe_cli_exec
+
+    eff = (provider or "").strip()
+    eff_speed = "deep" if (speed_mode or "").strip().lower() == "deep" else "fast"
+    eff_effort = _resolve_effective_effort(effort, eff_speed)
+    eff_model = (model or "").strip() or (
+        FAST_DEFAULT_MODELS.get(eff, "") if eff_speed == "fast" else DEFAULT_MODELS.get(eff, "")
+    ) or None
+    env = os.environ
+
+    if eff in ("openai", "groq", "custom_openai"):
+        default_ep = (
+            "https://api.groq.com/openai/v1/chat/completions"
+            if eff == "groq"
+            else "https://api.openai.com/v1/chat/completions"
+        )
+        url = (
+            base_url
+            or (env.get("TOOLLENS_CUSTOM_OPENAI_URL") or env.get("OPENAI_BASE_URL") if eff == "custom_openai" else "")
+            or default_ep
+        ).strip().rstrip("/")
+        if url.endswith("/v1") or url.endswith("/openai/v1"):
+            url += "/chat/completions"
+        validated = validate_url(url, resolver=resolver)
+        key = api_key or (env.get("GROQ_API_KEY", "") if eff == "groq" else env.get("OPENAI_API_KEY", ""))
+        hdrs = {"Content-Type": "application/json", **({"Authorization": f"Bearer {key}"} if key else {})}
+        body = {
+            "model": eff_model or DEFAULT_MODELS.get(eff, "gpt-5-mini"),
+            "messages": format_openai_messages(messages, system_prompt),
+            "stream": True,
+        }
+        async with httpx.AsyncClient(follow_redirects=False, timeout=timeout) as client:
+            async with client.stream("POST", validated, headers=hdrs, json=body) as resp:
+                resp.raise_for_status()
+                async for line in resp.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    raw = line[5:].strip()
+                    if raw == "[DONE]":
+                        return
+                    try:
+                        chunk = json.loads(raw)
+                        delta = (chunk.get("choices") or [{}])[0].get("delta") or {}
+                        text = delta.get("content")
+                        if isinstance(text, str) and text:
+                            yield text
+                    except Exception:
+                        continue
+        return
+
+    if eff == "ollama":
+        host = (base_url or env.get("OLLAMA_HOST") or "http://127.0.0.1:11434").strip().rstrip("/")
+        if not host.startswith("http"):
+            host = f"http://{host}"
+        msgs = ([{"role": "system", "content": system_prompt}] if system_prompt else []) + [
+            {"role": "user" if m.get("role") == "tool" else str(m.get("role", "user")), "content": str(m.get("content", ""))}
+            for m in messages
+        ]
+        async with httpx.AsyncClient(follow_redirects=False, timeout=max(timeout, 120.0)) as client:
+            async with client.stream("POST", f"{host}/api/chat", json={"model": eff_model or "llama3.2", "messages": msgs, "stream": True}) as resp:
+                resp.raise_for_status()
+                async for line in resp.aiter_lines():
+                    if not line.strip():
+                        continue
+                    try:
+                        obj = json.loads(line)
+                        txt = (obj.get("message") or {}).get("content")
+                        if isinstance(txt, str) and txt:
+                            yield txt
+                        if obj.get("done"):
+                            return
+                    except Exception:
+                        continue
+        return
+
+    if eff == "agy":
+        exe = find_cli_binary("agy") or shutil.which("agy") or "agy"
+        cmd_prefix, is_batch = resolve_safe_cli_exec(exe)
+        lines = [f"[SYSTEM]\n{system_prompt}"] if system_prompt else []
+        lines += [f"[{str(m.get('role', 'user')).upper()}]\n{m.get('content', '')}" for m in messages]
+        prompt = "\n\n".join(lines)
+        args, use_stdin = _build_cli_invocation(
+            "agy", prompt, model=eff_model, effort=eff_effort, speed_mode=eff_speed,
+            output_format="stream-json", is_batch=is_batch,
+        )
+        proc_env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
+        proc = await asyncio.create_subprocess_exec(
+            *cmd_prefix, *args,
+            stdin=asyncio.subprocess.PIPE if use_stdin else asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+            **no_window_kwargs(), env=proc_env,
+        )
+        try:
+            if use_stdin and proc.stdin is not None:
+                proc.stdin.write(prompt.encode("utf-8"))
+                await proc.stdin.drain()
+                proc.stdin.close()
+            assert proc.stdout is not None
+            while True:
+                raw_line = await asyncio.wait_for(proc.stdout.readline(), timeout=timeout)
+                if not raw_line:
+                    break
+                text_line = raw_line.decode("utf-8", errors="replace").strip()
+                if not text_line:
+                    continue
+                try:
+                    ev = json.loads(text_line)
+                    if isinstance(ev, dict):
+                        delta = ev.get("delta") or ev.get("text") or ev.get("content")
+                        if isinstance(delta, str) and delta:
+                            yield delta
+                        elif isinstance(ev.get("result"), str) and ev["result"]:
+                            yield ev["result"]
+                except json.JSONDecodeError:
+                    yield text_line + "\n"
+            await asyncio.wait_for(proc.wait(), timeout=5.0)
+        finally:
+            if proc.returncode is None:
+                try:
+                    proc.kill()
+                except OSError:
+                    pass
+        return
+
+    full = await invoke_provider(
+        eff, messages, system_prompt=system_prompt, base_url=base_url,
+        api_key=api_key, model=eff_model, effort=eff_effort, speed_mode=eff_speed,
+        resolver=resolver, timeout=timeout,
+    )
+    if full:
+        yield full

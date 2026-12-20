@@ -95,11 +95,12 @@ def _resolve_target(client_id: str, workspace: str | None = None) -> Any:
 
 
 @router.get("/status")
-async def guard_status() -> dict[str, Any]:
+async def guard_status(workspace: str | None = None) -> dict[str, Any]:
     """Return active proxy policy, pin count, real vs synthetic counts, and recent proxy events."""
     settings = load_web_settings()
     pins = PinStore().list_pins()
-    disc = discover_all_client_mcps()
+    ws = Path(workspace) if workspace else None
+    disc = discover_all_client_mcps(workspace=ws)
     wrapped_cnt = sum(1 for c in disc.configs if is_already_wrapped(c.command, c.args))
     wrappable_stdio_cnt = sum(
         1 for c in disc.configs if bool(c.command) and not is_toollens_mcp_self(c.command, c.args)
@@ -226,7 +227,7 @@ async def guard_clients(workspace: str | None = None) -> dict[str, Any]:
             "is_self_mcp": is_self_mcp,
             "wrapped": wrapped,
             "needs_repair": needs_repair,
-            "wrappable": bool(srv.command or srv.url),
+            "wrappable": bool(srv.command or srv.url) and not is_self_mcp,
             "wrappable_stdio": bool(srv.command) and not is_self_mcp,
         }
         by_client.setdefault(srv.client_name, []).append(entry)
@@ -252,6 +253,9 @@ async def guard_clients(workspace: str | None = None) -> dict[str, Any]:
         "clients": items,
         "all_servers": all_servers,
         "plugin_servers": [s for s in all_servers if s["plugin_name"]],
+        "wrappable_servers_count": sum(1 for s in all_servers if s["wrappable_stdio"]),
+        "wrapped_servers_count": sum(1 for s in all_servers if s["wrapped"]),
+        "remote_servers_count": sum(1 for s in all_servers if s["transport"] == "remote"),
         "findings": [f.model_dump(mode="json") for f in disc.findings],
     }
 
@@ -265,22 +269,43 @@ async def wrap_all_clients(req: ClientActionRequest | None = None) -> dict[str, 
     targets = [t for t in get_client_config_targets(workspace=ws) if t.path.is_file()]
     targets.extend(t for _pname, t in get_plugin_mcp_targets() if t.path.is_file())
 
+    pre_disc = discover_all_client_mcps(workspace=ws)
+    already_wrapped_servers: list[str] = []
+    skipped_remote_servers: list[str] = []
+    for srv in pre_disc.configs:
+        label = f"{srv.client_name}:{srv.server_name}"
+        if is_toollens_mcp_self(srv.command, srv.args):
+            continue
+        if is_already_wrapped(srv.command, srv.args) and not needs_wrapper_repair(srv.command, srv.args):
+            already_wrapped_servers.append(label)
+        elif not srv.command and srv.url and not include_remote:
+            skipped_remote_servers.append(label)
+
     wrapped_clients: list[str] = []
     wrapped_servers: list[str] = []
     backups: list[str] = []
+    errors: list[dict[str, str]] = []
     seen_paths: set[Path] = set()
     for target in targets:
         resolved = target.path.resolve()
         if resolved in seen_paths:
             continue
         seen_paths.add(resolved)
-        res = wrap_client_config(
-            target,
-            policy=policy,
-            apply=True,
-            workspace=ws,
-            include_remote=include_remote,
-        )
+        try:
+            res = wrap_client_config(
+                target,
+                policy=policy,
+                apply=True,
+                workspace=ws,
+                include_remote=include_remote,
+            )
+        except Exception as exc:
+            errors.append({
+                "client_id": target.client_name,
+                "path": str(target.path),
+                "error": str(exc),
+            })
+            continue
         if res.applied and res.wrapped_servers:
             if res.client_name not in wrapped_clients:
                 wrapped_clients.append(res.client_name)
@@ -288,9 +313,19 @@ async def wrap_all_clients(req: ClientActionRequest | None = None) -> dict[str, 
             if res.backup_path:
                 backups.append(str(res.backup_path))
 
+    post_disc = discover_all_client_mcps(workspace=ws)
+    total_protected_now = sum(
+        1 for c in post_disc.configs
+        if is_already_wrapped(c.command, c.args) and not needs_wrapper_repair(c.command, c.args)
+    )
+
     return {
         "wrapped_clients": wrapped_clients,
         "wrapped_servers": wrapped_servers,
+        "already_wrapped_servers": already_wrapped_servers,
+        "skipped_remote_servers": skipped_remote_servers,
+        "errors": errors,
+        "total_protected_now": total_protected_now,
         "backups": backups,
         "restart_notice_tr": (
             "Koruma etkinleştirildi. Değişikliklerin geçerli olması için etkilenen AI istemcilerini "

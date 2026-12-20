@@ -1,7 +1,7 @@
 {
   "name": "toollens-frontend",
   "private": true,
-  "version": "3.2.1",
+  "version": "3.3.3",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,7 +9,10 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@astryxdesign/core": "^0.7.30",
+    "@astryxdesign/theme-neutral": "^0.7.30",
     "@rive-app/react-canvas": "^4.44.0",
+    "@stylexjs/stylex": "^0.19.0",
     "@tanstack/react-query": "^5.76.1",
     "border-beam": "^1.4.1",
     "clsx": "^2.1.1",
@@ -25,6 +28,7 @@
     "voice-glow": "^0.5.0"
   },
   "devDependencies": {
+    "@astryxdesign/cli": "0.7.30",
     "@tailwindcss/vite": "^4.1.7",
     "@types/node": "^22.15.0",
     "@types/react": "^19.1.4",

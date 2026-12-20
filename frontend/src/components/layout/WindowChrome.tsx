@@ -1,6 +1,25 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { Bell, Copy, Menu, Minus, PanelLeft, Sparkles, Square, X } from "lucide-react";
+import {
+  Badge,
+  Button,
+  Divider,
+  IconButton,
+  StatusDot,
+  Text,
+  Tooltip,
+} from "@astryxdesign/core";
+import {
+  Bell,
+  Copy,
+  Menu,
+  Minus,
+  PanelLeft,
+  Settings,
+  Sparkles,
+  Square,
+  X,
+} from "lucide-react";
 import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
 import { NotificationCenter } from "./NotificationCenter";
@@ -27,26 +46,39 @@ const RESIZE_GRIPS: Array<{ dir: ResizeDirection; className: string; cursor: str
 ];
 
 export function WindowChrome({
+  sidebarCollapsed = false,
   onToggleSidebar,
   onOpenMobileNav,
+  onOpenDeveloper,
   minimal = false,
 }: {
+  sidebarCollapsed?: boolean;
   onToggleSidebar?: () => void;
   onOpenMobileNav?: () => void;
+  onOpenDeveloper?: () => void;
   minimal?: boolean;
 }) {
-  const { aiOpen, setAiOpen, t } = useApp();
+  const { aiOpen, setAiOpen, docker, openSettings, updateAvailable, resolvedLang, t } = useApp();
   const { unreadNotifications } = useDataCache();
   const location = useLocation();
   const desktop = isDesktopApp();
+  const tr = resolvedLang === "tr";
   const [maximized, setMaximized] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const notifBtnRef = useRef<HTMLButtonElement | null>(null);
+  const [logoPulse, setLogoPulse] = useState(false);
+  const logoClicksRef = useRef<number[]>([]);
+  const pulseTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!desktop) return;
     void winIsMaximized().then(setMaximized);
   }, [desktop]);
+
+  useEffect(() => {
+    return () => {
+      if (pulseTimerRef.current !== null) window.clearTimeout(pulseTimerRef.current);
+    };
+  }, []);
 
   const pageLabel = location.pathname.startsWith("/guard")
     ? t("nav.guard")
@@ -56,12 +88,44 @@ export function WindowChrome({
         ? t("nav.benchmark")
         : t("nav.scanShort");
 
-  const handleMouseDown = (e: React.MouseEvent) => {
+  const dockerLabel = docker?.available ? "Docker" : tr ? "Docker Yok" : "No Docker";
+  const dockerTooltip = docker?.available
+    ? `${tr ? "Docker hazır" : "Docker ready"}${docker.version ? ` (${docker.version})` : ""}`
+    : tr
+      ? "Docker kullanılamıyor · statik analiz etkin"
+      : "Docker unavailable · static analysis active";
+
+  const handleMouseDown = (e: React.MouseEvent<HTMLElement>) => {
     if (!desktop || e.button !== 0) return;
-    if ((e.target as HTMLElement).closest("button, a, input, [role='button'], [data-tauri-drag-region='false']")) {
+    if (
+      (e.target as HTMLElement).closest(
+        "button, a, input, [role='button'], [data-no-drag='true']",
+      )
+    ) {
       return;
     }
-    void winStartDragging();
+    if (e.detail === 2) {
+      e.preventDefault();
+      void winToggleMaximize().then(setMaximized);
+    } else if (e.detail === 1) {
+      void winStartDragging();
+    }
+  };
+
+  const handleLogoClick = () => {
+    const now = Date.now();
+    const recent = logoClicksRef.current.filter((ts) => now - ts < 2500);
+    recent.push(now);
+    logoClicksRef.current = recent;
+
+    setLogoPulse(true);
+    if (pulseTimerRef.current !== null) window.clearTimeout(pulseTimerRef.current);
+    pulseTimerRef.current = window.setTimeout(() => setLogoPulse(false), 160);
+
+    if (recent.length >= 5) {
+      logoClicksRef.current = [];
+      onOpenDeveloper?.();
+    }
   };
 
   return (
@@ -79,156 +143,214 @@ export function WindowChrome({
 
       <header
         data-testid="app-titlebar"
-        data-tauri-drag-region
         onMouseDown={handleMouseDown}
-        onDoubleClick={(e) => {
-          if (!desktop) return;
-          if ((e.target as HTMLElement).closest("button, a, input, [role='button']")) return;
-          void winToggleMaximize().then(setMaximized);
-        }}
-        className="relative z-30 h-[46px] px-3 flex items-center justify-between gap-3 shrink-0 select-none border-b border-[var(--border)]"
-        style={{ background: "var(--bg-sidebar)" }}
+        className="relative z-30 h-12 px-2.5 sm:px-3.5 flex items-center justify-between gap-2 shrink-0 select-none border-b border-[var(--border)] min-w-0"
+        style={{ background: "var(--color-background-surface)" }}
       >
-        <div className="flex items-center gap-2 min-w-0" data-tauri-drag-region>
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           {!minimal && onOpenMobileNav && (
-            <button
-              type="button"
-              data-tauri-drag-region="false"
-              onClick={onOpenMobileNav}
-              className="btn-ghost !h-7 !w-7 !p-0 min-[900px]:hidden"
-              aria-label="Open navigation"
-            >
-              <Menu className="w-4 h-4" />
-            </button>
+            <div className="min-[900px]:hidden shrink-0" data-no-drag="true">
+              <IconButton
+                variant="ghost"
+                size="sm"
+                icon={<Menu size={16} />}
+                label="Open navigation"
+                onClick={onOpenMobileNav}
+              />
+            </div>
           )}
           {!minimal && onToggleSidebar && (
-            <button
-              type="button"
-              data-tauri-drag-region="false"
-              onClick={onToggleSidebar}
-              className="btn-ghost !h-7 !w-7 !p-0 hidden min-[900px]:inline-flex"
-              aria-label="Toggle sidebar"
-            >
-              <PanelLeft className="w-4 h-4" />
-            </button>
+            <div className="hidden min-[900px]:inline-flex shrink-0" data-no-drag="true">
+              <IconButton
+                variant="ghost"
+                size="sm"
+                icon={<PanelLeft size={16} />}
+                label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                tooltip={
+                  sidebarCollapsed
+                    ? tr
+                      ? "Menüyü genişlet"
+                      : "Expand sidebar"
+                    : tr
+                      ? "Menüyü daralt"
+                      : "Collapse sidebar"
+                }
+                data-testid="titlebar-sidebar-toggle"
+                onClick={onToggleSidebar}
+              />
+            </div>
           )}
 
-          <div className="flex items-center gap-2 min-w-0 pl-0.5" data-tauri-drag-region>
-            <img
-              src="/toollens-logo.png"
-              alt="ToolLens"
-              width={22}
-              height={22}
-              className="w-[22px] h-[22px] rounded-[6px] object-contain shrink-0 pointer-events-none"
-            />
-            <span style={{ fontSize: "var(--text-body)", fontWeight: 600, color: "var(--ink-strong)" }}>
-              ToolLens
-            </span>
-            <span
-              className="px-1.5 py-0.5"
+          <div className="flex items-center gap-2 min-w-0 pl-0.5">
+            <button
+              type="button"
+              data-testid="titlebar-logo-btn"
+              data-no-drag="true"
+              onClick={handleLogoClick}
+              className="inline-flex items-center gap-2 border-0 bg-transparent p-0.5 rounded-[var(--r-sm)] cursor-pointer shrink-0"
               style={{
-                borderRadius: "var(--r-xs)",
-                background: "var(--accent-soft)",
-                border: "1px solid var(--accent-border)",
-                fontFamily: "var(--font-mono)",
-                fontSize: "10.5px",
-                fontWeight: 600,
-                color: "var(--accent-ink)",
+                transform: logoPulse ? "scale(0.95)" : "scale(1)",
+                opacity: logoPulse ? 0.78 : 1,
+                transition: "transform 120ms var(--ease-out), opacity 120ms var(--ease-out)",
               }}
+              aria-label="ToolLens"
             >
-              v3.2.0
+              <img
+                src="/toollens-logo.png"
+                alt="ToolLens"
+                width={22}
+                height={22}
+                className="w-[22px] h-[22px] rounded-[6px] object-contain shrink-0 pointer-events-none"
+              />
+              <Text size="sm" weight="semibold" color="primary" className="shrink-0">
+                ToolLens
+              </Text>
+            </button>
+            <span className="hidden min-[460px]:inline-flex shrink-0">
+              <Badge variant="neutral" label="v3.3.2" />
             </span>
             {!minimal && (
-              <span className="hidden sm:inline" style={{ color: "var(--muted)", fontSize: "var(--text-meta)" }}>
-                / {pageLabel}
+              <span className="hidden md:inline-flex items-center gap-2 min-w-0">
+                <span style={{ color: "var(--color-text-disabled)" }} aria-hidden="true">/</span>
+                <Text size="xsm" color="secondary" maxLines={1}>
+                  {pageLabel}
+                </Text>
               </span>
             )}
           </div>
         </div>
 
-        <div className="flex-1 h-full" data-tauri-drag-region />
+        <div className="flex-1 min-w-[8px] h-full" />
 
-        <div className="flex items-center gap-1.5 shrink-0" data-tauri-drag-region="false">
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0" data-no-drag="true">
           {!minimal && (
             <>
-              <button
-                ref={notifBtnRef}
-                type="button"
-                onClick={() => setNotifOpen((v) => !v)}
-                className="btn-ghost !h-7 !w-7 !p-0 relative"
-                aria-label="Notifications"
-                data-testid="titlebar-notifications-btn"
-              >
-                <Bell className="w-3.5 h-3.5" />
-                {unreadNotifications > 0 && (
+              <div className="hidden sm:inline-flex shrink-0">
+                <Tooltip content={dockerTooltip} placement="below">
                   <span
-                    className="absolute -top-0.5 -right-0.5 min-w-[14px] h-[14px] px-1 rounded-full tabular-num text-[9.5px] font-semibold leading-[14px] text-center"
-                    style={{ background: "var(--critical)", color: "#ffffff" }}
-                    data-testid="titlebar-notifications-badge"
+                    className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full border text-[12px] font-medium whitespace-nowrap"
+                    style={{
+                      background: "var(--color-background-card)",
+                      borderColor: "var(--border)",
+                      color: docker?.available
+                        ? "var(--color-text-primary)"
+                        : "var(--color-text-secondary)",
+                    }}
+                    data-testid="titlebar-docker-pill"
                   >
-                    {unreadNotifications > 9 ? "9+" : unreadNotifications}
+                    <StatusDot
+                      variant={docker?.available ? "success" : "neutral"}
+                      label={dockerTooltip}
+                    />
+                    <span>{dockerLabel}</span>
                   </span>
-                )}
-              </button>
+                </Tooltip>
+              </div>
 
-              <button
-                type="button"
-                onClick={() => setAiOpen(!aiOpen)}
-                className="h-7 px-3 inline-flex items-center gap-1.5 cursor-pointer border"
-                style={{
-                  borderRadius: "var(--r-full)",
-                  background: aiOpen ? "var(--violet-soft)" : "var(--surface)",
-                  borderColor: aiOpen ? "var(--violet-border)" : "var(--border)",
-                  color: aiOpen ? "var(--violet)" : "var(--fg)",
-                  fontSize: "var(--text-meta)",
-                  fontWeight: 500,
-                }}
-                data-testid="titlebar-copilot-btn"
-              >
-                <Sparkles className="w-3.5 h-3.5" style={{ color: aiOpen ? "var(--violet)" : "var(--muted)" }} />
-                <span>{t("topbar.ai")}</span>
-              </button>
+              <NotificationCenter
+                open={notifOpen}
+                onOpenChange={setNotifOpen}
+                trigger={
+                  <span className="relative inline-flex shrink-0">
+                    <IconButton
+                      variant="ghost"
+                      size="sm"
+                      icon={<Bell size={15} />}
+                      label={tr ? "Bildirimler" : "Notifications"}
+                      tooltip={tr ? "Bildirimler" : "Notifications"}
+                      data-testid="titlebar-notifications-btn"
+                    />
+                    {unreadNotifications > 0 && (
+                      <span
+                        className="pointer-events-none absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full tabular-num text-[9.5px] font-semibold leading-[15px] text-center"
+                        style={{ background: "var(--critical)", color: "#ffffff" }}
+                        data-testid="titlebar-notifications-badge"
+                      >
+                        {unreadNotifications > 9 ? "9+" : unreadNotifications}
+                      </span>
+                    )}
+                  </span>
+                }
+              />
+
+              <span className="hidden sm:inline-flex shrink-0">
+                <Button
+                  variant={aiOpen ? "primary" : "secondary"}
+                  size="sm"
+                  icon={<Sparkles size={14} />}
+                  label={t("topbar.ai")}
+                  tooltip={`${t("topbar.ai")} (Ctrl+I)`}
+                  data-testid="titlebar-copilot-btn"
+                  onClick={() => setAiOpen(!aiOpen)}
+                />
+              </span>
+              <span className="inline-flex sm:hidden shrink-0">
+                <IconButton
+                  variant={aiOpen ? "primary" : "secondary"}
+                  size="sm"
+                  icon={<Sparkles size={14} />}
+                  label={t("topbar.ai")}
+                  onClick={() => setAiOpen(!aiOpen)}
+                />
+              </span>
+
+              <span className="relative inline-flex shrink-0">
+                <IconButton
+                  variant="ghost"
+                  size="sm"
+                  icon={<Settings size={15} />}
+                  label={t("topbar.settings")}
+                  tooltip={`${t("topbar.settings")} (Ctrl+,)`}
+                  data-testid="titlebar-settings-btn"
+                  onClick={() => openSettings(updateAvailable ? "updates" : undefined)}
+                />
+                {updateAvailable && (
+                  <span
+                    className="pointer-events-none absolute top-1 right-1 w-2 h-2 rounded-full"
+                    style={{ background: "var(--accent)" }}
+                    aria-hidden="true"
+                  />
+                )}
+              </span>
             </>
           )}
 
           {desktop && (
-            <div className="flex items-center gap-0.5 pl-1 ml-1" style={{ borderLeft: minimal ? "0" : "1px solid var(--border)" }}>
-              <button
-                type="button"
-                onClick={() => void winMinimize()}
-                className="btn-ghost !h-7 !w-8 !p-0"
-                aria-label="Minimize"
+            <div className="flex items-center gap-0.5 pl-1 ml-0.5">
+              {!minimal && (
+                <div className="h-4 mr-1 flex items-center">
+                  <Divider orientation="vertical" />
+                </div>
+              )}
+              <IconButton
+                variant="ghost"
+                size="sm"
+                icon={<Minus size={14} />}
+                label="Minimize"
                 data-testid="win-minimize-btn"
-              >
-                <Minus className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => void winToggleMaximize().then(setMaximized)}
-                className="btn-ghost !h-7 !w-8 !p-0"
-                aria-label={maximized ? "Restore" : "Maximize"}
+                onClick={() => void winMinimize()}
+              />
+              <IconButton
+                variant="ghost"
+                size="sm"
+                icon={maximized ? <Copy size={12} /> : <Square size={12} />}
+                label={maximized ? "Restore" : "Maximize"}
                 data-testid="win-maximize-btn"
-              >
-                {maximized ? <Copy className="w-3 h-3" /> : <Square className="w-3 h-3" />}
-              </button>
+                onClick={() => void winToggleMaximize().then(setMaximized)}
+              />
               <button
                 type="button"
                 onClick={() => void winClose()}
-                className="btn-ghost !h-7 !w-8 !p-0 hover:!bg-[var(--critical-bg)] hover:!text-[var(--critical)]"
+                className="inline-flex items-center justify-center w-8 h-8 rounded-[var(--r-sm)] border-0 bg-transparent cursor-pointer text-[var(--muted)] hover:bg-[var(--critical-bg)] hover:text-[var(--critical)] transition-colors duration-100"
                 aria-label="Close"
                 data-testid="win-close-btn"
               >
-                <X className="w-3.5 h-3.5" />
+                <X size={14} />
               </button>
             </div>
           )}
         </div>
       </header>
-      <NotificationCenter
-        open={notifOpen}
-        anchorEl={notifBtnRef.current}
-        onClose={() => setNotifOpen(false)}
-      />
     </>
   );
 }

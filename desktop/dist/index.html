@@ -4,8 +4,301 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ToolLens</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #000000;
+      --fg: #f5f5f7;
+      --muted: rgba(245, 245, 247, 0.62);
+      --track: rgba(255, 255, 255, 0.12);
+      --bar: rgba(165, 196, 255, 0.92);
+      --aura-a: rgba(56, 130, 246, 0.42);
+      --aura-b: rgba(139, 92, 246, 0.34);
+      --aura-c: rgba(20, 184, 166, 0.28);
+      --ring-bg: rgba(255, 255, 255, 0.06);
+      --ring-border: rgba(255, 255, 255, 0.14);
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #ffffff;
+        --fg: #0b0d12;
+        --muted: rgba(11, 13, 18, 0.58);
+        --track: rgba(11, 13, 18, 0.09);
+        --bar: rgba(37, 99, 235, 0.88);
+        --aura-a: rgba(59, 130, 246, 0.28);
+        --aura-b: rgba(124, 58, 237, 0.22);
+        --aura-c: rgba(13, 148, 136, 0.18);
+        --ring-bg: rgba(11, 13, 18, 0.03);
+        --ring-border: rgba(11, 13, 18, 0.1);
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: "Figtree", system-ui, "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .splash {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 100%;
+      padding: 24px;
+      user-select: none;
+    }
+
+    .aura-stage {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .aura-layer {
+      position: absolute;
+      border-radius: 50%;
+      will-change: transform, opacity;
+      transform: translate3d(0, 0, 0);
+    }
+
+    .aura-primary {
+      width: 520px;
+      height: 520px;
+      background: radial-gradient(circle, var(--aura-a) 0%, transparent 68%);
+      filter: blur(42px);
+      opacity: 0.9;
+      animation: aura-drift-a 7.5s ease-in-out infinite;
+    }
+
+    .aura-secondary {
+      width: 440px;
+      height: 440px;
+      background: radial-gradient(circle, var(--aura-b) 0%, transparent 68%);
+      filter: blur(48px);
+      opacity: 0.85;
+      animation: aura-drift-b 9s ease-in-out infinite;
+    }
+
+    .aura-tertiary {
+      width: 360px;
+      height: 360px;
+      background: radial-gradient(circle, var(--aura-c) 0%, transparent 70%);
+      filter: blur(36px);
+      opacity: 0.78;
+      animation: aura-pulse 6s ease-in-out infinite;
+    }
+
+    .content {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+      text-align: center;
+    }
+
+    .emblem-wrap {
+      width: 76px;
+      height: 76px;
+      border-radius: 22px;
+      display: grid;
+      place-items: center;
+      background: var(--ring-bg);
+      border: 1px solid var(--ring-border);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.22);
+      will-change: transform, opacity;
+      animation: emblem-breathe 3.8s ease-in-out infinite;
+    }
+
+    .brand {
+      margin: 0;
+      font-size: 26px;
+      font-weight: 600;
+      letter-spacing: -0.025em;
+      line-height: 1.15;
+    }
+
+    .progress {
+      position: relative;
+      width: 176px;
+      height: 3px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: var(--track);
+    }
+
+    .progress-bar {
+      position: absolute;
+      inset: 0;
+      width: 52%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, transparent, var(--bar), transparent);
+      will-change: transform;
+      animation: shimmer 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+
+    #status {
+      min-height: 18px;
+      font-size: 13px;
+      font-weight: 400;
+      letter-spacing: 0.005em;
+      color: var(--muted);
+      max-width: 420px;
+      line-height: 1.45;
+    }
+
+    @keyframes aura-drift-a {
+      0%, 100% {
+        transform: translate3d(-44px, -22px, 0) scale(1);
+        opacity: 0.85;
+      }
+      50% {
+        transform: translate3d(38px, 18px, 0) scale(1.12);
+        opacity: 1;
+      }
+    }
+
+    @keyframes aura-drift-b {
+      0%, 100% {
+        transform: translate3d(52px, 24px, 0) scale(1.06);
+        opacity: 0.72;
+      }
+      50% {
+        transform: translate3d(-36px, -28px, 0) scale(0.95);
+        opacity: 0.96;
+      }
+    }
+
+    @keyframes aura-pulse {
+      0%, 100% {
+        transform: translate3d(0, 12px, 0) scale(0.92);
+        opacity: 0.58;
+      }
+      50% {
+        transform: translate3d(0, -14px, 0) scale(1.16);
+        opacity: 0.92;
+      }
+    }
+
+    @keyframes emblem-breathe {
+      0%, 100% {
+        transform: scale(1);
+        opacity: 0.94;
+      }
+      50% {
+        transform: scale(1.035);
+        opacity: 1;
+      }
+    }
+
+    @keyframes shimmer {
+      0% {
+        transform: translateX(-110%);
+      }
+      100% {
+        transform: translateX(210%);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .aura-layer,
+      .emblem-wrap,
+      .progress-bar {
+        animation: none !important;
+      }
+
+      .progress-bar {
+        width: 100%;
+        opacity: 0.65;
+        transform: none;
+      }
+    }
+  </style>
 </head>
-<body style="background:#000;color:#fff;font-family:sans-serif;display:grid;place-items:center;height:100vh;margin:0">
-  <div id="status">Starting ToolLens…</div>
+<body>
+  <main class="splash" aria-busy="true" aria-live="polite">
+    <div class="aura-stage" aria-hidden="true">
+      <div class="aura-layer aura-primary"></div>
+      <div class="aura-layer aura-secondary"></div>
+      <div class="aura-layer aura-tertiary"></div>
+    </div>
+
+    <section class="content">
+      <div class="emblem-wrap" aria-hidden="true">
+        <svg width="42" height="42" viewBox="0 0 42 42" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="tl-grad" x1="6" y1="6" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#60A5FA" />
+              <stop offset="52%" stop-color="#818CF8" />
+              <stop offset="100%" stop-color="#2DD4BF" />
+            </linearGradient>
+          </defs>
+          <path d="M21 4.5L34.5 10.2V20.4C34.5 28.5 28.8 34.9 21 37.5C13.2 34.9 7.5 28.5 7.5 20.4V10.2L21 4.5Z" stroke="url(#tl-grad)" stroke-width="2.4" stroke-linejoin="round" />
+          <circle cx="21" cy="20.2" r="6.2" stroke="url(#tl-grad)" stroke-width="2.3" />
+          <circle cx="21" cy="20.2" r="2.2" fill="url(#tl-grad)" />
+          <path d="M25.6 24.8L29.1 28.3" stroke="url(#tl-grad)" stroke-width="2.3" stroke-linecap="round" />
+        </svg>
+      </div>
+      <h1 class="brand">ToolLens</h1>
+      <div class="progress" aria-hidden="true">
+        <div class="progress-bar"></div>
+      </div>
+      <div id="status">Starting ToolLens…</div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      var recovering = false;
+      function tryRecoverBackend() {
+        if (recovering) return;
+        var internals = window.__TAURI_INTERNALS__;
+        if (!internals || typeof internals.invoke !== "function") return;
+        recovering = true;
+        internals
+          .invoke("get_backend_info")
+          .then(function (info) {
+            if (!info || !info.base_url) return;
+            var baseUrl = String(info.base_url).replace(/\/+$/, "");
+            var headers = {};
+            if (window.__TOLLENS_TOKEN__) {
+              headers["X-ToolLens-Token"] = String(window.__TOLLENS_TOKEN__);
+            }
+            return fetch(baseUrl + "/api/system/health", { cache: "no-store", headers: headers }).then(function (resp) {
+              if (resp && resp.status === 200) {
+                window.location.replace(info.base_url);
+              }
+            });
+          })
+          .catch(function () {
+            /* Backend may still be booting; keep splash visible. */
+          })
+          .finally(function () {
+            recovering = false;
+          });
+      }
+      document.addEventListener("DOMContentLoaded", tryRecoverBackend);
+      window.addEventListener("pageshow", tryRecoverBackend);
+    })();
+  </script>
 </body>
 </html>

@@ -46,8 +46,12 @@ class WebSettings(BaseModel):
     ai_model: str = ""
     ai_base_url: str = ""
     ai_api_key: str = ""
+    ai_speed_mode: str = "fast"
+    ai_effort: str = "low"
+    ai_fallback_providers: list[str] = []
     playwright_enabled: bool = False
     tray_background: bool = False
+    autostart_enabled: bool = False
     terms_accepted: bool = False
     default_honeypot: bool = True
     default_research: bool = True
@@ -75,8 +79,12 @@ class WebSettingsPatch(BaseModel):
     ai_model: str | None = None
     ai_base_url: str | None = None
     ai_api_key: str | None = None
+    ai_speed_mode: str | None = None
+    ai_effort: str | None = None
+    ai_fallback_providers: list[str] | None = None
     playwright_enabled: bool | None = None
     tray_background: bool | None = None
+    autostart_enabled: bool | None = None
     terms_accepted: bool | None = None
     default_honeypot: bool | None = None
     default_research: bool | None = None

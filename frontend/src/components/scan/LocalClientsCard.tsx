@@ -1,11 +1,11 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertTriangle, CheckCircle2, Radar, Shield, ShieldCheck, X } from "lucide-react";
+import { Radar, Shield, ShieldCheck } from "lucide-react";
+import { Badge, Banner, Button, Card, Code, EmptyState, Heading, Text } from "@astryxdesign/core";
 import { api } from "../../lib/api";
 import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
 import type { LocalClientInfo } from "../../lib/types";
-import { SpotlightCard } from "../reactbits/SpotlightCard";
 import { ClientIcon, StatusPill } from "../ui/Primitives";
 
 interface DiscoveredMcpRow {
@@ -116,6 +116,9 @@ export function LocalClientsCard({
   }, [guardServers, clients]);
 
   const hasNeedsRepair = rows.some((r) => r.needsRepair);
+  const wrappableRows = rows.filter((r) => r.wrappableStdio);
+  const protectedWrappable = wrappableRows.filter((r) => r.wrapped && !r.needsRepair);
+  const allLocalProtected = wrappableRows.length > 0 && protectedWrappable.length >= wrappableRows.length && !hasNeedsRepair;
   const hasUnprotected = rows.some((r) => r.wrappableStdio && (!r.wrapped || r.needsRepair));
 
   const handleWrap = async (clientId: string) => {
@@ -155,18 +158,29 @@ export function LocalClientsCard({
     try {
       const res = await api.wrapAllClients(settings.proxy_policy);
       await refreshGuard();
-      const cCount = res.wrapped_clients.length;
-      const sCount = res.wrapped_servers.length;
+      const wrappedList = res.wrapped_servers ?? [];
+      const alreadyList = res.already_wrapped_servers ?? [];
+      const skippedRemote = res.skipped_remote_servers ?? [];
+      const errs = res.errors ?? [];
+      const sCount = wrappedList.length;
+      const cCount = res.wrapped_clients?.length ?? 0;
+      const remoteNote = skippedRemote.length > 0
+        ? tr ? ` (${skippedRemote.length} uzak HTTP atlandı)` : ` (${skippedRemote.length} remote HTTP skipped)`
+        : "";
+      const errNote = errs.length > 0
+        ? tr ? ` · Uyarı: ${errs.join("; ")}` : ` · Warnings: ${errs.join("; ")}`
+        : "";
+      const namesPreview = wrappedList.length > 0 ? `: ${wrappedList.slice(0, 6).join(", ")}${wrappedList.length > 6 ? "…" : ""}` : "";
       setWrapNotice({
-        ok: true,
+        ok: errs.length === 0,
         text:
           sCount > 0
             ? tr
-              ? `${cCount} istemci / ${sCount} MCP sunucusu ToolLens proxy ile korumaya alındı (yedek oluşturuldu). Canlı korumanın başlaması için ilgili AI uygulamalarını yeniden başlatın.`
-              : `${cCount} clients / ${sCount} MCP servers wrapped with ToolLens proxy (backup created). Restart affected AI clients for live guard to take effect.`
+              ? `${cCount} istemci / ${sCount} MCP sunucusu korumaya alındı${namesPreview}${remoteNote}. Canlı koruma için ilgili AI uygulamasını yeniden başlatın.${errNote}`
+              : `${cCount} clients / ${sCount} MCP servers wrapped${namesPreview}${remoteNote}. Restart affected AI clients for live guard to take effect.${errNote}`
             : tr
-              ? "Korunabilir tüm yerel MCP sunucuları zaten ToolLens proxy ile sarılı."
-              : "All wrappable local MCP servers are already protected.",
+              ? `Korunabilir tüm yerel MCP sunucuları zaten ToolLens proxy ile korunuyor${alreadyList.length > 0 ? ` (${alreadyList.length})` : ""}${remoteNote}.${errNote}`
+              : `All wrappable local MCP servers are already protected${alreadyList.length > 0 ? ` (${alreadyList.length})` : ""}${remoteNote}.${errNote}`,
       });
     } catch (err) {
       setWrapNotice({
@@ -179,129 +193,161 @@ export function LocalClientsCard({
   };
 
   const body = (
-    <div className="space-y-2.5" data-testid="local-mcps-card">
+    <div className="min-w-0" data-testid="local-mcps-card">
       {!embedded && (
-        <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
+        <div className="px-4 py-3.5 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2.5">
           <div className="min-w-0">
-            <h2 className="m-0 text-[15px] font-medium text-[var(--ink-strong)]">{t("overview.localMcps")}</h2>
-            <p className="m-0 text-[12px] text-[var(--muted)]">{t("overview.localMcpsSub")}</p>
+            <div className="flex items-center gap-2">
+              <Heading level={4} accessibilityLevel={2} className="m-0">
+                {t("overview.localMcps")}
+              </Heading>
+              <Badge variant="neutral" label={String(rows.length)} />
+            </div>
+            <Text type="supporting" color="secondary" display="block" className="mt-0.5">
+              {t("overview.localMcpsSub")}
+            </Text>
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
             {rows.length > 0 && (
-              <button
-                type="button"
-                disabled={wrappingAll || !hasUnprotected}
-                onClick={() => void handleWrapAll()}
-                className="btn-primary !h-7 !px-2.5 text-[11.5px] disabled:opacity-50"
-                data-testid="wrap-all-clients-btn"
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>
-                  {hasNeedsRepair
-                    ? (tr ? "Yolları Onar & Koru" : "Repair & Protect")
-                    : hasUnprotected
-                      ? t("overview.wrapAll")
-                      : (tr ? "Tümü Korumalı" : "All Protected")}
+              allLocalProtected ? (
+                <StatusPill
+                  tone="safe"
+                  label={tr ? "Tüm Yerel MCP'ler Korunuyor" : "All Local MCPs Protected"}
+                />
+              ) : (
+                <span data-testid="wrap-all-clients-btn">
+                  <Button
+                    variant={hasUnprotected ? "primary" : "secondary"}
+                    size="sm"
+                    isLoading={wrappingAll}
+                    isDisabled={wrappingAll || !hasUnprotected}
+                    icon={<ShieldCheck className="w-3.5 h-3.5" />}
+                    label={
+                      hasNeedsRepair
+                        ? tr
+                          ? "Yolları Onar & Koru"
+                          : "Repair & Protect"
+                        : t("overview.wrapAll")
+                    }
+                    onClick={() => void handleWrapAll()}
+                  />
                 </span>
-              </button>
+              )
             )}
-            <button type="button" onClick={() => navigate("/guard")} className="btn-ghost !h-7 !px-2 text-[12px]">
-              {t("scan.manage")}
-            </button>
+            <Button
+              variant="ghost"
+              size="sm"
+              label={t("scan.manage")}
+              onClick={() => navigate("/guard")}
+            />
           </div>
         </div>
       )}
 
       {wrapNotice && (
-        <div
-          className="px-3 py-2 rounded-xl flex items-start justify-between gap-2 text-[12px]"
-          style={{
-            background: wrapNotice.ok ? "var(--safe-bg)" : "var(--critical-bg)",
-            color: wrapNotice.ok ? "var(--safe)" : "var(--critical)",
-          }}
-          data-testid="wrap-success-banner"
-        >
-          <div className="flex items-start gap-2">
-            {wrapNotice.ok ? <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" /> : <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />}
-            <span>{wrapNotice.text}</span>
-          </div>
-          <button type="button" onClick={() => setWrapNotice(null)} className="btn-ghost !h-5 !w-5 !p-0 shrink-0" aria-label={t("common.close")}>
-            <X className="w-3 h-3" />
-          </button>
+        <div className="p-3 pb-0" data-testid="wrap-success-banner">
+          <Banner
+            status={wrapNotice.ok ? "success" : "error"}
+            title={wrapNotice.text}
+            isDismissable
+            dismissLabel={t("common.close")}
+            onDismiss={() => setWrapNotice(null)}
+          />
         </div>
       )}
 
       {rows.length === 0 ? (
-        <div className="py-10 px-4 text-center space-y-2">
-          <div className="inline-flex w-10 h-10 rounded-[10px] items-center justify-center" style={{ background: "var(--subtle)", color: "var(--muted)" }}>
-            <Shield className="w-5 h-5" />
-          </div>
-          <div className="text-[14px] font-medium" style={{ color: "var(--ink-strong)" }}>
-            {tr ? "Kayıtlı yerel MCP bulunamadı" : "No local MCP servers detected"}
-          </div>
-          <p className="m-0 text-[12.5px] text-[var(--muted)]">
-            {tr
-              ? "Yerel AI istemcilerinde kayıtlı MCP sunucusu bulunamadı."
-              : "No MCP servers found in local desktop AI clients yet."}
-          </p>
+        <div className="p-4">
+          <EmptyState
+            isCompact
+            icon={<Shield className="w-7 h-7 text-[var(--muted)]" />}
+            title={tr ? "Kayıtlı yerel MCP bulunamadı" : "No local MCP servers detected"}
+            description={
+              tr
+                ? "Yerel AI istemcilerinde kayıtlı MCP sunucusu bulunamadı."
+                : "No MCP servers found in local desktop AI clients yet."
+            }
+          />
         </div>
       ) : (
-        <div className={`divide-y divide-[var(--border)] ${embedded ? "" : "max-h-[300px] overflow-y-auto mac-scroll"}`}>
-          {rows.map((row) => (
-            <div key={row.key} className="row flex-wrap sm:flex-nowrap gap-3 !border-b-0 rounded-[8px]">
-              <div className="flex items-center gap-3 min-w-0 flex-1 basis-full sm:basis-auto">
-                <ClientIcon name={row.clientId} size={18} />
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="truncate text-[13.5px] font-medium text-[var(--ink-strong)]">{row.serverName}</span>
-                    <span className="text-[11.5px] text-[var(--muted)] shrink-0">{row.clientLabel}</span>
-                    {row.pluginName && (
-                      <span className="pill-neutral font-mono text-[10px]">plugin:{row.pluginName}</span>
-                    )}
+        <div className={`divide-y divide-[var(--border)] ${embedded ? "" : "max-h-[380px] overflow-y-auto mac-scroll"}`}>
+          {rows.map((row) => {
+            const badgeTone = row.needsRepair
+              ? "caution"
+              : row.isSelfMcp
+                ? "neutral"
+                : row.wrapped
+                  ? "safe"
+                  : row.transport === "remote"
+                    ? "neutral"
+                    : "caution";
+            const badgeLabel = row.needsRepair
+              ? tr
+                ? "Yol Onarımı Gerekli"
+                : "Repair Needed"
+              : row.isSelfMcp
+                ? "ToolLens MCP"
+                : row.wrapped
+                  ? t("scan.wrappedBadge")
+                  : row.transport === "remote"
+                    ? tr
+                      ? "Uzak HTTP"
+                      : "Remote HTTP"
+                    : t("scan.unprotected");
+
+            return (
+              <div
+                key={row.key}
+                className="px-4 py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 hover:bg-[var(--surface)] transition-colors duration-150"
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1 basis-full sm:basis-auto">
+                  <ClientIcon name={row.clientId} size={18} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Text type="label" color="primary" className="truncate">
+                        {row.serverName}
+                      </Text>
+                      <Text type="supporting" color="secondary" className="shrink-0">
+                        {row.clientLabel}
+                      </Text>
+                      {row.pluginName && (
+                        <Badge variant="neutral" label={`plugin:${row.pluginName}`} />
+                      )}
+                    </div>
+                    <div className="truncate mt-0.5">
+                      <Code color="secondary" size="inherit">
+                        {row.displayTarget}
+                      </Code>
+                    </div>
                   </div>
-                  <div className="truncate font-mono text-[11.5px] text-[var(--muted)]">{row.displayTarget}</div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <StatusPill tone={badgeTone} label={badgeLabel} />
+                  {row.wrappableStdio && (!row.wrapped || row.needsRepair) && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      isLoading={wrappingId === row.clientId}
+                      isDisabled={wrappingId === row.clientId}
+                      icon={<Shield className="w-3.5 h-3.5" />}
+                      label={row.needsRepair ? (tr ? "Onar" : "Repair") : t("overview.protect")}
+                      onClick={() => void handleWrap(row.clientId)}
+                    />
+                  )}
+                  {row.target && (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      icon={<Radar className="w-3.5 h-3.5" />}
+                      label={t("scan.bento.scanNow")}
+                      onClick={() => onScanTarget(row.target, row.clientLabel)}
+                    />
+                  )}
                 </div>
               </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                <StatusPill
-                  tone={row.needsRepair ? "caution" : row.isSelfMcp ? "neutral" : row.wrapped ? "safe" : row.transport === "remote" ? "neutral" : "caution"}
-                  label={
-                    row.needsRepair
-                      ? (tr ? "Yol Onarımı Gerekli" : "Repair Needed")
-                      : row.isSelfMcp
-                        ? "ToolLens MCP"
-                        : row.wrapped
-                          ? t("scan.wrappedBadge")
-                          : row.transport === "remote"
-                            ? (tr ? "Uzak HTTP" : "Remote HTTP")
-                            : t("scan.unprotected")
-                  }
-                />
-                {row.wrappableStdio && (!row.wrapped || row.needsRepair) && (
-                  <button
-                    type="button"
-                    disabled={wrappingId === row.clientId}
-                    onClick={() => void handleWrap(row.clientId)}
-                    className="btn-secondary !h-7 !px-2.5 text-[11.5px]"
-                  >
-                    <Shield className="w-3 h-3" />
-                    <span>{row.needsRepair ? (tr ? "Onar" : "Repair") : t("overview.protect")}</span>
-                  </button>
-                )}
-                {row.target && (
-                  <button
-                    type="button"
-                    onClick={() => onScanTarget(row.target, row.clientLabel)}
-                    className="btn-primary !h-7 !px-3 text-[11.5px]"
-                  >
-                    <Radar className="w-3 h-3" />
-                    <span>{t("scan.bento.scanNow")}</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
@@ -310,14 +356,12 @@ export function LocalClientsCard({
   if (embedded) return body;
 
   return (
-    <SpotlightCard
-      className="p-4"
-      style={{
-        borderRadius: 12,
-        boxShadow: highlighted ? "0 0 0 2px var(--accent)" : undefined,
-      }}
+    <Card
+      padding={0}
+      className="overflow-hidden"
+      style={highlighted ? { boxShadow: "0 0 0 2px var(--accent)" } : undefined}
     >
       {body}
-    </SpotlightCard>
+    </Card>
   );
 }

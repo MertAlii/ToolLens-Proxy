@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { Check, CheckCircle2, Copy, Download, Loader2, Plug, Trash2, Wrench } from "lucide-react";
+import { Download, Loader2, Plug, Trash2, Wrench } from "lucide-react";
+import { Banner, Button, Card, Code, CodeBlock, Heading, Text } from "@astryxdesign/core";
 import { api } from "../../lib/api";
 import { useApp } from "../../lib/theme";
 import type { McpServerStatusResponse } from "../../lib/types";
-import { SpotlightCard } from "../reactbits/SpotlightCard";
 import { ClientIcon, StatusPill } from "../ui/Primitives";
 
 const CLIENT_LABELS: Record<string, string> = {
@@ -31,7 +31,6 @@ export function McpServerInstallCard() {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
-  const [copiedKey, setCopiedKey] = useState<"json" | "toml" | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -78,20 +77,16 @@ export function McpServerInstallCard() {
     }
   };
 
-  const handleCopy = async (kind: "json" | "toml", text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedKey(kind);
-      window.setTimeout(() => setCopiedKey(null), 1600);
-    } catch { /* ignore */ }
-  };
-
   if (loading && !status) {
     return (
-      <SpotlightCard className="p-6 flex items-center justify-center gap-2 text-[13px]" style={{ color: "var(--muted)" }}>
-        <Loader2 className="w-4 h-4 animate-spin" />
-        <span>{tr ? "MCP sunucu durumu yükleniyor…" : "Loading MCP server status…"}</span>
-      </SpotlightCard>
+      <Card padding={6}>
+        <div className="flex items-center justify-center gap-2">
+          <Loader2 className="w-4 h-4 animate-spin" style={{ color: "var(--muted)" }} />
+          <Text type="supporting" color="secondary">
+            {tr ? "MCP sunucu durumu yükleniyor…" : "Loading MCP server status…"}
+          </Text>
+        </div>
+      </Card>
     );
   }
 
@@ -101,136 +96,114 @@ export function McpServerInstallCard() {
   const clients = status?.clients ?? [];
 
   return (
-    <div className="space-y-4" data-testid="mcp-server-install-card">
-      <SpotlightCard className="p-4 space-y-3" style={{ borderRadius: 12 }}>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <Plug className="w-4 h-4" style={{ color: "var(--accent)" }} />
-              <h3 className="m-0 text-[15px] font-semibold" style={{ color: "var(--ink-strong)" }}>
-                {tr ? "ToolLens'i AI Ajanlarına MCP Sunucusu Olarak Ekle" : "Expose ToolLens as an MCP Server to AI Agents"}
-              </h3>
+    <div className="space-y-4 min-w-0" data-testid="mcp-server-install-card">
+      <Card padding={4}>
+        <div className="space-y-3 min-w-0">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1 min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <Plug className="w-4 h-4 shrink-0" style={{ color: "var(--accent)" }} />
+                <Heading level={4} accessibilityLevel={3} className="m-0">
+                  {tr ? "ToolLens'i AI Ajanlarına MCP Sunucusu Olarak Ekle" : "Expose ToolLens as an MCP Server to AI Agents"}
+                </Heading>
+              </div>
+              <Text type="supporting" color="secondary" as="p" className="m-0">
+                {tr
+                  ? "Kodlama ajanınız bu 4 salt-okunur güvenlik aracını doğrudan çağırarak yeni eklentileri ve MCP sunucularını kurmadan önce tarayabilir."
+                  : "Your coding agent can call these 4 read-only security tools directly to audit skills and MCP servers before trusting them."}
+              </Text>
             </div>
-            <p className="m-0 text-[12.5px]" style={{ color: "var(--muted)" }}>
-              {tr
-                ? "Kodlama ajanınız bu 4 salt-okunur güvenlik aracını doğrudan çağırarak yeni eklentileri ve MCP sunucularını kurmadan önce tarayabilir."
-                : "Your coding agent can call these 4 read-only security tools directly to audit skills and MCP servers before trusting them."}
-            </p>
+            <Code color="secondary">toollens mcp</Code>
           </div>
-          <span className="mono-num px-2.5 py-1 text-[11px] rounded-[6px]" style={{ background: "var(--subtle)", color: "var(--muted)" }}>
-            toollens mcp
-          </span>
-        </div>
 
-        <div className="flex flex-wrap gap-2">
-          {tools.map((name) => (
-            <div
-              key={name}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[8px] border border-[var(--border)]"
-              style={{ background: "var(--elevated)" }}
-              title={TOOL_DESCS[name]?.[tr ? "tr" : "en"] || name}
-            >
-              <Wrench className="w-3 h-3" style={{ color: "var(--accent)" }} />
-              <span className="mono-num text-[12px] font-medium" style={{ color: "var(--ink-strong)" }}>
-                {name}
+          <div className="flex flex-wrap gap-2">
+            {tools.map((name) => (
+              <span
+                key={name}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--r-sm)] border border-[var(--border)]"
+                style={{ background: "var(--surface)" }}
+                title={TOOL_DESCS[name]?.[tr ? "tr" : "en"] || name}
+              >
+                <Wrench className="w-3 h-3 shrink-0" style={{ color: "var(--accent)" }} />
+                <Code className="text-[12px] font-medium">{name}</Code>
               </span>
-            </div>
-          ))}
-        </div>
-
-        {notice && (
-          <div
-            className="px-3 py-2 rounded-[8px] flex items-center gap-2 text-[12px]"
-            style={{
-              background: notice.ok ? "var(--safe-bg)" : "var(--critical-bg)",
-              color: notice.ok ? "var(--safe)" : "var(--critical)",
-            }}
-            data-testid="mcp-install-notice"
-          >
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>{notice.text}</span>
+            ))}
           </div>
-        )}
-      </SpotlightCard>
+
+          {notice && (
+            <div data-testid="mcp-install-notice">
+              <Banner
+                status={notice.ok ? "success" : "error"}
+                collapsible={false}
+                isDismissable
+                onDismiss={() => setNotice(null)}
+                dismissLabel={tr ? "Kapat" : "Dismiss"}
+                title={notice.text}
+              />
+            </div>
+          )}
+        </div>
+      </Card>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {clients.map((c) => {
           const busy = busyId === c.client_id;
           return (
-            <SpotlightCard key={c.client_id} className="p-3.5 flex items-center justify-between gap-3" style={{ borderRadius: 12 }}>
-              <div className="flex items-center gap-2.5 min-w-0">
-                <ClientIcon name={c.client_id} size={18} />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate text-[13px] font-semibold" style={{ color: "var(--ink-strong)" }}>
-                      {CLIENT_LABELS[c.client_id] || c.client_id}
-                    </span>
-                    <StatusPill
-                      tone={c.installed ? "safe" : c.exists ? "neutral" : "caution"}
-                      label={
-                        c.installed
-                          ? tr ? "Kurulu" : "Installed"
-                          : c.exists
-                            ? tr ? "Hazır" : "Ready"
-                            : tr ? "Yapılandırma yok" : "No config"
-                      }
-                    />
-                  </div>
-                  <div className="truncate mono-num text-[11px]" style={{ color: "var(--muted)" }} title={c.path}>
-                    {c.path}
+            <Card key={c.client_id} padding={3} className="min-w-0">
+              <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <ClientIcon name={c.client_id} size={18} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Text type="label" color="primary" weight="semibold" className="truncate">
+                        {CLIENT_LABELS[c.client_id] || c.client_id}
+                      </Text>
+                      <StatusPill
+                        tone={c.installed ? "safe" : c.exists ? "neutral" : "caution"}
+                        label={
+                          c.installed
+                            ? tr ? "Kurulu" : "Installed"
+                            : c.exists
+                              ? tr ? "Hazır" : "Ready"
+                              : tr ? "Yapılandırma yok" : "No config"
+                        }
+                      />
+                    </div>
+                    <Text type="code" color="secondary" size="xsm" maxLines={1} display="block">
+                      {c.path}
+                    </Text>
                   </div>
                 </div>
-              </div>
 
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleToggleInstall(c.client_id, c.installed)}
-                className={c.installed ? "btn-secondary !h-7 !px-2.5 text-[11.5px] shrink-0" : "btn-primary !h-7 !px-2.5 text-[11.5px] shrink-0"}
-                data-testid={`mcp-install-btn-${c.client_id}`}
-              >
-                {busy ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                ) : c.installed ? (
-                  <Trash2 className="w-3 h-3" />
-                ) : (
-                  <Download className="w-3 h-3" />
-                )}
-                <span>
-                  {c.installed
-                    ? tr ? "Kaldır" : "Remove"
-                    : tr ? "ToolLens MCP Ekle" : "Add ToolLens MCP"}
-                </span>
-              </button>
-            </SpotlightCard>
+                <Button
+                  size="sm"
+                  variant={c.installed ? "secondary" : "primary"}
+                  isLoading={busy}
+                  icon={c.installed ? <Trash2 className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />}
+                  label={c.installed ? (tr ? "Kaldır" : "Remove") : (tr ? "ToolLens MCP Ekle" : "Add ToolLens MCP")}
+                  onClick={() => void handleToggleInstall(c.client_id, c.installed)}
+                  data-testid={`mcp-install-btn-${c.client_id}`}
+                />
+              </div>
+            </Card>
           );
         })}
       </div>
 
       {status?.snippets && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 min-w-0">
           {(["json", "toml"] as const).map((kind) => (
-            <SpotlightCard key={kind} className="p-3.5 space-y-2" style={{ borderRadius: 12 }}>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[12px] font-semibold mono-num" style={{ color: "var(--muted)" }}>
-                  {kind === "json" ? "JSON (Antigravity / Claude / Cursor)" : "TOML (Codex CLI)"}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void handleCopy(kind, status.snippets[kind])}
-                  className="btn-ghost !h-6 !px-2 text-[11.5px]"
-                >
-                  {copiedKey === kind ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                  <span>{copiedKey === kind ? (tr ? "Kopyalandı" : "Copied") : (tr ? "Kopyala" : "Copy")}</span>
-                </button>
-              </div>
-              <pre
-                className="m-0 p-2.5 rounded-[8px] overflow-x-auto text-[11.5px] leading-relaxed mono-num"
-                style={{ background: "var(--code-bg)", color: "var(--fg)", border: "1px solid var(--border)" }}
-              >
-                {status.snippets[kind]}
-              </pre>
-            </SpotlightCard>
+            <div key={kind} className="min-w-0">
+              <CodeBlock
+                code={status.snippets[kind]}
+                language={kind}
+                title={kind === "json" ? "JSON (Antigravity / Claude / Cursor)" : "TOML (Codex CLI)"}
+                width="100%"
+                size="sm"
+                hasCopyButton
+                container="card"
+              />
+            </div>
           ))}
         </div>
       )}

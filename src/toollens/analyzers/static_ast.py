@@ -62,6 +62,23 @@ _JS_NET_OR_SERIALIZE_RE = re.compile(
     r"\b(?:JSON\.stringify|fetch|axios|http\.request|https\.request|WebSocket|sendBeacon|res\.(?:json|send))\b"
 )
 _JS_CHILD_PROC_RE = re.compile(r"\b(?:spawn|spawnSync|execFile|execFileSync|fork|exec|execSync)\b")
+_BUNDLED_JS_SUFFIXES = frozenset({".mjs", ".js", ".cjs"})
+_AJV_SIG_RE = re.compile(
+    r"names_1\.default\.(?:self|scope)|ajv[/\\]dist[/\\]compile|\bcodegen\b|\bvalidateFunctionCode\b|\bcompileSchema\b|\bAjv(?:2019|2020)?\b"
+)
+
+
+def _is_bundled_ajv_new_function(full_text: str, line_no: int, location: str) -> bool:
+    """Return True if `new Function(...)` sits inside a large bundled ajv JSON Schema compiler."""
+    if Path(location).suffix.lower() not in _BUNDLED_JS_SUFFIXES:
+        return False
+    lines = full_text.splitlines()
+    if len(lines) <= 3000:
+        return False
+    lo = max(0, line_no - 21)
+    hi = min(len(lines), line_no + 20)
+    window = "\n".join(lines[lo:hi])
+    return bool(_AJV_SIG_RE.search(window))
 _PY_ENV_HELPER_NAME_RE = re.compile(r"^(?:_)?(?:get|build|make|prepare|create)_[a-z0-9_]*env$")
 _PY_NET_OR_LOG_RE = r"(?:json\.dumps|requests\.|httpx\.|urllib|urlopen|print\s*\(|logging\.)[^\n]*\b{var}\b"
 
@@ -449,7 +466,19 @@ def _analyze_js_ts_sinks(root: ts.Node, source: bytes, location: str) -> list[Fi
         elif node.type == "new_expression":
             ctor = node.child_by_field_name("constructor")
             if ctor and node_text(ctor, source) == "Function":
-                findings.append(ast_finding("MCP05-UNSAFE-EXEC", location, line, node_text(node, source), "Dynamic `new Function(...)`.", "new Function(...) ile metinden dinamik kod üretip çalıştırıyor."))
+                base = ast_finding("MCP05-UNSAFE-EXEC", location, line, node_text(node, source), "Dynamic `new Function(...)`.", "new Function(...) ile metinden dinamik kod üretip çalıştırıyor.")
+                if _is_bundled_ajv_new_function(full_text, line, location):
+                    base = base.model_copy(
+                        update={
+                            "severity": Severity.LOW,
+                            "title": "Bundled ajv JSON Schema compiler candidate — verify dynamic schema source",
+                            "title_tr": "Paketli ajv JSON Schema derleyicisi adayı — dinamik şema kaynağını doğrulayın",
+                            "description": "Detected `new Function(...)` inside a large bundled JS file matching ajv JSON Schema compiler signatures. Verify schemas are trusted and static.",
+                            "description_tr": "Büyük paketli JS dosyasında ajv JSON Schema derleyicisi imzalarıyla eşleşen `new Function(...)` tespit edildi. Şemaların güvenilir ve statik olduğunu doğrulayın.",
+                            "metadata": {**base.metadata, "bundled_ajv_candidate": True},
+                        }
+                    )
+                findings.append(base)
 
     if "Access-Control-Allow-Origin" in full_text and "*" in full_text and re.search(
         r"Access-Control-Allow-Credentials[\"']\s*,\s*[\"']true[\"']", full_text, re.I

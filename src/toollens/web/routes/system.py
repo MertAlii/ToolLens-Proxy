@@ -343,6 +343,42 @@ async def terminal_run(req: TerminalRunRequest) -> dict[str, Any]:
     }
 
 
+_AUTOSTART_REG_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+_AUTOSTART_VALUE_NAME = "ToolLens"
+
+
+def apply_os_autostart(enabled: bool) -> bool:
+    """Register or remove Windows HKCU Run autostart entry for ToolLens --minimized."""
+    if os.environ.get("TOOLLENS_DISABLE_AUTOSTART_REG") == "1":
+        return False
+    if sys.platform != "win32":
+        return False
+    try:
+        import winreg
+
+        with winreg.CreateKeyEx(
+            winreg.HKEY_CURRENT_USER,
+            _AUTOSTART_REG_KEY,
+            0,
+            winreg.KEY_SET_VALUE,
+        ) as key:
+            if enabled:
+                local_app = os.environ.get("LOCALAPPDATA", "").strip()
+                if not local_app:
+                    return False
+                exe_path = Path(local_app) / "Programs" / "ToolLens" / "ToolLens.exe"
+                winreg.SetValueEx(key, _AUTOSTART_VALUE_NAME, 0, winreg.REG_SZ, f'"{exe_path}" --minimized')
+            else:
+                try:
+                    winreg.DeleteValue(key, _AUTOSTART_VALUE_NAME)
+                except FileNotFoundError:
+                    pass
+        return True
+    except Exception as exc:
+        _log.warning("Failed to update Windows autostart registry entry: %s", exc)
+        return False
+
+
 @router.get("/settings")
 async def get_settings() -> dict[str, Any]:
     """Return persisted settings without ever echoing raw ai_api_key."""
@@ -353,6 +389,8 @@ async def get_settings() -> dict[str, Any]:
 async def update_settings(patch: WebSettingsPatch) -> dict[str, Any]:
     """Update persisted settings and return sanitized representation."""
     updated = save_web_settings(patch)
+    if patch.autostart_enabled is not None:
+        apply_os_autostart(updated.autostart_enabled)
     return updated.public_dict()
 
 

@@ -1,3 +1,4 @@
+import { Card, Text } from "@astryxdesign/core";
 import { UI_SCALE_OPTIONS, FONT_SCALE_OPTIONS, useApp, type ReducedMotionOption, type UiScale } from "../../lib/theme";
 import type { LangOption, ThemeOption } from "../../lib/types";
 import { FlagIcon, SUPPORTED_LANGUAGES } from "../ui/FlagIcons";
@@ -29,14 +30,16 @@ export function AppearanceSection({
 
   return (
     <div className="space-y-5">
-      <div className="space-y-2">
-        <div style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
+      <div className="space-y-2.5">
+        <Text type="label" color="primary" display="block" className="text-center">
           {t("splash.themeLabel")}
+        </Text>
+        <div className="w-full flex justify-center max-w-full overflow-x-auto mac-scroll pb-1">
+          <ThemePickerCards value={theme} onChange={onThemeChange} />
         </div>
-        <ThemePickerCards value={theme} onChange={onThemeChange} />
       </div>
 
-      <div className="list-group overflow-hidden">
+      <Card padding={0} className="overflow-hidden divide-y divide-[var(--border)]">
         <SettingRow
           title={t("settings.textSize")}
           description={t("settings.textSizeHint")}
@@ -79,7 +82,7 @@ export function AppearanceSection({
             />
           }
         />
-      </div>
+      </Card>
     </div>
   );
 }

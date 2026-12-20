@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import json
+import os
 from collections.abc import AsyncIterator
 from dataclasses import asdict
 from pathlib import Path
@@ -17,6 +18,8 @@ from pydantic import BaseModel, Field
 
 from toollens.analyzers.orchestrator import scan_target
 from toollens.analyzers.protocol import detect_target
+from toollens.analyzers.scan_ai_triage import triage_scan_report_with_ai
+from toollens.analyzers.skill_ai_reviewer import resolve_active_ai_provider
 from toollens.analyzers.static_ast import analyze_file
 from toollens.benchmark.export import export_html, export_json, export_sarif_json
 from toollens.core.hashing import canonical_hash
@@ -45,6 +48,7 @@ class ScanCreateRequest(BaseModel):
     use_browser: bool | None = None
     include_skills: bool = True
     include_sca: bool = True
+    ai_triage: bool = True
     yara_path: str | None = None
 
 
@@ -56,6 +60,12 @@ def _optional_yara_kwargs(yara_path: str | None) -> dict[str, Any]:
         raise ValueError(f"YARA path not found: {p}")
     if "yara_path" in inspect.signature(scan_target).parameters:
         return {"yara_path": p}
+    return {}
+
+
+def _optional_cache_kwargs() -> dict[str, Any]:
+    if "cache_workspace" in inspect.signature(scan_target).parameters:
+        return {"cache_workspace": True}
     return {}
 
 
@@ -173,20 +183,26 @@ async def create_scan(req: ScanCreateRequest, request: Request) -> dict[str, Any
         with ToolLensStore() as store:
             if req.target.strip() == LOCAL_PC_TARGET:
                 report = await asyncio.to_thread(_run_local_pc_audit)
+                if req.ai_triage:
+                    report = await triage_scan_report_with_ai(report)
                 store.save_scan(report)
             else:
                 report = await scan_target(
                     req.target.strip(),
                     headers=req.headers,
                     store=store,
-                    persist=True,
+                    persist=False,
                     include_skills=req.include_skills,
                     include_sca=req.include_sca,
                     honeypot=req.honeypot,
                     research=req.research,
                     use_browser=use_browser,
                     **_optional_yara_kwargs(req.yara_path),
+                    **_optional_cache_kwargs(),
                 )
+                if req.ai_triage:
+                    report = await triage_scan_report_with_ai(report)
+                store.save_scan(report)
             delta = store.get_scan_delta(report.target, current_report=report)
             project = store.upsert_project(
                 name=_derive_project_name(report.target, report.target_type),
@@ -220,6 +236,11 @@ async def stream_scan(req: ScanCreateRequest, request: Request) -> StreamingResp
             audit_task = asyncio.create_task(asyncio.to_thread(_run_local_pc_audit))
             yield _sse_frame("progress", {"stage": "protocol", "percent": 55, "message_tr": "Eklenti ve MCP yapılandırmaları inceleniyor…", "message_en": "Inspecting plugin and MCP configurations…"})
             report = await audit_task
+            if req.ai_triage and report.findings and os.environ.get("TOOLLENS_DISABLE_SCAN_AI_TRIAGE") != "1":
+                provider_info = await asyncio.to_thread(resolve_active_ai_provider)
+                if provider_info is not None:
+                    yield _sse_frame("progress", {"stage": "ai_triage", "percent": 78, "message_tr": "AI bulguları doğruluyor…", "message_en": "AI verifying findings…"})
+                    report = await triage_scan_report_with_ai(report, provider_info=provider_info)
             yield _sse_frame("progress", {"stage": "scoring", "percent": 85, "message_tr": "Çapraz sunucu risk grafiği hesaplanıyor…", "message_en": "Computing cross-server risk graph…"})
             with ToolLensStore() as store:
                 store.save_scan(report)
@@ -278,6 +299,7 @@ async def stream_scan(req: ScanCreateRequest, request: Request) -> StreamingResp
                 research=req.research,
                 use_browser=use_browser,
                 **yara_kw,
+                **_optional_cache_kwargs(),
             )
         )
 
@@ -302,6 +324,20 @@ async def stream_scan(req: ScanCreateRequest, request: Request) -> StreamingResp
         except Exception as exc:
             yield _sse_frame("error", {"detail": str(exc)})
             return
+
+        if req.ai_triage and report.findings and os.environ.get("TOOLLENS_DISABLE_SCAN_AI_TRIAGE") != "1":
+            provider_info = await asyncio.to_thread(resolve_active_ai_provider)
+            if provider_info is not None:
+                yield _sse_frame(
+                    "progress",
+                    {
+                        "stage": "ai_triage",
+                        "percent": 90,
+                        "message_tr": "AI bulguları doğruluyor…",
+                        "message_en": "AI verifying findings…",
+                    },
+                )
+                report = await triage_scan_report_with_ai(report, provider_info=provider_info)
 
         yield _sse_frame(
             "progress",

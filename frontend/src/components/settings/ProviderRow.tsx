@@ -1,8 +1,8 @@
 import { Check } from "lucide-react";
+import { Badge, Button, StatusDot, Text } from "@astryxdesign/core";
 import { useApp } from "../../lib/theme";
 import type { AiTestResult } from "../../lib/types";
 import { ClientIcon } from "../ui/Primitives";
-import { AgentThinkingOrb } from "../libraries/AgentThinkingOrb";
 
 export function ProviderRow({
   id,
@@ -28,7 +28,6 @@ export function ProviderRow({
   const { t, resolvedLang } = useApp();
   const tr = resolvedLang === "tr";
   const isHealthy = testResult ? testResult.ok : available;
-  const dotColor = isHealthy ? "#22c55e" : "#ef4444";
 
   const formatTestMessage = (msg: string) => {
     if (!tr) return msg;
@@ -41,31 +40,32 @@ export function ProviderRow({
 
   return (
     <div
-      className="setting-row flex-wrap sm:flex-nowrap"
-      style={selected ? { background: "var(--subtle)" } : undefined}
+      className="setting-row flex-wrap sm:flex-nowrap gap-3"
+      style={selected ? { background: "var(--accent-soft)" } : undefined}
     >
       <div className="flex items-center gap-3 min-w-0 flex-1">
         <ClientIcon name={id} size={16} />
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span
-              className="w-2 h-2 rounded-full shrink-0"
-              style={{ background: dotColor }}
-              aria-label={isHealthy ? "healthy" : "unavailable"}
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusDot
+              variant={isHealthy ? "success" : "error"}
+              label={isHealthy ? "healthy" : "unavailable"}
             />
-            <span className="text-[13px] font-medium text-[var(--fg)]">{label}</span>
+            <Text type="label" color="primary">{label}</Text>
             {testResult && (
-              <span
-                className="text-[11px] font-mono"
-                style={{ color: testResult.ok ? "#22c55e" : "#ef4444" }}
-              >
-                {testResult.ok ? `✓ ${Math.round(testResult.latency_ms)}ms` : tr ? "Hata" : "Failed"}
-              </span>
+              <Badge
+                variant={testResult.ok ? "success" : "error"}
+                label={
+                  testResult.ok
+                    ? `${Math.round(testResult.latency_ms)} ms`
+                    : tr ? "Hata" : "Failed"
+                }
+              />
             )}
           </div>
           <div
             className="truncate mt-0.5 font-mono text-[11px]"
-            style={{ color: testResult && !testResult.ok ? "#ef4444" : "var(--muted)" }}
+            style={{ color: testResult && !testResult.ok ? "var(--critical)" : "var(--muted)" }}
             title={displaySub}
           >
             {displaySub}
@@ -74,24 +74,21 @@ export function ProviderRow({
       </div>
 
       <div className="flex items-center gap-1.5 shrink-0">
-        <button
-          type="button"
-          disabled={testing}
+        <Button
+          variant="ghost"
+          size="sm"
+          isLoading={testing}
+          label={t("ai.test")}
           onClick={onTest}
-          className="btn-ghost !h-7 !px-2.5 text-[12px]"
           data-testid={`provider-test-${id}`}
-        >
-          {testing && <AgentThinkingOrb mode="thinking" size={20} />}
-          <span>{t("ai.test")}</span>
-        </button>
-        <button
-          type="button"
+        />
+        <Button
+          variant={selected ? "primary" : "secondary"}
+          size="sm"
+          icon={selected ? <Check className="w-3.5 h-3.5" /> : undefined}
+          label={selected ? t("ai.selected") : t("ai.select")}
           onClick={onSelect}
-          className={`${selected ? "btn-primary" : "btn-secondary"} !h-7 !px-2.5 text-[12px]`}
-        >
-          {selected && <Check className="w-3 h-3" />}
-          <span>{selected ? t("ai.selected") : t("ai.select")}</span>
-        </button>
+        />
       </div>
     </div>
   );

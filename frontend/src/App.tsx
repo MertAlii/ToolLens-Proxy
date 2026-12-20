@@ -1,5 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { MotionConfig } from "motion/react";
+import { Theme } from "@astryxdesign/core/theme";
+import { neutralTheme } from "@astryxdesign/theme-neutral/built";
 import { AppProvider, useApp } from "./lib/theme";
 import { DataCacheProvider } from "./lib/dataCache";
 import { AppShell } from "./components/layout/AppShell";
@@ -11,26 +13,28 @@ import { SkillsPage } from "./pages/SkillsPage";
 import { BenchmarkPage } from "./pages/BenchmarkPage";
 
 function AppContent() {
-  const { showSplash, settings, resolvedReducedMotion } = useApp();
+  const { showSplash, settings, resolvedReducedMotion, resolvedTheme } = useApp();
   const needsOnboarding = showSplash || !settings.onboarding_completed || !settings.terms_accepted;
 
   return (
-    <MotionConfig reducedMotion={resolvedReducedMotion ? "always" : "user"}>
-      {needsOnboarding ? (
-        <OnboardingScreen />
-      ) : (
-        <AppShell>
-          <Routes>
-            <Route path="/" element={<ScanPage />} />
-            <Route path="/guard" element={<GuardPage />} />
-            <Route path="/skills" element={<SkillsPage />} />
-            <Route path="/benchmark" element={<BenchmarkPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </AppShell>
-      )}
-      <SettingsModal />
-    </MotionConfig>
+    <Theme theme={neutralTheme} mode={resolvedTheme}>
+      <MotionConfig reducedMotion={resolvedReducedMotion ? "always" : "user"}>
+        {needsOnboarding ? (
+          <OnboardingScreen />
+        ) : (
+          <AppShell>
+            <Routes>
+              <Route path="/" element={<ScanPage />} />
+              <Route path="/guard" element={<GuardPage />} />
+              <Route path="/skills" element={<SkillsPage />} />
+              <Route path="/benchmark" element={<BenchmarkPage />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </AppShell>
+        )}
+        <SettingsModal />
+      </MotionConfig>
+    </Theme>
   );
 }
 

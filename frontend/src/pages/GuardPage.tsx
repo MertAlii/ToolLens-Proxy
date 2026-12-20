@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, Play, ShieldCheck } from "lucide-react";
+import { Play, ShieldCheck } from "lucide-react";
+import { Badge, Banner, Button, Card, Code, Tab, TabList, Text } from "@astryxdesign/core";
 import { api } from "../lib/api";
 import { useApp } from "../lib/theme";
 import { useDataCache } from "../lib/dataCache";
@@ -8,8 +9,7 @@ import { PageHeader } from "../components/ui/PageHeader";
 import { InfoTip } from "../components/ui/InfoTip";
 import { getTipCopy } from "../lib/tipCopy";
 import { MacSegmented } from "../components/ui/MacSegmented";
-import { StatusPill, type StatusTone } from "../components/ui/Primitives";
-import { SpotlightCard } from "../components/reactbits/SpotlightCard";
+import { StatusDot, StatusPill, type StatusTone } from "../components/ui/Primitives";
 import { CountUp } from "../components/reactbits/CountUp";
 import { GuardPanels, type GuardTab } from "../components/guard/GuardPanels";
 import { GuardTelemetryChart } from "../components/guard/GuardTelemetryChart";
@@ -27,6 +27,7 @@ export function GuardPage() {
   const [telemetry, setTelemetry] = useState<GuardTelemetryResponse | null>(null);
   const [testing, setTesting] = useState(false);
   const [wrappingAll, setWrappingAll] = useState(false);
+  const [wrapNotice, setWrapNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [testResult, setTestResult] = useState<LiveTestResponse | null>(null);
   const [pendingHitl, setPendingHitl] = useState<HitlApproval[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -83,10 +84,27 @@ export function GuardPage() {
   const handleWrapAllQuick = async () => {
     setWrappingAll(true);
     setError(null);
+    setWrapNotice(null);
     try {
-      await api.wrapAllClients(guardStatus?.policy || "enforce");
+      const res = await api.wrapAllClients(guardStatus?.policy || "enforce");
       await refreshGuard();
       await loadTelemetry(windowRange);
+      const wrappedList = res.wrapped_servers ?? [];
+      const alreadyList = res.already_wrapped_servers ?? [];
+      const skippedRemote = res.skipped_remote_servers ?? [];
+      const errs = res.errors ?? [];
+      const remoteNote = skippedRemote.length > 0 ? (tr ? ` (${skippedRemote.length} uzak HTTP atlandı)` : ` (${skippedRemote.length} remote HTTP skipped)`) : "";
+      const errNote = errs.length > 0 ? ` · ${errs.join("; ")}` : "";
+      setWrapNotice({
+        ok: errs.length === 0,
+        text: wrappedList.length > 0
+          ? tr
+            ? `${wrappedList.length} sunucu korumaya alındı: ${wrappedList.slice(0, 6).join(", ")}${remoteNote}. Canlı koruma için AI istemcisini yeniden başlatın.${errNote}`
+            : `Wrapped ${wrappedList.length} server(s): ${wrappedList.slice(0, 6).join(", ")}${remoteNote}. Restart your AI client to activate live guard.${errNote}`
+          : tr
+            ? `Korunabilir tüm yerel MCP sunucuları zaten korunuyor${alreadyList.length ? ` (${alreadyList.length})` : ""}${remoteNote}.${errNote}`
+            : `All wrappable local MCP servers are already protected${alreadyList.length ? ` (${alreadyList.length})` : ""}${remoteNote}.${errNote}`,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -188,8 +206,8 @@ export function GuardPage() {
       ? `Proxy yolu onarımı gerekli (${repairNeededCount})`
       : `Proxy path repair needed (${repairNeededCount})`;
     heroHint = tr
-      ? "Bazı sarılı sunucular göreli (.\toollens.EXE) yol kullanıyor. Trafik yakalamak için yolları onarıp AI uygulamasını yeniden başlatın."
-      : "Some wrapped servers use relative paths (.\toollens.EXE). Repair them and restart your AI client to capture live traffic.";
+      ? "Bazı sarılı sunucular göreli (.\\toollens.EXE) yol kullanıyor. Trafik yakalamak için yolları onarıp AI uygulamasını yeniden başlatın."
+      : "Some wrapped servers use relative paths (.\\toollens.EXE). Repair them and restart your AI client to capture live traffic.";
   } else if (protectedServers === 0) {
     heroTone = "caution";
     heroTitle = tr
@@ -219,7 +237,8 @@ export function GuardPage() {
       : `${realAllowed} allowed and ${realBlocked} blocked in real traffic.`;
   }
 
-  const activeServers = telemetry?.active_servers ?? [];
+  const activeServers = telemetry?.servers ?? telemetry?.active_servers ?? [];
+  const allLocalProtected = wrappableTotal > 0 && protectedServers >= wrappableTotal && repairNeededCount === 0;
 
   const tabs: Array<{ id: GuardTab; label: string; count?: number }> = [
     { id: "stream", label: t("guard.tab.stream"), count: guardEvents.length },
@@ -230,13 +249,13 @@ export function GuardPage() {
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 min-w-0 max-w-full">
       <PageHeader
         title={t("guard.title")}
         subtitle={t("guard.subtitle")}
         action={
-          <>
-            <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-2 max-w-full">
+            <div className="flex items-center gap-1.5 max-w-full">
               <MacSegmented
                 value={activePolicy}
                 onChange={(p) => void handlePolicyChange(p)}
@@ -250,19 +269,24 @@ export function GuardPage() {
               />
               <InfoTip {...getTipCopy("guardMode", resolvedLang)} />
             </div>
-            <button type="button" onClick={() => void handleLiveTest()} disabled={testing} className="btn-primary" data-testid="guard-live-test-btn">
-              {testing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
-              <span>{testing ? t("guard.testing") : t("guard.liveTest")}</span>
-            </button>
-          </>
+            <Button
+              variant="primary"
+              size="sm"
+              isLoading={testing}
+              icon={<Play className="w-3.5 h-3.5" />}
+              label={testing ? t("guard.testing") : t("guard.liveTest")}
+              onClick={() => void handleLiveTest()}
+              data-testid="guard-live-test-btn"
+            />
+          </div>
         }
       />
 
-      {/* Honest Live Guard Hero */}
-      <SpotlightCard className="p-5 space-y-4" style={{ borderRadius: 12 }} data-testid="guard-honest-hero">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0 space-y-2 flex-1">
+      <Card padding={4} className="min-w-0" data-testid="guard-honest-hero">
+        <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4 min-w-0">
+          <div className="min-w-0 space-y-2 md:flex-1">
             <div className="flex flex-wrap items-center gap-2">
+              <StatusDot tone={heroTone} />
               <StatusPill tone={heroTone} label={heroTitle} />
               <StatusPill tone="neutral" label={t(`guard.policy.${activePolicy}`)} />
               {(guardStatus?.trifecta_alerts ?? 0) > 0 && (
@@ -272,47 +296,48 @@ export function GuardPage() {
                 />
               )}
             </div>
-            <p className="m-0 text-[13.5px]" style={{ color: "var(--muted)" }}>
+            <Text type="supporting" color="secondary" as="p" className="m-0">
               {heroHint}
-            </p>
+            </Text>
             {activeServers.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                 {activeServers.slice(0, 6).map((srv) => (
-                  <span
-                    key={srv.server_name}
-                    className="mono-num px-2 py-0.5 text-[11px] rounded-full border border-[var(--border)]"
-                    style={{ background: "var(--subtle)", color: "var(--fg)" }}
-                  >
+                  <Code key={srv.server_name} color="secondary" className="text-[11px] px-1.5 py-0.5 rounded-[var(--r-sm)] border border-[var(--border)]">
                     {srv.server_name} · {srv.allowed}/{srv.blocked}
-                  </span>
+                  </Code>
                 ))}
               </div>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
-            {sseConnected && (repairNeededCount > 0 || (protectedServers === 0 && totalServers > 0)) && (
-              <button
-                type="button"
-                disabled={wrappingAll}
-                onClick={() => void handleWrapAllQuick()}
-                className="btn-primary !h-9 !px-3.5"
-                data-testid="guard-hero-wrap-all-btn"
-              >
-                {wrappingAll ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />}
-                <span>
-                  {repairNeededCount > 0
-                    ? (tr ? "Proxy Yollarını Onar" : "Repair Proxy Paths")
-                    : t("overview.wrapAll")}
-                </span>
-              </button>
+          <div className="flex flex-wrap items-center gap-2.5 md:shrink-0 max-w-full">
+            {allLocalProtected ? (
+              <StatusPill
+                tone="safe"
+                label={tr ? "Tüm Yerel MCP'ler Korunuyor" : "All Local MCPs Protected"}
+              />
+            ) : (
+              sseConnected && (repairNeededCount > 0 || (protectedServers < wrappableTotal && totalServers > 0) || (protectedServers === 0 && totalServers > 0)) && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  isLoading={wrappingAll}
+                  icon={<ShieldCheck className="w-3.5 h-3.5" />}
+                  label={repairNeededCount > 0 ? (tr ? "Proxy Yollarını Onar" : "Repair Proxy Paths") : t("overview.wrapAll")}
+                  onClick={() => void handleWrapAllQuick()}
+                  data-testid="guard-hero-wrap-all-btn"
+                />
+              )
             )}
 
-            <div className="flex items-center gap-2 tabular-num">
-              <div className="px-3 py-2 rounded-[10px] border border-[var(--border)]" style={{ background: "var(--elevated)" }}>
-                <div className="text-[10.5px]" style={{ color: "var(--muted)" }}>
+            <div className="flex flex-wrap items-center gap-2 tabular-num">
+              <div
+                className="px-3 py-2 rounded-[var(--r-md)] border border-[var(--border)]"
+                style={{ background: "var(--surface)" }}
+              >
+                <Text type="supporting" color="secondary" size="xsm" display="block">
                   {tr ? "Gerçek Trafik" : "Real Traffic"}
-                </div>
+                </Text>
                 <div className="text-[14px] font-semibold mt-0.5 flex items-center gap-2">
                   <span style={{ color: "var(--safe)" }}><CountUp to={realAllowed} /> {tr ? "izin" : "allow"}</span>
                   <span style={{ color: "var(--border-strong)" }}>·</span>
@@ -322,10 +347,13 @@ export function GuardPage() {
                 </div>
               </div>
 
-              <div className="px-3 py-2 rounded-[10px] border border-[var(--border)]" style={{ background: "var(--elevated)" }}>
-                <div className="text-[10.5px]" style={{ color: "var(--muted)" }}>
+              <div
+                className="px-3 py-2 rounded-[var(--r-md)] border border-[var(--border)]"
+                style={{ background: "var(--surface)" }}
+              >
+                <Text type="supporting" color="secondary" size="xsm" display="block">
                   {tr ? "Simülasyon" : "Simulation"}
-                </div>
+                </Text>
                 <div className="text-[14px] font-semibold mt-0.5" style={{ color: "var(--caution)" }}>
                   <CountUp to={syntheticTotal} />
                 </div>
@@ -333,42 +361,58 @@ export function GuardPage() {
             </div>
           </div>
         </div>
-      </SpotlightCard>
+      </Card>
 
       <GuardTelemetryChart
         windowRange={windowRange}
         onWindowChange={setWindowRange}
         buckets={telemetry?.buckets ?? []}
         realTotal={realTotal}
+        servers={activeServers}
       />
 
+      {wrapNotice && (
+        <Banner
+          status={wrapNotice.ok ? "success" : "warning"}
+          collapsible={false}
+          isDismissable
+          onDismiss={() => setWrapNotice(null)}
+          dismissLabel={tr ? "Kapat" : "Dismiss"}
+          title={wrapNotice.text}
+        />
+      )}
+
       {error && (
-        <div className="px-3.5 py-2.5" style={{ background: "var(--critical-bg)", color: "var(--critical)", borderRadius: "var(--r-md)", fontSize: "var(--text-meta)" }}>
-          {error}
-        </div>
+        <Banner
+          status="error"
+          collapsible={false}
+          isDismissable
+          onDismiss={() => setError(null)}
+          dismissLabel={tr ? "Kapat" : "Dismiss"}
+          title={error}
+        />
       )}
 
       <HitlApprovalBanner approvals={pendingHitl} onDecide={handleHitlDecision} />
 
-      <div className="tabs-underline overflow-x-auto" role="tablist">
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`tab-underline-btn ${activeTab === tab.id ? "is-active" : ""}`}
-            data-testid={`guard-tab-${tab.id}`}
-          >
-            {tab.label}
-            {typeof tab.count === "number" && (
-              <span className="ml-1.5 tabular-num" style={{ color: "var(--muted)", fontSize: "var(--text-caption)" }}>
-                {tab.count}
-              </span>
-            )}
-          </button>
-        ))}
+      <div className="min-w-0 max-w-full">
+        <TabList
+          value={activeTab}
+          onChange={(val) => setActiveTab(val as GuardTab)}
+          hasDivider
+          edge="bleed"
+          size="sm"
+        >
+          {tabs.map((tab) => (
+            <Tab
+              key={tab.id}
+              value={tab.id}
+              label={tab.label}
+              endContent={typeof tab.count === "number" ? <Badge variant="neutral" label={String(tab.count)} /> : undefined}
+              data-testid={`guard-tab-${tab.id}`}
+            />
+          ))}
+        </TabList>
       </div>
 
       <GuardPanels

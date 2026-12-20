@@ -8,13 +8,35 @@ import { Sidebar } from "./Sidebar";
 import { TerminalPanel } from "./TerminalPanel";
 import { AiAssistantDrawer } from "./AiAssistantDrawer";
 import { NotificationToasts } from "./NotificationToasts";
+import { DeveloperModal } from "./DeveloperModal";
+
+const SIDEBAR_COLLAPSED_KEY = "toollens.sidebarCollapsed";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { setSettingsOpen, aiOpen, setAiOpen, resolvedReducedMotion } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "true";
+    } catch {
+      return false;
+    }
+  });
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [devOpen, setDevOpen] = useState(false);
+
+  const toggleSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? "true" : "false");
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -25,6 +47,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         tag === "textarea" ||
         tag === "select" ||
         Boolean(target?.isContentEditable);
+
+      if (e.key === "Escape" && mobileNavOpen) {
+        e.preventDefault();
+        setMobileNavOpen(false);
+        return;
+      }
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "i") {
         e.preventDefault();
@@ -51,29 +79,41 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [navigate, setSettingsOpen, aiOpen, setAiOpen]);
+  }, [navigate, setSettingsOpen, aiOpen, setAiOpen, mobileNavOpen]);
 
   return (
-    <div className="relative h-screen w-screen flex flex-col overflow-hidden" style={{ background: "var(--bg)" }}>
+    <div
+      className="relative h-screen w-screen flex flex-col overflow-hidden"
+      style={{ background: "var(--color-background-body)", color: "var(--color-text-primary)" }}
+    >
       <Aurora />
 
       <WindowChrome
-        onToggleSidebar={() => setSidebarOpen((v) => !v)}
+        sidebarCollapsed={sidebarCollapsed}
+        onToggleSidebar={toggleSidebar}
         onOpenMobileNav={() => setMobileNavOpen(true)}
+        onOpenDeveloper={() => setDevOpen(true)}
       />
 
-      {/* Seamless Edge-to-Edge NavigationSplitView */}
-      <div className="flex-1 min-h-0 flex gap-0 p-0">
-        {sidebarOpen && (
-          <aside className="hidden min-[900px]:block shrink-0 h-full overflow-hidden" style={{ width: 232 }} aria-label="Sidebar">
-            <Sidebar />
-          </aside>
-        )}
+      <div className="flex-1 min-h-0 flex min-w-0">
+        <aside
+          className="hidden min-[900px]:block shrink-0 h-full overflow-hidden"
+          style={{
+            width: sidebarCollapsed ? 60 : 236,
+            transition: "width 160ms var(--ease-out)",
+          }}
+          aria-label="Sidebar"
+        >
+          <Sidebar collapsed={sidebarCollapsed} />
+        </aside>
 
         {mobileNavOpen && (
           <div
             className="fixed inset-0 z-50 min-[900px]:hidden flex"
-            style={{ background: "var(--backdrop)" }}
+            style={{ background: "var(--color-overlay)" }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation"
             onClick={(e) => {
               if (e.target === e.currentTarget) setMobileNavOpen(false);
             }}
@@ -86,10 +126,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <div className="flex-1 min-w-0 flex flex-col min-h-0 tl-canvas-container">
           <main
-            className="flex-1 min-h-0 overflow-y-auto mac-scroll"
-            style={{ background: "var(--bg)" }}
+            className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden mac-scroll"
+            style={{ background: "var(--color-background-body)" }}
           >
-            <div className="w-full max-w-[1040px] mx-auto px-5 sm:px-6 py-6">
+            <div className="w-full max-w-[1080px] mx-auto px-4 sm:px-6 lg:px-8 py-6 min-w-0">
               {resolvedReducedMotion ? (
                 <div>{children}</div>
               ) : (
@@ -113,6 +153,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </div>
 
+      <DeveloperModal open={devOpen} onClose={() => setDevOpen(false)} />
       <NotificationToasts />
     </div>
   );

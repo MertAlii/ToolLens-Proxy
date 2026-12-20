@@ -24,6 +24,9 @@ export interface SystemSettings {
   ai_provider?: string;
   ai_model?: string;
   ai_base_url?: string;
+  ai_speed_mode?: "fast" | "deep";
+  ai_effort?: "low" | "medium" | "high";
+  ai_fallback_providers?: string[];
   has_api_key?: boolean;
   playwright_enabled?: boolean;
   tray_background?: boolean;
@@ -32,82 +35,19 @@ export interface SystemSettings {
   default_research: boolean;
   auto_update_check: boolean;
   auto_scan_skills: boolean;
+  autostart_enabled?: boolean;
   notification_sound?: boolean;
 }
-
 export type WebSettings = SystemSettings;
-
-export interface ProjectLastScan {
-  scan_id: string;
-  score: number | null;
-  verdict: Verdict;
-  verdict_label?: string;
-  timestamp: string;
-  findings_count: number;
-  tools_inspected: number;
-}
-
-export interface ProjectItem {
-  id: string;
-  name: string;
-  kind: "directory" | "github" | "http" | "stdio" | "client" | string;
-  target: string;
-  client_name?: string;
-  created_at: string;
-  updated_at: string;
-  last_scan_id?: string | null;
-  last_scan?: ProjectLastScan | null;
-  chat_count?: number;
-}
-
-export interface ChatSession {
-  id: string;
-  project_id?: string | null;
-  title: string;
-  created_at: string;
-  updated_at: string;
-  message_count?: number;
-}
-
-export interface ChatMessageRecord {
-  id: string;
-  session_id: string;
-  role: "user" | "assistant" | string;
-  content: string;
-  thought?: string;
-  tool_calls?: ToolCallItem[];
-  created_at: string;
-}
-
-export interface DockerStatus {
-  available: boolean;
-  daemon_running: boolean;
-  cli_installed: boolean;
-  version?: string;
-  error?: string;
-  guidance_en?: string;
-  guidance_tr?: string;
-}
-
-export interface BackendLogEntry {
-  id: number;
-  ts: string;
-  level: string;
-  logger: string;
-  message: string;
-}
-
-export interface TerminalRunResult {
-  ok: boolean;
-  exit_code: number;
-  stdout: string;
-  stderr: string;
-  duration_ms: number;
-  command: string;
-}
-
+export interface ProjectLastScan { scan_id: string; score: number | null; verdict: Verdict; verdict_label?: string; timestamp: string; findings_count: number; tools_inspected: number; }
+export interface ProjectItem { id: string; name: string; kind: "directory" | "github" | "http" | "stdio" | "client" | string; target: string; client_name?: string; created_at: string; updated_at: string; last_scan_id?: string | null; last_scan?: ProjectLastScan | null; chat_count?: number; }
+export interface ChatSession { id: string; project_id?: string | null; title: string; created_at: string; updated_at: string; message_count?: number; }
+export interface ChatMessageRecord { id: string; session_id: string; role: "user" | "assistant" | string; content: string; thought?: string; tool_calls?: ToolCallItem[]; created_at: string; }
+export interface DockerStatus { available: boolean; daemon_running: boolean; cli_installed: boolean; version?: string; error?: string; guidance_en?: string; guidance_tr?: string; }
+export interface BackendLogEntry { id: number; ts: string; level: string; logger: string; message: string; }
+export interface TerminalRunResult { ok: boolean; exit_code: number; stdout: string; stderr: string; duration_ms: number; command: string; }
 export interface UpdateStatus {
-  status: "update_available" | "up_to_date" | "no_release" | "error" | string;
+  status: "update_available" | "up_to_date" | "ahead_of_release" | "no_release" | "error" | string;
   current_version: string;
   latest_version?: string;
   update_available: boolean;
@@ -117,13 +57,7 @@ export interface UpdateStatus {
   asset_name?: string;
   error?: string;
 }
-
-export interface UpdateApplyResult {
-  ok: boolean;
-  launched?: boolean;
-  path?: string;
-  message?: string;
-}
+export interface UpdateApplyResult { ok: boolean; launched?: boolean; path?: string; message?: string; }
 
 export interface Finding {
   rule_id: string;
@@ -435,6 +369,27 @@ export interface BenchmarkStatusResponse {
   datasets: Record<string, BenchmarkDatasetMeta> | BenchmarkDatasetMeta[];
   latest_result?: BenchmarkRunPayload | null;
 }
+
+export type AiChatReference = {
+  kind: "project" | "mcp" | "skill" | "plugin";
+  name: string;
+  target?: string;
+  summary?: string;
+};
+
+export type AiStreamEvent =
+  | { type: "status"; stage?: string; elapsed_s?: number }
+  | { type: "thought"; text?: string }
+  | { type: "text"; text?: string }
+  | { type: "tool_result"; tool_name?: string; status?: string; summary?: string; output?: unknown }
+  | {
+      type: "approval_required";
+      approval_id?: string;
+      tool_name?: string;
+      arguments?: Record<string, unknown>;
+    }
+  | { type: "done"; session_id?: string }
+  | { type: "error"; reason?: string; text?: string };
 
 export * from "./typesExtra";
 

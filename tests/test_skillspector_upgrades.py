@@ -175,14 +175,14 @@ async def test_anti_jailbreak_meta_adjudicator_nonce_and_critical_preservation()
     assert any(f.rule_id == "LLM-META-01" and f.evidence_tier == EvidenceTier.HEURISTIC for f in res.findings)
 
 
-def test_skill_benchmark_20_cases_accuracy_and_exports() -> None:
+def test_skill_benchmark_40_cases_accuracy_and_exports() -> None:
     report = run_skill_benchmark()
-    assert report.metrics.total == 20
+    assert report.metrics.total == 40
     assert report.metrics.fpr == 0.0
     assert report.metrics.precision >= 0.95
     assert report.metrics.recall >= 0.90
     assert "\\toprule" in report.latex and "\\bottomrule" in report.latex
-    assert "toollens-skill-benchmark-20" in report.markdown
+    assert "toollens-skill-benchmark-40" in report.markdown
     as_dict = report.to_dict()
-    assert len(as_dict["cases"]) == 20
+    assert len(as_dict["cases"]) == 40
     assert "precision_ci" in as_dict["metrics"]

@@ -1,13 +1,23 @@
 import { useEffect, useMemo, useState } from "react";
-import { Award, Check, Download, Loader2, Play, Search } from "lucide-react";
+import { Award, Download, Loader2, Play, Search } from "lucide-react";
+import {
+  Badge,
+  Banner,
+  Button,
+  Card,
+  Divider,
+  EmptyState,
+  Heading,
+  ProgressBar,
+  Text,
+  TextInput,
+} from "@astryxdesign/core";
 import { api } from "../../lib/api";
 import { useApp } from "../../lib/theme";
 import { saveExportFile } from "../../lib/windowBridge";
 import type { SkillBenchmarkReport } from "../../lib/types";
-import { SpotlightCard } from "../reactbits/SpotlightCard";
-import { CountUp } from "../reactbits/CountUp";
 import { MacSegmented } from "../ui/MacSegmented";
-import { StatusPill, type StatusTone } from "../ui/Primitives";
+import { MacSquircleIcon, StatusPill, type StatusTone } from "../ui/Primitives";
 
 const OUTCOME_TONE: Record<string, StatusTone> = {
   TP: "safe",
@@ -70,7 +80,11 @@ export function SkillBenchmarkView() {
     const ext = fmt === "latex" ? "tex" : "md";
     const res = await saveExportFile(`toollens-skill-benchmark-20.${ext}`, content, "text/plain");
     if (res.saved) {
-      setNotice(tr ? `Kaydedildi: ${res.path || `toollens-skill-benchmark-20.${ext}`}` : `Saved to: ${res.path || `toollens-skill-benchmark-20.${ext}`}`);
+      setNotice(
+        tr
+          ? `Kaydedildi: ${res.path || `toollens-skill-benchmark-20.${ext}`}`
+          : `Saved to: ${res.path || `toollens-skill-benchmark-20.${ext}`}`,
+      );
     }
   };
 
@@ -94,88 +108,117 @@ export function SkillBenchmarkView() {
 
   if (loading) {
     return (
-      <SpotlightCard className="p-8 flex items-center justify-center gap-3 text-[13px] text-[var(--muted)]">
-        <Loader2 className="w-4 h-4 animate-spin" />
-        <span>{tr ? "20 vakalık Skill Benchmark yükleniyor…" : "Loading 20-case Skill Benchmark…"}</span>
-      </SpotlightCard>
+      <Card padding={6}>
+        <div className="flex items-center justify-center gap-3 text-sm" style={{ color: "var(--muted)" }}>
+          <Loader2 className="w-4 h-4 animate-spin" />
+          <span>{tr ? "20 vakalık Skill Benchmark yükleniyor…" : "Loading 20-case Skill Benchmark…"}</span>
+        </div>
+      </Card>
     );
   }
 
   return (
     <div className="space-y-4" data-testid="skill-benchmark-view">
       {error && (
-        <div className="px-3.5 py-2.5 rounded-xl text-[12.5px]" style={{ background: "var(--critical-bg)", color: "var(--critical)" }}>
-          {error}
-        </div>
+        <Banner status="error" title={error} isDismissable onDismiss={() => setError(null)} collapsible={false} />
       )}
       {notice && (
-        <div className="px-3.5 py-2.5 rounded-xl flex items-center gap-2 text-[12.5px]" style={{ background: "var(--safe-bg)", color: "var(--safe)" }} data-testid="skill-bench-export-toast">
-          <Check className="w-4 h-4 shrink-0" />
-          <span className="break-all">{notice}</span>
+        <div data-testid="skill-bench-export-toast">
+          <Banner
+            status="success"
+            title={notice}
+            isDismissable
+            onDismiss={() => setNotice(null)}
+            collapsible={false}
+          />
         </div>
       )}
 
-      <SpotlightCard className="p-5 space-y-4" style={{ borderRadius: 12 }}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="w-9 h-9 rounded-[8px] flex items-center justify-center bg-[var(--subtle-soft)] border border-[var(--border)] text-[var(--ink-strong)]">
-              <Award className="w-4.5 h-4.5" />
-            </span>
-            <div>
-              <div className="text-[14px] font-medium text-[var(--ink-strong)]">
-                {tr ? "Skill Benchmark (20 Etiketli Vaka)" : "Skill Benchmark (20 Labeled Cases)"}
+      <Card padding={5}>
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <MacSquircleIcon icon={Award} tone="violet" size={32} />
+              <div className="min-w-0">
+                <Heading level={3} className="m-0">
+                  {tr ? "Skill Corpus (20 Etiketli Vaka)" : "Skill Corpus (20 Labeled Cases)"}
+                </Heading>
+                <Text type="supporting" color="secondary" display="block" className="mt-0.5">
+                  {tr
+                    ? "10 temiz + 10 kötü amaçlı skill (hafıza zehirleme, tetikleyici ele geçirme, jailbreak, gizli komut)"
+                    : "10 benign + 10 malicious skills (memory poisoning, trigger hijack, jailbreak, hidden commands)"}
+                </Text>
               </div>
-              <div className="text-[12px] text-[var(--muted)]">
-                {tr ? "10 temiz + 10 kötü amaçlı skill (hafıza zehirleme, tetikleyici ele geçirme, jailbreak, gizli komut)" : "10 benign + 10 malicious skills (memory poisoning, trigger hijack, jailbreak, hidden commands)"}
-              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<Download className="w-3.5 h-3.5" />}
+                label="LaTeX"
+                isDisabled={!report?.latex}
+                onClick={() => void handleExport("latex")}
+                data-testid="skill-bench-export-latex"
+              />
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<Download className="w-3.5 h-3.5" />}
+                label="Markdown"
+                isDisabled={!report?.markdown}
+                onClick={() => void handleExport("markdown")}
+                data-testid="skill-bench-export-md"
+              />
+              <Button
+                variant="primary"
+                size="sm"
+                isLoading={running}
+                icon={!running ? <Play className="w-3.5 h-3.5" /> : undefined}
+                label={tr ? "Yeniden Çalıştır" : "Re-run"}
+                onClick={() => void handleRun()}
+                data-testid="skill-bench-run-btn"
+              />
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => void handleExport("latex")} disabled={!report?.latex} className="btn-secondary !h-8 !px-3 text-[12px]" data-testid="skill-bench-export-latex">
-              <Download className="w-3.5 h-3.5" />
-              <span>LaTeX</span>
-            </button>
-            <button type="button" onClick={() => void handleExport("markdown")} disabled={!report?.markdown} className="btn-secondary !h-8 !px-3 text-[12px]" data-testid="skill-bench-export-md">
-              <Download className="w-3.5 h-3.5" />
-              <span>Markdown</span>
-            </button>
-            <button type="button" onClick={() => void handleRun()} disabled={running} className="btn-primary !h-8 !px-3 text-[12px]" data-testid="skill-bench-run-btn">
-              {running ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
-              <span>{tr ? "Yeniden Çalıştır" : "Re-run"}</span>
-            </button>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {[
+              { label: tr ? "Kesinlik (Precision)" : "Precision", val: prec, ci: fmtCi(m?.precision_ci), variant: "success" as const },
+              { label: tr ? "Duyarlılık (Recall)" : "Recall", val: rec, ci: fmtCi(m?.recall_ci), variant: "accent" as const },
+              { label: tr ? "F1 Skoru" : "F1 Score", val: f1, ci: "", variant: "accent" as const },
+              { label: tr ? "Yanlış Pozitif (FPR)" : "False Positive (FPR)", val: fpr, ci: fmtCi(m?.fpr_ci), variant: fpr === 0 ? "success" as const : "warning" as const },
+            ].map((k) => (
+              <Card key={k.label} padding={3} variant="muted">
+                <div className="space-y-1.5">
+                  <Text type="supporting" color="secondary" display="block">{k.label}</Text>
+                  <div className="tl-readout-num text-2xl font-semibold" style={{ color: "var(--ink-strong)" }}>
+                    {k.val.toFixed(1)}%
+                  </div>
+                  <ProgressBar label={k.label} isLabelHidden value={Math.max(0, Math.min(100, k.val))} max={100} variant={k.variant} />
+                  {k.ci && (
+                    <div className="font-mono text-[11px]" style={{ color: "var(--muted)" }}>
+                      95% CI {k.ci}
+                    </div>
+                  )}
+                </div>
+              </Card>
+            ))}
           </div>
-        </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {[
-            { label: tr ? "Kesinlik (Precision)" : "Precision", val: prec, ci: fmtCi(m?.precision_ci) },
-            { label: tr ? "Duyarlılık (Recall)" : "Recall", val: rec, ci: fmtCi(m?.recall_ci) },
-            { label: tr ? "F1 Skoru" : "F1 Score", val: f1, ci: "" },
-            { label: tr ? "Yanlış Pozitif (FPR)" : "False Positive (FPR)", val: fpr, ci: fmtCi(m?.fpr_ci) },
-          ].map((k) => (
-            <div key={k.label} className="p-3.5 rounded-[10px] border border-[var(--border)] bg-[var(--subtle-soft)] space-y-0.5">
-              <div className="text-[11.5px] text-[var(--muted)]">{k.label}</div>
-              <div className="tl-readout-num text-[24px] font-medium text-[var(--ink-strong)]">
-                <CountUp to={k.val} decimals={1} suffix="%" />
-              </div>
-              {k.ci && <div className="font-mono text-[10.5px] text-[var(--muted)]">95% CI {k.ci}</div>}
+          {m && (
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusPill tone="safe" label={`TP: ${m.tp}`} />
+              <StatusPill tone="safe" label={`TN: ${m.tn}`} />
+              <StatusPill tone={m.fp > 0 ? "critical" : "neutral"} label={`FP: ${m.fp}`} />
+              <StatusPill tone={m.fn > 0 ? "high" : "neutral"} label={`FN: ${m.fn}`} />
             </div>
-          ))}
+          )}
         </div>
+      </Card>
 
-        {m && (
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <StatusPill tone="safe" label={`TP: ${m.tp}`} />
-            <StatusPill tone="safe" label={`TN: ${m.tn}`} />
-            <StatusPill tone={m.fp > 0 ? "critical" : "neutral"} label={`FP: ${m.fp}`} />
-            <StatusPill tone={m.fn > 0 ? "high" : "neutral"} label={`FN: ${m.fn}`} />
-          </div>
-        )}
-      </SpotlightCard>
-
-      <SpotlightCard className="p-4 space-y-3" style={{ borderRadius: 16 }}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <Card padding={0} className="overflow-hidden">
+        <div className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-2.5">
           <MacSegmented
             value={roleFilter}
             onChange={setRoleFilter}
@@ -186,43 +229,64 @@ export function SkillBenchmarkView() {
               { value: "benign", label: `${tr ? "Güvenli" : "Benign"} (${cases.filter((c) => c.role !== "malicious").length})` },
             ]}
           />
-          <div className="relative w-full sm:w-[240px]">
-            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--muted)]" />
-            <input
-              type="text"
+          <div className="w-full sm:w-[240px]">
+            <TextInput
+              type="search"
+              label={tr ? "Vaka veya kural ara" : "Search cases or rules"}
+              isLabelHidden
+              size="sm"
+              startIcon={<Search className="w-3.5 h-3.5" />}
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(val) => setQuery(val)}
               placeholder={tr ? "Vaka veya kural ara..." : "Search cases or rules..."}
-              className="field !h-8 !pl-8 w-full"
+              hasClear
+              width="100%"
             />
           </div>
         </div>
 
-        <div className="divide-y divide-[var(--border)]">
-          {filteredCases.map((c) => (
-            <div key={c.case_id} className="py-2.5 flex flex-wrap items-start justify-between gap-2">
-              <div className="min-w-0 flex-1 space-y-1">
+        <Divider />
+
+        {filteredCases.length === 0 ? (
+          <div className="p-6">
+            <EmptyState
+              isCompact
+              title={tr ? "Eşleşen skill vakası yok" : "No matching skill cases"}
+              description={tr ? "Filtre veya arama terimini değiştirin." : "Try another filter or search term."}
+            />
+          </div>
+        ) : (
+          <div className="divide-y divide-[var(--border)]">
+            {filteredCases.map((c) => (
+              <div key={c.case_id} className="px-4 py-3 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[12.5px] font-semibold text-[var(--fg)]">{c.case_id}</span>
-                  <StatusPill tone={c.role === "malicious" ? "high" : "safe"} label={c.role === "malicious" ? (tr ? "Zafiyetli" : "Malicious") : (tr ? "Güvenli" : "Benign")} />
+                  <span className="font-mono text-xs font-semibold" style={{ color: "var(--fg)" }}>
+                    {c.case_id}
+                  </span>
+                  <StatusPill
+                    tone={c.role === "malicious" ? "high" : "safe"}
+                    label={c.role === "malicious" ? (tr ? "Zafiyetli" : "Malicious") : (tr ? "Güvenli" : "Benign")}
+                  />
                   <StatusPill tone={OUTCOME_TONE[c.outcome] ?? "neutral"} label={c.outcome} />
-                  <span className="font-mono text-[11px] text-[var(--muted)]">{Math.round(c.score)}/100</span>
+                  <span className="font-mono text-xs tabular-num" style={{ color: "var(--muted)" }}>
+                    {Math.round(c.score)}/100
+                  </span>
                 </div>
-                <div className="text-[12px] text-[var(--muted)]">
+                <Text type="supporting" color="secondary" display="block">
                   {tr ? c.description_tr || c.description_en : c.description_en || c.description_tr}
-                </div>
+                </Text>
                 {c.rule_ids.length > 0 && (
                   <div className="flex flex-wrap gap-1 pt-0.5">
                     {c.rule_ids.map((r) => (
-                      <span key={r} className="pill-neutral font-mono text-[10.5px]">{r}</span>
+                      <Badge key={r} variant="neutral" label={r} />
                     ))}
                   </div>
                 )}
               </div>
-            </div>
-          ))}
-        </div>
-      </SpotlightCard>
+            ))}
+          </div>
+        )}
+      </Card>
     </div>
   );
 }

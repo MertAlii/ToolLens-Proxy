@@ -21,6 +21,7 @@ from toollens.core.ssrf import ResolverFn, SSRFError, safe_fetch, safe_http_clie
 from toollens.core.subprocess_util import no_window_kwargs
 
 GITHUB_RELEASE_API = "https://api.github.com/repos/MertAlii/ToolLens-Proxy/releases/latest"
+GITHUB_RELEASE_LATEST_PAGE = "https://github.com/MertAlii/ToolLens-Proxy/releases/latest"
 OFFICIAL_RELEASE_PREFIX = "https://github.com/MertAlii/ToolLens-Proxy/releases/download/"
 ALLOWED_CDN_REDIRECT_HOSTS = frozenset(
     {
@@ -31,6 +32,7 @@ ALLOWED_CDN_REDIRECT_HOSTS = frozenset(
 )
 MIN_INSTALLER_BYTES = 100 * 1024  # 100 KiB
 _SEMVER_RE = re.compile(r"v?(\d+)(?:\.(\d+))?(?:\.(\d+))?")
+_RELEASE_TAG_PATH_RE = re.compile(r"/releases/tag/v?(\d+(?:\.\d+){0,2})")
 _SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 
 
@@ -38,7 +40,7 @@ _SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 class UpdateStatus:
     """Result of checking GitHub Releases for a newer ToolLens version."""
 
-    status: str  # "update_available" | "up_to_date" | "no_release" | "error"
+    status: str  # "update_available" | "up_to_date" | "ahead_of_release" | "no_release" | "error"
     current_version: str
     latest_version: str = ""
     update_available: bool = False
@@ -82,6 +84,97 @@ def _select_windows_asset(assets: list[Any]) -> tuple[str, str, str]:
     return asset_name, download_url, sha256_url
 
 
+def _build_status_from_version(
+    current_version: str,
+    latest: str,
+    *,
+    release_url: str,
+    release_notes: str = "",
+    asset_name: str = "",
+    download_url: str = "",
+    sha256_url: str = "",
+) -> UpdateStatus:
+    latest_ver = parse_semver(latest) if latest else (0, 0, 0)
+    current_ver = parse_semver(current_version)
+    if latest and latest_ver > current_ver:
+        status = "update_available"
+        update_available = True
+    elif latest and current_ver > latest_ver:
+        status = "ahead_of_release"
+        update_available = False
+    else:
+        status = "up_to_date"
+        update_available = False
+
+    return UpdateStatus(
+        status=status,
+        current_version=current_version,
+        latest_version=latest,
+        update_available=update_available,
+        release_url=release_url,
+        release_notes=release_notes,
+        download_url=download_url,
+        asset_name=asset_name,
+        sha256_url=sha256_url,
+    )
+
+
+def _check_via_release_redirect(
+    current_version: str,
+    resolver: ResolverFn | None,
+    transport: httpx.BaseTransport | None,
+    timeout: float,
+) -> UpdateStatus:
+    """Fallback checker using the un-rate-limited GitHub /releases/latest 302 Location header."""
+    try:
+        validated = validate_url(GITHUB_RELEASE_LATEST_PAGE, resolver=resolver)
+        with safe_http_client(follow_redirects=False, timeout=timeout, transport=transport) as client:
+            resp = client.get(validated, headers={"User-Agent": f"ToolLens/{current_version}"})
+    except Exception as exc:
+        return UpdateStatus(status="error", current_version=current_version, error=str(exc))
+
+    if resp.status_code == 404:
+        return UpdateStatus(status="no_release", current_version=current_version, update_available=False)
+    if resp.status_code not in (301, 302, 303, 307, 308):
+        return UpdateStatus(
+            status="error",
+            current_version=current_version,
+            error=f"GitHub release redirect returned HTTP {resp.status_code}",
+        )
+
+    location = (resp.headers.get("Location") or resp.headers.get("location") or "").strip()
+    if location.startswith("/"):
+        location = f"https://github.com{location}"
+    parsed = urlparse(location)
+    if parsed.hostname and parsed.hostname.lower().rstrip(".") != "github.com":
+        return UpdateStatus(
+            status="error",
+            current_version=current_version,
+            error=f"Unexpected release redirect host: {parsed.hostname}",
+        )
+    match = _RELEASE_TAG_PATH_RE.search(parsed.path or location)
+    if not match:
+        return UpdateStatus(
+            status="error",
+            current_version=current_version,
+            error=f"Could not parse release tag from Location header: {location!r}",
+        )
+
+    latest = match.group(1).lstrip("vV")
+    release_url = f"https://github.com/MertAlii/ToolLens-Proxy/releases/tag/v{latest}"
+    asset_name = f"ToolLens-Setup-{latest}-x64.exe"
+    download_url = f"{OFFICIAL_RELEASE_PREFIX}v{latest}/{asset_name}"
+    sha256_url = f"{OFFICIAL_RELEASE_PREFIX}v{latest}/SHA256SUMS.txt"
+    return _build_status_from_version(
+        current_version,
+        latest,
+        release_url=release_url,
+        asset_name=asset_name,
+        download_url=download_url,
+        sha256_url=sha256_url,
+    )
+
+
 def _check_for_update_sync(
     current_version: str,
     resolver: ResolverFn | None,
@@ -98,10 +191,20 @@ def _check_for_update_sync(
                 GITHUB_RELEASE_API, method="GET", client=client, resolver=resolver, headers=headers
             )
     except Exception as exc:
+        fallback = _check_via_release_redirect(current_version, resolver, transport, timeout)
+        if fallback.status != "error":
+            return fallback
         return UpdateStatus(status="error", current_version=current_version, error=str(exc))
 
     if resp.status_code == 404:
         return UpdateStatus(status="no_release", current_version=current_version, update_available=False)
+    if resp.status_code in (403, 429) or resp.status_code >= 500:
+        fallback = _check_via_release_redirect(current_version, resolver, transport, timeout)
+        if fallback.status != "error":
+            return fallback
+        return UpdateStatus(
+            status="error", current_version=current_version, error=f"GitHub API returned HTTP {resp.status_code}"
+        )
     if resp.status_code >= 400:
         return UpdateStatus(
             status="error", current_version=current_version, error=f"GitHub API returned HTTP {resp.status_code}"
@@ -117,17 +220,13 @@ def _check_for_update_sync(
     release_url = str(data.get("html_url") or "")
     notes = str(data.get("body") or "").strip()[:1200]
     asset_name, download_url, sha256_url = _select_windows_asset(data.get("assets") or [])
-    newer = bool(latest) and is_newer(latest, current_version)
-
-    return UpdateStatus(
-        status="update_available" if newer else "up_to_date",
-        current_version=current_version,
-        latest_version=latest,
-        update_available=newer,
+    return _build_status_from_version(
+        current_version,
+        latest,
         release_url=release_url,
         release_notes=notes,
-        download_url=download_url,
         asset_name=asset_name,
+        download_url=download_url,
         sha256_url=sha256_url,
     )
 

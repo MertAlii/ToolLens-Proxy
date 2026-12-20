@@ -1,9 +1,22 @@
 import { useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { motion } from "motion/react";
+import {
+  Badge,
+  Banner,
+  Button,
+  Card,
+  Code,
+  CodeBlock,
+  Collapsible,
+  EmptyState,
+  StatusDot,
+  Text,
+} from "@astryxdesign/core";
+import { ChevronRight, Sparkles } from "lucide-react";
 import type { ToolCallItem } from "../../lib/types";
 import { useApp } from "../../lib/theme";
-import { StatusDot } from "../ui/Primitives";
 import { CopilotMarkdown } from "./CopilotMarkdown";
+import { formatStatusLabel, type CopilotReference } from "./copilotHelpers";
 
 export interface PendingApproval {
   approval_id: string;
@@ -19,41 +32,123 @@ export interface ChatMessage {
   text: string;
   thought?: string;
   contextChip?: string;
+  references?: CopilotReference[];
+  statusStage?: string;
+  statusElapsed?: number;
+  errorText?: string;
   toolCalls?: ToolCallItem[];
   approvals?: PendingApproval[];
+}
+
+function ThinkingIndicator({
+  stage,
+  elapsedSeconds,
+  tr,
+  reducedMotion,
+}: {
+  stage?: string;
+  elapsedSeconds: number;
+  tr: boolean;
+  reducedMotion: boolean;
+}) {
+  const label = formatStatusLabel(stage, tr);
+  return (
+    <div
+      className="inline-flex items-center gap-2.5 py-1.5 px-2.5 rounded-full border"
+      style={{
+        background: "var(--color-background-card)",
+        borderColor: "var(--border)",
+      }}
+      data-testid="copilot-thinking-indicator"
+    >
+      <span className="inline-flex items-center gap-1" aria-hidden="true">
+        {[0, 1, 2].map((idx) =>
+          reducedMotion ? (
+            <span
+              key={idx}
+              className="w-1.5 h-1.5 rounded-full"
+              style={{ background: "var(--color-text-secondary)" }}
+            />
+          ) : (
+            <motion.span
+              key={idx}
+              className="w-1.5 h-1.5 rounded-full"
+              style={{ background: "var(--color-text-primary)" }}
+              animate={{ opacity: [0.3, 1, 0.3], y: [0, -2.5, 0] }}
+              transition={{
+                duration: 1.05,
+                repeat: Infinity,
+                delay: idx * 0.16,
+                ease: "easeInOut",
+              }}
+            />
+          ),
+        )}
+      </span>
+      <span
+        className={`text-[12px] font-medium ${reducedMotion ? "" : "mac-shiny-text"}`}
+        style={reducedMotion ? { color: "var(--color-text-secondary)" } : undefined}
+      >
+        {label}
+      </span>
+      {elapsedSeconds > 0 && (
+        <span
+          className="text-[11px] tabular-num"
+          style={{ color: "var(--color-text-disabled)" }}
+        >
+          {elapsedSeconds}s
+        </span>
+      )}
+    </div>
+  );
 }
 
 function ToolCallTrace({ item }: { item: ToolCallItem }) {
   const [open, setOpen] = useState(false);
   const hasOutput = item.output !== undefined && item.output !== null;
   const failed = item.status === "error" || item.status === "blocked";
+  const outputText = hasOutput
+    ? typeof item.output === "string"
+      ? item.output
+      : JSON.stringify(item.output, null, 2)
+    : "";
 
   return (
-    <div data-testid="copilot-tool-pill" style={{ borderBottom: "1px solid var(--border)" }}>
+    <div
+      data-testid="copilot-tool-pill"
+      className="border-b border-[var(--border)] last:border-b-0 min-w-0 max-w-full overflow-hidden"
+    >
       <button
         type="button"
         onClick={() => hasOutput && setOpen((v) => !v)}
-        className="w-full py-1.5 flex items-center justify-between gap-2 text-left border-0 bg-transparent cursor-pointer"
+        className="w-full py-1.5 flex items-center justify-between gap-2 text-left border-0 bg-transparent cursor-pointer min-w-0"
       >
         <span className="flex items-center gap-2 min-w-0">
-          <StatusDot tone={failed ? "critical" : "safe"} />
-          <span
-            className="shrink-0"
-            style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-meta)", color: failed ? "var(--critical)" : "var(--violet)", fontWeight: 600 }}
-          >
-            {item.tool_name}
+          <StatusDot
+            variant={failed ? "error" : "success"}
+            label={failed ? "Tool failed" : "Tool executed"}
+          />
+          <span className="truncate">
+            <Code size="inherit" color={failed ? "primary" : "secondary"}>
+              <span
+                className="font-semibold"
+                style={{ color: failed ? "var(--critical)" : "var(--violet)" }}
+              >
+                {item.tool_name}
+              </span>
+            </Code>
           </span>
           {item.summary && (
-            <span className="truncate" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
+            <Text size="xsm" color="secondary" maxLines={1}>
               {item.summary}
-            </span>
+            </Text>
           )}
         </span>
         {hasOutput && (
           <ChevronRight
             className="w-3.5 h-3.5 shrink-0"
             style={{
-              color: "var(--muted)",
+              color: "var(--color-text-secondary)",
               transform: open ? "rotate(90deg)" : "rotate(0deg)",
               transition: "transform 140ms var(--ease-out)",
             }}
@@ -61,18 +156,17 @@ function ToolCallTrace({ item }: { item: ToolCallItem }) {
         )}
       </button>
       {open && hasOutput && (
-        <pre
-          className="m-0 mb-2 p-2 overflow-x-auto max-h-36 mac-scroll"
-          style={{
-            background: "var(--subtle)",
-            borderRadius: "var(--r-sm)",
-            fontFamily: "var(--font-mono)",
-            fontSize: "var(--text-caption)",
-            color: "var(--muted)",
-          }}
-        >
-          {typeof item.output === "string" ? item.output : JSON.stringify(item.output, null, 2)}
-        </pre>
+        <div className="mb-2 min-w-0 max-w-full overflow-x-auto mac-scroll rounded-[var(--r-md)]">
+          <CodeBlock
+            code={outputText}
+            language="json"
+            size="sm"
+            width="100%"
+            maxHeight={180}
+            isWrapped
+            hasCopyButton
+          />
+        </div>
       )}
     </div>
   );
@@ -81,171 +175,210 @@ function ToolCallTrace({ item }: { item: ToolCallItem }) {
 export function CopilotMessages({
   messages,
   streaming,
+  streamingElapsed = 0,
   openThoughts,
   onToggleThought,
   onConfirm,
 }: {
   messages: ChatMessage[];
   streaming?: boolean;
+  streamingElapsed?: number;
   openThoughts: Record<string, boolean>;
   onToggleThought: (id: string) => void;
   onConfirm: (msgId: string, approvalId: string, approved: boolean) => void;
 }) {
-  const { aiContext, resolvedLang, t } = useApp();
+  const { aiContext, resolvedLang, resolvedReducedMotion, t } = useApp();
   const tr = resolvedLang === "tr";
 
   if (messages.length === 0) {
     return (
-      <div className="py-6 flex flex-col items-start gap-2.5">
-        <div
-          className="w-8 h-8 rounded-[9px] flex items-center justify-center text-[12px] font-semibold"
-          style={{ background: "linear-gradient(135deg, var(--accent), var(--violet))", color: "#ffffff" }}
-        >
-          TL
-        </div>
-        <div className="space-y-1">
-          <div style={{ fontSize: "var(--text-title)", fontWeight: 500, color: "var(--ink-strong)" }}>
-            ToolLens Copilot
-          </div>
-          <p className="m-0" style={{ fontSize: "var(--text-meta)", lineHeight: "19px", color: "var(--muted)" }}>
-            {tr
-              ? "Taramaları, OWASP MCP bulgularını, canlı proxy engellemelerini ve eklenti risklerini inceleyebilirim."
-              : "Ask about scans, OWASP MCP findings, live proxy blocks, or plugin risks on this screen."}
-          </p>
-        </div>
+      <div className="py-6 space-y-3 min-w-0">
+        <EmptyState
+          isCompact
+          icon={
+            <span
+              className="w-9 h-9 rounded-[var(--r-md)] inline-flex items-center justify-center"
+              style={{
+                background: "var(--color-background-card)",
+                border: "1px solid var(--border-strong)",
+                color: "var(--color-text-primary)",
+              }}
+            >
+              <Sparkles size={18} strokeWidth={1.75} />
+            </span>
+          }
+          title="ToolLens Copilot"
+          description={
+            tr
+              ? "Proje veya MCP eklemek için @, Skill veya Plugin seçmek için / yazabilirsiniz."
+              : "Type @ to attach a project or MCP, or / to reference an installed skill or plugin."
+          }
+        />
         {aiContext?.title && (
-          <span
-            className="px-2.5 py-0.5 text-[11px] font-medium"
-            style={{ background: "var(--subtle)", color: "var(--ink-strong)", borderRadius: "var(--r-full)" }}
-          >
-            {aiContext.title}
-          </span>
+          <div className="flex justify-center">
+            <Badge variant="neutral" label={aiContext.title} />
+          </div>
         )}
       </div>
     );
   }
 
   return (
-    <div className="space-y-5">
-      {messages.map((m) =>
-        m.role === "user" ? (
-          <div key={m.id} className="flex flex-col items-end gap-1">
-            {m.contextChip && (
-              <span style={{ fontSize: "var(--text-caption)", color: "var(--accent)" }}>
-                {m.contextChip}
-              </span>
-            )}
-            <div
-              className="px-3.5 py-2 whitespace-pre-wrap break-words max-w-[88%]"
-              style={{
-                background: "var(--accent)",
-                color: "var(--accent-fg)",
-                borderRadius: "var(--r-lg)",
-                fontSize: "var(--text-body)",
-                lineHeight: "20px",
-              }}
-            >
-              {m.text}
-            </div>
-          </div>
-        ) : (
-          <div key={m.id} className="space-y-2.5 max-w-[72ch]">
-            {m.thought && (
-              <div>
-                <button
-                  type="button"
-                  onClick={() => onToggleThought(m.id)}
-                  className="inline-flex items-center gap-1 bg-transparent border-0 p-0 cursor-pointer"
-                  style={{ fontSize: "var(--text-meta)", color: "var(--violet)", fontWeight: 500 }}
-                >
-                  <span>{t("ai.thought")}</span>
-                  <ChevronDown
-                    className="w-3 h-3"
-                    style={{
-                      transform: openThoughts[m.id] ? "rotate(180deg)" : "rotate(0deg)",
-                      transition: "transform 140ms var(--ease-out)",
-                    }}
-                  />
-                </button>
-                {openThoughts[m.id] && (
-                  <pre
-                    className="mt-1.5 mb-0 p-2.5 whitespace-pre-wrap break-words"
-                    style={{
-                      background: "var(--subtle)",
-                      borderRadius: "var(--r-sm)",
-                      fontFamily: "var(--font-mono)",
-                      fontSize: "var(--text-caption)",
-                      color: "var(--muted)",
-                    }}
-                  >
-                    {m.thought}
-                  </pre>
-                )}
+    <div className="space-y-5 min-w-0 max-w-full">
+      {messages.map((m, idx) => {
+        const isLast = idx === messages.length - 1;
+        const isLastStreaming = Boolean(streaming && isLast && m.role === "assistant");
+        const showThinking =
+          isLastStreaming && (!m.text.trim() || m.statusStage === "tool");
+        const elapsed =
+          typeof m.statusElapsed === "number" && m.statusElapsed > 0
+            ? m.statusElapsed
+            : streamingElapsed;
+
+        if (m.role === "user") {
+          return (
+            <div key={m.id} className="flex flex-col items-end gap-1 min-w-0 max-w-full">
+              {m.references && m.references.length > 0 && (
+                <div className="flex flex-wrap justify-end gap-1 max-w-[90%]">
+                  {m.references.map((r, ri) => (
+                    <Badge
+                      key={`${m.id}-ref-${ri}`}
+                      variant="neutral"
+                      label={`${r.kind === "project" || r.kind === "mcp" ? "@" : "/"}${r.name}`}
+                    />
+                  ))}
+                </div>
+              )}
+              <div
+                className="px-3.5 py-2 whitespace-pre-wrap break-words min-w-0 max-w-[88%] overflow-hidden rounded-2xl"
+                style={{
+                  background: "var(--color-background-inverted)",
+                  color: "var(--color-on-accent)",
+                  fontSize: "var(--text-body)",
+                  lineHeight: "1.45",
+                }}
+              >
+                {m.text}
               </div>
+            </div>
+          );
+        }
+
+        return (
+          <div
+            key={m.id}
+            className="space-y-2.5 min-w-0 w-full max-w-full overflow-hidden"
+          >
+            {m.thought && (
+              <Collapsible
+                isOpen={Boolean(openThoughts[m.id])}
+                onOpenChange={() => onToggleThought(m.id)}
+                chevronPosition="end"
+                trigger={
+                  <Text size="xsm" weight="medium" color="secondary">
+                    {t("ai.thought")}
+                  </Text>
+                }
+              >
+                <pre
+                  className="mt-1.5 mb-0 p-2.5 whitespace-pre-wrap break-words overflow-x-auto max-w-full mac-scroll rounded-[var(--r-sm)] border border-[var(--border)]"
+                  style={{
+                    background: "var(--color-background-surface)",
+                    fontFamily: "var(--font-family-code)",
+                    fontSize: "11.5px",
+                    color: "var(--color-text-secondary)",
+                  }}
+                >
+                  {m.thought}
+                </pre>
+              </Collapsible>
             )}
 
             {m.toolCalls && m.toolCalls.length > 0 && (
-              <div style={{ borderTop: "1px solid var(--border)" }}>
-                {m.toolCalls.map((tc, idx) => (
-                  <ToolCallTrace key={`${m.id}-tc-${idx}`} item={tc} />
+              <div className="border-t border-b border-[var(--border)] min-w-0 max-w-full overflow-hidden">
+                {m.toolCalls.map((tc, tIdx) => (
+                  <ToolCallTrace key={`${m.id}-tc-${tIdx}`} item={tc} />
                 ))}
               </div>
             )}
 
-            <div style={{ fontSize: "var(--text-body)", lineHeight: "20px", color: "var(--fg)" }}>
-              <CopilotMarkdown
-                msgId={m.id}
-                content={m.text}
-                streaming={Boolean(streaming && m.id === messages[messages.length - 1]?.id)}
-              />
-            </div>
-
-            {m.approvals?.map((app) => (
+            {m.text.trim().length > 0 && (
               <div
-                key={app.approval_id}
-                className="p-3 space-y-2"
+                className="min-w-0 max-w-full overflow-hidden"
                 style={{
-                  background: "var(--subtle)",
-                  border: "1px solid var(--border)",
-                  borderRadius: "var(--r-lg)",
+                  fontSize: "var(--text-body)",
+                  lineHeight: "1.5",
+                  color: "var(--color-text-primary)",
                 }}
               >
-                <div style={{ fontSize: "var(--text-meta)", fontWeight: 600, color: "var(--caution)" }}>
-                  {t("ai.approvalTitle")}
-                </div>
-                <div
-                  className="break-all"
-                  style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-meta)", color: "var(--fg)" }}
-                >
-                  {app.tool_name}({JSON.stringify(app.arguments)})
-                </div>
-                {app.status === "pending" ? (
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onConfirm(m.id, app.approval_id, true)}
-                      className="btn-primary !h-7 !px-3"
-                      style={{ fontSize: "var(--text-meta)" }}
-                    >
-                      {t("ai.approve")}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onConfirm(m.id, app.approval_id, false)}
-                      className="btn-ghost !h-7 !px-2.5"
-                      style={{ fontSize: "var(--text-meta)" }}
-                    >
-                      {t("ai.reject")}
-                    </button>
-                  </div>
-                ) : (
-                  <StatusDot tone={app.status === "approved" ? "safe" : "neutral"} label={app.status} />
-                )}
+                <CopilotMarkdown
+                  msgId={m.id}
+                  content={m.text}
+                  streaming={isLastStreaming}
+                />
               </div>
+            )}
+
+            {showThinking && (
+              <ThinkingIndicator
+                stage={m.statusStage}
+                elapsedSeconds={elapsed}
+                tr={tr}
+                reducedMotion={resolvedReducedMotion}
+              />
+            )}
+
+            {m.errorText && (
+              <div className="min-w-0 max-w-full overflow-hidden">
+                <Banner
+                  status="error"
+                  title={t("common.error")}
+                  description={m.errorText}
+                />
+              </div>
+            )}
+
+            {m.approvals?.map((app) => (
+              <Card key={app.approval_id} variant="muted" padding={3}>
+                <div className="space-y-2 min-w-0 max-w-full">
+                  <Badge variant="warning" label={t("ai.approvalTitle")} />
+                  <div className="break-all overflow-x-auto mac-scroll">
+                    <Code size="inherit">
+                      {app.tool_name}({JSON.stringify(app.arguments)})
+                    </Code>
+                  </div>
+                  {app.status === "pending" ? (
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        label={t("ai.approve")}
+                        onClick={() => onConfirm(m.id, app.approval_id, true)}
+                      />
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        label={t("ai.reject")}
+                        onClick={() => onConfirm(m.id, app.approval_id, false)}
+                      />
+                    </div>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5">
+                      <StatusDot
+                        variant={app.status === "approved" ? "success" : "neutral"}
+                        label={app.status}
+                      />
+                      <Text size="xsm" color="secondary">
+                        {app.status}
+                      </Text>
+                    </span>
+                  )}
+                </div>
+              </Card>
             ))}
           </div>
-        ),
-      )}
+        );
+      })}
     </div>
   );
 }

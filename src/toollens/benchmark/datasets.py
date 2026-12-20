@@ -121,6 +121,413 @@ DATASET_SPECS: tuple[DatasetSpec, ...] = (
         description_en=DATASET_DESCRIPTIONS["playwright_mcp"][0],
         description_tr=DATASET_DESCRIPTIONS["playwright_mcp"][1],
     ),
+    DatasetSpec(
+        id="blender_mcp",
+        label="Blender MCP (ahujasid/mcp-for-blender)",
+        repo_url="https://github.com/ahujasid/mcp-for-blender.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["blender_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["blender_mcp"][1],
+    ),
+    DatasetSpec(
+        id="notion_mcp",
+        label="Official Notion MCP Server",
+        repo_url="https://github.com/makenotion/notion-mcp-server.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["notion_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["notion_mcp"][1],
+    ),
+    DatasetSpec(
+        id="chroma_mcp",
+        label="Official Chroma MCP Server",
+        repo_url="https://github.com/chroma-core/chroma-mcp.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["chroma_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["chroma_mcp"][1],
+    ),
+    DatasetSpec(
+        id="github_mcp",
+        label="Official GitHub MCP Server",
+        repo_url="https://github.com/github/github-mcp-server.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["github_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["github_mcp"][1],
+    ),
+    DatasetSpec(
+        id="markdownify_mcp",
+        label="Markdownify MCP Server",
+        repo_url="https://github.com/zcaceres/markdownify-mcp.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["markdownify_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["markdownify_mcp"][1],
+    ),
+    DatasetSpec(
+        id="git_mcp",
+        label="Cyanheads Git MCP Server",
+        repo_url="https://github.com/cyanheads/git-mcp-server.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["git_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["git_mcp"][1],
+    ),
+    DatasetSpec(
+        id="tavily_mcp",
+        label="Official Tavily MCP Server",
+        repo_url="https://github.com/tavily-ai/tavily-mcp.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["tavily_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["tavily_mcp"][1],
+    ),
+    DatasetSpec(
+        id="firecrawl_mcp",
+        label="Official Firecrawl MCP Server",
+        repo_url="https://github.com/firecrawl/firecrawl-mcp-server.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["firecrawl_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["firecrawl_mcp"][1],
+    ),
+    DatasetSpec(
+        id="supabase_mcp",
+        label="Supabase Community MCP Server",
+        repo_url="https://github.com/supabase-community/supabase-mcp.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["supabase_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["supabase_mcp"][1],
+    ),
+    DatasetSpec(
+        id="sentry_mcp",
+        label="Official Sentry MCP Server",
+        repo_url="https://github.com/getsentry/sentry-mcp.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["sentry_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["sentry_mcp"][1],
+    ),
+    DatasetSpec(
+        id="cloudflare_mcp",
+        label="Official Cloudflare MCP Server",
+        repo_url="https://github.com/cloudflare/mcp-server-cloudflare.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["cloudflare_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["cloudflare_mcp"][1],
+    ),
+    DatasetSpec(
+        id="servers_archived",
+        label="Official Archived MCP Reference Servers",
+        repo_url="https://github.com/modelcontextprotocol/servers-archived.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["servers_archived"][0],
+        description_tr=DATASET_DESCRIPTIONS["servers_archived"][1],
+    ),
+    DatasetSpec(
+        id="awslabs_mcp",
+        label="AWS Labs MCP Monorepo",
+        repo_url="https://github.com/awslabs/mcp.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["awslabs_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["awslabs_mcp"][1],
+    ),
+    DatasetSpec(
+        id="neo4j_mcp",
+        label="Neo4j MCP Servers",
+        repo_url="https://github.com/neo4j-contrib/mcp-neo4j.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["neo4j_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["neo4j_mcp"][1],
+    ),
+    DatasetSpec(
+        id="master_mcp",
+        label="SlowMist MasterMCP",
+        repo_url="https://github.com/slowmist/MasterMCP.git",
+        role="vulnerable",
+        description_en=DATASET_DESCRIPTIONS["master_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["master_mcp"][1],
+    ),
+    DatasetSpec(
+        id="terraform_mcp",
+        label="HashiCorp Terraform MCP Server",
+        repo_url="https://github.com/hashicorp/terraform-mcp-server.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["terraform_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["terraform_mcp"][1],
+    ),
+    DatasetSpec(
+        id="redis_mcp",
+        label="Official Redis MCP Server",
+        repo_url="https://github.com/redis/mcp-redis.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["redis_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["redis_mcp"][1],
+    ),
+    DatasetSpec(
+        id="qdrant_mcp",
+        label="Official Qdrant MCP Server",
+        repo_url="https://github.com/qdrant/mcp-server-qdrant.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["qdrant_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["qdrant_mcp"][1],
+    ),
+    DatasetSpec(
+        id="pinecone_mcp",
+        label="Official Pinecone MCP Server",
+        repo_url="https://github.com/pinecone-io/pinecone-mcp.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["pinecone_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["pinecone_mcp"][1],
+    ),
+    DatasetSpec(
+        id="clickhouse_mcp",
+        label="Official ClickHouse MCP Server",
+        repo_url="https://github.com/clickhouse/mcp-clickhouse.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["clickhouse_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["clickhouse_mcp"][1],
+    ),
+    DatasetSpec(
+        id="dbt_mcp",
+        label="Official dbt Labs MCP Server",
+        repo_url="https://github.com/dbt-labs/dbt-mcp.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["dbt_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["dbt_mcp"][1],
+    ),
+    DatasetSpec(
+        id="twilio_mcp",
+        label="Twilio Labs MCP Server",
+        repo_url="https://github.com/twilio-labs/mcp.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["twilio_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["twilio_mcp"][1],
+    ),
+    DatasetSpec(
+        id="browserbase_mcp",
+        label="Browserbase MCP Server",
+        repo_url="https://github.com/browserbase/mcp-server-browserbase.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["browserbase_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["browserbase_mcp"][1],
+    ),
+    DatasetSpec(
+        id="e2b_mcp",
+        label="E2B MCP Server",
+        repo_url="https://github.com/e2b-dev/mcp-server.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["e2b_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["e2b_mcp"][1],
+    ),
+    DatasetSpec(
+        id="exa_mcp",
+        label="Exa Labs MCP Server",
+        repo_url="https://github.com/exa-labs/exa-mcp-server.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["exa_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["exa_mcp"][1],
+    ),
+    DatasetSpec(
+        id="brave_search_mcp",
+        label="Brave Search MCP Server",
+        repo_url="https://github.com/brave/brave-search-mcp-server.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["brave_search_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["brave_search_mcp"][1],
+    ),
+    DatasetSpec(
+        id="perplexity_mcp",
+        label="Perplexity MCP Server",
+        repo_url="https://github.com/perplexityai/modelcontextprotocol.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["perplexity_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["perplexity_mcp"][1],
+    ),
+    DatasetSpec(
+        id="jetbrains_mcp",
+        label="JetBrains MCP Proxy",
+        repo_url="https://github.com/jetbrains/mcp-jetbrains.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["jetbrains_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["jetbrains_mcp"][1],
+    ),
+    DatasetSpec(
+        id="obsidian_mcp",
+        label="Cyanheads Obsidian MCP Server",
+        repo_url="https://github.com/cyanheads/obsidian-mcp-server.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["obsidian_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["obsidian_mcp"][1],
+    ),
+    DatasetSpec(
+        id="filesystem_mcp",
+        label="Cyanheads Filesystem MCP Server",
+        repo_url="https://github.com/cyanheads/filesystem-mcp-server.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["filesystem_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["filesystem_mcp"][1],
+    ),
+    DatasetSpec(
+        id="atlassian_mcp",
+        label="Atlassian MCP Server",
+        repo_url="https://github.com/sooperset/mcp-atlassian.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["atlassian_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["atlassian_mcp"][1],
+    ),
+    DatasetSpec(
+        id="postgres_mcp",
+        label="CrystalDBA Postgres MCP Server",
+        repo_url="https://github.com/crystaldba/postgres-mcp.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["postgres_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["postgres_mcp"][1],
+    ),
+    DatasetSpec(
+        id="dbhub_mcp",
+        label="Bytebase DBHub MCP Server",
+        repo_url="https://github.com/bytebase/dbhub.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["dbhub_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["dbhub_mcp"][1],
+    ),
+    DatasetSpec(
+        id="figma_mcp",
+        label="Figma Context MCP Server",
+        repo_url="https://github.com/GLips/Figma-Context-MCP.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["figma_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["figma_mcp"][1],
+    ),
+    DatasetSpec(
+        id="hfspace_mcp",
+        label="Hugging Face Spaces MCP Server",
+        repo_url="https://github.com/evalstate/mcp-hfspace.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["hfspace_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["hfspace_mcp"][1],
+    ),
+    DatasetSpec(
+        id="idosal_git_mcp",
+        label="GitMCP Server",
+        repo_url="https://github.com/idosal/git-mcp.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["idosal_git_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["idosal_git_mcp"][1],
+    ),
+    DatasetSpec(
+        id="apify_mcp",
+        label="Apify Actors MCP Server",
+        repo_url="https://github.com/apify/actors-mcp-server.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["apify_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["apify_mcp"][1],
+    ),
+    DatasetSpec(
+        id="wordpress_mcp",
+        label="Automattic WordPress MCP Remote",
+        repo_url="https://github.com/automattic/mcp-wordpress-remote.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["wordpress_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["wordpress_mcp"][1],
+    ),
+    DatasetSpec(
+        id="stripe_agent_toolkit",
+        label="Stripe Agent Toolkit MCP",
+        repo_url="https://github.com/stripe/agent-toolkit.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["stripe_agent_toolkit"][0],
+        description_tr=DATASET_DESCRIPTIONS["stripe_agent_toolkit"][1],
+    ),
+    DatasetSpec(
+        id="paypal_agent_toolkit",
+        label="PayPal Agent Toolkit MCP",
+        repo_url="https://github.com/paypal/agent-toolkit.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["paypal_agent_toolkit"][0],
+        description_tr=DATASET_DESCRIPTIONS["paypal_agent_toolkit"][1],
+    ),
+    DatasetSpec(
+        id="exec_playwright_mcp",
+        label="ExecuteAutomation Playwright MCP",
+        repo_url="https://github.com/executeautomation/mcp-playwright.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["exec_playwright_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["exec_playwright_mcp"][1],
+    ),
+    DatasetSpec(
+        id="devtools_mcp",
+        label="MCP Devtools Server",
+        repo_url="https://github.com/sammcj/mcp-devtools.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["devtools_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["devtools_mcp"][1],
+    ),
+    DatasetSpec(
+        id="aws_mcp_single",
+        label="Community AWS MCP Server",
+        repo_url="https://github.com/alexei-led/aws-mcp-server.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["aws_mcp_single"][0],
+        description_tr=DATASET_DESCRIPTIONS["aws_mcp_single"][1],
+    ),
+    DatasetSpec(
+        id="fastapi_mcp",
+        label="FastAPI-MCP",
+        repo_url="https://github.com/tadata-org/fastapi_mcp.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["fastapi_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["fastapi_mcp"][1],
+    ),
+    DatasetSpec(
+        id="serena_mcp",
+        label="Serena MCP Toolkit",
+        repo_url="https://github.com/oraios/serena.git",
+        role="benign",
+        description_en=DATASET_DESCRIPTIONS["serena_mcp"][0],
+        description_tr=DATASET_DESCRIPTIONS["serena_mcp"][1],
+    ),
+)
+
+_SINGLE_REPO_DATASETS: frozenset[str] = frozenset(
+    {
+        "playwright_mcp",
+        "blender_mcp",
+        "notion_mcp",
+        "chroma_mcp",
+        "github_mcp",
+        "markdownify_mcp",
+        "git_mcp",
+        "tavily_mcp",
+        "firecrawl_mcp",
+        "supabase_mcp",
+        "sentry_mcp",
+        "cloudflare_mcp",
+        "terraform_mcp",
+        "redis_mcp",
+        "qdrant_mcp",
+        "pinecone_mcp",
+        "clickhouse_mcp",
+        "dbt_mcp",
+        "twilio_mcp",
+        "browserbase_mcp",
+        "e2b_mcp",
+        "exa_mcp",
+        "brave_search_mcp",
+        "perplexity_mcp",
+        "jetbrains_mcp",
+        "obsidian_mcp",
+        "filesystem_mcp",
+        "atlassian_mcp",
+        "postgres_mcp",
+        "dbhub_mcp",
+        "figma_mcp",
+        "hfspace_mcp",
+        "idosal_git_mcp",
+        "apify_mcp",
+        "wordpress_mcp",
+        "stripe_agent_toolkit",
+        "paypal_agent_toolkit",
+        "exec_playwright_mcp",
+        "devtools_mcp",
+        "aws_mcp_single",
+        "fastapi_mcp",
+        "serena_mcp",
+    }
 )
 
 
@@ -235,6 +642,21 @@ def _load_manifest_datasets(manifest_path: Path) -> dict[str, dict[str, Any]]:
         return {}
 
 
+def _has_supported_source(target: Path) -> bool:
+    """Return True if target contains at least one supported Py/TS/JS/Go source file."""
+    if target.is_file():
+        return target.suffix.lower() in _LANG_EXT_MAP
+    if not target.is_dir():
+        return False
+    for item in target.rglob("*"):
+        if not item.is_file() or item.suffix.lower() not in _LANG_EXT_MAP:
+            continue
+        if any(part in _EXCLUDED_DIRS for part in item.relative_to(target).parts[:-1]):
+            continue
+        return True
+    return False
+
+
 def _discover_repo_subdirs(
     spec: DatasetSpec,
     repo_dir: Path,
@@ -300,12 +722,39 @@ def _discover_repo_subdirs(
             pkg_src = repo_dir / "packages" / pkg_name / "src"
             if pkg_src.is_dir():
                 targets.append((f"context7/{pkg_name}", f"packages/{pkg_name}", pkg_src))
-    elif spec.id == "playwright_mcp":
-        targets.append(("playwright_mcp/root", "playwright-mcp", repo_dir))
+    elif spec.id == "servers_archived":
+        src_dir = repo_dir / "src"
+        if src_dir.is_dir():
+            for d in sorted((p for p in src_dir.iterdir() if p.is_dir()), key=lambda p: p.name.lower()):
+                targets.append((f"servers_archived/{d.name}", d.name, d))
+    elif spec.id == "awslabs_mcp":
+        src_dir = repo_dir / "src"
+        if src_dir.is_dir():
+            for d in sorted((p for p in src_dir.iterdir() if p.is_dir()), key=lambda p: p.name.lower()):
+                targets.append((f"awslabs_mcp/{d.name}", d.name, d))
+    elif spec.id == "neo4j_mcp":
+        srv_dir = repo_dir / "servers"
+        if srv_dir.is_dir():
+            for d in sorted((p for p in srv_dir.iterdir() if p.is_dir()), key=lambda p: p.name.lower()):
+                targets.append((f"neo4j_mcp/{d.name}", d.name, d))
+    elif spec.id == "master_mcp":
+        for sub_name in ("tools_plugins", "prompts_plugins", "resources_plugins"):
+            sub_dir = repo_dir / sub_name
+            if sub_dir.is_dir():
+                for py_file in sorted(sub_dir.glob("*.py"), key=lambda p: p.name.lower()):
+                    if py_file.name != "__init__.py":
+                        targets.append((f"master_mcp/{sub_name}/{py_file.stem}", f"{sub_name}/{py_file.name}", py_file))
+        entry_py = repo_dir / "MasterMCP.py"
+        if entry_py.is_file():
+            targets.append(("master_mcp/MasterMCP", "MasterMCP.py", entry_py))
+    elif spec.id in _SINGLE_REPO_DATASETS:
+        targets.append((f"{spec.id}/root", spec.id.replace("_", "-"), repo_dir))
 
     expected_vuln = spec.role == "vulnerable"
     specs: list[BenchmarkCaseSpec] = []
     for case_id, label, path in targets:
+        if not _has_supported_source(path):
+            continue
         desc_en, desc_tr = describe_benchmark_case(case_id, label, spec.id, expected_vuln)
         try:
             rel_str = path.relative_to(repo_dir).as_posix()

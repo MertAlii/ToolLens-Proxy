@@ -1135,12 +1135,12 @@ async def test_v31_hitl_trifecta_zip_upload_and_skill_benchmark(
         assert r_zscan.status_code == 200, r_zscan.text
         assert r_zscan.json()["findings_count"] >= 1
 
-        # 4) 20-Case Skill Benchmark API
+        # 4) 40-Case Skill Benchmark API
         r_sb_run = await client.post("/api/benchmark/skills/run")
         assert r_sb_run.status_code == 200, r_sb_run.text
         sb = r_sb_run.json()
-        assert sb["metrics"]["total"] == 20
-        assert len(sb["cases"]) == 20
+        assert sb["metrics"]["total"] == 40
+        assert len(sb["cases"]) == 40
         assert "precision_ci" in sb["metrics"]
         assert sb.get("latex") and "\\toprule" in sb["latex"]
         assert sb.get("markdown")
@@ -1148,7 +1148,7 @@ async def test_v31_hitl_trifecta_zip_upload_and_skill_benchmark(
         r_sb_get = await client.get("/api/benchmark/skills")
         assert r_sb_get.status_code == 200
         assert r_sb_get.json()["cached"] is True
-        assert r_sb_get.json()["metrics"]["total"] == 20
+        assert r_sb_get.json()["metrics"]["total"] == 40
 
 
 async def test_stage1_hitl_policy_dlp_mode_remote_wrappable_and_provider_ids(

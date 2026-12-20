@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import asdict
 from typing import Any
 
@@ -24,18 +24,56 @@ from toollens.web.state import load_web_settings
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 
 
+_SSE_HEARTBEAT_INTERVAL_S = 3.0
+_ALLOWED_REF_KINDS = frozenset({"project", "mcp", "skill", "plugin"})
+
+
 class AiChatRequest(BaseModel):
     """Payload for POST /api/ai/chat."""
 
     prompt: str = Field(..., min_length=1)
     provider: str | None = None
+    model: str | None = None
+    effort: str | None = None
+    speed_mode: str | None = None
     policy: AiPolicy | None = None
     lang: str | None = None
     target: str | None = None
     page_context: str | None = None
+    references: list[dict[str, Any]] = Field(default_factory=list)
     project_id: str | None = None
     session_id: str | None = None
     stream: bool = True
+
+
+def _clean_ref_field(value: Any, max_len: int) -> str:
+    return " ".join(str(value or "").split()).strip()[:max_len]
+
+
+def format_user_references(references: Sequence[Mapping[str, Any]]) -> str:
+    """Format @project / /skill / MCP / plugin references safely into a [USER_REFERENCES] block."""
+    if not references:
+        return ""
+    lines: list[str] = []
+    for raw in list(references)[:20]:
+        if not isinstance(raw, Mapping):
+            continue
+        raw_kind = _clean_ref_field(raw.get("kind"), 24).lower()
+        kind = raw_kind if raw_kind in _ALLOWED_REF_KINDS else "item"
+        name = _clean_ref_field(raw.get("name"), 120)
+        if not name:
+            continue
+        target = _clean_ref_field(raw.get("target"), 240)
+        summary = _clean_ref_field(raw.get("summary"), 320)
+        head = f"- [{kind}] {name}"
+        if target:
+            head += f" (target: {target})"
+        if summary:
+            head += f": {summary}"
+        lines.append(head)
+    if not lines:
+        return ""
+    return "[USER_REFERENCES]\n" + "\n".join(lines)
 
 
 class AiSessionCreateRequest(BaseModel):
@@ -231,6 +269,43 @@ async def delete_ai_session(session_id: str) -> dict[str, Any]:
     return {"deleted": True, "session_id": session_id}
 
 
+def _build_fast_workspace_snapshot(*, target: str | None = None, project_id: str | None = None) -> str:
+    """Build a compact <=1400 char snapshot of latest scan & guard state to avoid extra tool turns."""
+    lines: list[str] = []
+    try:
+        with ToolLensStore() as store:
+            rep = None
+            if target:
+                scans = store.list_scans(limit=10, target=target)
+                if scans:
+                    rep = store.get_scan(scans[0]["scan_id"])
+            if rep is None and project_id:
+                proj = store.get_project(project_id)
+                if proj and proj.get("last_scan_id"):
+                    rep = store.get_scan(str(proj["last_scan_id"]))
+            if rep is None:
+                recent = store.list_scans(limit=1)
+                if recent:
+                    rep = store.get_scan(recent[0]["scan_id"])
+            if rep is not None:
+                verdict = rep.verdict.value if hasattr(rep.verdict, "value") else str(rep.verdict)
+                lines.append(f"Latest scan: target={rep.target} score={rep.score} verdict={verdict} findings={len(rep.findings)}")
+                for f in list(rep.findings)[:6]:
+                    sev = f.severity.value if hasattr(f.severity, "value") else str(f.severity)
+                    lines.append(f"  - [{sev}] {f.rule_id} ({f.location}:{f.line or ''}): {str(f.title)[:90]}")
+            events = store.list_proxy_events(limit=30)
+            real_blocks = sum(
+                1 for e in events
+                if e.get("server_name") != "live-test-server" and e.get("action") in ("block", "blocked")
+            )
+            lines.append(f"Live proxy: {len(events)} recent events, {real_blocks} real blocks")
+    except Exception:
+        return ""
+    if not lines:
+        return ""
+    return "[LIVE_WORKSPACE_SNAPSHOT]\n" + "\n".join(lines)[:1350]
+
+
 @router.get("/providers")
 async def list_ai_providers() -> dict[str, Any]:
     """Discover local CLI and BYOK HTTP AI providers."""
@@ -242,6 +317,9 @@ async def list_ai_providers() -> dict[str, Any]:
         "active_provider": settings.ai_provider,
         "active_model": settings.ai_model,
         "ai_policy": settings.ai_policy,
+        "ai_speed_mode": getattr(settings, "ai_speed_mode", "fast"),
+        "ai_effort": getattr(settings, "ai_effort", "low"),
+        "ai_fallback_providers": list(getattr(settings, "ai_fallback_providers", None) or []),
         "has_api_key": bool(settings.ai_api_key.strip()),
     }
 
@@ -281,7 +359,18 @@ async def ai_chat(req: AiChatRequest, request: Request) -> Any:
     eff_policy = req.policy or settings.ai_policy
     raw_prov = (req.provider or settings.ai_provider or "").strip()
     eff_provider = None if (not raw_prov or raw_prov.lower() == "auto") else raw_prov
-    assistant = AiAssistant(provider=eff_provider, policy=eff_policy, lang=eff_lang, settings=settings)
+    eff_speed = (req.speed_mode or getattr(settings, "ai_speed_mode", "fast") or "fast").strip().lower()
+    eff_effort = (req.effort or getattr(settings, "ai_effort", "low") or "low").strip().lower()
+    eff_model = (req.model or "").strip() or None
+    assistant = AiAssistant(
+        provider=eff_provider,
+        model=eff_model,
+        effort=eff_effort,
+        speed_mode=eff_speed,
+        policy=eff_policy,
+        lang=eff_lang,
+        settings=settings,
+    )
 
     raw_prompt = req.prompt.strip()
     session_id = _ensure_session_and_hydrate(
@@ -290,7 +379,19 @@ async def ai_chat(req: AiChatRequest, request: Request) -> Any:
         project_id=req.project_id,
         prompt=raw_prompt,
     )
-    prompt_text = f"[Context: {req.page_context}]\n{raw_prompt}" if req.page_context else raw_prompt
+    refs_block = format_user_references(req.references)
+    snapshot_block = _build_fast_workspace_snapshot(target=req.target, project_id=req.project_id)
+    context_parts = [
+        p
+        for p in (
+            req.page_context.strip() if req.page_context else "",
+            refs_block,
+            snapshot_block,
+        )
+        if p
+    ]
+    combined_context = "\n\n".join(context_parts)
+    prompt_text = f"[Context: {combined_context}]\n{raw_prompt}" if combined_context else raw_prompt
 
     if not req.stream:
         res = await assistant.ask(prompt_text, target=req.target)
@@ -305,8 +406,42 @@ async def ai_chat(req: AiChatRequest, request: Request) -> Any:
         return _serialize_turn(res, session_id=session_id)
 
     async def _sse_gen() -> AsyncIterator[str]:
+        started = time.monotonic()
+        turn_task = asyncio.create_task(assistant.ask(prompt_text, target=req.target))
+        yield _format_sse(
+            "status",
+            {
+                "stage": "thinking",
+                "elapsed_s": 0,
+                "provider": assistant.provider or "",
+                "speed_mode": eff_speed,
+                "effort": eff_effort,
+            },
+        )
         try:
-            res = await assistant.ask(prompt_text, target=req.target)
+            while not turn_task.done():
+                done, _ = await asyncio.wait({turn_task}, timeout=_SSE_HEARTBEAT_INTERVAL_S)
+                if done:
+                    break
+                if await request.is_disconnected():
+                    turn_task.cancel()
+                    await asyncio.gather(turn_task, return_exceptions=True)
+                    return
+                yield _format_sse(
+                    "status",
+                    {
+                        "stage": "thinking",
+                        "elapsed_s": int(time.monotonic() - started),
+                        "provider": assistant.provider or "",
+                        "speed_mode": eff_speed,
+                        "effort": eff_effort,
+                    },
+                )
+            res = await turn_task
+        except asyncio.CancelledError:
+            turn_task.cancel()
+            await asyncio.gather(turn_task, return_exceptions=True)
+            raise
         except Exception as exc:
             yield _format_sse("error", {"reason": str(exc), "session_id": session_id})
             yield _format_sse("done", {"provider": eff_provider or "", "reply": "", "session_id": session_id})

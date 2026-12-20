@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
+import os
 import shutil
 import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import httpx
 
@@ -20,12 +23,107 @@ from toollens.analyzers.skills_plugins import scan_skills_and_plugins
 from toollens.analyzers.static_ast import DEFAULT_EXCLUDED_DIRS, analyze_directory
 from toollens.analyzers.web_research import research_target_docs
 from toollens.analyzers.yara_rules import load_yara_rules, scan_directory_with_yara
+from toollens.core.config import get_toollens_dir
 from toollens.core.hashing import canonical_hash
 from toollens.core.models import EvidenceTier, Finding, ScanReport, Severity, SkillFinding, ToolContract
 from toollens.core.rules import CompiledRule, load_custom_rules, scan_text_with_rules
 from toollens.core.scoring import compute_risk_score, deduplicate_findings
 from toollens.core.ssrf import ResolverFn, SSRFError
 from toollens.core.store import ToolLensStore
+
+
+_WORKSPACE_SKIP_DIRS: frozenset[str] = frozenset({
+    ".git",
+    "node_modules",
+    ".venv",
+    "__pycache__",
+    "dist",
+    "build",
+})
+_WORKSPACE_BINARY_SUFFIXES: frozenset[str] = frozenset({
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".bmp",
+    ".pdf", ".zip", ".tar", ".gz", ".bz2", ".xz", ".7z",
+    ".exe", ".dll", ".so", ".dylib", ".pyd", ".wasm",
+    ".woff", ".woff2", ".ttf", ".otf", ".eot",
+    ".mp3", ".mp4", ".wav", ".mov", ".avi",
+    ".pyc", ".pyo", ".class", ".jar", ".sqlite", ".db", ".bin",
+})
+_WORKSPACE_MAX_FILES = 300
+_WORKSPACE_MAX_BYTES = 12 * 1024 * 1024
+
+
+def workspace_cache_key_for_url(url: str) -> str:
+    """Return the stable 16-hex SHA-256 cache key for a repository URL."""
+    return hashlib.sha256(url.strip().lower().encode("utf-8")).hexdigest()[:16]
+
+
+def _snapshot_github_workspace(scan_root: Path, cache_key: str) -> Path | None:
+    """Copy a clean read-only text snapshot of a cloned GitHub repo to ~/.toollens/workspaces/<key>."""
+    if not scan_root.is_dir():
+        return None
+    workspaces_dir = get_toollens_dir() / "workspaces"
+    workspaces_dir.mkdir(parents=True, exist_ok=True)
+    dest_dir = workspaces_dir / cache_key
+    stage_dir = workspaces_dir / f".{cache_key}.{uuid4().hex[:8]}.tmp"
+    old_dir = workspaces_dir / f".{cache_key}.{uuid4().hex[:8]}.old"
+    root_resolved = scan_root.resolve()
+    files_copied = 0
+    bytes_copied = 0
+    try:
+        stage_dir.mkdir(parents=True, exist_ok=True)
+        for cur_root, dirnames, filenames in os.walk(scan_root, topdown=True, followlinks=False):
+            dirnames[:] = sorted(
+                d for d in dirnames
+                if d not in _WORKSPACE_SKIP_DIRS and not (Path(cur_root) / d).is_symlink()
+            )
+            for fname in sorted(filenames):
+                if files_copied >= _WORKSPACE_MAX_FILES or bytes_copied >= _WORKSPACE_MAX_BYTES:
+                    break
+                src = Path(cur_root) / fname
+                if src.is_symlink():
+                    continue
+                if src.suffix.lower() in _WORKSPACE_BINARY_SUFFIXES:
+                    continue
+                try:
+                    src_resolved = src.resolve()
+                    if not src_resolved.is_relative_to(root_resolved):
+                        continue
+                    size = src.stat().st_size
+                except OSError:
+                    continue
+                if size > _WORKSPACE_MAX_BYTES - bytes_copied:
+                    continue
+                try:
+                    raw = src.read_bytes()
+                    if b"\x00" in raw[:8192]:
+                        continue
+                    raw.decode("utf-8")
+                except (OSError, UnicodeDecodeError):
+                    continue
+                rel = src_resolved.relative_to(root_resolved)
+                dst = stage_dir / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                dst.write_bytes(raw)
+                files_copied += 1
+                bytes_copied += len(raw)
+            if files_copied >= _WORKSPACE_MAX_FILES or bytes_copied >= _WORKSPACE_MAX_BYTES:
+                break
+
+        if dest_dir.exists():
+            os.replace(dest_dir, old_dir)
+        os.replace(stage_dir, dest_dir)
+        return dest_dir
+    except Exception:
+        shutil.rmtree(stage_dir, ignore_errors=True)
+        if not dest_dir.exists() and old_dir.exists():
+            try:
+                os.replace(old_dir, dest_dir)
+            except OSError:
+                pass
+        return None
+    finally:
+        if old_dir.exists():
+            shutil.rmtree(old_dir, ignore_errors=True)
 
 
 def _persist_report(report: ScanReport, store: ToolLensStore | None, persist: bool) -> None:
@@ -74,6 +172,7 @@ async def scan_target(
     osv_check: bool = False,
     timeout: float = 15.0,
     http_transport: httpx.BaseTransport | None = None,
+    cache_workspace: bool | None = None,
 ) -> ScanReport:
     """Scan a GitHub repo, HTTP/SSE MCP server, stdio MCP command, .zip archive, or local directory."""
     spec = detect_target(target)
@@ -106,6 +205,11 @@ async def scan_target(
                 meta["clone_url"] = spec.clone_url
             else:
                 assert spec.local_path is not None
+                if not spec.local_path.exists():
+                    raise ValueError(
+                        f"Path not found: {target}. Enter a valid local folder/file path, "
+                        "GitHub repository URL, HTTP/SSE URL, or stdio MCP command."
+                    )
                 if is_zip_path(spec.local_path):
                     temp_dir = Path(tempfile.mkdtemp(prefix="toollens_zip_"))
                     safe_extract_zip(spec.local_path, temp_dir)
@@ -113,8 +217,7 @@ async def scan_target(
                     meta["archive_extracted"] = True
                 else:
                     scan_root = spec.local_path
-                    if scan_root.exists():
-                        local_research_root = scan_root.parent if scan_root.is_file() else scan_root
+                    local_research_root = scan_root.parent if scan_root.is_file() else scan_root
 
             ast_res = analyze_directory(scan_root, custom_rules=custom_rules)
             findings.extend(ast_res.findings)
@@ -145,6 +248,11 @@ async def scan_target(
                 counted_files.update(str(Path(p).resolve()) for p in skill_res.discovered_paths)
 
             files_scanned = len(counted_files)
+            should_cache = persist if cache_workspace is None else cache_workspace
+            if spec.target_type == "github_url" and should_cache:
+                cache_key = workspace_cache_key_for_url(spec.clone_url or target)
+                if _snapshot_github_workspace(scan_root, cache_key) is not None:
+                    meta["workspace_cache_key"] = cache_key
         finally:
             if temp_dir is not None and temp_dir.exists():
                 shutil.rmtree(temp_dir, ignore_errors=True)
@@ -223,43 +331,52 @@ async def scan_target(
             }
 
     if research:
-        try:
-            res = await research_target_docs(
-                target,
-                use_browser=use_browser,
-                resolver=resolver,
-                http_transport=http_transport,
-                timeout=timeout,
-                allow_local_root=local_research_root,
-            )
-            meta["web_research"] = {
-                "source_url": res.source_url,
-                "title": res.title,
-                "summary": res.summary,
-                "trusted": res.trusted,
-                "notice": res.notice,
-                "browser_used": res.browser_used,
-                "browser_fallback_reason": res.browser_fallback_reason,
-                "status_code": res.status_code,
-            }
-        except SSRFError as exc:
-            meta["web_research"] = {"blocked": True, "error": str(exc)}
-            findings.append(
-                Finding(
-                    rule_id="MCP07-RESEARCH-SSRF",
-                    owasp_mcp="MCP07",
-                    title="Web research blocked SSRF target or redirect",
-                    title_tr="Web araştırması SSRF hedefini veya yönlendirmesini engelledi",
-                    description=str(exc),
-                    description_tr=str(exc),
-                    remediation="Only permit public HTTPS documentation URLs without internal redirects.",
-                    remediation_tr="Yalnızca dahili yönlendirmesi olmayan herkese açık HTTPS dokümantasyon URL'lerine izin verin.",
-                    severity=Severity.HIGH,
-                    evidence_tier=EvidenceTier.CONFIRMED,
-                    location=target,
-                    evidence=str(exc)[:80],
+        can_research_remote = spec.target_type in ("http_url", "github_url")
+        can_research_local = spec.target_type == "directory" and local_research_root is not None
+        if not (can_research_remote or can_research_local):
+            reason = "local_path" if spec.target_type == "directory" else "unsupported_target"
+            meta["web_research"] = {"skipped": True, "reason": reason}
+        else:
+            try:
+                res = await research_target_docs(
+                    target,
+                    use_browser=use_browser,
+                    resolver=resolver,
+                    http_transport=http_transport,
+                    timeout=timeout,
+                    allow_local_root=local_research_root,
                 )
-            )
+                meta["web_research"] = {
+                    "source_url": res.source_url,
+                    "title": res.title,
+                    "summary": res.summary,
+                    "trusted": res.trusted,
+                    "notice": res.notice,
+                    "browser_used": res.browser_used,
+                    "browser_fallback_reason": res.browser_fallback_reason,
+                    "status_code": res.status_code,
+                }
+            except SSRFError as exc:
+                if can_research_remote:
+                    meta["web_research"] = {"blocked": True, "error": str(exc)}
+                    findings.append(
+                        Finding(
+                            rule_id="MCP07-RESEARCH-SSRF",
+                            owasp_mcp="MCP07",
+                            title="Web research blocked SSRF target or redirect",
+                            title_tr="Web araştırması SSRF hedefini veya yönlendirmesini engelledi",
+                            description=str(exc),
+                            description_tr=str(exc),
+                            remediation="Only permit public HTTPS documentation URLs without internal redirects.",
+                            remediation_tr="Yalnızca dahili yönlendirmesi olmayan herkese açık HTTPS dokümantasyon URL'lerine izin verin.",
+                            severity=Severity.HIGH,
+                            evidence_tier=EvidenceTier.CONFIRMED,
+                            location=target,
+                            evidence=str(exc)[:80],
+                        )
+                    )
+                else:
+                    meta["web_research"] = {"skipped": True, "reason": "local_path"}
 
     if custom_rules and tools:
         for tool in tools:

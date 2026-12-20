@@ -1,6 +1,13 @@
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import React from "react";
 import { useNavigate } from "react-router-dom";
+import {
+  Badge,
+  Divider,
+  EmptyState,
+  IconButton,
+  Popover,
+  Text,
+} from "@astryxdesign/core";
 import { AlertTriangle, Bell, CheckCheck, Info, ShieldAlert, Trash2 } from "lucide-react";
 import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
@@ -34,12 +41,12 @@ function formatRel(ts: string, tr: boolean): string {
 
 export function NotificationCenter({
   open,
-  anchorEl,
-  onClose,
+  onOpenChange,
+  trigger,
 }: {
   open: boolean;
-  anchorEl: HTMLButtonElement | null;
-  onClose: () => void;
+  onOpenChange: (next: boolean) => void;
+  trigger: React.ReactNode;
 }) {
   const { resolvedLang } = useApp();
   const {
@@ -47,135 +54,82 @@ export function NotificationCenter({
     unreadNotifications,
     markNotificationsRead,
     clearNotifications,
-    sendTestNotification,
   } = useDataCache();
   const navigate = useNavigate();
   const tr = resolvedLang === "tr";
-  const popRef = useRef<HTMLDivElement | null>(null);
-  const [testing, setTesting] = useState(false);
-  const [pos, setPos] = useState<{ top: number; right: number }>({ top: 50, right: 16 });
-
-  useEffect(() => {
-    if (!open || !anchorEl) return;
-    const update = () => {
-      const r = anchorEl.getBoundingClientRect();
-      setPos({ top: r.bottom + 8, right: Math.max(12, window.innerWidth - r.right) });
-    };
-    update();
-    const onDown = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (popRef.current?.contains(target) || anchorEl.contains(target)) return;
-      onClose();
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    document.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey, true);
-    window.addEventListener("resize", update);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("resize", update);
-    };
-  }, [open, anchorEl, onClose]);
-
-  if (!open || typeof document === "undefined") return null;
 
   const handleSelect = (item: NotificationItem) => {
     void markNotificationsRead(item.id);
     if (item.route) navigate(item.route);
-    onClose();
+    onOpenChange(false);
   };
 
-  const handleTest = async () => {
-    if (testing) return;
-    setTesting(true);
-    try {
-      await sendTestNotification();
-    } finally {
-      setTesting(false);
-    }
-  };
-
-  return createPortal(
+  const content = (
     <div
-      ref={popRef}
-      className="tl-popover overflow-hidden flex flex-col"
-      style={{
-        position: "fixed",
-        top: pos.top,
-        right: pos.right,
-        width: "min(380px, calc(100vw - 24px))",
-        maxHeight: "min(460px, calc(100vh - 80px))",
-        zIndex: 9998,
-      }}
-      role="dialog"
-      aria-label={tr ? "Bildirimler" : "Notifications"}
+      className="flex flex-col overflow-hidden"
+      style={{ maxHeight: "min(460px, calc(100vh - 90px))" }}
       data-testid="notification-center-popover"
     >
-      <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 border-b border-[var(--border)]">
+      <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <Bell className="w-3.5 h-3.5" style={{ color: "var(--accent)" }} />
-          <span className="text-[13px] font-semibold" style={{ color: "var(--ink-strong)" }}>
+          <Bell className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--accent)" }} />
+          <Text size="sm" weight="semibold" color="primary">
             {tr ? "Bildirimler" : "Notifications"}
-          </span>
+          </Text>
           {unreadNotifications > 0 && (
-            <span
-              className="px-1.5 py-0.5 tabular-num text-[10.5px] font-semibold leading-none"
-              style={{ borderRadius: "var(--r-full)", background: "var(--accent-soft)", color: "var(--accent-ink)" }}
-            >
-              {unreadNotifications}
-            </span>
+            <Badge variant="info" label={String(unreadNotifications)} />
           )}
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-0.5 shrink-0">
           {unreadNotifications > 0 && (
-            <button
-              type="button"
+            <IconButton
+              variant="ghost"
+              size="sm"
+              icon={<CheckCheck size={14} />}
+              label={tr ? "Tümünü okundu işaretle" : "Mark all read"}
+              tooltip={tr ? "Tümünü okundu işaretle" : "Mark all read"}
               onClick={() => void markNotificationsRead(null)}
-              className="btn-ghost !h-6 !px-2 text-[11px]"
-              title={tr ? "Tümünü okundu işaretle" : "Mark all read"}
-              aria-label={tr ? "Tümünü okundu işaretle" : "Mark all read"}
-            >
-              <CheckCheck className="w-3.5 h-3.5" />
-            </button>
+            />
           )}
           {notifications.length > 0 && (
-            <button
-              type="button"
+            <IconButton
+              variant="ghost"
+              size="sm"
+              icon={<Trash2 size={14} />}
+              label={tr ? "Temizle" : "Clear all"}
+              tooltip={tr ? "Temizle" : "Clear all"}
               onClick={() => void clearNotifications()}
-              className="btn-ghost !h-6 !px-2 text-[11px]"
-              title={tr ? "Temizle" : "Clear all"}
-              aria-label={tr ? "Temizle" : "Clear all"}
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
+            />
           )}
         </div>
       </div>
 
+      <Divider />
+
       <div className="flex-1 overflow-y-auto mac-scroll divide-y divide-[var(--border)]">
         {notifications.length === 0 ? (
-          <div className="py-10 px-4 text-center space-y-1.5">
-            <div className="text-[13px] font-medium" style={{ color: "var(--ink-strong)" }}>
-              {tr ? "Yeni bildirim yok" : "No notifications yet"}
-            </div>
-            <p className="m-0 text-[12px]" style={{ color: "var(--muted)" }}>
-              {tr
-                ? "Engellenen proxy çağrıları, HITL onayları ve yüksek riskli taramalar burada görünür."
-                : "Blocked proxy calls, HITL approvals, and high-risk scans appear here."}
-            </p>
+          <div className="px-4 py-6">
+            <EmptyState
+              isCompact
+              icon={<Bell size={20} style={{ color: "var(--color-text-disabled)" }} />}
+              title={tr ? "Yeni bildirim yok" : "No notifications yet"}
+              description={
+                tr
+                  ? "Engellenen proxy çağrıları, HITL onayları ve yüksek riskli taramalar burada görünür."
+                  : "Blocked proxy calls, HITL approvals, and high-risk scans appear here."
+              }
+            />
           </div>
         ) : (
           notifications.map((item) => {
             const sev = item.severity || "info";
-            const Icon = sev === "critical" || sev === "high" ? ShieldAlert : sev === "medium" ? AlertTriangle : Info;
+            const SevIcon =
+              sev === "critical" || sev === "high"
+                ? ShieldAlert
+                : sev === "medium"
+                  ? AlertTriangle
+                  : Info;
             return (
               <button
                 key={item.id}
@@ -185,28 +139,29 @@ export function NotificationCenter({
                 style={{ opacity: item.read ? 0.72 : 1 }}
               >
                 <span
-                  className="w-6 h-6 rounded-[7px] inline-flex items-center justify-center shrink-0 mt-0.5"
+                  className="w-7 h-7 rounded-[var(--r-sm)] inline-flex items-center justify-center shrink-0 mt-0.5"
                   style={{ background: severityBg(sev), color: severityColor(sev) }}
                 >
-                  <Icon className="w-3.5 h-3.5" />
+                  <SevIcon className="w-3.5 h-3.5" />
                 </span>
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-[12.5px] font-medium" style={{ color: "var(--ink-strong)" }}>
+                    <Text size="xsm" weight="medium" color="primary" maxLines={1}>
                       {tr ? item.title_tr : item.title_en}
-                    </span>
-                    <span className="tabular-num text-[11px] shrink-0" style={{ color: "var(--muted)" }}>
+                    </Text>
+                    <Text size="2xs" color="secondary" hasTabularNumbers className="shrink-0">
                       {formatRel(item.ts, tr)}
-                    </span>
+                    </Text>
                   </div>
-                  <div className="text-[12px] leading-snug break-words" style={{ color: "var(--muted)" }}>
+                  <Text type="supporting" size="xsm" color="secondary" display="block">
                     {tr ? item.body_tr : item.body_en}
-                  </div>
+                  </Text>
                 </div>
                 {!item.read && (
                   <span
                     className="w-1.5 h-1.5 rounded-full shrink-0 mt-2"
                     style={{ background: "var(--accent)" }}
+                    aria-hidden="true"
                   />
                 )}
               </button>
@@ -214,25 +169,21 @@ export function NotificationCenter({
           })
         )}
       </div>
+    </div>
+  );
 
-      <div
-        className="px-3.5 py-2 border-t border-[var(--border)] flex items-center justify-between gap-2"
-        style={{ background: "var(--bg-sidebar)" }}
-      >
-        <span className="text-[11px]" style={{ color: "var(--muted)" }}>
-          {tr ? "Canlı güvenlik uyarıları" : "Live security alerts"}
-        </span>
-        <button
-          type="button"
-          disabled={testing}
-          onClick={() => void handleTest()}
-          className="btn-secondary !h-6 !px-2.5 text-[11.5px]"
-          data-testid="notification-test-btn"
-        >
-          {tr ? "Test Bildirimi" : "Test Notification"}
-        </button>
-      </div>
-    </div>,
-    document.body,
+  return (
+    <Popover
+      isOpen={open}
+      onOpenChange={onOpenChange}
+      placement="below"
+      alignment="end"
+      width={380}
+      padding={0}
+      label={tr ? "Bildirimler" : "Notifications"}
+      content={content}
+    >
+      {trigger}
+    </Popover>
   );
 }

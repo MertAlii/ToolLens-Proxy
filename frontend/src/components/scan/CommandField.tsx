@@ -1,6 +1,17 @@
 import { useMemo, useState } from "react";
-import { FileCode, Folder, FolderOpen, Github, Globe, Loader2, Plus, Radar, Settings2, Terminal, Trash2 } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { FileCode, Folder, FolderOpen, Github, Globe, Plus, Radar, Settings2, Terminal, Trash2 } from "lucide-react";
+import {
+  Badge,
+  Button,
+  Card,
+  Divider,
+  IconButton,
+  InputGroup,
+  InputGroupText,
+  Popover,
+  Text,
+  TextInput,
+} from "@astryxdesign/core";
 import { useApp } from "../../lib/theme";
 import { getTipCopy } from "../../lib/tipCopy";
 import { pickLocalPath } from "../../lib/windowBridge";
@@ -71,213 +82,225 @@ export function CommandField({
     (research ? 1 : 0) +
     headerRows.filter((r) => r.key.trim() && r.value.trim()).length;
 
+  const optionsPopoverContent = (
+    <div className="space-y-3.5" data-testid="scan-options-popover">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <Text type="label" color="primary">
+            {t("scan.honeypot")}
+          </Text>
+          {!docker?.available && (
+            <Badge variant="neutral" label="Docker" />
+          )}
+          <InfoTip {...getTipCopy("honeypot", resolvedLang)} />
+        </div>
+        <ToggleSwitch checked={honeypot} onChange={onHoneypotChange} label={t("scan.honeypot")} />
+      </div>
+
+      <Divider />
+
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <Text type="label" color="primary">
+            {t("scan.research")}
+          </Text>
+          <InfoTip {...getTipCopy("research", resolvedLang)} />
+        </div>
+        <ToggleSwitch checked={research} onChange={onResearchChange} label={t("scan.research")} />
+      </div>
+
+      <Divider />
+
+      <div className="space-y-2">
+        <Text type="label" color="secondary" display="block">
+          {t("scan.authHeaders")}
+        </Text>
+        <div className="space-y-2">
+          {headerRows.map((row, idx) => (
+            <div key={idx} className="flex items-center gap-1.5">
+              <div className="flex-1 min-w-0">
+                <TextInput
+                  label={tr ? "Başlık adı" : "Header key"}
+                  isLabelHidden
+                  size="sm"
+                  value={row.key}
+                  onChange={(val) => {
+                    const next = [...headerRows];
+                    next[idx] = { ...next[idx], key: val };
+                    onHeaderRowsChange(next);
+                  }}
+                  placeholder="Authorization"
+                />
+              </div>
+              <div className="flex-1 min-w-0">
+                <TextInput
+                  type="password"
+                  label={tr ? "Başlık değeri" : "Header value"}
+                  isLabelHidden
+                  size="sm"
+                  value={row.value}
+                  onChange={(val) => {
+                    const next = [...headerRows];
+                    next[idx] = { ...next[idx], value: val };
+                    onHeaderRowsChange(next);
+                  }}
+                  placeholder="Bearer ..."
+                />
+              </div>
+              <IconButton
+                variant="ghost"
+                size="sm"
+                label={tr ? "Başlığı kaldır" : "Remove header"}
+                icon={<Trash2 className="w-3.5 h-3.5" />}
+                onClick={() => {
+                  const next = headerRows.filter((_, i) => i !== idx);
+                  onHeaderRowsChange(next.length ? next : [{ key: "", value: "" }]);
+                }}
+              />
+            </div>
+          ))}
+        </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          label={tr ? "Başlık ekle" : "Add header"}
+          icon={<Plus className="w-3.5 h-3.5" />}
+          onClick={() => onHeaderRowsChange([...headerRows, { key: "", value: "" }])}
+        />
+      </div>
+    </div>
+  );
+
   return (
-    <div className="relative">
+    <Card padding={0} className="overflow-visible">
       <form
         onSubmit={(e) => {
           e.preventDefault();
           onSubmit();
         }}
-        className="rounded-[12px] overflow-hidden border border-[var(--border-strong)] focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent-ring)]"
-        style={{ background: "var(--elevated)" }}
+        className="divide-y divide-[var(--border)]"
       >
-        {/* Top Input Row */}
-        <div className="min-h-[54px] px-3.5 py-2 flex items-center gap-3">
-          <span
-            className="inline-flex items-center gap-1.5 pl-1 pr-2.5 py-1 shrink-0"
-            style={{
-              background: "var(--subtle)",
-              borderRadius: "var(--r-full)",
-              fontSize: "var(--text-caption)",
-              fontWeight: 500,
-              color: detected.detected ? "var(--ink-strong)" : "var(--muted)",
-            }}
-          >
-            <MacSquircleIcon icon={detected.icon} tone={detected.tone} size={20} />
-            <span>{detected.kind}</span>
-          </span>
+        {/* Top Command Input Row */}
+        <div className="p-3 sm:p-3.5">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+            <div className="flex-1 min-w-0">
+              <InputGroup
+                label={tr ? "Tarama hedefi" : "Scan target"}
+                isLabelHidden
+                size="lg"
+                isDisabled={scanning}
+              >
+                <InputGroupText>
+                  <span className="inline-flex items-center gap-1.5 pr-0.5">
+                    <MacSquircleIcon icon={detected.icon} tone={detected.tone} size={20} />
+                    <span
+                      className="text-[12px] font-medium whitespace-nowrap"
+                      style={{ color: detected.detected ? "var(--ink-strong)" : "var(--muted)" }}
+                    >
+                      {detected.kind}
+                    </span>
+                  </span>
+                </InputGroupText>
+                <TextInput
+                  label={tr ? "Tarama hedefi" : "Scan target"}
+                  isLabelHidden
+                  size="lg"
+                  hasClear
+                  value={target}
+                  onChange={onTargetChange}
+                  onEnter={onSubmit}
+                  placeholder={
+                    tr
+                      ? "GitHub URL, HTTP/SSE uç noktası, stdio komutu veya klasör…"
+                      : "GitHub URL, HTTP/SSE endpoint, stdio command, or folder…"
+                  }
+                />
+              </InputGroup>
+            </div>
 
-          <input
-            type="text"
-            value={target}
-            onChange={(e) => onTargetChange(e.target.value)}
-            placeholder={tr ? "GitHub URL, HTTP/SSE uç noktası, stdio komutu veya klasör…" : "GitHub URL, HTTP/SSE endpoint, stdio command, or folder…"}
-            className="flex-1 min-w-0 h-9 border-0 bg-transparent text-ellipsis focus:outline-none focus:shadow-none text-[14px]"
-            style={{ color: "var(--ink-strong)" }}
-            aria-label="Scan target"
-          />
-
-          <button
-            type="submit"
-            disabled={scanning || !target.trim()}
-            className="btn-primary !h-9 !px-5 !rounded-[8px] text-[13.5px] font-semibold shrink-0"
-            data-testid="scan-submit-btn"
-          >
-            {scanning && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            <span>{scanning ? t("scan.scanning") : t("scan.cta")}</span>
-          </button>
+            <span className="shrink-0" data-testid="scan-submit-btn">
+              <Button
+                type="submit"
+                variant="primary"
+                size="lg"
+                width="100%"
+                isLoading={scanning}
+                isDisabled={scanning || !target.trim()}
+                label={scanning ? t("scan.scanning") : t("scan.cta")}
+                icon={!scanning ? <Radar className="w-4 h-4" /> : undefined}
+              />
+            </span>
+          </div>
         </div>
 
-        {/* Integrated Footer Bar */}
+        {/* Integrated Action Footer Bar */}
         <div
-          className="px-3 py-2 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2"
+          className="px-3 sm:px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 rounded-b-[var(--r-lg)]"
           style={{ background: "var(--surface)" }}
         >
           <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              disabled={picking || scanning}
-              onClick={() => void handlePick("folder")}
-              className="btn-ghost !h-7 !px-2.5 text-[12px]"
-              data-testid="scan-pick-folder-btn"
-            >
-              <FolderOpen className="w-3.5 h-3.5" />
-              <span>{t("scan.pickFolder")}</span>
-            </button>
+            <span data-testid="scan-pick-folder-btn">
+              <Button
+                variant="ghost"
+                size="sm"
+                isDisabled={picking || scanning}
+                label={t("scan.pickFolder")}
+                icon={<FolderOpen className="w-3.5 h-3.5" />}
+                onClick={() => void handlePick("folder")}
+              />
+            </span>
 
-            <button
-              type="button"
-              disabled={picking || scanning}
-              onClick={() => void handlePick("file")}
-              className="btn-ghost !h-7 !px-2.5 text-[12px]"
-              data-testid="scan-pick-file-btn"
-            >
-              <FileCode className="w-3.5 h-3.5" />
-              <span>{t("scan.pickFile")}</span>
-            </button>
+            <span data-testid="scan-pick-file-btn">
+              <Button
+                variant="ghost"
+                size="sm"
+                isDisabled={picking || scanning}
+                label={t("scan.pickFile")}
+                icon={<FileCode className="w-3.5 h-3.5" />}
+                onClick={() => void handlePick("file")}
+              />
+            </span>
 
-            <button
-              type="button"
-              onClick={() => setOptionsOpen((v) => !v)}
-              className="btn-ghost !h-7 !px-2.5 text-[12px]"
-              style={optionsOpen || activeOptsCount > 0 ? { color: "var(--accent)" } : undefined}
-              data-testid="scan-options-btn"
+            <Popover
+              label={tr ? "Tarama seçenekleri" : "Scan options"}
+              isOpen={optionsOpen}
+              onOpenChange={setOptionsOpen}
+              placement="below"
+              alignment="start"
+              width={400}
+              padding={4}
+              content={optionsPopoverContent}
             >
-              <Settings2 className="w-3.5 h-3.5" />
-              <span>{tr ? "Seçenekler" : "Options"}</span>
-              {activeOptsCount > 0 && (
-                <span
-                  className="px-1.5 py-0.5 tabular-num text-[10.5px] font-semibold leading-none"
-                  style={{
-                    borderRadius: "var(--r-full)",
-                    background: "var(--accent-soft)",
-                    color: "var(--accent-ink)",
-                  }}
-                >
-                  {activeOptsCount}
-                </span>
-              )}
-            </button>
+              <span data-testid="scan-options-btn">
+                <Button
+                  variant={optionsOpen ? "secondary" : "ghost"}
+                  size="sm"
+                  label={tr ? "Seçenekler" : "Options"}
+                  icon={<Settings2 className="w-3.5 h-3.5" />}
+                  endContent={
+                    activeOptsCount > 0 ? (
+                      <Badge variant="info" label={String(activeOptsCount)} />
+                    ) : undefined
+                  }
+                />
+              </span>
+            </Popover>
           </div>
 
           {onScanMyPc && (
-            <button
-              type="button"
-              disabled={scanning}
-              onClick={onScanMyPc}
-              className="btn-secondary !h-7 !px-3 text-[12px] font-medium shrink-0"
-              style={{
-                background: "var(--accent-soft)",
-                borderColor: "var(--accent-border)",
-                color: "var(--accent-ink)",
-              }}
-              data-testid="scan-my-pc-cta"
-            >
-              <Radar className="w-3.5 h-3.5" />
-              <span>{t("overview.scanMyPc")}</span>
-            </button>
+            <span data-testid="scan-my-pc-cta">
+              <Button
+                variant="secondary"
+                size="sm"
+                isDisabled={scanning}
+                label={t("overview.scanMyPc")}
+                icon={<Radar className="w-3.5 h-3.5" />}
+                onClick={onScanMyPc}
+              />
+            </span>
           )}
         </div>
       </form>
-
-      <AnimatePresence>
-        {optionsOpen && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: -4 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: -4 }}
-            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-            className="tl-popover absolute left-0 top-[calc(100%+8px)] z-30 w-full max-w-[440px] p-4 space-y-3"
-            data-testid="scan-options-popover"
-          >
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-1.5">
-                <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
-                  {t("scan.honeypot")}
-                  {!docker?.available && (
-                    <span className="ml-1.5" style={{ fontSize: "var(--text-meta)", color: "var(--muted)", fontWeight: 400 }}>
-                      (Docker)
-                    </span>
-                  )}
-                </span>
-                <InfoTip {...getTipCopy("honeypot", resolvedLang)} />
-              </div>
-              <ToggleSwitch checked={honeypot} onChange={onHoneypotChange} label={t("scan.honeypot")} />
-            </div>
-
-            <div className="flex items-center justify-between gap-3 pt-2.5" style={{ borderTop: "1px solid var(--border)" }}>
-              <div className="flex items-center gap-1.5">
-                <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
-                  {t("scan.research")}
-                </span>
-                <InfoTip {...getTipCopy("research", resolvedLang)} />
-              </div>
-              <ToggleSwitch checked={research} onChange={onResearchChange} label={t("scan.research")} />
-            </div>
-
-            <div className="pt-2.5 space-y-2" style={{ borderTop: "1px solid var(--border)" }}>
-              <div style={{ fontSize: "var(--text-meta)", color: "var(--muted)", fontWeight: 500 }}>
-                {t("scan.authHeaders")}
-              </div>
-              {headerRows.map((row, idx) => (
-                <div key={idx} className="flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    value={row.key}
-                    onChange={(e) => {
-                      const next = [...headerRows];
-                      next[idx] = { ...next[idx], key: e.target.value };
-                      onHeaderRowsChange(next);
-                    }}
-                    placeholder="Authorization"
-                    className="field !h-8 flex-1 font-mono text-[12px]"
-                  />
-                  <input
-                    type="password"
-                    value={row.value}
-                    onChange={(e) => {
-                      const next = [...headerRows];
-                      next[idx] = { ...next[idx], value: e.target.value };
-                      onHeaderRowsChange(next);
-                    }}
-                    placeholder="Bearer ..."
-                    className="field !h-8 flex-1 font-mono text-[12px]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = headerRows.filter((_, i) => i !== idx);
-                      onHeaderRowsChange(next.length ? next : [{ key: "", value: "" }]);
-                    }}
-                    className="btn-ghost !h-8 !w-8 !p-0"
-                    aria-label="Remove header"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))}
-              <button
-                type="button"
-                onClick={() => onHeaderRowsChange([...headerRows, { key: "", value: "" }])}
-                className="btn-ghost !h-7 !px-2 text-[12px]"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>{tr ? "Başlık ekle" : "Add header"}</span>
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+    </Card>
   );
 }

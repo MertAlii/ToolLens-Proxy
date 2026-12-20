@@ -1,12 +1,17 @@
-import { Fragment, useMemo, useState } from "react";
-import { ChevronRight, ExternalLink, Search, ShieldCheck, ShieldAlert } from "lucide-react";
+import { useMemo, useState } from "react";
+import { ChevronRight, ExternalLink, Search, ShieldAlert, ShieldCheck } from "lucide-react";
+import {
+  Badge,
+  Button,
+  Card,
+  Divider,
+  EmptyState,
+  Heading,
+  Text,
+  TextInput,
+} from "@astryxdesign/core";
 import { useApp } from "../../lib/theme";
-import type {
-  BenchmarkCaseRecord,
-  BenchmarkDatasetMeta,
-  Verdict,
-} from "../../lib/types";
-import { GlassSurface } from "../reactbits/GlassSurface";
+import type { BenchmarkCaseRecord, BenchmarkDatasetMeta, Verdict } from "../../lib/types";
 import { StatusPill, type StatusTone } from "../ui/Primitives";
 import { BenchmarkCaseDetail } from "./BenchmarkCaseDetail";
 
@@ -67,7 +72,7 @@ export function BenchmarkCasesTable({
   const { resolvedLang, t } = useApp();
   const tr = resolvedLang === "tr";
   const [query, setQuery] = useState("");
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [selectedCase, setSelectedCase] = useState<EnrichedCaseRecord | null>(null);
 
   const datasetScoped = useMemo(() => {
     if (datasetFilter === "all") return cases;
@@ -126,63 +131,55 @@ export function BenchmarkCasesTable({
   };
 
   return (
-    <GlassSurface radius={18} className="overflow-hidden">
-      {/* Header & Filters */}
-      <div className="px-4 py-3.5 space-y-3" style={{ borderBottom: "1px solid var(--border)" }}>
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
+    <Card padding={0} className="overflow-hidden">
+      <div className="px-5 py-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <h2
-              className="m-0 tabular-num"
-              style={{ fontSize: "var(--text-title)", fontWeight: 600, color: "var(--fg)" }}
-            >
+            <Heading level={3} className="m-0 tabular-num">
               {t("bench.cases")} ({visibleCases.length}
               {visibleCases.length !== cases.length ? ` / ${cases.length}` : ""})
-            </h2>
-            <p className="m-0 mt-0.5" style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>
+            </Heading>
+            <Text type="supporting" color="secondary" display="block" className="mt-0.5">
               {tr
-                ? "Açıklama, kurallar ve GitHub kaynak bağlantısı için herhangi bir vakaya tıklayın."
-                : "Click any case row for its plain explanation, matched rules, and GitHub source link."}
-            </p>
+                ? "Açıklama, kurallar ve GitHub kaynak bağlantısı için bir vakaya tıklayın."
+                : "Select any case to inspect its explanation, matched rules, and source link."}
+            </Text>
           </div>
 
-          <div className="relative w-full sm:w-[240px]">
-            <Search
-              className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              style={{ color: "var(--muted)" }}
-            />
-            <input
-              type="text"
+          <div className="w-full sm:w-[250px]">
+            <TextInput
+              type="search"
+              label={tr ? "Vaka veya kural ara" : "Filter cases or rules"}
+              isLabelHidden
+              size="sm"
+              startIcon={<Search className="w-3.5 h-3.5" />}
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(val) => setQuery(val)}
               placeholder={tr ? "Vaka veya kural ara…" : "Filter cases or rules…"}
-              className="field !h-8 !pl-8 w-full"
+              hasClear
+              width="100%"
             />
           </div>
         </div>
 
-        {/* Dataset Pills + Outcome Pills */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
+            <Button
+              variant={datasetFilter === "all" ? "primary" : "secondary"}
+              size="sm"
+              label={`${t("skills.all")} (${cases.length})`}
               onClick={() => onFilterDataset("all")}
-              className={datasetFilter === "all" ? "btn-primary !h-7 !px-2.5" : "btn-secondary !h-7 !px-2.5"}
-              style={{ fontSize: "var(--text-caption)" }}
-            >
-              {t("skills.all")} ({cases.length})
-            </button>
+            />
             {datasets.map((ds) => {
               const dsCount = cases.filter((c) => c.dataset_id === ds.id).length;
               return (
-                <button
+                <Button
                   key={ds.id}
-                  type="button"
+                  variant={datasetFilter === ds.id ? "primary" : "secondary"}
+                  size="sm"
+                  label={`${datasetShortName(ds)} (${dsCount})`}
                   onClick={() => onFilterDataset(ds.id)}
-                  className={datasetFilter === ds.id ? "btn-primary !h-7 !px-2.5" : "btn-secondary !h-7 !px-2.5"}
-                  style={{ fontSize: "var(--text-caption)" }}
-                >
-                  {datasetShortName(ds)} ({dsCount})
-                </button>
+                />
               );
             })}
           </div>
@@ -192,39 +189,43 @@ export function BenchmarkCasesTable({
               const active = outcomeFilter === key;
               const label = key === "all" ? (tr ? "Tümü" : "All") : key;
               return (
-                <button
+                <Button
                   key={key}
-                  type="button"
+                  variant={active ? "primary" : "ghost"}
+                  size="sm"
+                  label={`${label} · ${outcomeCounts[key]}`}
                   onClick={() => onFilterOutcome(key)}
-                  className={active ? "btn-primary !h-7 !px-2 tabular-num" : "btn-ghost !h-7 !px-2 tabular-num"}
-                  style={{
-                    fontSize: "var(--text-caption)",
-                    borderRadius: "var(--r-full)",
-                    border: active ? "1px solid transparent" : "1px solid var(--border)",
-                  }}
-                >
-                  {label} · {outcomeCounts[key]}
-                </button>
+                />
               );
             })}
           </div>
         </div>
       </div>
 
-      {/* Cases Table */}
+      <Divider />
+
       {visibleCases.length === 0 ? (
-        <div className="p-8 text-center" style={{ color: "var(--muted)", fontSize: "var(--text-meta)" }}>
-          {tr ? "Bu filtreyle eşleşen vaka bulunamadı." : "No cases match the current filter."}
+        <div className="p-6">
+          <EmptyState
+            isCompact
+            title={tr ? "Eşleşen vaka bulunamadı" : "No matching cases"}
+            description={
+              tr
+                ? "Farklı bir veri seti, sonuç filtresi veya arama terimi deneyin."
+                : "Try adjusting the dataset filter, outcome filter, or search query."
+            }
+          />
         </div>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse" style={{ fontSize: "var(--text-body)" }}>
+        <div className="overflow-x-auto mac-scroll">
+          <table className="w-full text-left border-collapse text-sm">
             <thead>
               <tr
+                className="text-xs"
                 style={{
                   borderBottom: "1px solid var(--border)",
+                  background: "var(--subtle)",
                   color: "var(--muted)",
-                  fontSize: "var(--text-caption)",
                 }}
               >
                 <th className="py-2.5 px-4 font-semibold">{tr ? "Vaka ve Açıklama" : "Case & Description"}</th>
@@ -235,171 +236,109 @@ export function BenchmarkCasesTable({
                 <th className="py-2.5 px-4 font-semibold text-right">{tr ? "Kaynak" : "Source"}</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-[var(--border)]">
               {visibleCases.map((c) => {
-                const isOpen = expandedId === c.case_id;
                 const desc = caseDescription(c);
                 const title = c.label && c.label !== c.case_id ? c.label : c.case_id;
                 return (
-                  <Fragment key={c.case_id}>
-                    <tr
-                      onClick={() => setExpandedId(isOpen ? null : c.case_id)}
-                      className="row-interactive cursor-pointer"
-                      style={{ borderBottom: isOpen ? "none" : "1px solid var(--border)" }}
-                      data-testid="benchmark-case-row"
-                    >
-                      <td className="py-3 px-4 align-top">
-                        <div className="flex items-start gap-2 min-w-0">
-                          <ChevronRight
-                            className="w-3.5 h-3.5 shrink-0 mt-1"
-                            style={{
-                              color: "var(--muted)",
-                              transform: isOpen ? "rotate(90deg)" : "rotate(0deg)",
-                              transition: "transform 160ms var(--ease-out)",
-                            }}
-                          />
-                          <div className="min-w-0 space-y-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span
-                                className="break-words"
-                                style={{ fontSize: "var(--text-meta)", fontWeight: 600, color: "var(--fg)" }}
-                              >
-                                {title}
-                              </span>
-                              <span
-                                className="mono-num"
-                                style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}
-                              >
-                                {c.case_id}
-                              </span>
-                            </div>
-
-                            <p
-                              className="m-0 leading-snug"
-                              style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}
-                            >
-                              {desc}
-                            </p>
-
-                            {c.rule_ids.length > 0 && (
-                              <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                                {c.rule_ids.slice(0, 3).map((rid) => (
-                                  <span
-                                    key={rid}
-                                    className="mono-num px-1.5 py-0.5"
-                                    style={{
-                                      borderRadius: "var(--r-xs)",
-                                      background: "var(--subtle)",
-                                      border: "1px solid var(--border)",
-                                      fontSize: "0.75rem",
-                                      color: "var(--fg)",
-                                    }}
-                                  >
-                                    {rid}
-                                  </span>
-                                ))}
-                                {c.rule_ids.length > 3 && (
-                                  <span
-                                    className="mono-num"
-                                    style={{ fontSize: "0.75rem", color: "var(--muted)" }}
-                                  >
-                                    +{c.rule_ids.length - 3}
-                                  </span>
-                                )}
-                              </div>
-                            )}
+                  <tr
+                    key={c.case_id}
+                    onClick={() => setSelectedCase(c)}
+                    className="row-interactive cursor-pointer"
+                    data-testid="benchmark-case-row"
+                  >
+                    <td className="py-3 px-4 align-top">
+                      <div className="flex items-start gap-2 min-w-0">
+                        <ChevronRight className="w-3.5 h-3.5 shrink-0 mt-1" style={{ color: "var(--muted)" }} />
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Text type="label" color="primary" className="break-words">
+                              {title}
+                            </Text>
+                            <span className="font-mono text-xs" style={{ color: "var(--muted)" }}>
+                              {c.case_id}
+                            </span>
                           </div>
-                        </div>
-                      </td>
-
-                      <td className="py-3 px-2 align-top hidden sm:table-cell">
-                        <span
-                          className="mono-num inline-block px-1.5 py-0.5"
-                          style={{
-                            borderRadius: "var(--r-xs)",
-                            background: "var(--subtle)",
-                            border: "1px solid var(--border)",
-                            color: "var(--muted)",
-                            fontSize: "var(--text-caption)",
-                          }}
-                        >
-                          {c.language}
-                        </span>
-                      </td>
-
-                      <td className="py-3 px-2 align-top hidden md:table-cell">
-                        <span
-                          className="inline-flex items-center gap-1 px-2 py-0.5 whitespace-nowrap"
-                          style={{
-                            borderRadius: "var(--r-full)",
-                            background: c.expected_vulnerable ? "var(--caution-bg)" : "var(--safe-bg)",
-                            color: c.expected_vulnerable ? "var(--caution)" : "var(--safe)",
-                            fontSize: "var(--text-caption)",
-                            fontWeight: 500,
-                          }}
-                        >
-                          {c.expected_vulnerable ? (
-                            <ShieldAlert className="w-3 h-3" />
-                          ) : (
-                            <ShieldCheck className="w-3 h-3" />
+                          <Text type="supporting" color="secondary" display="block" className="leading-snug">
+                            {desc}
+                          </Text>
+                          {c.rule_ids.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                              {c.rule_ids.slice(0, 3).map((rid) => (
+                                <Badge key={rid} variant="neutral" label={rid} />
+                              ))}
+                              {c.rule_ids.length > 3 && (
+                                <span className="font-mono text-xs" style={{ color: "var(--muted)" }}>
+                                  +{c.rule_ids.length - 3}
+                                </span>
+                              )}
+                            </div>
                           )}
-                          {c.expected_vulnerable
-                            ? tr ? "Zafiyetli" : "Vulnerable"
-                            : tr ? "Güvenli" : "Safe"}
-                        </span>
-                      </td>
-
-                      <td className="py-3 px-2 align-top">
-                        <div className="flex flex-col items-start gap-1">
-                          <StatusPill tone={verdictTone(c.verdict)} label={verdictLabel(c.verdict)} />
-                          <span
-                            className="tabular-num mono-num"
-                            style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}
-                          >
-                            {c.score === null ? "—" : `${c.score.toFixed(1)} / 100`}
-                          </span>
                         </div>
-                      </td>
+                      </div>
+                    </td>
 
-                      <td className="py-3 px-2 align-top">
-                        <StatusPill tone={outcomeTone(c.outcome)} label={c.outcome} />
-                      </td>
+                    <td className="py-3 px-2 align-top hidden sm:table-cell">
+                      <span className="font-mono text-xs" style={{ color: "var(--muted)" }}>
+                        {c.language}
+                      </span>
+                    </td>
 
-                      <td className="py-3 px-4 align-top text-right">
-                        {c.source_url ? (
-                          <a
-                            href={c.source_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                            className="btn-ghost !h-7 !px-2 inline-flex items-center gap-1 whitespace-nowrap"
-                            style={{ fontSize: "var(--text-caption)", color: "var(--accent)" }}
-                            title={tr ? "GitHub kaynak kodunu aç" : "Open source on GitHub"}
-                          >
-                            GitHub
-                            <ExternalLink className="w-3 h-3" />
-                          </a>
-                        ) : (
-                          <span
-                            className="tabular-num"
-                            style={{ color: "var(--muted)", fontSize: "var(--text-caption)" }}
-                          >
-                            {Math.round(c.duration_ms)} ms
-                          </span>
-                        )}
-                      </td>
-                    </tr>
+                    <td className="py-3 px-2 align-top hidden md:table-cell">
+                      <Badge
+                        variant={c.expected_vulnerable ? "warning" : "success"}
+                        icon={c.expected_vulnerable ? <ShieldAlert className="w-3 h-3" /> : <ShieldCheck className="w-3 h-3" />}
+                        label={c.expected_vulnerable ? (tr ? "Zafiyetli" : "Vulnerable") : (tr ? "Güvenli" : "Safe")}
+                      />
+                    </td>
 
-                    {isOpen && (
-                      <BenchmarkCaseDetail item={c} description={desc} tr={tr} />
-                    )}
-                  </Fragment>
+                    <td className="py-3 px-2 align-top">
+                      <div className="flex flex-col items-start gap-1">
+                        <StatusPill tone={verdictTone(c.verdict)} label={verdictLabel(c.verdict)} />
+                        <span className="tabular-num font-mono text-xs" style={{ color: "var(--muted)" }}>
+                          {c.score === null ? "—" : `${c.score.toFixed(1)} / 100`}
+                        </span>
+                      </div>
+                    </td>
+
+                    <td className="py-3 px-2 align-top">
+                      <StatusPill tone={outcomeTone(c.outcome)} label={c.outcome} />
+                    </td>
+
+                    <td className="py-3 px-4 align-top text-right" onClick={(e) => e.stopPropagation()}>
+                      {c.source_url ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          icon={<ExternalLink className="w-3 h-3" />}
+                          label="GitHub"
+                          href={c.source_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        />
+                      ) : (
+                        <span className="tabular-num font-mono text-xs" style={{ color: "var(--muted)" }}>
+                          {Math.round(c.duration_ms)} ms
+                        </span>
+                      )}
+                    </td>
+                  </tr>
                 );
               })}
             </tbody>
           </table>
         </div>
       )}
-    </GlassSurface>
+
+      {selectedCase && (
+        <BenchmarkCaseDetail
+          item={selectedCase}
+          description={caseDescription(selectedCase)}
+          tr={tr}
+          open={Boolean(selectedCase)}
+          onClose={() => setSelectedCase(null)}
+        />
+      )}
+    </Card>
   );
 }

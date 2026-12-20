@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { FolderGit2, MessageSquare, Plus, Radar, Trash2 } from "lucide-react";
+import { FolderGit2, FolderOpen, MessageSquare, Plus, Radar, Trash2 } from "lucide-react";
+import { Badge, Button, Card, Code, EmptyState, Heading, IconButton, Text, TextInput } from "@astryxdesign/core";
 import { api } from "../../lib/api";
 import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
 import type { ProjectItem } from "../../lib/types";
-import { SpotlightCard } from "../reactbits/SpotlightCard";
 import { MacSelect } from "../ui/MacSelect";
 import { StatusPill, type StatusTone } from "../ui/Primitives";
 
@@ -19,26 +19,17 @@ const VERDICT_TONE: Record<string, StatusTone> = {
 type ProjectKind = "local_mcp" | "folder" | "github" | "http";
 
 export function ProjectsCard({
-  embedded = false,
-  adding: controlledAdding,
-  onToggleAdding,
   onSelectScan,
   onScanProject,
+  onOpenProject,
 }: {
-  embedded?: boolean;
-  adding?: boolean;
-  onToggleAdding?: (next: boolean) => void;
   onSelectScan: (scanId: string, projectId?: string) => void;
   onScanProject: (project: ProjectItem) => void;
+  onOpenProject?: (project: ProjectItem) => void;
 }) {
   const { resolvedLang, openAiWithContext, t } = useApp();
   const { projects, refreshProjects, activeProjectId, setActiveProjectId } = useDataCache();
-  const [internalAdding, setInternalAdding] = useState(false);
-  const adding = controlledAdding !== undefined ? controlledAdding : internalAdding;
-  const setAdding = (next: boolean) => {
-    if (onToggleAdding) onToggleAdding(next);
-    else setInternalAdding(next);
-  };
+  const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [kind, setKind] = useState<ProjectKind>("local_mcp");
   const [target, setTarget] = useState("");
@@ -46,11 +37,23 @@ export function ProjectsCard({
   const tr = resolvedLang === "tr";
 
   const kindOptions: Array<{ value: ProjectKind; label: string }> = [
-    { value: "local_mcp", label: tr ? "Yerel MCP / Komut" : "Local MCP / Command" },
-    { value: "folder", label: tr ? "Yerel Klasör" : "Local Folder" },
-    { value: "github", label: "GitHub Repo" },
+    { value: "local_mcp", label: tr ? "Yerel MCP" : "Local MCP" },
+    { value: "folder", label: tr ? "Klasör" : "Folder" },
+    { value: "github", label: "GitHub" },
     { value: "http", label: "HTTP / SSE" },
   ];
+
+  const kindLabelMap: Record<string, string> = {
+    local_mcp: tr ? "Yerel MCP" : "Local MCP",
+    stdio: "stdio",
+    folder: tr ? "Klasör" : "Folder",
+    directory: tr ? "Klasör" : "Folder",
+    github: "GitHub",
+    git_url: "Git",
+    git: "Git",
+    http: "HTTP / SSE",
+    client: tr ? "İstemci" : "Client",
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -92,31 +95,46 @@ export function ProjectsCard({
     );
   };
 
-  const body = (
-    <div className="space-y-2.5" data-testid="projects-card">
-      {!embedded && (
-        <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
-          <div>
-            <h2 className="m-0 text-[15px] font-medium text-[var(--ink-strong)]">{t("overview.projects")}</h2>
-            <p className="m-0 text-[12px] text-[var(--muted)]">{t("overview.projectsSub")}</p>
+  return (
+    <Card padding={0} className="overflow-hidden" data-testid="projects-card">
+      <div className="px-4 py-3.5 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2.5">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <Heading level={4} accessibilityLevel={2} className="m-0">
+              {t("overview.projects")}
+            </Heading>
+            <Badge variant="neutral" label={String(projects.length)} />
           </div>
-          <button type="button" onClick={() => setAdding(!adding)} className="btn-secondary !h-7 !px-2.5 text-[12px]">
-            <Plus className="w-3.5 h-3.5" />
-            <span>{t("overview.addProject")}</span>
-          </button>
+          <Text type="supporting" color="secondary" display="block" className="mt-0.5">
+            {t("overview.projectsGridSub")}
+          </Text>
         </div>
-      )}
+
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={<Plus className="w-3.5 h-3.5" />}
+          label={t("overview.addProject")}
+          onClick={() => setAdding((v) => !v)}
+        />
+      </div>
 
       {adding && (
-        <form onSubmit={(e) => void handleCreate(e)} className="mx-2 mt-1 rounded-xl p-3 space-y-2.5 border border-[var(--border)] bg-[var(--subtle)]">
+        <form
+          onSubmit={(e) => void handleCreate(e)}
+          className="mx-4 mt-4 rounded-lg p-3.5 space-y-2.5 border border-[var(--border)] bg-[var(--surface)]"
+        >
           <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={t("overview.newProjectName")}
-              className="field !h-8 flex-1 min-w-[140px]"
-            />
+            <div className="flex-1 min-w-[160px]">
+              <TextInput
+                label={t("overview.newProjectName")}
+                isLabelHidden
+                size="sm"
+                value={name}
+                onChange={setName}
+                placeholder={t("overview.newProjectName")}
+              />
+            </div>
             <MacSelect<ProjectKind>
               value={kind}
               onChange={setKind}
@@ -124,117 +142,176 @@ export function ProjectsCard({
               options={kindOptions}
             />
           </div>
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              value={target}
-              onChange={(e) => setTarget(e.target.value)}
-              placeholder={t("scan.placeholder")}
-              className="field !h-8 flex-1 min-w-0 font-mono text-[12px]"
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+            <div className="flex-1 min-w-[180px]">
+              <TextInput
+                label={t("scan.placeholder")}
+                isLabelHidden
+                size="sm"
+                value={target}
+                onChange={setTarget}
+                placeholder={t("scan.placeholder")}
+              />
+            </div>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              isLoading={busy}
+              isDisabled={busy || !name.trim() || !target.trim()}
+              label={t("settings.save")}
             />
-            <button type="submit" disabled={busy || !name.trim() || !target.trim()} className="btn-primary !h-8 !px-3 text-[12px]">
-              {t("settings.save")}
-            </button>
           </div>
         </form>
       )}
 
       {projects.length === 0 ? (
-        <div className="py-10 px-4 text-center space-y-2.5">
-          <div className="inline-flex w-10 h-10 rounded-[10px] items-center justify-center" style={{ background: "var(--subtle)", color: "var(--muted)" }}>
-            <FolderGit2 className="w-5 h-5" />
-          </div>
-          <div className="text-[14px] font-medium" style={{ color: "var(--ink-strong)" }}>
-            {tr ? "Henüz kayıtlı proje yok" : "No saved projects yet"}
-          </div>
-          <p className="m-0 text-[12.5px] max-w-sm mx-auto text-[var(--muted)]">
-            {tr ? "Yeni proje ekleyip taramalarınızı ve Copilot sohbetlerini düzenli tutabilirsiniz." : "Add a project to group scans and Copilot conversations."}
-          </p>
-          {!adding && (
-            <button type="button" onClick={() => setAdding(true)} className="btn-secondary !h-8 !px-3.5 text-[12px]">
-              <Plus className="w-3.5 h-3.5" />
-              <span>{t("overview.addProject")}</span>
-            </button>
-          )}
+        <div className="p-5">
+          <EmptyState
+            isCompact
+            icon={<FolderGit2 className="w-7 h-7 text-[var(--muted)]" />}
+            title={tr ? "Henüz kayıtlı proje yok" : "No saved projects yet"}
+            description={
+              tr
+                ? "Yeni proje ekleyip taramalarınızı ve Copilot sohbetlerini yan yana düzenli tutabilirsiniz."
+                : "Add a project to organize scans and Copilot conversations side by side."
+            }
+            actions={
+              !adding ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={<Plus className="w-3.5 h-3.5" />}
+                  label={t("overview.addProject")}
+                  onClick={() => setAdding(true)}
+                />
+              ) : undefined
+            }
+          />
         </div>
       ) : (
-        <div className={`divide-y divide-[var(--border)] ${embedded ? "" : "max-h-[290px] overflow-y-auto mac-scroll"}`}>
+        <div className="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
           {projects.map((p) => {
             const verdict = p.last_scan?.verdict?.toLowerCase();
             const isSelected = activeProjectId === p.id;
+            const kindLabel = kindLabelMap[p.kind] || p.kind;
+            const openCard = () => {
+              setActiveProjectId(p.id);
+              if (onOpenProject) onOpenProject(p);
+              else if (p.last_scan_id) onSelectScan(p.last_scan_id, p.id);
+            };
             return (
               <div
                 key={p.id}
-                className="row flex-wrap sm:flex-nowrap gap-2 !border-b-0 rounded-[8px]"
-                style={isSelected ? { background: "var(--accent-soft)" } : undefined}
+                role="button"
+                tabIndex={0}
+                onClick={openCard}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    openCard();
+                  }
+                }}
+                className="rounded-lg p-3.5 border flex flex-col justify-between gap-3 min-w-0 cursor-pointer transition-colors duration-150 hover:border-[var(--border-strong)]"
+                style={{
+                  background: "var(--color-background-card)",
+                  borderColor: isSelected ? "var(--border-strong)" : "var(--border)",
+                }}
+                data-testid="project-grid-card"
               >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate text-[13.5px] font-medium text-[var(--ink-strong)]">{p.name}</span>
-                    {verdict && (
-                      <StatusPill
-                        tone={VERDICT_TONE[verdict] ?? "neutral"}
-                        label={`${t(`verdict.${verdict}` as Parameters<typeof t>[0])}${p.last_scan?.score !== null && p.last_scan?.score !== undefined ? ` · ${Math.round(p.last_scan.score)}` : ""}`}
+                <div className="space-y-2 min-w-0">
+                  <div className="flex items-start justify-between gap-2 min-w-0">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                        <Text type="label" color="primary" weight="semibold" className="truncate">
+                          {p.name}
+                        </Text>
+                        <Badge variant="neutral" label={kindLabel} />
+                        {(p.chat_count ?? 0) > 0 && (
+                          <Badge variant="neutral" label={`${p.chat_count} chat`} />
+                        )}
+                      </div>
+                      <div className="truncate">
+                        <Code color="secondary" size="inherit">
+                          {p.target}
+                        </Code>
+                      </div>
+                    </div>
+                    <span onClick={(e) => e.stopPropagation()}>
+                      <IconButton
+                        variant="ghost"
+                        size="sm"
+                        label={tr ? "Projeyi sil" : "Delete project"}
+                        icon={<Trash2 className="w-3.5 h-3.5" />}
+                        onClick={() => void handleDelete(p.id)}
                       />
-                    )}
-                    {(p.chat_count ?? 0) > 0 && (
-                      <span className="pill-neutral font-mono text-[10.5px]">{p.chat_count} chat</span>
-                    )}
+                    </span>
                   </div>
-                  <div className="truncate font-mono text-[11.5px] text-[var(--muted)]">{p.target}</div>
+
+                  {p.last_scan ? (
+                    <div
+                      className="rounded-lg px-2.5 py-2 border border-[var(--border)] flex flex-wrap items-center justify-between gap-2"
+                      style={{ background: "var(--surface)" }}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Text type="label" color="primary" weight="semibold" hasTabularNumbers>
+                          {p.last_scan.score === null ? "—" : Math.round(p.last_scan.score)}
+                        </Text>
+                        {verdict && (
+                          <StatusPill
+                            tone={VERDICT_TONE[verdict] ?? "neutral"}
+                            label={t(`verdict.${verdict}` as Parameters<typeof t>[0])}
+                          />
+                        )}
+                      </div>
+                      <Text type="supporting" color="secondary" hasTabularNumbers>
+                        {tr
+                          ? `${p.last_scan.findings_count} bulgu · ${p.last_scan.tools_inspected} araç`
+                          : `${p.last_scan.findings_count} findings · ${p.last_scan.tools_inspected} tools`}
+                      </Text>
+                    </div>
+                  ) : (
+                    <Text type="supporting" color="secondary" display="block">
+                      {tr ? "Henüz taranmadı" : "Not scanned yet"}
+                    </Text>
+                  )}
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {p.last_scan_id ? (
-                    <button
-                      type="button"
-                      onClick={() => onSelectScan(p.last_scan_id!, p.id)}
-                      className="btn-secondary !h-7 !px-2.5 text-[11.5px]"
-                    >
-                      {t("scan.openReport")}
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
+                <div
+                  className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[var(--border)]"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={<FolderOpen className="w-3.5 h-3.5" />}
+                    label={tr ? "Aç" : "Open"}
+                    onClick={openCard}
+                    data-testid="project-open-btn"
+                  />
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    icon={<Radar className="w-3.5 h-3.5" />}
+                    label={t("scan.bento.scanNow")}
                     onClick={() => {
                       setActiveProjectId(p.id);
                       onScanProject(p);
                     }}
-                    className="btn-primary !h-7 !px-2.5 text-[11.5px]"
-                  >
-                    <Radar className="w-3 h-3" />
-                    <span>{t("scan.bento.scanNow")}</span>
-                  </button>
-                  <button
-                    type="button"
+                  />
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={<MessageSquare className="w-3.5 h-3.5" />}
+                    label="Copilot"
                     onClick={() => openProjectCopilot(p)}
-                    className="btn-secondary !h-7 !px-2 text-[11.5px]"
-                    title={t("overview.askCopilot")}
-                  >
-                    <MessageSquare className="w-3 h-3" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleDelete(p.id)}
-                    className="btn-ghost !h-7 !w-7 !p-0 text-[var(--muted)]"
-                    aria-label="Delete project"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  />
                 </div>
               </div>
             );
           })}
         </div>
       )}
-    </div>
-  );
-
-  if (embedded) return body;
-
-  return (
-    <SpotlightCard className="p-4" style={{ borderRadius: 12 }}>
-      {body}
-    </SpotlightCard>
+    </Card>
   );
 }

@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
-import { Pin, ShieldAlert, ShieldCheck, Trash2 } from "lucide-react";
+import { Activity, Pin, ShieldAlert, ShieldCheck, Trash2 } from "lucide-react";
+import { Banner, Button, Card, Code, EmptyState, Text } from "@astryxdesign/core";
 import { useApp } from "../../lib/theme";
 import type { LiveTestResponse, ProxyEvent } from "../../lib/types";
-import { SpotlightCard } from "../reactbits/SpotlightCard";
 import { AnimatedList } from "../reactbits/AnimatedList";
 import { MacSegmented } from "../ui/MacSegmented";
 import { MacSquircleIcon, StatusPill } from "../ui/Primitives";
@@ -85,125 +85,121 @@ export function GuardEventFeed({
   };
 
   return (
-    <SpotlightCard className="p-4 space-y-3" style={{ borderRadius: 16 }} data-testid="guard-event-feed">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <MacSegmented
-          value={filter}
-          onChange={setFilter}
-          ariaLabel={t("guard.eventsTitle")}
-          options={[
-            { value: "all", label: t("guard.filter.all") },
-            { value: "blocked", label: t("guard.filter.blocked") },
-            { value: "allowed", label: t("guard.filter.allowed") },
-          ]}
-        />
-        <div className="flex items-center gap-2.5">
-          {hasSynthetic && onClearSynthetic && (
-            <button
-              type="button"
-              onClick={onClearSynthetic}
-              className="btn-secondary !h-7 !px-2.5 text-[11.5px]"
-              data-testid="guard-clear-synthetic-btn"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>{t("guard.clearSynthetic")}</span>
-            </button>
-          )}
-          <span className="tabular-num" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
-            {filtered.length} {t("guard.eventsTitle").toLowerCase()}
-          </span>
-        </div>
-      </div>
-
-      {testResult && (
-        <div
-          className="px-3.5 py-2.5 flex items-center justify-between gap-3"
-          style={{
-            background: testResult.passed ? "var(--safe-bg)" : "var(--critical-bg)",
-            borderRadius: "var(--r-md)",
-          }}
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <StatusPill
-              tone={testResult.passed ? "safe" : "critical"}
-              label={testResult.passed ? (tr ? "Test geçti" : "Test passed") : (tr ? "Test başarısız" : "Test failed")}
-            />
-            <span className="truncate" style={{ fontSize: "var(--text-body)", color: "var(--fg)", fontWeight: 500 }}>
-              {testResult.passed ? t("guard.testPassed") : (testResult.details || t("guard.testFailed"))}
-            </span>
+    <Card padding={4} className="min-w-0" data-testid="guard-event-feed">
+      <div className="space-y-3 min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <MacSegmented
+            value={filter}
+            onChange={setFilter}
+            ariaLabel={t("guard.eventsTitle")}
+            options={[
+              { value: "all", label: t("guard.filter.all") },
+              { value: "blocked", label: t("guard.filter.blocked") },
+              { value: "allowed", label: t("guard.filter.allowed") },
+            ]}
+          />
+          <div className="flex flex-wrap items-center gap-2.5">
+            {hasSynthetic && onClearSynthetic && (
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={<Trash2 className="w-3.5 h-3.5" />}
+                label={t("guard.clearSynthetic")}
+                onClick={onClearSynthetic}
+                data-testid="guard-clear-synthetic-btn"
+              />
+            )}
+            <Text type="supporting" color="secondary" hasTabularNumbers>
+              {filtered.length} {t("guard.eventsTitle").toLowerCase()}
+            </Text>
           </div>
-          <span style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-caption)", color: "var(--muted)" }}>
-            -32099 / -32098
-          </span>
         </div>
-      )}
 
-      {filtered.length === 0 && !testResult ? (
-        <p className="m-0 py-8 text-center" style={{ fontSize: "var(--text-body)", color: "var(--muted)" }}>
-          {t("guard.eventsWaiting")}
-        </p>
-      ) : (
-        <AnimatedList className="divide-y divide-[var(--border)]">
-          {filtered.map((ev) => {
-            const blocked = isBlockedEvent(ev);
-            const pinned = (ev.action || "").toLowerCase().includes("pin");
-            const selected = selectedId === ev.event_id;
-            const { text, code } = humanizeReason(ev.reason, tr);
-            return (
-              <div
-                key={ev.event_id}
-                role="button"
-                tabIndex={0}
-                onClick={() => handleSelectRow(ev)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    handleSelectRow(ev);
-                  }
-                }}
-                className="row row-interactive cursor-pointer flex-wrap sm:flex-nowrap !border-b-0"
-                style={{
-                  borderRadius: "var(--r-md)",
-                  background: selected ? "var(--subtle)" : undefined,
-                }}
-              >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <MacSquircleIcon
-                    icon={blocked ? ShieldAlert : pinned ? Pin : ShieldCheck}
-                    tone={blocked ? "crimson" : pinned ? "blue" : "emerald"}
-                    size={26}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
-                        {ev.server_name || "proxy"}
-                      </span>
-                      {isSyntheticEvent(ev) ? (
-                        <StatusPill tone="caution" label={tr ? "Simülasyon Testi" : "Simulation Test"} />
-                      ) : (
-                        <StatusPill tone="accent" label={tr ? "Gerçek Trafik" : "Real Traffic"} />
-                      )}
-                      <span style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-meta)", color: "var(--muted)" }}>
-                        {ev.method}{ev.tool_name ? ` · ${ev.tool_name}` : ""}
-                      </span>
-                    </div>
-                    <div className="truncate" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
-                      {text}
+        {testResult && (
+          <Banner
+            status={testResult.passed ? "success" : "error"}
+            collapsible={false}
+            title={testResult.passed ? (tr ? "Simülasyon testi geçti" : "Simulation test passed") : (tr ? "Simülasyon testi başarısız" : "Simulation test failed")}
+            description={testResult.passed ? t("guard.testPassed") : (testResult.details || t("guard.testFailed"))}
+            endContent={<Code color="secondary">-32099 / -32098</Code>}
+          />
+        )}
+
+        {filtered.length === 0 && !testResult ? (
+          <EmptyState
+            isCompact
+            icon={<Activity className="w-5 h-5" />}
+            title={t("guard.eventsWaiting")}
+            description={
+              tr
+                ? "Sarılı bir AI istemcisinden gelen canlı JSON-RPC çağrıları veya simülasyon testi olayları burada görünür."
+                : "Live JSON-RPC calls from wrapped AI clients or simulation test events appear here."
+            }
+          />
+        ) : (
+          <AnimatedList className="divide-y divide-[var(--border)]">
+            {filtered.map((ev) => {
+              const blocked = isBlockedEvent(ev);
+              const pinned = (ev.action || "").toLowerCase().includes("pin");
+              const synthetic = isSyntheticEvent(ev);
+              const selected = selectedId === ev.event_id;
+              const { text, code } = humanizeReason(ev.reason, tr);
+              return (
+                <div
+                  key={ev.event_id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => handleSelectRow(ev)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      handleSelectRow(ev);
+                    }
+                  }}
+                  className="row row-interactive cursor-pointer flex-wrap sm:flex-nowrap !border-b-0 min-w-0"
+                  style={{
+                    borderRadius: "var(--r-md)",
+                    background: selected ? "var(--color-accent-muted)" : undefined,
+                  }}
+                >
+                  <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+                    <MacSquircleIcon
+                      icon={blocked ? ShieldAlert : pinned ? Pin : ShieldCheck}
+                      tone={blocked ? "crimson" : pinned ? "blue" : "emerald"}
+                      size={26}
+                    />
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                        <Text type="label" color="primary" weight="medium" className="truncate">
+                          {ev.server_name || "proxy"}
+                        </Text>
+                        {synthetic ? (
+                          <StatusPill tone="caution" label={tr ? "Simülasyon" : "Simulation"} />
+                        ) : (
+                          <StatusPill tone={blocked ? "critical" : pinned ? "accent" : "safe"} label={blocked ? (tr ? "Engellendi" : "Blocked") : pinned ? "TOFU Pin" : (tr ? "İzin Verildi" : "Allowed")} />
+                        )}
+                        <Code color="secondary" className="text-[11.5px] truncate max-w-full">
+                          {ev.method}{ev.tool_name ? ` · ${ev.tool_name}` : ""}
+                        </Code>
+                      </div>
+                      <Text type="supporting" color="secondary" as="p" maxLines={1} className="m-0">
+                        {text}
+                      </Text>
                     </div>
                   </div>
-                </div>
 
-                <div className="flex items-center gap-2.5 shrink-0">
-                  {code && <StatusPill tone={blocked ? "critical" : "neutral"} label={code} />}
-                  <span className="tabular-num" style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-caption)", color: "var(--muted)" }}>
-                    {new Date(ev.timestamp).toLocaleTimeString()}
-                  </span>
+                  <div className="flex items-center gap-2 shrink-0 pl-9 sm:pl-0">
+                    {code && <StatusPill tone={blocked ? "critical" : "neutral"} label={code} />}
+                    <Text type="code" color="secondary" size="xsm" hasTabularNumbers>
+                      {new Date(ev.timestamp).toLocaleTimeString()}
+                    </Text>
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </AnimatedList>
-      )}
-    </SpotlightCard>
+              );
+            })}
+          </AnimatedList>
+        )}
+      </div>
+    </Card>
   );
 }

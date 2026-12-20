@@ -416,11 +416,11 @@ async def test_cli_invocation_flags_agy_claude_codex_gemini_and_truncation(monke
     # Invocation argv + stdin policy per CLI
     agy_args, agy_stdin = _build_cli_invocation("agy", "Reply OK")
     assert agy_stdin is False
-    assert agy_args == ["--disable-slash-commands", "--output-format", "text", "-p=Reply OK"]
+    assert agy_args == ["--disable-slash-commands", "--effort", "low", "--output-format", "text", "-p=Reply OK"]
 
-    long_prompt = "A" * 2000 + "B" * 6000
+    long_prompt = "A" * 6000 + "B" * 20000
     truncated = _truncate_agy_prompt(long_prompt)
-    assert len(truncated) <= 6500
+    assert len(truncated) <= 24000
     assert "[truncated" in truncated
 
     cl_args, cl_stdin = _build_cli_invocation("claude", "hi")
@@ -463,7 +463,7 @@ async def test_cli_invocation_flags_agy_claude_codex_gemini_and_truncation(monke
     monkeypatch.setattr(asyncio, "create_subprocess_exec", _fake_exec)
     out = await run_cli_provider("agy", "Reply OK", executable="agy.EXE")
     assert out.strip() == "OK"
-    assert captured["cmd"] == ["agy.EXE", "--disable-slash-commands", "--output-format", "text", "-p=Reply OK"]
+    assert captured["cmd"] == ["agy.EXE", "--disable-slash-commands", "--effort", "low", "--output-format", "text", "-p=Reply OK"]
     assert captured["stdin"] == asyncio.subprocess.DEVNULL
 
 
@@ -545,6 +545,8 @@ async def test_copilot_generative_prompt_compact_get_report_and_tool_summary(
     doc_prompt = load_prompt_from_doc()
     assert doc_prompt is not None
     assert doc_prompt == EMBEDDED_COPILOT_SYSTEM_PROMPT
+    assert "EMBEDDED DESKTOP ENVIRONMENT" in doc_prompt
+    assert "@keyframes" in doc_prompt
     assert "execute_blender_code" in doc_prompt
     assert "pragmatic senior security engineer" in doc_prompt
     sys_tr = _build_system_prompt("tr", "balanced")

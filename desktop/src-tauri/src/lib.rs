@@ -370,7 +370,12 @@ fn build_system_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-fn build_main_window(app: &AppHandle, token: &str, allowed_port: u16) -> tauri::Result<WebviewWindow> {
+fn build_main_window(
+    app: &AppHandle,
+    token: &str,
+    allowed_port: u16,
+    start_minimized: bool,
+) -> tauri::Result<WebviewWindow> {
     let token_json = serde_json::to_string(token).unwrap_or_else(|_| "\"\"".to_string());
     let init_script = format!(
         "window.__TOLLENS_TOKEN__ = {token_json}; window.__TOLLENS_DESKTOP__ = true;"
@@ -387,6 +392,7 @@ fn build_main_window(app: &AppHandle, token: &str, allowed_port: u16) -> tauri::
 
     let window = if let Some(win_cfg) = app.config().app.windows.first() {
         WebviewWindowBuilder::from_config(app, win_cfg)?
+            .visible(!start_minimized)
             .initialization_script(&init_script)
             .on_navigation(nav_guard)
             .build()?
@@ -399,12 +405,16 @@ fn build_main_window(app: &AppHandle, token: &str, allowed_port: u16) -> tauri::
             .decorations(false)
             .shadow(true)
             .transparent(true)
+            .visible(!start_minimized)
             .initialization_script(&init_script)
             .on_navigation(nav_guard)
             .build()?
     };
 
     apply_native_vibrancy(&window, None);
+    if start_minimized {
+        let _ = window.hide();
+    }
 
     let app_handle = app.clone();
     window.on_window_event(move |event| {
@@ -459,7 +469,8 @@ pub fn run() {
             });
 
             let handle = app.handle().clone();
-            let window = build_main_window(&handle, &backend.token, backend.port)?;
+            let start_minimized = std::env::args().any(|a| a == "--minimized");
+            let window = build_main_window(&handle, &backend.token, backend.port, start_minimized)?;
             build_system_tray(&handle)?;
 
             let startup_backend = Arc::clone(&backend);
@@ -471,8 +482,16 @@ pub fn run() {
                 match startup_backend.wait_for_health(Duration::from_secs(25)).await {
                     Ok(()) => {
                         let base_url = startup_backend.base_url();
-                        if let Ok(url) = Url::parse(&base_url) {
-                            let _ = window.navigate(url);
+                        let navigated = match serde_json::to_string(&base_url) {
+                            Ok(url_json) => window
+                                .eval(&format!("window.location.replace({url_json});"))
+                                .is_ok(),
+                            Err(_) => false,
+                        };
+                        if !navigated {
+                            if let Ok(url) = Url::parse(&base_url) {
+                                let _ = window.navigate(url);
+                            }
                         }
                         tray_sse::spawn_sse_monitor(
                             startup_handle,

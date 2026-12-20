@@ -1,9 +1,7 @@
-import { motion } from "motion/react";
 import { Database, ExternalLink, GitCommitHorizontal, Grid2x2 } from "lucide-react";
+import { Badge, Button, Card, Divider, Heading, ProgressBar, Text } from "@astryxdesign/core";
 import { useApp } from "../../lib/theme";
 import type { BenchmarkMetrics } from "../../lib/types";
-import { SpotlightCard } from "../reactbits/SpotlightCard";
-import { CountUp } from "../reactbits/CountUp";
 import { MacSquircleIcon, StatusPill } from "../ui/Primitives";
 import {
   BenchmarkCasesTable,
@@ -47,7 +45,7 @@ export function BenchmarkBreakdown({
   outcomeFilter: OutcomeFilter;
   onFilterOutcome: (outcome: OutcomeFilter) => void;
 }) {
-  const { resolvedLang, resolvedReducedMotion, t } = useApp();
+  const { resolvedLang, t } = useApp();
   const tr = resolvedLang === "tr";
 
   const rows = datasets.map((ds) => {
@@ -125,175 +123,123 @@ export function BenchmarkBreakdown({
 
   return (
     <div className="space-y-5">
-      {/* 2-Column SpotlightCards: External Datasets + 2x2 Confusion Matrix */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <SpotlightCard className="lg:col-span-7 p-5 space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <MacSquircleIcon icon={Database} tone="blue" size={24} />
-              <h2
-                className="m-0"
-                style={{ fontSize: "var(--text-title)", fontWeight: 600, color: "var(--fg)" }}
-              >
-                {tr ? "Dış Veri Setleri" : "External Datasets"}
-              </h2>
-            </div>
-            <span className="tabular-num" style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>
-              {datasets.length} {tr ? "depo" : "repos"}
-            </span>
-          </div>
-
-          <div className="space-y-3">
-            {rows.map((r) => {
-              const selected = datasetFilter === r.id;
-              const barColor =
-                r.role === "benign"
-                  ? "var(--safe)"
-                  : r.acc >= 95
-                    ? "var(--accent)"
-                    : "var(--caution)";
-              return (
-                <div
-                  key={r.id}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      onFilterDataset(selected ? "all" : r.id);
-                    }
-                  }}
-                  className="p-3 space-y-2 cursor-pointer row-interactive"
-                  style={{
-                    borderRadius: "var(--r-md)",
-                    background: selected ? "var(--accent-soft)" : "var(--subtle)",
-                    border: selected ? "1px solid var(--accent)" : "1px solid var(--border)",
-                  }}
-                  onClick={() => onFilterDataset(selected ? "all" : r.id)}
-                  data-testid={`benchmark-dataset-${r.id}`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2 min-w-0">
-                      <span
-                        className="break-words"
-                        style={{ fontSize: "var(--text-body)", fontWeight: 600, color: "var(--fg)" }}
-                      >
-                        {r.label}
-                      </span>
-                      <StatusPill
-                        tone={r.role === "benign" ? "safe" : "caution"}
-                        label={
-                          r.role === "benign"
-                            ? tr ? "Güvenli" : "Benign"
-                            : tr ? "Zafiyetli" : "Vulnerable"
-                        }
-                      />
-                      {r.sha && (
-                        <span
-                          className="inline-flex items-center gap-1 mono-num px-1.5 py-0.5 shrink-0"
-                          style={{
-                            borderRadius: "var(--r-xs)",
-                            background: "var(--surface)",
-                            border: "1px solid var(--border)",
-                            fontSize: "var(--text-caption)",
-                            color: "var(--muted)",
-                          }}
-                        >
-                          <GitCommitHorizontal className="w-3 h-3" />
-                          {r.sha}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0 tabular-num">
-                      {r.url && (
-                        <a
-                          href={r.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          className="btn-ghost !h-6 !px-2 inline-flex items-center gap-1"
-                          style={{
-                            fontSize: "var(--text-caption)",
-                            color: "var(--accent)",
-                            borderRadius: "var(--r-full)",
-                          }}
-                        >
-                          GitHub
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      )}
-                      {r.isSynced ? (
-                        <>
-                          <StatusPill
-                            tone={r.acc >= 95 ? "safe" : "caution"}
-                            label={`${r.acc.toFixed(0)}%`}
-                          />
-                          <span style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>
-                            {r.passed}/{r.total}
-                          </span>
-                        </>
-                      ) : (
-                        <StatusPill
-                          tone="neutral"
-                          label={tr ? "Eşitlenmedi" : "Not synced"}
-                        />
-                      )}
-                    </div>
-                  </div>
-
-                  {r.description && (
-                    <p
-                      className="m-0 leading-snug"
-                      style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}
-                    >
-                      {r.description}
-                    </p>
-                  )}
-
-                  <div
-                    className="w-full h-1.5 overflow-hidden"
-                    style={{ borderRadius: "var(--r-full)", background: "var(--surface)" }}
-                  >
-                    <motion.div
-                      initial={resolvedReducedMotion ? false : { width: 0 }}
-                      animate={{ width: r.isSynced ? `${Math.max(4, Math.min(100, r.acc))}%` : "0%" }}
-                      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                      style={{
-                        height: "100%",
-                        background: barColor,
-                        borderRadius: "var(--r-full)",
-                      }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </SpotlightCard>
-
-        {/* Interactive 2x2 Confusion Matrix SpotlightCard */}
-        <SpotlightCard className="lg:col-span-5 p-5 flex flex-col justify-between gap-4">
+        <Card padding={4} className="lg:col-span-7">
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                <MacSquircleIcon icon={Grid2x2} tone="violet" size={24} />
-                <h2
-                  className="m-0"
-                  style={{ fontSize: "var(--text-title)", fontWeight: 600, color: "var(--fg)" }}
-                >
+                <MacSquircleIcon icon={Database} tone="blue" size={26} />
+                <Heading level={3} className="m-0">
+                  {tr ? "Dış Veri Setleri" : "External Datasets"}
+                </Heading>
+              </div>
+              <Text type="supporting" color="secondary" hasTabularNumbers>
+                {datasets.length} {tr ? "depo" : "repos"}
+              </Text>
+            </div>
+
+            <div className="space-y-2.5">
+              {rows.map((r) => {
+                const selected = datasetFilter === r.id;
+                const barVariant =
+                  r.role === "benign" ? "success" : r.acc >= 95 ? "accent" : "warning";
+                return (
+                  <div
+                    key={r.id}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onFilterDataset(selected ? "all" : r.id);
+                      }
+                    }}
+                    className="p-3.5 space-y-2.5 cursor-pointer row-interactive rounded-[var(--r-md)]"
+                    style={{
+                      background: selected ? "var(--accent-soft)" : "var(--subtle)",
+                      border: selected ? "1px solid var(--accent)" : "1px solid var(--border)",
+                    }}
+                    onClick={() => onFilterDataset(selected ? "all" : r.id)}
+                    data-testid={`benchmark-dataset-${r.id}`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        <Text type="label" color="primary">{r.label}</Text>
+                        <StatusPill
+                          tone={r.role === "benign" ? "safe" : "caution"}
+                          label={
+                            r.role === "benign"
+                              ? tr ? "Güvenli" : "Benign"
+                              : tr ? "Zafiyetli" : "Vulnerable"
+                          }
+                        />
+                        {r.sha && (
+                          <Badge
+                            variant="neutral"
+                            icon={<GitCommitHorizontal className="w-3 h-3" />}
+                            label={r.sha}
+                          />
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
+                        {r.url && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            icon={<ExternalLink className="w-3 h-3" />}
+                            label="GitHub"
+                            href={r.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          />
+                        )}
+                        {r.isSynced ? (
+                          <Text type="supporting" color="secondary" hasTabularNumbers>
+                            {r.acc.toFixed(0)}% · {r.passed}/{r.total}
+                          </Text>
+                        ) : (
+                          <StatusPill tone="neutral" label={tr ? "Eşitlenmedi" : "Not synced"} />
+                        )}
+                      </div>
+                    </div>
+
+                    {r.description && (
+                      <Text type="supporting" color="secondary" display="block" className="leading-snug">
+                        {r.description}
+                      </Text>
+                    )}
+
+                    <ProgressBar
+                      label={r.label}
+                      isLabelHidden
+                      value={r.isSynced ? Math.max(0, Math.min(100, r.acc)) : 0}
+                      max={100}
+                      variant={r.isSynced ? barVariant : "neutral"}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </Card>
+
+        <Card padding={4} className="lg:col-span-5 flex flex-col justify-between">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <MacSquircleIcon icon={Grid2x2} tone="violet" size={26} />
+                <Heading level={3} className="m-0">
                   {tr ? "Karışıklık Matrisi" : "Confusion Matrix"}
-                </h2>
+                </Heading>
               </div>
               {outcomeFilter !== "all" && (
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  label={tr ? "Temizle" : "Clear"}
                   onClick={() => onFilterOutcome("all")}
-                  className="btn-ghost !h-6 !px-2"
-                  style={{ fontSize: "var(--text-caption)" }}
-                >
-                  {tr ? "Filtreyi temizle" : "Clear filter"}
-                </button>
+                />
               )}
             </div>
 
@@ -305,25 +251,22 @@ export function BenchmarkBreakdown({
                     key={cell.key}
                     type="button"
                     onClick={() => onFilterOutcome(active ? "all" : cell.key)}
-                    className="p-3.5 space-y-1 text-left cursor-pointer row-interactive"
+                    className="p-3.5 space-y-1 text-left cursor-pointer row-interactive rounded-[var(--r-md)]"
                     style={{
-                      borderRadius: "var(--r-md)",
                       background: cell.bg,
-                      border: active ? "1px solid var(--accent)" : "1px solid var(--border)",
+                      border: active ? "1.5px solid var(--accent)" : "1px solid var(--border)",
                     }}
                   >
-                    <div className="flex items-center justify-between">
-                      <span
-                        className="mono-num"
-                        style={{ fontSize: "var(--text-caption)", color: "var(--muted)", fontWeight: 600 }}
-                      >
-                        {cell.key}
-                      </span>
+                    <div className="font-mono text-xs font-semibold" style={{ color: "var(--muted)" }}>
+                      {cell.key}
                     </div>
-                    <div style={{ fontSize: "1.55rem", fontWeight: 600, color: cell.tone, lineHeight: 1.1 }}>
-                      <CountUp to={cell.val} />
+                    <div
+                      className="tl-readout-num text-2xl font-semibold leading-tight"
+                      style={{ color: cell.tone }}
+                    >
+                      {cell.val}
                     </div>
-                    <div style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}>
+                    <div className="text-xs" style={{ color: "var(--muted)" }}>
                       {cell.label}
                     </div>
                   </button>
@@ -332,33 +275,32 @@ export function BenchmarkBreakdown({
             </div>
           </div>
 
-          <div
-            className="pt-3 space-y-1.5 tabular-num"
-            style={{ borderTop: "1px solid var(--border)", fontSize: "var(--text-meta)", color: "var(--muted)" }}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span>{t("bench.precision")} 95% CI</span>
-              <span style={{ color: "var(--fg)", fontWeight: 500 }}>
-                {pct(metrics.precision)} {ciText(metrics.precision_ci)}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span>{t("bench.recall")} 95% CI</span>
-              <span style={{ color: "var(--fg)", fontWeight: 500 }}>
-                {pct(metrics.recall)} {ciText(metrics.recall_ci)}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span>{t("bench.fpr")} 95% CI</span>
-              <span style={{ color: "var(--fg)", fontWeight: 500 }}>
-                {pct(metrics.fpr)} {ciText(metrics.fpr_ci)}
-              </span>
+          <div className="pt-4 mt-4 space-y-2">
+            <Divider />
+            <div className="pt-2 space-y-1.5 text-xs tabular-num" style={{ color: "var(--muted)" }}>
+              <div className="flex items-center justify-between gap-2">
+                <span>{t("bench.precision")} · 95% CI</span>
+                <span className="font-mono font-medium" style={{ color: "var(--fg)" }}>
+                  {pct(metrics.precision)} {ciText(metrics.precision_ci)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span>{t("bench.recall")} · 95% CI</span>
+                <span className="font-mono font-medium" style={{ color: "var(--fg)" }}>
+                  {pct(metrics.recall)} {ciText(metrics.recall_ci)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span>{t("bench.fpr")} · 95% CI</span>
+                <span className="font-mono font-medium" style={{ color: "var(--fg)" }}>
+                  {pct(metrics.fpr)} {ciText(metrics.fpr_ci)}
+                </span>
+              </div>
             </div>
           </div>
-        </SpotlightCard>
+        </Card>
       </div>
 
-      {/* Filterable Professor-Readable Case Results Table */}
       <BenchmarkCasesTable
         datasets={datasets}
         cases={cases}

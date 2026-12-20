@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from "react";
-import { Check, Copy, Sparkles } from "lucide-react";
+import React, { useMemo } from "react";
+import { Card, Code, CodeBlock, Text } from "@astryxdesign/core";
+import { Sparkles } from "lucide-react";
 import { useApp } from "../../lib/theme";
 import { CopilotWidgetFrame } from "./CopilotWidgetFrame";
 
@@ -9,10 +10,10 @@ type Segment =
   | { kind: "widget_streaming"; title: string };
 
 const WIDGET_RE =
-  /```\s*(?:toollens-widget|html-widget|widget)([^\r\n]*)\r?\n([\s\S]*?)```|```\s*html[^\r\n]*\r?\n(\s*<div\s+class=["'][^"']*\btlw\b[\s\S]*?)```|<widget([^>]*)>([\s\S]*?)<\/widget>/gi;
+  /```\s*(?:toollens-widget|html-widget|widget)([^\r\n]*)\r?\n([\s\S]*?)```|```\s*html[^\r\n]*\r?\n(\s*(?:<div\s+class=["'][^"']*\btlw\b|<!doctype\s+html|<html\b|<style\b|<svg\b|(?:(?!```)[\s\S])*?<style\b(?:(?!```)[\s\S])*?<(?:div|svg)\b)[\s\S]*?)```|<widget([^>]*)>([\s\S]*?)<\/widget>/gi;
 
 const PARTIAL_WIDGET_RE =
-  /(?:```\s*(?:toollens-widget|html-widget|widget)([^\r\n]*)\r?\n[\s\S]*$|```\s*html[^\r\n]*\r?\n\s*<div\s+class=["'][^"']*\btlw\b[\s\S]*$|<widget([^>]*)>[\s\S]*$)/i;
+  /(?:```\s*(?:toollens-widget|html-widget|widget)([^\r\n]*)\r?\n[\s\S]*$|```\s*html[^\r\n]*\r?\n\s*(?:<div\s+class=["'][^"']*\btlw\b|<!doctype\s+html|<html\b|<style\b|<svg\b)[\s\S]*$|<widget([^>]*)>[\s\S]*$)/i;
 
 function extractTitleAttr(attrs: string): string {
   const m = attrs.match(/title\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
@@ -65,19 +66,15 @@ function renderInline(text: string): React.ReactNode[] {
     const tok = m[0];
     if (tok.startsWith("**") && tok.endsWith("**")) {
       nodes.push(
-        <strong key={idx++} style={{ fontWeight: 600, color: "var(--ink-strong)" }}>
+        <strong key={idx++} style={{ fontWeight: 600, color: "var(--color-text-primary)" }}>
           {tok.slice(2, -2)}
         </strong>,
       );
     } else if (tok.startsWith("`") && tok.endsWith("`")) {
       nodes.push(
-        <code
-          key={idx++}
-          className="mono-num px-1 py-0.5 rounded-[5px] text-[11.5px]"
-          style={{ background: "var(--bg-subtle)", color: "var(--ink-strong)" }}
-        >
-          {tok.slice(1, -1)}
-        </code>,
+        <span key={idx++} className="break-all">
+          <Code size="inherit">{tok.slice(1, -1)}</Code>
+        </span>,
       );
     } else if (tok.startsWith("[")) {
       const lm = tok.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/);
@@ -88,7 +85,7 @@ function renderInline(text: string): React.ReactNode[] {
             href={lm[2]}
             target="_blank"
             rel="noopener noreferrer"
-            className="underline"
+            className="underline break-all"
             style={{ color: "var(--accent-ink)" }}
           >
             {lm[1]}
@@ -106,40 +103,6 @@ function renderInline(text: string): React.ReactNode[] {
   }
   if (last < text.length) nodes.push(text.slice(last));
   return nodes;
-}
-
-function CodeBlock({ lang, code }: { lang: string; code: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div
-      className="my-2 rounded-[10px] overflow-hidden"
-      style={{ background: "var(--bg-subtle)", border: "1px solid var(--border)" }}
-    >
-      <div
-        className="px-2.5 py-1 flex items-center justify-between text-[10.5px]"
-        style={{ borderBottom: "1px solid var(--border)", color: "var(--ink-muted)" }}
-      >
-        <span className="mono-num">{lang || "code"}</span>
-        <button
-          type="button"
-          onClick={() => {
-            void navigator.clipboard?.writeText(code).then(() => {
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1200);
-            });
-          }}
-          className="inline-flex items-center gap-1 border-0 bg-transparent p-0 cursor-pointer"
-          style={{ color: "var(--ink-muted)" }}
-          aria-label="Copy code"
-        >
-          {copied ? <Check className="w-3 h-3" style={{ color: "var(--safe)" }} /> : <Copy className="w-3 h-3" />}
-        </button>
-      </div>
-      <pre className="m-0 p-2.5 overflow-x-auto text-[11.5px] leading-relaxed mono-num" style={{ color: "var(--ink-strong)" }}>
-        {code}
-      </pre>
-    </div>
-  );
 }
 
 function MarkdownSection({ text }: { text: string }) {
@@ -165,7 +128,18 @@ function MarkdownSection({ text }: { text: string }) {
         i++;
       }
       if (i < lines.length) i++;
-      blocks.push(<CodeBlock key={key++} lang={lang} code={buf.join("\n")} />);
+      blocks.push(
+        <div key={key++} className="my-2 min-w-0 max-w-full overflow-x-auto mac-scroll rounded-[var(--r-md)]">
+          <CodeBlock
+            code={buf.join("\n")}
+            language={lang || "plaintext"}
+            size="sm"
+            width="100%"
+            isWrapped
+            hasCopyButton
+          />
+        </div>,
+      );
       continue;
     }
 
@@ -174,12 +148,12 @@ function MarkdownSection({ text }: { text: string }) {
       const level = heading[1].length;
       const cls =
         level === 1
-          ? "text-[14.5px] mt-2.5 mb-1"
+          ? "text-[14.5px] mt-2.5 mb-1 min-w-0 break-words"
           : level === 2
-            ? "text-[13.5px] mt-2.5 mb-1"
-            : "text-[13px] mt-2 mb-0.5";
+            ? "text-[13.5px] mt-2.5 mb-1 min-w-0 break-words"
+            : "text-[13px] mt-2 mb-0.5 min-w-0 break-words";
       blocks.push(
-        <div key={key++} className={cls} style={{ fontWeight: 600, color: "var(--ink-strong)" }}>
+        <div key={key++} className={cls} style={{ fontWeight: 600, color: "var(--color-text-primary)" }}>
           {renderInline(heading[2])}
         </div>,
       );
@@ -203,15 +177,23 @@ function MarkdownSection({ text }: { text: string }) {
         i++;
       }
       blocks.push(
-        <div key={key++} className="my-2 overflow-x-auto rounded-[9px]" style={{ border: "1px solid var(--border)" }}>
-          <table className="w-full border-collapse text-[11.5px]">
+        <div
+          key={key++}
+          className="my-2 min-w-0 max-w-full overflow-x-auto mac-scroll rounded-[var(--r-md)]"
+          style={{ border: "1px solid var(--border)" }}
+        >
+          <table className="w-full border-collapse text-[12px]">
             <thead>
-              <tr style={{ background: "var(--bg-subtle)" }}>
+              <tr style={{ background: "var(--color-background-surface)" }}>
                 {headers.map((h, ci) => (
                   <th
                     key={ci}
-                    className="text-left px-2.5 py-1.5"
-                    style={{ fontWeight: 600, color: "var(--ink-strong)", borderBottom: "1px solid var(--border)" }}
+                    className="text-left px-2.5 py-1.5 whitespace-nowrap"
+                    style={{
+                      fontWeight: 600,
+                      color: "var(--color-text-primary)",
+                      borderBottom: "1px solid var(--border)",
+                    }}
                   >
                     {renderInline(h)}
                   </th>
@@ -222,7 +204,11 @@ function MarkdownSection({ text }: { text: string }) {
               {rows.map((row, ri) => (
                 <tr key={ri} style={{ borderTop: ri > 0 ? "1px solid var(--border)" : undefined }}>
                   {row.map((cell, ci) => (
-                    <td key={ci} className="px-2.5 py-1.5 align-top" style={{ color: "var(--ink-primary)" }}>
+                    <td
+                      key={ci}
+                      className="px-2.5 py-1.5 align-top break-words"
+                      style={{ color: "var(--color-text-primary)" }}
+                    >
                       {renderInline(cell)}
                     </td>
                   ))}
@@ -242,9 +228,13 @@ function MarkdownSection({ text }: { text: string }) {
         i++;
       }
       blocks.push(
-        <ul key={key++} className="my-1.5 pl-4 space-y-1 list-disc">
+        <ul key={key++} className="my-1.5 pl-4 space-y-1 list-disc min-w-0">
           {items.map((it, li) => (
-            <li key={li} className="text-[12.5px] leading-relaxed" style={{ color: "var(--ink-primary)" }}>
+            <li
+              key={li}
+              className="text-[12.5px] leading-relaxed break-words"
+              style={{ color: "var(--color-text-primary)" }}
+            >
               {renderInline(it)}
             </li>
           ))}
@@ -260,9 +250,13 @@ function MarkdownSection({ text }: { text: string }) {
         i++;
       }
       blocks.push(
-        <ol key={key++} className="my-1.5 pl-4 space-y-1 list-decimal">
+        <ol key={key++} className="my-1.5 pl-4 space-y-1 list-decimal min-w-0">
           {items.map((it, li) => (
-            <li key={li} className="text-[12.5px] leading-relaxed" style={{ color: "var(--ink-primary)" }}>
+            <li
+              key={li}
+              className="text-[12.5px] leading-relaxed break-words"
+              style={{ color: "var(--color-text-primary)" }}
+            >
               {renderInline(it)}
             </li>
           ))}
@@ -280,8 +274,11 @@ function MarkdownSection({ text }: { text: string }) {
       blocks.push(
         <blockquote
           key={key++}
-          className="my-1.5 pl-2.5 text-[12.5px] leading-relaxed"
-          style={{ borderLeft: "2px solid var(--border-strong)", color: "var(--ink-secondary)" }}
+          className="my-1.5 pl-2.5 text-[12.5px] leading-relaxed min-w-0 break-words"
+          style={{
+            borderLeft: "2px solid var(--color-border-emphasized)",
+            color: "var(--color-text-secondary)",
+          }}
         >
           {renderInline(quotes.join(" "))}
         </blockquote>,
@@ -300,7 +297,11 @@ function MarkdownSection({ text }: { text: string }) {
       i++;
     }
     blocks.push(
-      <p key={key++} className="my-1 text-[12.5px] leading-relaxed break-words" style={{ color: "var(--ink-primary)" }}>
+      <p
+        key={key++}
+        className="my-1 text-[12.5px] leading-relaxed break-words min-w-0"
+        style={{ color: "var(--color-text-primary)" }}
+      >
         {renderInline(para.join(" "))}
       </p>,
     );
@@ -322,15 +323,11 @@ export function CopilotMarkdown({
   const segments = useMemo(() => splitSegments(content, streaming), [content, streaming]);
 
   if (!content.trim()) {
-    return (
-      <span className="text-[12.5px]" style={{ color: "var(--ink-muted)" }}>
-        ...
-      </span>
-    );
+    return null;
   }
 
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-1.5 min-w-0 max-w-full overflow-hidden">
       {segments.map((seg, idx) => {
         if (seg.kind === "widget") {
           return (
@@ -344,16 +341,17 @@ export function CopilotMarkdown({
         }
         if (seg.kind === "widget_streaming") {
           return (
-            <div
-              key={`${msgId}-ws-${idx}`}
-              className="my-2 px-3 py-2 rounded-[10px] flex items-center gap-2 text-[11.5px]"
-              style={{ background: "var(--bg-subtle)", border: "1px solid var(--border)", color: "var(--ink-muted)" }}
-            >
-              <Sparkles className="w-3.5 h-3.5 animate-pulse" style={{ color: "var(--accent-ink)" }} />
-              <span>
-                {seg.title || (resolvedLang === "tr" ? "Görsel güvenlik bloğu hazırlanıyor..." : "Building visual block...")}
-              </span>
-            </div>
+            <Card key={`${msgId}-ws-${idx}`} variant="muted" padding={2}>
+              <div className="flex items-center gap-2 min-w-0">
+                <Sparkles className="w-3.5 h-3.5 animate-pulse shrink-0" style={{ color: "var(--accent-ink)" }} />
+                <Text size="xsm" color="secondary" maxLines={1}>
+                  {seg.title ||
+                    (resolvedLang === "tr"
+                      ? "Görsel güvenlik bloğu hazırlanıyor..."
+                      : "Building visual block...")}
+                </Text>
+              </div>
+            </Card>
           );
         }
         return <MarkdownSection key={`${msgId}-m-${idx}`} text={seg.text} />;

@@ -1,7 +1,8 @@
-import { useState } from "react";
-import { Bell } from "lucide-react";
+import { Volume2 } from "lucide-react";
+import { Button, Card, Text } from "@astryxdesign/core";
 import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
+import { playNotificationSound } from "../../lib/sound";
 import { getTipCopy } from "../../lib/tipCopy";
 import type { DlpMode, ProxyPolicy } from "../../lib/types";
 import { InfoTip } from "../ui/InfoTip";
@@ -10,8 +11,7 @@ import { SettingRow, ToggleSwitch } from "../ui/Primitives";
 
 export function GuardSection() {
   const { settings, updateSettings, resolvedLang, t } = useApp();
-  const { setGuardStatus, sendTestNotification } = useDataCache();
-  const [testingNotif, setTestingNotif] = useState(false);
+  const { setGuardStatus } = useDataCache();
   const tr = resolvedLang === "tr";
   const currentDlpMode: DlpMode = settings.dlp_mode === "redact" ? "redact" : "block";
 
@@ -40,18 +40,16 @@ export function GuardSection() {
   };
 
   return (
-    <div className="list-group overflow-hidden">
+    <Card padding={0} className="overflow-hidden divide-y divide-[var(--border)]">
       <div className="setting-row flex-wrap gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
-              {t("guard.policy")}
-            </span>
+            <Text type="label" color="primary">{t("guard.policy")}</Text>
             <InfoTip {...getTipCopy("guardMode", resolvedLang)} />
           </div>
-          <div className="mt-0.5" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
+          <Text type="supporting" color="secondary" display="block" className="mt-0.5">
             {policyDesc[settings.proxy_policy]}
-          </div>
+          </Text>
         </div>
         <div className="shrink-0">
           <MacSegmented<ProxyPolicy>
@@ -73,12 +71,12 @@ export function GuardSection() {
 
       <div className="setting-row flex-wrap gap-3">
         <div className="min-w-0 flex-1">
-          <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
+          <Text type="label" color="primary">
             {tr ? "DLP / Sır Koruması" : "DLP / Secret Handling"}
-          </span>
-          <div className="mt-0.5" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
+          </Text>
+          <Text type="supporting" color="secondary" display="block" className="mt-0.5">
             {dlpDesc[currentDlpMode]}
-          </div>
+          </Text>
         </div>
         <div className="shrink-0">
           <MacSegmented<DlpMode>
@@ -100,38 +98,22 @@ export function GuardSection() {
       </div>
 
       <SettingRow
-        title={tr ? "Bildirim Sesi" : "Notification Sound"}
-        description={
-          tr
-            ? "Masaüstü uyarısı veya saldırı engellemesi geldiğinde sesli bildirim çalar."
-            : "Plays a subtle chime when desktop alerts or proxy blocks arrive."
-        }
+        title={t("settings.notificationSound")}
+        description={t("settings.notificationSoundDesc")}
         control={
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={testingNotif}
-              onClick={async () => {
-                setTestingNotif(true);
-                try {
-                  if (typeof Notification !== "undefined" && Notification.permission === "default") {
-                    await Notification.requestPermission().catch(() => {});
-                  }
-                  await sendTestNotification();
-                } finally {
-                  setTestingNotif(false);
-                }
-              }}
-              className="btn-secondary !h-7 !px-2.5 text-[11.5px]"
-              data-testid="settings-test-notification-btn"
-            >
-              <Bell className="w-3 h-3" />
-              <span>{tr ? "Test" : "Test"}</span>
-            </button>
+          <div className="flex items-center gap-2.5">
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Volume2 className="w-3.5 h-3.5" />}
+              label={t("settings.previewSound")}
+              onClick={() => playNotificationSound("info")}
+              data-testid="settings-preview-sound-btn"
+            />
             <ToggleSwitch
               checked={settings.notification_sound !== false}
               onChange={(notification_sound) => void updateSettings({ notification_sound })}
-              label={tr ? "Bildirim Sesi" : "Notification Sound"}
+              label={t("settings.notificationSound")}
             />
           </div>
         }
@@ -148,6 +130,6 @@ export function GuardSection() {
           />
         }
       />
-    </div>
+    </Card>
   );
 }

@@ -1,185 +1,254 @@
 import { NavLink, useLocation } from "react-router-dom";
-import { BarChart3, LayoutDashboard, Puzzle, Settings, Shield, Terminal, X } from "lucide-react";
+import { Badge, Divider, IconButton, StatusDot, Text, Tooltip } from "@astryxdesign/core";
+import { BarChart3, Blocks, Compass, Settings, ShieldCheck, X } from "lucide-react";
 import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
-import { MacSquircleIcon, type SquircleTone } from "../ui/Primitives";
 
 const NAV_ITEMS: Array<{
   to: string;
   key: "nav.scanShort" | "nav.guard" | "nav.skills" | "nav.benchmark";
-  shortcut: string;
-  icon: typeof LayoutDashboard;
-  tone: SquircleTone;
+  icon: typeof Compass;
 }> = [
-  { to: "/", key: "nav.scanShort", shortcut: "D", icon: LayoutDashboard, tone: "blue" },
-  { to: "/guard", key: "nav.guard", shortcut: "G", icon: Shield, tone: "emerald" },
-  { to: "/skills", key: "nav.skills", shortcut: "S", icon: Puzzle, tone: "violet" },
-  { to: "/benchmark", key: "nav.benchmark", shortcut: "B", icon: BarChart3, tone: "amber" },
+  { to: "/", key: "nav.scanShort", icon: Compass },
+  { to: "/guard", key: "nav.guard", icon: ShieldCheck },
+  { to: "/skills", key: "nav.skills", icon: Blocks },
+  { to: "/benchmark", key: "nav.benchmark", icon: BarChart3 },
 ];
 
-export function Sidebar({ onClose }: { onClose?: () => void }) {
-  const { t, docker, resolvedLang, openSettings, updateAvailable } = useApp();
-  const { sseConnected, aiProviders, terminalOpen, setTerminalOpen, guardEvents, guardStatus, guardServers } = useDataCache();
+export function Sidebar({
+  collapsed = false,
+  onClose,
+}: {
+  collapsed?: boolean;
+  onClose?: () => void;
+}) {
+  const { t, resolvedLang, openSettings, updateAvailable } = useApp();
+  const {
+    sseConnected,
+    guardEvents,
+    guardStatus,
+    guardServers,
+    skillsData,
+  } = useDataCache();
   const location = useLocation();
   const tr = resolvedLang === "tr";
-  const availableAi = aiProviders.filter((p) => p.available).length;
+
   const protectedServers =
     guardStatus?.wrapped_servers_count ?? guardServers.filter((s) => s.wrapped).length;
   const blockedCount = guardEvents.filter(
     (e) => e.server_name !== "live-test-server" && (e.action === "block" || e.action === "blocked"),
   ).length;
+  const skillsTotal = skillsData?.counts?.total ?? 0;
 
   return (
     <div
-      className="flex flex-col h-full justify-between p-3 select-none rounded-none border-r border-[var(--border)]"
-      style={{ background: "var(--bg-sidebar)" }}
+      className={`flex flex-col h-full justify-between select-none border-r border-[var(--border)] ${
+        collapsed ? "px-2 py-3 items-center" : "p-3"
+      }`}
+      style={{ background: "var(--color-background-surface)" }}
       data-testid="workspace-sidebar"
     >
-      <div className="space-y-3 min-h-0 overflow-y-auto mac-scroll">
-        <div className="flex items-center justify-between px-1.5 pt-0.5">
-          <div className="text-[11px] font-semibold uppercase tracking-[0.06em]" style={{ color: "var(--ash)" }}>
-            {tr ? "Çalışma Alanı" : "Workspace"}
+      <div className={`space-y-3 min-h-0 overflow-y-auto mac-scroll ${collapsed ? "w-full" : ""}`}>
+        {!collapsed && (
+          <div className="flex items-center justify-between px-2 pt-0.5">
+            <Text
+              type="supporting"
+              size="xsm"
+              weight="semibold"
+              color="secondary"
+              className="uppercase tracking-[0.06em]"
+            >
+              {tr ? "Çalışma Alanı" : "Workspace"}
+            </Text>
+            {onClose && (
+              <IconButton
+                variant="ghost"
+                size="sm"
+                icon={<X size={14} />}
+                label={t("common.close")}
+                onClick={onClose}
+              />
+            )}
           </div>
-          {onClose && (
-            <button type="button" onClick={onClose} className="btn-ghost !h-6 !w-6 !p-0" aria-label={t("common.close")}>
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
+        )}
 
-        <nav aria-label="Primary" className="space-y-1">
-          {NAV_ITEMS.map(({ to, key, shortcut, icon: Icon, tone }) => {
+        <nav aria-label="Primary" className={`space-y-1 ${collapsed ? "flex flex-col items-center" : ""}`}>
+          {NAV_ITEMS.map(({ to, key, icon: NavIcon }) => {
             const active = to === "/" ? location.pathname === "/" : location.pathname.startsWith(to);
             const isGuard = to === "/guard";
-            return (
+            const isSkills = to === "/skills";
+            const label = t(key);
+
+            const guardDotColor =
+              blockedCount > 0
+                ? "var(--critical)"
+                : protectedServers > 0
+                  ? "var(--safe-dot)"
+                  : sseConnected
+                    ? "var(--caution)"
+                    : null;
+
+            const showCollapsedDot =
+              collapsed && ((isGuard && Boolean(guardDotColor)) || (isSkills && skillsTotal > 0));
+
+            const linkNode = (
               <NavLink
                 key={to}
                 to={to}
                 end={to === "/"}
                 onClick={onClose}
-                className={`sidebar-item ${active ? "is-active" : ""}`}
-                style={
-                  active
-                    ? {
-                        background: "var(--accent-soft)",
-                        color: "var(--ink-strong)",
-                        fontWeight: 600,
-                      }
-                    : undefined
-                }
+                aria-label={label}
+                className={`relative flex items-center rounded-[var(--r-md)] no-underline ${
+                  collapsed
+                    ? "w-10 h-10 justify-center p-0"
+                    : "w-full justify-between gap-2 px-2.5 py-2"
+                }`}
+                style={{
+                  background: active ? "var(--color-background-card)" : "transparent",
+                  border: active ? "1px solid var(--border-strong)" : "1px solid transparent",
+                  color: active ? "var(--color-text-primary)" : "var(--color-text-secondary)",
+                  fontWeight: active ? 600 : 500,
+                  fontSize: "var(--text-meta)",
+                  transition:
+                    "background-color var(--dur-press) var(--ease-out), border-color var(--dur-press) var(--ease-out), color var(--dur-press) var(--ease-out)",
+                }}
               >
-                {active && (
-                  <span
-                    className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full"
-                    style={{ background: "var(--accent)" }}
-                    aria-hidden="true"
+                <span className="relative flex items-center gap-2.5 min-w-0">
+                  <NavIcon
+                    size={18}
+                    strokeWidth={1.75}
+                    className="shrink-0"
+                    style={{
+                      color: active ? "var(--color-text-primary)" : "var(--color-text-secondary)",
+                    }}
                   />
-                )}
-                <span className="flex items-center gap-2.5 min-w-0">
-                  <MacSquircleIcon icon={Icon} tone={active ? "blue" : tone} size={22} />
-                  <span className="truncate">{t(key)}</span>
-                </span>
-
-                <span className="flex items-center gap-1.5 shrink-0">
-                  {isGuard && sseConnected && (
+                  {!collapsed && <span className="truncate">{label}</span>}
+                  {showCollapsedDot && (
                     <span
-                      className="w-1.5 h-1.5 rounded-full"
-                      style={{ background: protectedServers > 0 ? "var(--safe-dot)" : "var(--caution)" }}
-                      title={
-                        protectedServers > 0
-                          ? tr
-                            ? `Canlı koruma aktif (${protectedServers} sunucu)`
-                            : `Live guard active (${protectedServers} servers)`
-                          : tr
-                            ? "Canlı akış bağlı · henüz sarılı sunucu yok"
-                            : "Live stream connected · no wrapped servers yet"
-                      }
+                      className="pointer-events-none absolute -top-0.5 -right-1 w-2 h-2 rounded-full"
+                      style={{
+                        background: isGuard
+                          ? guardDotColor ?? "var(--color-text-secondary)"
+                          : "var(--color-text-secondary)",
+                        boxShadow: "0 0 0 1.5px var(--color-background-surface)",
+                      }}
+                      aria-hidden="true"
                     />
                   )}
-                  {isGuard && blockedCount > 0 && (
-                    <span
-                      className="px-1.5 py-0.5 tabular-num text-[10.5px] font-semibold leading-none"
-                      style={{
-                        borderRadius: "var(--r-full)",
-                        background: "var(--critical-bg)",
-                        color: "var(--critical)",
-                      }}
-                    >
-                      {blockedCount}
-                    </span>
-                  )}
-                  <kbd className="kbd sidebar-shortcut">{shortcut}</kbd>
                 </span>
+
+                {!collapsed && (
+                  <span className="flex items-center gap-1.5 shrink-0">
+                    {isGuard && sseConnected && (
+                      <StatusDot
+                        variant={protectedServers > 0 ? "success" : "warning"}
+                        label={
+                          protectedServers > 0
+                            ? tr
+                              ? `Canlı koruma aktif (${protectedServers} sunucu)`
+                              : `Live guard active (${protectedServers} servers)`
+                            : tr
+                              ? "Canlı akış bağlı · henüz sarılı sunucu yok"
+                              : "Live stream connected · no wrapped servers yet"
+                        }
+                        tooltip={
+                          protectedServers > 0
+                            ? tr
+                              ? `Canlı koruma (${protectedServers})`
+                              : `Live guard (${protectedServers})`
+                            : tr
+                              ? "Henüz sarılı sunucu yok"
+                              : "No wrapped servers yet"
+                        }
+                      />
+                    )}
+                    {isGuard && blockedCount > 0 ? (
+                      <Badge variant="error" label={String(blockedCount)} />
+                    ) : isGuard && protectedServers > 0 ? (
+                      <Badge variant="success" label={String(protectedServers)} />
+                    ) : null}
+                    {isSkills && skillsTotal > 0 && (
+                      <Badge variant="neutral" label={String(skillsTotal)} />
+                    )}
+                  </span>
+                )}
               </NavLink>
             );
+
+            if (collapsed) {
+              return (
+                <Tooltip key={to} content={label} placement="end">
+                  {linkNode}
+                </Tooltip>
+              );
+            }
+            return linkNode;
           })}
         </nav>
       </div>
 
-      {/* Bottom Utilities: Terminal, THE ONLY Settings Button, and Read-Only Status Footer */}
-      <div className="pt-2.5 mt-2 space-y-1 shrink-0" style={{ borderTop: "1px solid var(--border)" }}>
-        <button
-          type="button"
-          onClick={() => {
-            setTerminalOpen((v) => !v);
-            onClose?.();
-          }}
-          className={`sidebar-item ${terminalOpen ? "is-active" : ""}`}
-          data-testid="sidebar-terminal-btn"
-        >
-          <span className="flex items-center gap-2.5 min-w-0">
-            <Terminal className="w-4 h-4 shrink-0" style={{ color: terminalOpen ? "var(--accent)" : "var(--muted)" }} />
-            <span className="truncate">{tr ? "Konsol" : "Console"}</span>
-          </span>
-          <kbd className="kbd">Ctrl+J</kbd>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            openSettings(updateAvailable ? "updates" : undefined);
-            onClose?.();
-          }}
-          className="sidebar-item"
-          data-testid="sidebar-settings-btn"
-        >
-          <span className="flex items-center gap-2.5 min-w-0">
-            <span className="relative inline-flex shrink-0">
-              <Settings className="w-4 h-4" style={{ color: "var(--muted)" }} />
-              {updateAvailable && (
-                <span
-                  className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full"
-                  style={{ background: "var(--accent)" }}
-                  aria-label="Update available"
-                />
-              )}
-            </span>
-            <span className="truncate">{t("topbar.settings")}</span>
-          </span>
-          <kbd className="kbd">Ctrl+,</kbd>
-        </button>
-
-        {/* Non-clickable Read-Only Status Footer */}
-        <div
-          className="px-2.5 pt-2 pb-0.5 flex items-center justify-between gap-2 text-[11px]"
-          style={{ color: "var(--muted)", borderTop: "1px solid var(--border)" }}
-          aria-label={tr ? "Sistem durumu" : "System status"}
-        >
-          <span className="inline-flex items-center gap-1.5">
-            <span
-              className="w-1.5 h-1.5 rounded-full"
-              style={{ background: docker?.available ? "var(--safe-dot)" : "var(--ash)" }}
-            />
-            <span>Docker</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5 tabular-num">
-            <span
-              className="w-1.5 h-1.5 rounded-full"
-              style={{ background: availableAi > 0 ? "var(--safe-dot)" : "var(--ash)" }}
-            />
-            <span>AI{availableAi > 0 ? ` (${availableAi})` : ""}</span>
-          </span>
+      <div className={`pt-2.5 mt-2 space-y-2 shrink-0 ${collapsed ? "w-full flex flex-col items-center" : ""}`}>
+        <div className="w-full">
+          <Divider />
         </div>
+
+        {(() => {
+          const settingsBtn = (
+            <button
+              type="button"
+              onClick={() => {
+                openSettings(updateAvailable ? "updates" : undefined);
+                onClose?.();
+              }}
+              aria-label={t("topbar.settings")}
+              data-testid="sidebar-settings-btn"
+              className={`relative flex items-center rounded-[var(--r-md)] bg-transparent cursor-pointer ${
+                collapsed
+                  ? "w-10 h-10 justify-center p-0"
+                  : "w-full justify-between gap-2 px-2.5 py-2"
+              }`}
+              style={{
+                border: "1px solid transparent",
+                color: "var(--color-text-secondary)",
+                fontSize: "var(--text-meta)",
+                fontWeight: 500,
+                transition:
+                  "background-color var(--dur-press) var(--ease-out), color var(--dur-press) var(--ease-out)",
+              }}
+            >
+              <span className="relative flex items-center gap-2.5 min-w-0">
+                <Settings
+                  size={18}
+                  strokeWidth={1.75}
+                  className="shrink-0"
+                  style={{ color: "var(--color-text-secondary)" }}
+                />
+                {!collapsed && <span className="truncate">{t("topbar.settings")}</span>}
+                {updateAvailable && (
+                  <span
+                    className={`pointer-events-none absolute w-2 h-2 rounded-full ${
+                      collapsed ? "-top-0.5 -right-1" : "top-0 left-3.5"
+                    }`}
+                    style={{
+                      background: "var(--accent)",
+                      boxShadow: "0 0 0 1.5px var(--color-background-surface)",
+                    }}
+                    aria-label="Update available"
+                  />
+                )}
+              </span>
+            </button>
+          );
+
+          if (collapsed) {
+            return (
+              <Tooltip content={t("topbar.settings")} placement="end">
+                {settingsBtn}
+              </Tooltip>
+            );
+          }
+          return settingsBtn;
+        })()}
       </div>
     </div>
   );

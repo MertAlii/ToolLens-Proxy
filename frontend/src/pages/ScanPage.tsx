@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
+import { Banner, Button, Card, StatusDot, Text } from "@astryxdesign/core";
 import { api, streamScan } from "../lib/api";
 import { ScanStreamServerError } from "../lib/scanStream";
 import { useApp } from "../lib/theme";
@@ -12,6 +13,7 @@ import { CommandField, type HeaderRow } from "../components/scan/CommandField";
 import { ScanProgressPanel } from "../components/scan/ScanProgressPanel";
 import { ReportView } from "../components/scan/ReportView";
 import { OverviewLists } from "../components/scan/OverviewLists";
+import { ProjectDetailView } from "../components/scan/ProjectDetailView";
 
 const STARTER_TARGETS = [
   { label: "server-memory", cmd: "npx -y @modelcontextprotocol/server-memory" },
@@ -20,7 +22,7 @@ const STARTER_TARGETS = [
 ];
 
 export function ScanPage() {
-  const { settings, resolvedLang, t } = useApp();
+  const { resolvedLang, openAiWithContext, settings, settingsLoaded, docker, dockerChecking, refreshDocker, t } = useApp();
   const {
     scans,
     setScans,
@@ -44,8 +46,10 @@ export function ScanPage() {
   const [scanProgress, setScanProgress] = useState<ScanProgressEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<ScanReport | null>(null);
+  const [openedProject, setOpenedProject] = useState<ProjectItem | null>(null);
   const [highlightLocal, setHighlightLocal] = useState(false);
   const touchedOptsRef = useRef({ honeypot: false, research: false });
+  const initialScanTriggeredRef = useRef(false);
   const tr = resolvedLang === "tr";
 
   useEffect(() => {
@@ -76,8 +80,14 @@ export function ScanPage() {
     setScanProgress({
       stage: "prepare",
       percent: 14,
-      message_tr: value === "__local_pc__" ? "Bilgisayardaki AI istemcileri taranıyor..." : "Hedef hazırlanıyor...",
-      message_en: value === "__local_pc__" ? "Discovering local AI clients and MCPs..." : "Preparing target...",
+      message_tr:
+        value === "__local_pc__"
+          ? "Bilgisayardaki AI istemcileri taranıyor..."
+          : "Hedef hazırlanıyor...",
+      message_en:
+        value === "__local_pc__"
+          ? "Discovering local AI clients and MCPs..."
+          : "Preparing target...",
     });
 
     const headers: Record<string, string> = {};
@@ -139,6 +149,42 @@ export function ScanPage() {
     }
   };
 
+  useEffect(() => {
+    if (!settingsLoaded || !settings.onboarding_completed || initialScanTriggeredRef.current) return;
+    try {
+      if (window.localStorage.getItem("toollens.initial_pc_scan_done")) return;
+    } catch {
+      return;
+    }
+    let active = true;
+    void api
+      .listScans()
+      .then((existing) => {
+        if (!active || initialScanTriggeredRef.current) return;
+        if (existing.length > 0) {
+          try {
+            window.localStorage.setItem("toollens.initial_pc_scan_done", "1");
+          } catch {
+            // ignore storage errors
+          }
+          return;
+        }
+        initialScanTriggeredRef.current = true;
+        try {
+          window.localStorage.setItem("toollens.initial_pc_scan_done", "1");
+        } catch {
+          // ignore storage errors
+        }
+        void executeScan("__local_pc__");
+      })
+      .catch(() => {
+        // leave flag unset so user can retry manually
+      });
+    return () => {
+      active = false;
+    };
+  }, [settingsLoaded, settings.onboarding_completed]);
+
   const handleScanMyPc = async () => {
     void refreshGuard();
     await executeScan("__local_pc__");
@@ -157,7 +203,23 @@ export function ScanPage() {
 
   const handleScanProject = (project: ProjectItem) => {
     setActiveProjectId(project.id);
+    setOpenedProject(project);
     void executeScan(project.target, project.id);
+  };
+
+  const handleDeleteProject = async (projectId: string) => {
+    await api.deleteProject(projectId);
+    if (activeProjectId === projectId) setActiveProjectId(null);
+    if (openedProject?.id === projectId) setOpenedProject(null);
+    await refreshProjects();
+  };
+
+  const openProjectCopilot = (p: ProjectItem) => {
+    setActiveProjectId(p.id);
+    openAiWithContext(
+      { page: "project", title: p.name, target: p.target, project_id: p.id },
+      tr ? `${p.name} (${p.target}) projesi için güvenlik risklerini değerlendir.` : `Review security risks for project ${p.name} (${p.target}).`,
+    );
   };
 
   const handleDeleteScan = async (scanId: string) => {
@@ -182,10 +244,25 @@ export function ScanPage() {
   const blockedCount = guardStatus?.blocked_count ?? 0;
   const skillItems = skillsData?.items ?? [];
   const safeSkillsCount = skillItems.filter((i) => i.verdict === "safe").length;
+  const policy = guardStatus?.policy || settings.proxy_policy || "enforce";
 
   return (
-    <div className="space-y-5">
-      <PageHeader title={t("scan.heroTitle")} subtitle={t("scan.heroSub")} />
+    <div className="space-y-6">
+      <PageHeader
+        title={t("scan.heroTitle")}
+        subtitle={t("scan.heroSub")}
+        action={
+          report && !scanning ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<ArrowLeft className="w-3.5 h-3.5" />}
+              label={t("nav.scan")}
+              onClick={() => setReport(null)}
+            />
+          ) : undefined
+        }
+      />
 
       <CommandField
         target={target}
@@ -207,128 +284,113 @@ export function ScanPage() {
         onHeaderRowsChange={setHeaderRows}
       />
 
+      {settings.default_honeypot && docker && !docker.available && (
+        <div data-testid="inline-docker-warning">
+          <Banner
+            status="warning"
+            collapsible={false}
+            title={t("scan.dockerBannerTitle")}
+            description={t("scan.dockerBannerDesc")}
+            endContent={
+              <Button
+                variant="secondary"
+                size="sm"
+                isLoading={dockerChecking}
+                label={t("scan.bento.refresh")}
+                onClick={() => void refreshDocker(true)}
+              />
+            }
+          />
+        </div>
+      )}
+
       {scans.length === 0 && !report && !scanning && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11.5px] mr-1" style={{ color: "var(--muted)" }}>
+        <div className="flex flex-wrap items-center gap-2">
+          <Text type="supporting" color="secondary">
             {tr ? "Hızlı hedefler:" : "Quick targets:"}
-          </span>
+          </Text>
           {STARTER_TARGETS.map((st) => (
-            <button
+            <Button
               key={st.label}
-              type="button"
+              variant="secondary"
+              size="sm"
+              label={st.label}
               onClick={() => void executeScan(st.cmd)}
-              className="btn-ghost !h-6 !px-2.5 text-[11.5px] mono-num border border-[var(--border)]"
-              style={{ borderRadius: "var(--r-full)", background: "var(--surface)" }}
-            >
-              {st.label}
-            </button>
+            />
           ))}
         </div>
       )}
 
       {error && (
-        <div
-          className="px-3.5 py-2.5 flex items-center gap-2 rounded-xl text-[13px]"
-          style={{ background: "var(--critical-bg)", color: "var(--critical)" }}
-        >
-          <AlertTriangle className="w-4 h-4 shrink-0" />
-          <span className="break-words">{error}</span>
-        </div>
+        <Banner
+          status="error"
+          title={tr ? "Tarama hatası" : "Scan error"}
+          description={error}
+          isDismissable
+          dismissLabel={t("common.close")}
+          onDismiss={() => setError(null)}
+        />
       )}
 
-      {scanning ? (
+      {openedProject ? (
+        <ProjectDetailView
+          project={projects.find((p) => p.id === openedProject.id) ?? openedProject}
+          initialReport={report && openedProject.target && report.target === openedProject.target ? report : undefined}
+          scanning={scanning}
+          scanProgress={scanProgress}
+          onBack={() => { setOpenedProject(null); setReport(null); }}
+          onRescan={handleScanProject}
+          onDelete={(id) => void handleDeleteProject(id)}
+          onOpenCopilot={openProjectCopilot}
+        />
+      ) : scanning ? (
         <ScanProgressPanel
           target={target || (tr ? "Bilgisayarım (Yerel MCP'ler)" : "My PC (Local MCPs)")}
           progress={scanProgress}
         />
       ) : report ? (
-        <div className="space-y-3">
-          <button type="button" onClick={() => setReport(null)} className="btn-ghost !h-7 !px-2 text-[12px]">
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>{t("nav.scan")}</span>
-          </button>
-          <ReportView report={report} />
-        </div>
+        <ReportView report={report} />
       ) : (
         <>
-          {/* Compact 4-Cell Security Posture Strip */}
-          <div
-            className="grid grid-cols-2 lg:grid-cols-4 rounded-[12px] border border-[var(--border)] overflow-hidden tabular-num"
-            style={{ background: "var(--surface)" }}
-            data-testid="security-posture-strip"
-          >
-            <div className="px-4 py-3 flex flex-col justify-center min-h-[72px]">
-              <div className="text-[11.5px]" style={{ color: "var(--muted)" }}>
-                {tr ? "Korunan MCP" : "Protected MCPs"}
+          {/* 4-Cell Security Posture KPI Strip */}
+          <Card padding={0} className="overflow-hidden" data-testid="security-posture-strip">
+            <div className="grid grid-cols-2 lg:grid-cols-4">
+              <div className="px-4 py-4 flex flex-col justify-center gap-1 min-w-0">
+                <Text type="supporting" color="secondary" className="truncate">{tr ? "Korunan MCP" : "Protected MCPs"}</Text>
+                <div className="tl-readout-num flex items-baseline gap-1 text-[22px] font-semibold leading-tight" style={{ color: "var(--ink-strong)" }}>
+                  <CountUp to={wrappedServersCount} />
+                  <Text type="supporting" color="secondary" hasTabularNumbers>/ {totalDiscoveredServers}</Text>
+                </div>
+                <Text type="supporting" color="secondary" className="truncate">{tr ? `${totalClientsCount} istemci destekli` : `${totalClientsCount} clients supported`}</Text>
               </div>
-              <div className="tl-readout-num flex items-baseline gap-1 text-[20px] font-semibold leading-tight mt-0.5" style={{ color: "var(--ink-strong)" }}>
-                <CountUp to={wrappedServersCount} />
-                <span className="text-[13px] font-normal" style={{ color: "var(--muted)" }}>/ {totalDiscoveredServers}</span>
+              <div className="px-4 py-4 flex flex-col justify-center gap-1 min-w-0 border-l border-[var(--border)]">
+                <Text type="supporting" color="secondary" className="truncate">{tr ? "Engellenen" : "Blocked"}</Text>
+                <div className="tl-readout-num text-[22px] font-semibold leading-tight" style={{ color: blockedCount > 0 ? "var(--critical)" : "var(--ink-strong)" }}>
+                  <CountUp to={blockedCount} />
+                </div>
+                <Text type="supporting" color="secondary" className="truncate">{tr ? "Son 24 saat" : "Last 24 hours"}</Text>
               </div>
-              <div className="text-[11px] mt-0.5" style={{ color: "var(--muted)" }}>
-                {tr ? `${totalClientsCount} istemci destekli` : `${totalClientsCount} clients supported`}
+              <div className="px-4 py-4 flex flex-col justify-center gap-1 min-w-0 border-t lg:border-t-0 lg:border-l border-[var(--border)]">
+                <Text type="supporting" color="secondary" className="truncate">{tr ? "Eklentiler & Skills" : "Plugins & Skills"}</Text>
+                <div className="tl-readout-num text-[22px] font-semibold leading-tight" style={{ color: "var(--ink-strong)" }}>
+                  <CountUp to={skillItems.length} />
+                </div>
+                <Text type="supporting" color={skillsData?.scanned === false ? "secondary" : "inherit"} className="truncate" style={skillsData?.scanned === false ? undefined : { color: "var(--safe)" }}>
+                  {skillsData?.scanned === false ? (tr ? "Henüz taranmadı" : "Not scanned yet") : `${safeSkillsCount} ${t("verdict.safe").toLowerCase()}`}
+                </Text>
               </div>
-            </div>
-
-            <div className="px-4 py-3 flex flex-col justify-center min-h-[72px] border-l border-[var(--border)]">
-              <div className="text-[11.5px]" style={{ color: "var(--muted)" }}>
-                {tr ? "Engellenen" : "Blocked"}
-              </div>
-              <div
-                className="tl-readout-num text-[20px] font-semibold leading-tight mt-0.5"
-                style={{ color: blockedCount > 0 ? "var(--critical)" : "var(--ink-strong)" }}
-              >
-                <CountUp to={blockedCount} />
-              </div>
-              <div className="text-[11px] mt-0.5" style={{ color: "var(--muted)" }}>
-                {tr ? "Son 24 saat" : "Last 24 hours"}
-              </div>
-            </div>
-
-            <div className="px-4 py-3 flex flex-col justify-center min-h-[72px] border-t lg:border-t-0 lg:border-l border-[var(--border)]">
-              <div className="text-[11.5px]" style={{ color: "var(--muted)" }}>
-                {tr ? "Eklentiler & Skills" : "Plugins & Skills"}
-              </div>
-              <div className="tl-readout-num text-[20px] font-semibold leading-tight mt-0.5" style={{ color: "var(--ink-strong)" }}>
-                <CountUp to={skillItems.length} />
-              </div>
-              <div
-                className="text-[11px] mt-0.5"
-                style={{ color: skillsData?.scanned === false ? "var(--muted)" : "var(--safe)" }}
-              >
-                {skillsData?.scanned === false
-                  ? tr ? "Henüz taranmadı" : "Not scanned yet"
-                  : `${safeSkillsCount} ${t("verdict.safe").toLowerCase()}`}
+              <div className="px-4 py-4 flex flex-col justify-center gap-1 min-w-0 border-t lg:border-t-0 border-l border-[var(--border)]">
+                <Text type="supporting" color="secondary" className="truncate">{tr ? "Canlı Politika" : "Live Policy"}</Text>
+                <div className="flex items-center gap-2 mt-0.5">
+                  <StatusDot variant={policy === "audit" ? "warning" : "success"} label={policy} />
+                  <Text type="large" color="primary" weight="semibold" className="capitalize truncate">{policy}</Text>
+                </div>
+                <Text type="supporting" color="secondary" className="truncate">
+                  {policy === "audit" ? (tr ? "Yalnızca izleme" : "Log only") : policy === "hitl" ? (tr ? "İnsan onaylı" : "Human approval") : (tr ? "Otomatik engel" : "Auto-block")}
+                </Text>
               </div>
             </div>
-
-            <div className="px-4 py-3 flex flex-col justify-center min-h-[72px] border-t lg:border-t-0 border-l border-[var(--border)]">
-              <div className="text-[11.5px]" style={{ color: "var(--muted)" }}>
-                {tr ? "Canlı Politika" : "Live Policy"}
-              </div>
-              <div className="flex items-center gap-2 mt-1">
-                <span
-                  className="w-2 h-2 rounded-full shrink-0"
-                  style={{
-                    background:
-                      (guardStatus?.policy || settings.proxy_policy) === "audit"
-                        ? "var(--caution)"
-                        : "var(--safe-dot)",
-                  }}
-                />
-                <span className="text-[16px] font-semibold capitalize" style={{ color: "var(--ink-strong)" }}>
-                  {guardStatus?.policy || settings.proxy_policy || "enforce"}
-                </span>
-              </div>
-              <div className="text-[11px] mt-0.5" style={{ color: "var(--muted)" }}>
-                {(guardStatus?.policy || settings.proxy_policy || "enforce") === "audit"
-                  ? tr ? "Yalnızca izleme" : "Log only"
-                  : (guardStatus?.policy || settings.proxy_policy || "enforce") === "hitl"
-                    ? tr ? "İnsan onaylı" : "Human approval"
-                    : tr ? "Otomatik engel" : "Auto-block"}
-              </div>
-            </div>
-          </div>
+          </Card>
 
           <OverviewLists
             history={scans}
@@ -336,6 +398,7 @@ export function ScanPage() {
             highlightLocalMcps={highlightLocal}
             onQuickScan={(tgt) => void executeScan(tgt)}
             onScanProject={handleScanProject}
+            onOpenProject={(p) => { setActiveProjectId(p.id); setReport(null); setOpenedProject(p); }}
             onSelectScan={(id, pid) => void handleSelectScan(id, pid)}
             onDeleteScan={(id) => void handleDeleteScan(id)}
           />

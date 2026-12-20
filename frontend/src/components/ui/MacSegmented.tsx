@@ -1,5 +1,4 @@
-import { useId } from "react";
-import { motion } from "motion/react";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core";
 
 export function MacSegmented<T extends string | number>({
   value,
@@ -14,38 +13,28 @@ export function MacSegmented<T extends string | number>({
   ariaLabel: string;
   className?: string;
 }) {
-  const groupId = useId();
+  const stringValue = String(value);
 
   return (
-    <div className={`segmented max-w-full overflow-x-auto mac-scroll ${className}`} role="radiogroup" aria-label={ariaLabel}>
-      {options.map((opt) => {
-        const active = opt.value === value;
-        return (
-          <button
+    <div className={`max-w-full overflow-x-auto mac-scroll inline-flex ${className}`}>
+      <SegmentedControl
+        value={stringValue}
+        onChange={(nextStr) => {
+          const match = options.find((opt) => String(opt.value) === nextStr);
+          if (match) onChange(match.value);
+        }}
+        label={ariaLabel}
+        size="sm"
+      >
+        {options.map((opt) => (
+          <SegmentedControlItem
             key={String(opt.value)}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            onClick={() => onChange(opt.value)}
-            className={`seg-btn shrink-0 whitespace-nowrap ${active ? "is-active" : ""}`}
+            value={String(opt.value)}
+            label={opt.label}
             data-testid={opt.testId}
-          >
-            {active && (
-              <motion.span
-                layoutId={`mac-seg-${groupId}`}
-                transition={{ type: "spring", stiffness: 520, damping: 38 }}
-                className="absolute inset-0"
-                  style={{
-                    background: "var(--tabs-pill)",
-                    borderRadius: "var(--r-full)",
-                    boxShadow: "var(--tabs-pill-shadow)",
-                  }}
-              />
-            )}
-            <span className="relative z-10">{opt.label}</span>
-          </button>
-        );
-      })}
+          />
+        ))}
+      </SegmentedControl>
     </div>
   );
 }

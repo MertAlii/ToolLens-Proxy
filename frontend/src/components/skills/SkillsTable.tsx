@@ -13,6 +13,7 @@ import {
   Webhook,
   Wrench,
 } from "lucide-react";
+import { Badge, Button, Card, Code, Text } from "@astryxdesign/core";
 import { useApp } from "../../lib/theme";
 import type { SkillArtifactItem, Verdict } from "../../lib/types";
 import {
@@ -22,7 +23,6 @@ import {
   type EnrichedFinding,
 } from "./skillFindingsHelpers";
 import { AnimatedList } from "../reactbits/AnimatedList";
-import { GlassSurface } from "../reactbits/GlassSurface";
 import {
   ClientIcon,
   MacSquircleIcon,
@@ -113,11 +113,12 @@ export function SkillsTable({
   };
 
   return (
-    <GlassSurface radius={18} className="overflow-hidden">
+    <Card padding={0} className="overflow-hidden min-w-0">
       <div
         className="px-4 py-2.5 grid grid-cols-12 gap-2"
         style={{
           borderBottom: "1px solid var(--border)",
+          background: "var(--surface)",
           fontSize: "var(--text-caption)",
           color: "var(--muted)",
           fontWeight: 600,
@@ -151,11 +152,11 @@ export function SkillsTable({
           const subPath = shortSubPath(item.path);
 
           return (
-            <div key={rowId} data-testid="skill-row">
+            <div key={rowId} data-testid="skill-row" className="min-w-0">
               <button
                 type="button"
                 onClick={() => setExpandedId(isOpen ? null : rowId)}
-                className="w-full px-4 py-3 grid grid-cols-12 gap-2 items-center text-left border-0 bg-transparent cursor-pointer row-interactive"
+                className="w-full px-4 py-3 grid grid-cols-12 gap-2 items-center text-left border-0 bg-transparent cursor-pointer row-interactive min-w-0"
               >
                 <div className="col-span-6 sm:col-span-5 flex items-start gap-2.5 min-w-0">
                   <ChevronRight
@@ -169,38 +170,24 @@ export function SkillsTable({
                   <div className="mt-0.5 shrink-0">
                     <ClientIcon name={item.client} size={15} />
                   </div>
-                  <div className="min-w-0 space-y-0.5">
-                    <div
-                      className="truncate"
-                      style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}
-                      title={item.path}
-                    >
+                  <div className="min-w-0 space-y-0.5 flex-1">
+                    <Text type="label" color="primary" weight="medium" display="block" maxLines={1}>
                       {item.name}
-                    </div>
+                    </Text>
                     {subPath && subPath !== item.name && (
-                      <div
-                        className="mono-num truncate"
-                        style={{ fontSize: "0.75rem", color: "var(--muted)" }}
-                        title={item.path}
-                      >
+                      <Text type="code" color="secondary" size="xsm" display="block" maxLines={1}>
                         {subPath}
-                      </div>
+                      </Text>
                     )}
                     {primaryReason ? (
                       <div
-                        className="truncate"
-                        style={{
-                          fontSize: "var(--text-caption)",
-                          color: isFlagged ? (isSevere ? "var(--critical)" : "var(--caution)") : "var(--muted)",
-                        }}
+                        className="truncate text-[12px]"
+                        style={{ color: isFlagged ? (isSevere ? "var(--critical)" : "var(--caution)") : "var(--muted)" }}
                       >
                         {primaryReason}
                       </div>
                     ) : (
-                      <div
-                        className="sm:hidden truncate"
-                        style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}
-                      >
+                      <div className="sm:hidden truncate text-[12px]" style={{ color: "var(--muted)" }}>
                         {clientLabel(item.client, tr)} · {km.label}
                       </div>
                     )}
@@ -209,38 +196,31 @@ export function SkillsTable({
 
                 <div className="col-span-3 hidden sm:flex items-center gap-2 min-w-0">
                   <MacSquircleIcon icon={km.icon} tone={km.tone} size={20} />
-                  <span className="truncate" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
+                  <Text type="supporting" color="secondary" maxLines={1}>
                     {clientLabel(item.client, tr)} · {km.label}
-                  </span>
+                  </Text>
                 </div>
 
-                <div className="col-span-4 sm:col-span-2 flex flex-wrap items-center gap-1">
+                <div className="col-span-4 sm:col-span-2 flex flex-wrap items-center gap-1 min-w-0">
                   <StatusPill tone={tone} label={verdictLabel(verdict)} />
                   {aiReviewed && (
-                    <span
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10.5px] font-medium"
-                      style={{ borderRadius: "var(--r-full)", background: "var(--violet-soft)", color: "var(--violet)" }}
-                      title={item.ai_provider ? `AI: ${item.ai_provider}` : "AI reviewed"}
-                    >
-                      <Sparkles className="w-2.5 h-2.5" />
-                      {aiFpCleared ? (tr ? "FP" : "FP") : "AI"}
-                    </span>
+                    <Badge
+                      variant="purple"
+                      icon={<Sparkles className="w-2.5 h-2.5" />}
+                      label={aiFpCleared ? "FP" : "AI"}
+                    />
                   )}
                   {isFlagged && findings.length > 1 && (
-                    <span
-                      className="mono-num"
-                      style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}
-                    >
+                    <Text type="code" color="secondary" size="xsm" hasTabularNumbers>
                       ×{findings.length}
-                    </span>
+                    </Text>
                   )}
                 </div>
 
-                <div
-                  className="col-span-2 text-right tabular-num"
-                  style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}
-                >
-                  {formatScanTime(item.scanned_at, tr)}
+                <div className="col-span-2 text-right">
+                  <Text type="supporting" color="secondary" hasTabularNumbers>
+                    {formatScanTime(item.scanned_at, tr)}
+                  </Text>
                 </div>
               </button>
 
@@ -254,107 +234,81 @@ export function SkillsTable({
                     className="overflow-hidden"
                   >
                     <div
-                      className="px-4 pb-3.5 pt-3 ml-4 sm:ml-6 mr-4 mb-3 space-y-3"
-                      style={{
-                        borderRadius: "var(--r-md)",
-                        background: "var(--subtle)",
-                        border: "1px solid var(--border)",
-                      }}
+                      className="px-4 pb-3.5 pt-3 ml-3 sm:ml-6 mr-3 sm:mr-4 mb-3 space-y-3 rounded-[var(--r-md)] border border-[var(--border)] min-w-0"
+                      style={{ background: "var(--surface)" }}
                     >
                       {!isFlagged ? (
                         <div className="space-y-2">
                           <div className="flex items-start gap-2">
-                            <ShieldCheck
-                              className="w-4 h-4 shrink-0 mt-0.5"
-                              style={{ color: "var(--safe)" }}
-                            />
-                            <p className="m-0 leading-snug" style={{ fontSize: "var(--text-body)", color: "var(--fg)" }}>
+                            <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" style={{ color: "var(--safe)" }} />
+                            <Text type="body" color="primary" as="p" className="m-0 leading-snug">
                               {aiWhy || (tr
                                 ? "Bu dosyada şüpheli bir komut veya gizli yönlendirme bulunmadı."
                                 : "No suspicious commands or hidden instructions were found in this file.")}
-                            </p>
+                            </Text>
                           </div>
                           {aiAct && (
-                            <p className="m-0 pl-6 text-[12px]" style={{ color: "var(--muted)" }}>
+                            <Text type="supporting" color="secondary" as="p" className="m-0 pl-6">
                               {aiAct}
-                            </p>
+                            </Text>
                           )}
                           {aiFpCleared && findings.length > 0 && (
-                            <div className="pl-6 mono-num text-[11px]" style={{ color: "var(--muted)" }}>
-                              {tr ? "Statik kural (AI yanlış pozitif dedi): " : "Dismissed static rule(s): "}
-                              {Array.from(new Set(findings.map((f) => f.rule_id).filter(Boolean))).join(", ")}
+                            <div className="pl-6">
+                              <Code color="secondary" className="text-[11.5px] break-all">
+                                {tr ? "Statik kural (AI yanlış pozitif dedi): " : "Dismissed static rule(s): "}
+                                {Array.from(new Set(findings.map((f) => f.rule_id).filter(Boolean))).join(", ")}
+                              </Code>
                             </div>
                           )}
                         </div>
                       ) : (
                         <>
-                          {/* Plain-language "Why flagged?" card */}
                           <div
-                            className="p-3 space-y-2"
-                            style={{
-                              borderRadius: "var(--r-sm)",
-                              background: isSevere ? "var(--critical-bg)" : "var(--caution-bg)",
-                              border: "1px solid var(--border)",
-                            }}
+                            className="p-3 space-y-2 rounded-[var(--r-sm)] border border-[var(--border)] min-w-0"
+                            style={{ background: isSevere ? "var(--critical-bg)" : "var(--caution-bg)" }}
                             data-testid="skill-why-flagged"
                           >
                             <div
-                              className="flex items-center gap-1.5"
-                              style={{
-                                fontSize: "var(--text-caption)",
-                                fontWeight: 600,
-                                color: isSevere ? "var(--critical)" : "var(--caution)",
-                              }}
+                              className="flex items-center gap-1.5 text-[12px] font-semibold"
+                              style={{ color: isSevere ? "var(--critical)" : "var(--caution)" }}
                             >
                               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                               {tr ? "Neden riskli?" : "Why flagged?"}
                             </div>
 
                             {aiWhy && (
-                              <p className="m-0 leading-snug break-words" style={{ fontSize: "var(--text-body)", color: "var(--fg)", fontWeight: 500 }}>
+                              <Text type="body" color="primary" weight="medium" as="p" className="m-0 leading-snug break-words">
                                 {aiWhy}
-                              </p>
+                              </Text>
                             )}
 
-                            <div className="space-y-2">
+                            <div className="space-y-2 min-w-0">
                               {groupSkillFindings(findings, tr).map((g, gIdx) => (
-                                <div key={`${g.ruleId}-${gIdx}`} className="space-y-1">
-                                  <p
-                                    className="m-0 leading-snug break-words"
-                                    style={{ fontSize: "var(--text-body)", color: "var(--fg)" }}
-                                  >
+                                <div key={`${g.ruleId}-${gIdx}`} className="space-y-1 min-w-0">
+                                  <Text type="body" color="primary" as="p" className="m-0 leading-snug break-words">
                                     {g.reason}
-                                  </p>
+                                  </Text>
                                   <div className="flex flex-wrap items-center gap-1.5">
                                     {g.ruleId && (
-                                      <span
-                                        className="mono-num inline-block px-1.5 py-0.5"
-                                        style={{
-                                          borderRadius: "var(--r-xs)",
-                                          background: "var(--surface)",
-                                          border: "1px solid var(--border)",
-                                          fontSize: "var(--text-caption)",
-                                          color: "var(--muted)",
-                                        }}
-                                      >
+                                      <Code color="secondary" className="text-[11px] px-1.5 py-0.5 rounded-[var(--r-xs)] border border-[var(--border)]">
                                         {g.ruleId}
-                                      </span>
+                                      </Code>
                                     )}
                                     {g.count > 1 && (
-                                      <span className="mono-num text-[11px] font-semibold" style={{ color: isSevere ? "var(--critical)" : "var(--caution)" }}>
+                                      <Text type="code" size="xsm" weight="semibold" hasTabularNumbers>
                                         ×{g.count}
-                                      </span>
+                                      </Text>
                                     )}
                                     {g.lines.length > 0 && (
-                                      <span className="mono-num text-[11px]" style={{ color: "var(--muted)" }}>
+                                      <Text type="code" color="secondary" size="xsm" hasTabularNumbers>
                                         {tr ? "Satır" : "Line"} {g.lines.slice(0, 5).join(", ")}
-                                      </span>
+                                      </Text>
                                     )}
                                   </div>
                                   {g.evidence && (
                                     <code
-                                      className="block truncate px-2 py-1 mono-num text-[11px]"
-                                      style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: "var(--r-xs)", color: "var(--muted)" }}
+                                      className="block truncate px-2 py-1 mono-num text-[11px] rounded-[var(--r-xs)] border border-[var(--border)]"
+                                      style={{ background: "var(--card)", color: "var(--muted)" }}
                                       title={g.evidence}
                                     >
                                       {g.evidence}
@@ -365,54 +319,34 @@ export function SkillsTable({
                             </div>
                           </div>
 
-                          {/* Plain-language "What should I do?" card */}
                           <div
-                            className="p-3 space-y-1"
-                            style={{
-                              borderRadius: "var(--r-sm)",
-                              background: "var(--surface)",
-                              border: "1px solid var(--border)",
-                            }}
+                            className="p-3 space-y-1 rounded-[var(--r-sm)] border border-[var(--border)]"
+                            style={{ background: "var(--card)" }}
                             data-testid="skill-action-hint"
                           >
-                            <div
-                              className="flex items-center gap-1.5"
-                              style={{
-                                fontSize: "var(--text-caption)",
-                                fontWeight: 600,
-                                color: "var(--fg)",
-                              }}
-                            >
+                            <div className="flex items-center gap-1.5 text-[12px] font-semibold" style={{ color: "var(--ink-strong)" }}>
                               <HelpCircle className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--accent)" }} />
                               {tr ? "Ne yapmalıyım?" : "What should I do?"}
                             </div>
-                            <p
-                              className="m-0 leading-snug break-words"
-                              style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}
-                            >
+                            <Text type="supporting" color="secondary" as="p" className="m-0 leading-snug break-words">
                               {actionHint}
-                            </p>
+                            </Text>
                           </div>
                         </>
                       )}
 
-                      <div
-                        className="mono-num break-all"
-                        style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}
-                      >
+                      <Text type="code" color="secondary" size="xsm" wordBreak="break-all" display="block">
                         {item.path}
-                      </div>
+                      </Text>
 
                       <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                        <button
-                          type="button"
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          icon={<Bot className="w-3.5 h-3.5" />}
+                          label={t("report.askAi")}
                           onClick={() => onAskAi(item)}
-                          className="btn-primary !h-7 !px-2.5"
-                          style={{ fontSize: "var(--text-meta)" }}
-                        >
-                          <Bot className="w-3.5 h-3.5" />
-                          {t("report.askAi")}
-                        </button>
+                        />
                       </div>
                     </div>
                   </motion.div>
@@ -422,6 +356,6 @@ export function SkillsTable({
           );
         })}
       </AnimatedList>
-    </GlassSurface>
+    </Card>
   );
 }

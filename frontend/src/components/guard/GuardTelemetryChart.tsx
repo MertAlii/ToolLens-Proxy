@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
+import { Card, Text } from "@astryxdesign/core";
 import { useApp } from "../../lib/theme";
-import type { GuardTelemetryBucket } from "../../lib/types";
+import type { GuardActiveServer, GuardTelemetryBucket } from "../../lib/types";
 import { MacSegmented } from "../ui/MacSegmented";
 
 export function GuardTelemetryChart({
@@ -8,11 +9,13 @@ export function GuardTelemetryChart({
   onWindowChange,
   buckets,
   realTotal,
+  servers = [],
 }: {
   windowRange: "60s" | "24h";
   onWindowChange: (next: "60s" | "24h") => void;
   buckets: GuardTelemetryBucket[];
   realTotal: number;
+  servers?: GuardActiveServer[];
 }) {
   const { resolvedLang } = useApp();
   const tr = resolvedLang === "tr";
@@ -30,208 +33,283 @@ export function GuardTelemetryChart({
     }));
   }, [buckets, windowRange]);
 
-  const maxTotal = useMemo(() => {
-    let m = 0;
+  const stats = useMemo(() => {
+    let allow = 0;
+    let block = 0;
+    let hitl = 0;
+    let peak = 0;
     for (const b of normalized) {
-      const sum = (b.allowed || 0) + (b.blocked || 0) + (b.hitl || 0);
-      if (sum > m) m = sum;
+      const a = b.allowed || 0;
+      const bl = b.blocked || 0;
+      const h = b.hitl || 0;
+      const s = a + bl + h;
+      allow += a;
+      block += bl;
+      hitl += h;
+      if (s > peak) peak = s;
     }
-    return Math.max(1, m);
-  }, [normalized]);
+    const total = Math.max(realTotal, allow + block + hitl);
+    const allowRate = total > 0 ? Math.round((allow / total) * 100) : 100;
+    return { total, allow, block, hitl, peak, maxScale: Math.max(1, peak), allowRate };
+  }, [normalized, realTotal]);
 
-  const hasData = realTotal > 0 || normalized.some((b) => (b.allowed || 0) + (b.blocked || 0) + (b.hitl || 0) > 0);
+  const hasData = stats.total > 0 || normalized.some((b) => (b.allowed || 0) + (b.blocked || 0) + (b.hitl || 0) > 0);
   const hovered = hoverIdx !== null ? normalized[hoverIdx] : null;
+  const wrappedServersCount = servers.filter((s) => s.wrapped || s.pinned).length;
 
-  const W = 520;
-  const H = 156;
-  const padTop = 14;
-  const padBottom = 24;
+  const W = 640;
+  const H = 200;
+  const padLeft = 36;
+  const padRight = 10;
+  const padTop = 16;
+  const padBottom = 26;
+  const plotW = W - padLeft - padRight;
   const plotH = H - padTop - padBottom;
   const count = normalized.length;
-  const slotW = W / count;
-  const barW = Math.max(6, Math.min(14, slotW - 6));
+  const slotW = plotW / count;
+  const barW = Math.max(6, Math.min(18, slotW - 6));
+
+  const trendPoints = useMemo(() => {
+    return normalized.map((b, idx) => {
+      const sum = (b.allowed || 0) + (b.blocked || 0) + (b.hitl || 0);
+      const cx = padLeft + idx * slotW + slotW / 2;
+      const cy = padTop + plotH - (sum / stats.maxScale) * plotH;
+      return { cx, cy, sum };
+    });
+  }, [normalized, padLeft, padTop, plotH, slotW, stats.maxScale]);
+
+  const linePath = useMemo(() => {
+    if (trendPoints.length === 0) return "";
+    return trendPoints.map((p, i) => `${i === 0 ? "M" : "L"} ${p.cx.toFixed(1)} ${p.cy.toFixed(1)}`).join(" ");
+  }, [trendPoints]);
+
+  const areaPath = useMemo(() => {
+    if (!linePath || trendPoints.length === 0) return "";
+    const baseY = (padTop + plotH).toFixed(1);
+    const first = trendPoints[0].cx.toFixed(1);
+    const last = trendPoints[trendPoints.length - 1].cx.toFixed(1);
+    return `${linePath} L ${last} ${baseY} L ${first} ${baseY} Z`;
+  }, [linePath, trendPoints, padTop, plotH]);
+
+  const midLabel = stats.maxScale <= 1 ? "" : String(Math.round(stats.maxScale / 2));
 
   return (
-    <div
-      className="p-4 rounded-[12px] border border-[var(--border)] space-y-3"
-      style={{ background: "var(--surface)" }}
-      data-testid="guard-telemetry-chart"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-3 text-[11.5px]" style={{ color: "var(--muted)" }}>
-          <span className="font-semibold text-[12.5px]" style={{ color: "var(--ink-strong)" }}>
-            {tr ? "Canlı Trafik Telemetrisi" : "Live Traffic Telemetry"}
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full" style={{ background: "var(--safe-dot)" }} />
-            {tr ? "İzin" : "Allow"}
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full" style={{ background: "var(--critical)" }} />
-            {tr ? "Engel" : "Block"}
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full" style={{ background: "var(--caution)" }} />
-            HITL
-          </span>
+    <Card padding={4} className="min-w-0" data-testid="guard-telemetry-chart">
+      <div className="space-y-3.5 min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <Text type="label" color="primary" weight="semibold">
+              {tr ? "Canlı Trafik Telemetrisi" : "Live Traffic Telemetry"}
+            </Text>
+            <div className="flex flex-wrap items-center gap-3 text-[12px]" style={{ color: "var(--muted)" }}>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full shrink-0" style={{ background: "var(--safe-dot)" }} />
+                {tr ? "İzin" : "Allow"}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full shrink-0" style={{ background: "var(--caution)" }} />
+                HITL
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full shrink-0" style={{ background: "var(--critical)" }} />
+                {tr ? "Engel" : "Block"}
+              </span>
+            </div>
+          </div>
+
+          <MacSegmented<"60s" | "24h">
+            value={windowRange}
+            onChange={onWindowChange}
+            ariaLabel={tr ? "Zaman aralığı" : "Time window"}
+            options={[
+              { value: "60s", label: tr ? "60 sn" : "60s" },
+              { value: "24h", label: tr ? "24 sa" : "24h" },
+            ]}
+          />
         </div>
 
-        <MacSegmented<"60s" | "24h">
-          value={windowRange}
-          onChange={onWindowChange}
-          ariaLabel={tr ? "Zaman aralığı" : "Time window"}
-          options={[
-            { value: "60s", label: tr ? "60 sn" : "60s" },
-            { value: "24h", label: tr ? "24 sa" : "24h" },
-          ]}
-        />
-      </div>
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 tabular-num">
+          {[
+            { label: tr ? "Toplam Çağrı" : "Total Calls", value: String(stats.total), color: "var(--ink-strong)" },
+            { label: tr ? "İzin Oranı" : "Allow Rate", value: `${stats.allowRate}%`, color: "var(--safe)" },
+            { label: tr ? "Engellenen" : "Blocked", value: String(stats.block), color: stats.block > 0 ? "var(--critical)" : "var(--ink-strong)" },
+            { label: tr ? "Tepe / Dilim" : "Peak / Bucket", value: String(stats.peak), color: "var(--ink-strong)" },
+            { label: tr ? "Aktif Sunucu" : "Active Servers", value: `${wrappedServersCount}/${servers.length}`, color: "var(--ink-strong)" },
+          ].map((kpi) => (
+            <div
+              key={kpi.label}
+              className="px-2.5 py-2 rounded-lg border border-[var(--border)] min-w-0"
+              style={{ background: "var(--surface)" }}
+            >
+              <Text type="supporting" color="secondary" size="xsm" display="block" className="truncate">
+                {kpi.label}
+              </Text>
+              <div className="text-[15px] font-semibold leading-tight mt-0.5 font-mono" style={{ color: kpi.color }}>
+                {kpi.value}
+              </div>
+            </div>
+          ))}
+        </div>
 
-      <div className="relative w-full" style={{ height: H }}>
-        <svg
-          viewBox={`0 0 ${W} ${H}`}
-          preserveAspectRatio="none"
-          className="w-full h-full block overflow-visible"
-          role="img"
-          aria-label={tr ? "Canlı MCP trafik grafiği" : "Live MCP traffic chart"}
-          onMouseLeave={() => setHoverIdx(null)}
-        >
-          {/* Subtle dotted 0-baseline */}
-          <line
-            x1={0}
-            y1={padTop + plotH}
-            x2={W}
-            y2={padTop + plotH}
-            stroke="var(--border-strong)"
-            strokeDasharray="3 4"
-            strokeWidth={1}
-          />
-          {hasData && (
-            <line
-              x1={0}
-              y1={padTop + plotH / 2}
-              x2={W}
-              y2={padTop + plotH / 2}
-              stroke="var(--border)"
-              strokeDasharray="2 4"
-              strokeWidth={1}
-            />
+        <div className="relative w-full min-w-0" style={{ height: H }}>
+          <svg
+            viewBox={`0 0 ${W} ${H}`}
+            preserveAspectRatio="none"
+            className="w-full h-full block"
+            role="img"
+            aria-label={tr ? "Canlı MCP trafik grafiği" : "Live MCP traffic chart"}
+            onMouseLeave={() => setHoverIdx(null)}
+          >
+            <defs>
+              <linearGradient id="tl-traffic-grad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="var(--ink-strong)" stopOpacity="0.16" />
+                <stop offset="100%" stopColor="var(--ink-strong)" stopOpacity="0.01" />
+              </linearGradient>
+            </defs>
+
+            {[
+              { y: padTop, label: hasData ? String(stats.maxScale) : "1", dash: "2 4", stroke: "var(--border)" },
+              { y: padTop + plotH / 2, label: hasData ? midLabel : "", dash: "2 4", stroke: "var(--border)" },
+              { y: padTop + plotH, label: "0", dash: "3 4", stroke: "var(--border-strong)" },
+            ].map((g, i) => (
+              <g key={i}>
+                <line x1={padLeft} y1={g.y} x2={W - padRight} y2={g.y} stroke={g.stroke} strokeDasharray={g.dash} strokeWidth={1} />
+                {g.label && (
+                  <text
+                    x={padLeft - 6}
+                    y={g.y + 3}
+                    textAnchor="end"
+                    fill="var(--muted)"
+                    fontSize="10"
+                    fontFamily="var(--font-mono)"
+                  >
+                    {g.label}
+                  </text>
+                )}
+              </g>
+            ))}
+
+            {hasData && areaPath && <path d={areaPath} fill="url(#tl-traffic-grad)" />}
+
+            {hasData &&
+              normalized.map((b, idx) => {
+                const allow = b.allowed || 0;
+                const block = b.blocked || 0;
+                const hitl = b.hitl || 0;
+                const x = padLeft + idx * slotW + (slotW - barW) / 2;
+                const isHover = hoverIdx === idx;
+
+                const allowH = allow > 0 ? (allow / stats.maxScale) * plotH : 0;
+                const hitlH = hitl > 0 ? (hitl / stats.maxScale) * plotH : 0;
+                const blockH = block > 0 ? (block / stats.maxScale) * plotH : 0;
+
+                let yCursor = padTop + plotH;
+                const allowY = yCursor - allowH;
+                yCursor = allowY;
+                const hitlY = yCursor - hitlH;
+                yCursor = hitlY;
+                const blockY = yCursor - blockH;
+
+                return (
+                  <g key={idx} onMouseEnter={() => setHoverIdx(idx)}>
+                    <rect
+                      x={padLeft + idx * slotW}
+                      y={padTop}
+                      width={slotW}
+                      height={plotH}
+                      fill={isHover ? "var(--color-overlay-hover)" : "transparent"}
+                      rx={3}
+                    />
+                    {isHover && (
+                      <line
+                        x1={padLeft + idx * slotW + slotW / 2}
+                        y1={padTop}
+                        x2={padLeft + idx * slotW + slotW / 2}
+                        y2={padTop + plotH}
+                        stroke="var(--border-strong)"
+                        strokeDasharray="2 2"
+                        strokeWidth={1}
+                      />
+                    )}
+                    {allowH > 0 && <rect x={x} y={allowY} width={barW} height={Math.max(3, allowH)} rx={3} fill="var(--safe-dot)" opacity={0.9} />}
+                    {hitlH > 0 && <rect x={x} y={hitlY} width={barW} height={Math.max(3, hitlH)} rx={3} fill="var(--caution)" opacity={0.92} />}
+                    {blockH > 0 && <rect x={x} y={blockY} width={barW} height={Math.max(3, blockH)} rx={3} fill="var(--critical)" opacity={0.95} />}
+                  </g>
+                );
+              })}
+
+            {hasData && linePath && (
+              <path d={linePath} fill="none" stroke="var(--ink-strong)" strokeOpacity="0.45" strokeWidth={1.5} strokeLinejoin="round" />
+            )}
+
+            {[0, Math.floor(count / 2), count - 1].map((idx) => (
+              <text
+                key={idx}
+                x={idx === 0 ? padLeft : idx === count - 1 ? W - padRight : padLeft + idx * slotW + slotW / 2}
+                y={H - 6}
+                textAnchor={idx === 0 ? "start" : idx === count - 1 ? "end" : "middle"}
+                fill="var(--muted)"
+                fontSize="10"
+                fontFamily="var(--font-mono)"
+              >
+                {normalized[idx]?.label || ""}
+              </text>
+            ))}
+          </svg>
+
+          {!hasData && (
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none pb-5 pl-8" data-testid="guard-telemetry-empty">
+              <span
+                className="px-3 py-1 rounded-full text-[12px]"
+                style={{ background: "var(--elevated)", border: "1px solid var(--border)", color: "var(--muted)" }}
+              >
+                {tr ? "Bu aralıkta canlı MCP çağrısı yok" : "No live MCP calls in this window"}
+              </span>
+            </div>
           )}
 
-          {hasData &&
-            normalized.map((b, idx) => {
-              const allow = b.allowed || 0;
-              const block = b.blocked || 0;
-              const hitl = b.hitl || 0;
-              const total = allow + block + hitl;
-              const x = idx * slotW + (slotW - barW) / 2;
-              const isHover = hoverIdx === idx;
+          {hasData && hovered && (
+            <div
+              className="absolute top-1 right-2 px-2.5 py-1.5 rounded-md text-[11.5px] tabular-num pointer-events-none flex flex-wrap items-center gap-2.5 max-w-full"
+              style={{ background: "var(--elevated)", border: "1px solid var(--border-strong)", color: "var(--ink-strong)" }}
+            >
+              <span className="font-mono" style={{ color: "var(--muted)" }}>{hovered.label}</span>
+              <span style={{ color: "var(--safe)" }}>{tr ? "İzin" : "Allow"}: {hovered.allowed}</span>
+              <span style={{ color: "var(--caution)" }}>HITL: {hovered.hitl}</span>
+              <span style={{ color: "var(--critical)" }}>{tr ? "Engel" : "Block"}: {hovered.blocked}</span>
+              <span className="font-mono" style={{ color: "var(--ink-strong)" }}>
+                ∑ {(hovered.allowed || 0) + (hovered.hitl || 0) + (hovered.blocked || 0)}
+              </span>
+            </div>
+          )}
+        </div>
 
-              const allowH = total > 0 ? (allow / maxTotal) * plotH : 0;
-              const hitlH = total > 0 ? (hitl / maxTotal) * plotH : 0;
-              const blockH = total > 0 ? (block / maxTotal) * plotH : 0;
-
-              let yCursor = padTop + plotH;
-              const allowY = yCursor - allowH;
-              yCursor = allowY;
-              const hitlY = yCursor - hitlH;
-              yCursor = hitlY;
-              const blockY = yCursor - blockH;
-
+        {servers.length > 0 && (
+          <div className="pt-2 border-t border-[var(--border)] flex flex-wrap items-center gap-2" data-testid="guard-telemetry-servers">
+            {servers.slice(0, 8).map((srv) => {
+              const active = Boolean(srv.wrapped || srv.pinned);
               return (
-                <g key={idx} onMouseEnter={() => setHoverIdx(idx)}>
-                  <rect
-                    x={idx * slotW}
-                    y={padTop}
-                    width={slotW}
-                    height={plotH}
-                    fill={isHover ? "var(--subtle)" : "transparent"}
-                    rx={4}
+                <div
+                  key={srv.server_name}
+                  className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md border border-[var(--border)] text-[11.5px] tabular-num"
+                  style={{ background: "var(--surface)" }}
+                >
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ background: active ? "var(--safe-dot)" : "var(--muted)" }}
                   />
-                  {allowH > 0 && (
-                    <rect
-                      x={x}
-                      y={allowY}
-                      width={barW}
-                      height={Math.max(2, allowH)}
-                      rx={3}
-                      fill="var(--safe-dot)"
-                    />
-                  )}
-                  {hitlH > 0 && (
-                    <rect
-                      x={x}
-                      y={hitlY}
-                      width={barW}
-                      height={Math.max(2, hitlH)}
-                      rx={3}
-                      fill="var(--caution)"
-                    />
-                  )}
-                  {blockH > 0 && (
-                    <rect
-                      x={x}
-                      y={blockY}
-                      width={barW}
-                      height={Math.max(2, blockH)}
-                      rx={3}
-                      fill="var(--critical)"
-                    />
-                  )}
-                </g>
+                  <span className="font-mono truncate max-w-[140px]" style={{ color: "var(--ink-strong)" }}>
+                    {srv.server_name}
+                  </span>
+                  <span style={{ color: "var(--safe)" }}>{srv.allowed}</span>
+                  <span style={{ color: "var(--border-strong)" }}>/</span>
+                  <span style={{ color: srv.blocked > 0 ? "var(--critical)" : "var(--muted)" }}>{srv.blocked}</span>
+                </div>
               );
             })}
-
-          {/* Axis ticks */}
-          {[0, Math.floor(count / 2), count - 1].map((idx) => (
-            <text
-              key={idx}
-              x={idx === 0 ? 2 : idx === count - 1 ? W - 2 : idx * slotW + slotW / 2}
-              y={H - 6}
-              textAnchor={idx === 0 ? "start" : idx === count - 1 ? "end" : "middle"}
-              fill="var(--muted)"
-              fontSize="10"
-              fontFamily="var(--font-mono)"
-            >
-              {normalized[idx]?.label || ""}
-            </text>
-          ))}
-        </svg>
-
-        {!hasData && (
-          <div
-            className="absolute inset-0 flex items-center justify-center pointer-events-none pb-4"
-            data-testid="guard-telemetry-empty"
-          >
-            <span
-              className="px-3 py-1 rounded-full text-[12px]"
-              style={{
-                background: "var(--elevated)",
-                border: "1px solid var(--border)",
-                color: "var(--muted)",
-              }}
-            >
-              {tr ? "Bu aralıkta canlı MCP çağrısı yok" : "No live MCP calls in this window"}
-            </span>
-          </div>
-        )}
-
-        {hasData && hovered && (
-          <div
-            className="absolute top-1 right-1 px-2.5 py-1.5 rounded-[8px] text-[11px] tabular-num pointer-events-none flex items-center gap-2.5"
-            style={{
-              background: "var(--elevated)",
-              border: "1px solid var(--border-strong)",
-              color: "var(--ink-strong)",
-            }}
-          >
-            <span className="mono-num" style={{ color: "var(--muted)" }}>{hovered.label}</span>
-            <span style={{ color: "var(--safe)" }}>{tr ? "İzin" : "Allow"}: {hovered.allowed}</span>
-            <span style={{ color: "var(--critical)" }}>{tr ? "Engel" : "Block"}: {hovered.blocked}</span>
-            {hovered.hitl > 0 && <span style={{ color: "var(--caution)" }}>HITL: {hovered.hitl}</span>}
           </div>
         )}
       </div>
-    </div>
+    </Card>
   );
 }

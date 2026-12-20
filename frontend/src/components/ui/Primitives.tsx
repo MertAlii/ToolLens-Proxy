@@ -1,4 +1,14 @@
 import React from "react";
+import {
+  Badge,
+  Card,
+  Heading,
+  StatusDot as AstryxStatusDot,
+  Switch,
+  Text,
+  type BadgeVariant,
+  type StatusDotVariant,
+} from "@astryxdesign/core";
 import { MacSegmented } from "./MacSegmented";
 import { ProviderLogo } from "./ProviderLogos";
 
@@ -14,30 +24,30 @@ const STATUS_COLOR: Record<StatusTone, string> = {
   accent: "var(--accent)",
 };
 
-const STATUS_BG: Record<StatusTone, string> = {
-  neutral: "var(--subtle)",
-  safe: "var(--safe-bg)",
-  caution: "var(--caution-bg)",
-  high: "var(--high-bg)",
-  critical: "var(--critical-bg)",
-  accent: "var(--info-bg)",
+const BADGE_VARIANT: Record<StatusTone, BadgeVariant> = {
+  neutral: "neutral",
+  safe: "success",
+  caution: "warning",
+  high: "orange",
+  critical: "error",
+  accent: "info",
 };
 
-const STATUS_DOT: Record<StatusTone, string> = {
-  neutral: "var(--muted)",
-  safe: "var(--safe-dot)",
-  caution: "var(--caution)",
-  high: "var(--high)",
-  critical: "var(--critical)",
-  accent: "var(--accent)",
+const DOT_VARIANT: Record<StatusTone, StatusDotVariant> = {
+  neutral: "neutral",
+  safe: "success",
+  caution: "warning",
+  high: "warning",
+  critical: "error",
+  accent: "accent",
 };
 
 const SQUIRCLE_STYLE: Record<SquircleTone, { bg: string; color: string; border: string }> = {
   blue: { bg: "var(--accent-soft)", color: "var(--accent)", border: "var(--accent-border)" },
-  emerald: { bg: "var(--safe-bg)", color: "var(--safe)", border: "rgba(16, 185, 129, 0.28)" },
+  emerald: { bg: "var(--safe-bg)", color: "var(--safe)", border: "rgba(22, 163, 74, 0.28)" },
   violet: { bg: "var(--violet-soft)", color: "var(--violet)", border: "var(--violet-border)" },
-  amber: { bg: "var(--caution-bg)", color: "var(--caution)", border: "rgba(245, 158, 11, 0.30)" },
-  crimson: { bg: "var(--critical-bg)", color: "var(--critical)", border: "rgba(239, 68, 68, 0.28)" },
+  amber: { bg: "var(--caution-bg)", color: "var(--caution)", border: "rgba(217, 119, 6, 0.30)" },
+  crimson: { bg: "var(--critical-bg)", color: "var(--critical)", border: "rgba(220, 38, 38, 0.28)" },
   slate: { bg: "var(--subtle)", color: "var(--muted)", border: "var(--border)" },
 };
 
@@ -80,19 +90,11 @@ export function StatusPill({
   className?: string;
 }) {
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 px-2 py-0.5 whitespace-nowrap ${className}`}
-      style={{
-        borderRadius: "var(--r-full)",
-        background: STATUS_BG[tone],
-        color: tone === "neutral" ? "var(--muted)" : STATUS_COLOR[tone],
-        fontSize: "var(--text-caption)",
-        fontWeight: 600,
-      }}
-    >
-      <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: STATUS_DOT[tone] }} />
-      <span>{label}</span>
-    </span>
+    <Badge
+      variant={BADGE_VARIANT[tone] ?? "neutral"}
+      label={label}
+      className={`whitespace-nowrap ${className}`}
+    />
   );
 }
 
@@ -108,17 +110,13 @@ export function ToggleSwitch({
   disabled?: boolean;
 }) {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className="t-toggle"
-    >
-      <span className="t-toggle-thumb" />
-    </button>
+    <Switch
+      label={label}
+      isLabelHidden
+      value={checked}
+      onChange={(next) => onChange(next)}
+      isDisabled={disabled}
+    />
   );
 }
 
@@ -141,11 +139,10 @@ export function StatusDot({
   label?: string;
   className?: string;
 }) {
-  const color = STATUS_COLOR[tone];
-  const dot = STATUS_DOT[tone];
+  const color = tone === "neutral" ? "var(--muted)" : STATUS_COLOR[tone];
   return (
-    <span className={`status-dot ${className}`} style={{ color: tone === "neutral" ? "var(--muted)" : color }}>
-      <span className="status-dot-circle" style={{ background: dot }} aria-hidden="true" />
+    <span className={`status-dot ${className}`} style={{ color }}>
+      <AstryxStatusDot variant={DOT_VARIANT[tone] ?? "neutral"} label={label ?? tone} />
       {label && <span>{label}</span>}
     </span>
   );
@@ -165,18 +162,25 @@ export function ListGroup({
   return (
     <section className="min-w-0">
       {(title || action) && (
-        <div className="flex items-center justify-between gap-2 pb-2" style={{ borderBottom: "1px solid var(--border)" }}>
+        <div
+          className="flex items-center justify-between gap-2 pb-2"
+          style={{ borderBottom: "1px solid var(--border)" }}
+        >
           {title && (
-            <h2 className="m-0" style={{ fontSize: "var(--text-title)", fontWeight: 500, color: "var(--ink-strong)" }}>
+            <Heading level={4} accessibilityLevel={2} className="m-0">
               {title}
-            </h2>
+            </Heading>
           )}
           {action}
         </div>
       )}
-      <div className={bordered ? "list-group overflow-hidden" : "divide-y divide-[var(--border)]"}>
-        {children}
-      </div>
+      {bordered ? (
+        <Card padding={0} className="overflow-hidden">
+          {children}
+        </Card>
+      ) : (
+        <div className="divide-y divide-[var(--border)]">{children}</div>
+      )}
     </section>
   );
 }
@@ -198,11 +202,13 @@ export function SettingRow({
       style={highlighted ? { background: "var(--accent-soft)" } : undefined}
     >
       <div className="min-w-0 flex-1">
-        <div style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>{title}</div>
+        <Text type="label" display="block" color="primary">
+          {title}
+        </Text>
         {description && (
-          <div className="mt-0.5" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
+          <Text type="supporting" display="block" color="secondary" className="mt-0.5">
             {description}
-          </div>
+          </Text>
         )}
       </div>
       <div className="shrink-0">{control}</div>

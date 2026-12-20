@@ -14,7 +14,7 @@
 #endif
 
 #define MyAppName "ToolLens"
-#define MyAppVersion "3.2.1"
+#define MyAppVersion "3.3.3"
 #define MyAppPublisher "Mert Ali Alkan"
 #define MyAppURL "https://github.com/MertAlii/ToolLens-Proxy"
 #define MyAppExeName "ToolLens.exe"
@@ -49,7 +49,7 @@ SolidCompression=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
-OutputBaseFilename=ToolLens-Setup-3.2.1-x64
+OutputBaseFilename=ToolLens-Setup-3.3.3-x64
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -57,6 +57,7 @@ Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
 
 [Tasks]
 Name: "addtopath"; Description: "Add ToolLens CLI (toollens) to User PATH (recommended)"; GroupDescription: "Additional tasks:"; Flags: checkedonce
+Name: "autostart"; Description: "Launch ToolLens automatically at Windows login"; GroupDescription: "Additional tasks:"; Flags: unchecked
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkedonce
 
 [Files]
@@ -75,6 +76,7 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilen
 [Registry]
 Root: HKCU; Subkey: "Software\Classes\AppUserModelId\dev.toollens.desktop"; ValueType: string; ValueName: "DisplayName"; ValueData: "ToolLens"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\AppUserModelId\dev.toollens.desktop"; ValueType: string; ValueName: "IconUri"; ValueData: "{app}\ToolLens.ico"
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "ToolLens"; ValueData: """{app}\{#MyAppExeName}"" --minimized"; Tasks: autostart; Flags: uninsdeletevalue
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
@@ -180,9 +182,26 @@ begin
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  UserDataDir, PromptMsg: string;
 begin
+  if (CurUninstallStep = usUninstall) and (not UninstallSilent) then
+  begin
+    UserDataDir := ExpandConstant('{userprofile}\.toollens');
+    if DirExists(UserDataDir) then
+    begin
+      if ActiveLanguage() = 'turkish' then
+        PromptMsg := 'ToolLens kullanıcı verileri (tarama geçmişi, ayarlar, sohbet kayıtları) de silinsin mi?' + #13#10 + #13#10 + UserDataDir
+      else
+        PromptMsg := 'Also delete ToolLens user data (scan history, settings, chat logs)?' + #13#10 + #13#10 + UserDataDir;
+      if MsgBox(PromptMsg, mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+        DelTree(UserDataDir, True, True, True);
+    end;
+  end;
+
   if CurUninstallStep = usPostUninstall then
   begin
+    RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'ToolLens');
     RemoveDirFromUserPath(ExpandConstant('{app}\bin'));
     RemoveDirFromUserPath(ExpandConstant('{app}'));
   end;

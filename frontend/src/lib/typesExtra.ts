@@ -17,9 +17,79 @@ export interface LocalMcpEntry {
 export interface WrapAllResult {
   wrapped_clients: string[];
   wrapped_servers: string[];
+  already_wrapped_servers?: string[];
+  skipped_remote_servers?: string[];
+  errors?: string[];
+  total_protected_now?: number;
   backups: string[];
   restart_notice_tr?: string;
   restart_notice_en?: string;
+}
+
+export interface ProjectFileEntry {
+  path: string;
+  name: string;
+  dir: string;
+  size: number;
+  ext: string;
+  findings_count: number;
+  max_severity?: "critical" | "high" | "medium" | "low" | "info" | string | null;
+}
+
+export interface ProjectFilesResponse {
+  available: boolean;
+  root_label: string;
+  root_kind: "local" | "github_cache" | "script_dir" | "none" | string;
+  files: ProjectFileEntry[];
+}
+
+export interface ProjectFileContentResponse {
+  path: string;
+  language: string;
+  line_count: number;
+  content: string;
+  truncated: boolean;
+  findings: Array<{
+    rule_id: string;
+    owasp_mcp?: string;
+    title: string;
+    title_tr?: string;
+    description?: string;
+    description_tr?: string;
+    remediation?: string;
+    remediation_tr?: string;
+    severity: "critical" | "high" | "medium" | "low" | "info" | string;
+    location?: string;
+    line?: number | null;
+    evidence?: string;
+  }>;
+}
+
+export interface ProjectDetailResponse {
+  id: string;
+  name: string;
+  kind: string;
+  target: string;
+  client_name?: string;
+  created_at: string;
+  updated_at: string;
+  last_scan_id?: string | null;
+  last_scan?: {
+    scan_id: string;
+    score: number | null;
+    verdict: string;
+    verdict_label?: string;
+    timestamp: string;
+    findings_count: number;
+    tools_inspected: number;
+  } | null;
+  chat_count?: number;
+  latest_report?: Record<string, unknown> | null;
+  last_scan_report?: Record<string, unknown> | null;
+  report?: Record<string, unknown> | null;
+  has_files?: boolean;
+  files_root_kind?: "local" | "github_cache" | "script_dir" | "none" | string;
+  files_root_label?: string;
 }
 
 export interface ScanProgressEvent {
@@ -121,6 +191,7 @@ export interface GuardTelemetryResponse {
   synthetic_total: number;
   buckets: GuardTelemetryBucket[];
   active_servers: GuardActiveServer[];
+  servers?: GuardActiveServer[];
 }
 
 export interface McpServerClientRow {

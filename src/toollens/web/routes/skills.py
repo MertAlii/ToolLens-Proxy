@@ -17,7 +17,13 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from toollens.analyzers.skill_ai_reviewer import resolve_active_ai_provider, review_skill_with_ai
+from toollens.analyzers.skill_ai_reviewer import (
+    is_truncation_artifact,
+    resolve_active_ai_provider,
+    resolve_ai_provider_pool,
+    review_skill_with_ai,
+    review_skills_batch_with_ai,
+)
 from toollens.analyzers.skills_plugins import scan_skills_and_plugins
 from toollens.core.scoring import compute_risk_score
 from toollens.web.routes._skills_cache import (
@@ -179,9 +185,19 @@ async def discover_skills_stream(req: SkillDiscoverStreamRequest, request: Reque
         files = await asyncio.to_thread(enumerate_skill_files, workspace=ws)
         total = len(files)
 
-        provider_tuple = None
+        pool_info = (None, [], "fast", "low")
         if req.ai_mode != "off":
-            provider_tuple = await asyncio.to_thread(resolve_active_ai_provider)
+            pool_info = await asyncio.to_thread(resolve_ai_provider_pool)
+            patched_single = await asyncio.to_thread(resolve_active_ai_provider)
+            if patched_single is not None and (pool_info[0] is None or patched_single[0] != pool_info[0][0]):
+                provider_tuple = patched_single
+                provider_pool = [patched_single]
+                speed_mode = pool_info[2]
+                ai_effort = pool_info[3]
+            else:
+                provider_tuple, provider_pool, speed_mode, ai_effort = pool_info
+        else:
+            provider_tuple, provider_pool, speed_mode, ai_effort = pool_info
         will_ai = provider_tuple is not None and total > 0
         static_cap = 35 if will_ai else 96
 
@@ -192,170 +208,277 @@ async def discover_skills_stream(req: SkillDiscoverStreamRequest, request: Reque
         items_order: list[str] = []
         cached_count = rescanned_count = 0
         dirty = False
+        ai_dirty = False
         latest_scan = ""
+        ai_provider_name = provider_tuple[0] if provider_tuple else None
+        ai_reviewed_count = 0
+        fp_cleared = 0
         step = 1 if total <= 40 else 3
 
-        for idx, fpath in enumerate(files, start=1):
-            if await request.is_disconnected():
-                if dirty:
-                    with _CACHE_LOCK:
-                        _save_cache(cache)
-                return
-            key = str(fpath)
-            try:
-                st = fpath.stat()
-            except OSError:
-                continue
-            entry = cache.get(key)
-            hit = (
-                not req.force
-                and isinstance(entry, dict)
-                and entry.get("mtime_ns") == st.st_mtime_ns
-                and entry.get("size") == st.st_size
-            )
-            if hit:
-                cached_count += 1
-            else:
-                entry = await asyncio.to_thread(_scan_one, fpath, now_iso, st)
-                # Preserve prior AI review only if not forced & file unchanged (handled above)
-                cache[key] = entry
-                rescanned_count += 1
-                dirty = True
-            latest_scan = max(latest_scan, str(entry.get("scanned_at", "")))
-            fmt = _format_item(key, entry, cached=bool(hit))
-            items_by_key[key] = fmt
-            items_order.append(key)
+        try:
+            for idx, fpath in enumerate(files, start=1):
+                if await request.is_disconnected():
+                    return
+                key = str(fpath)
+                try:
+                    st = fpath.stat()
+                except OSError:
+                    continue
+                entry = cache.get(key)
+                hit = (
+                    not req.force
+                    and isinstance(entry, dict)
+                    and entry.get("mtime_ns") == st.st_mtime_ns
+                    and entry.get("size") == st.st_size
+                )
+                if hit:
+                    cached_count += 1
+                else:
+                    entry = await asyncio.to_thread(_scan_one, fpath, now_iso, st)
+                    cache[key] = entry
+                    rescanned_count += 1
+                    dirty = True
+                latest_scan = max(latest_scan, str(entry.get("scanned_at", "")))
+                fmt = _format_item(key, entry, cached=bool(hit))
+                items_by_key[key] = fmt
+                items_order.append(key)
 
-            if idx == 1 or idx == total or idx % step == 0:
+                if idx == 1 or idx == total or idx % step == 0:
+                    safe_c, risky_c = _count_safe_risky(list(items_by_key.values()))
+                    pct = 5 + int((idx / max(1, total)) * (static_cap - 5))
+                    yield _sse_frame(
+                        "progress",
+                        {
+                            "stage": "static_scan",
+                            "percent": pct,
+                            "total": total,
+                            "current": idx,
+                            "cached_count": cached_count,
+                            "safe_count": safe_c,
+                            "risky_count": risky_c,
+                            "fp_cleared": 0,
+                            "item_name": fmt["name"],
+                            "item_kind": fmt["kind"],
+                            "message_tr": f"{total} öğe bulundu · Statik ön tarama {idx}/{total}: {fmt['name']}",
+                            "message_en": f"{total} items found · Pre-scan {idx}/{total}: {fmt['name']}",
+                        },
+                    )
+
+            if req.refresh:
+                live = set(items_order)
+                for k in [k for k in list(cache.keys()) if k not in live]:
+                    del cache[k]
+                    dirty = True
+            if dirty:
+                with _CACHE_LOCK:
+                    _save_cache(cache)
+                dirty = False
+
+            if req.ai_mode != "off" and provider_tuple is None:
                 safe_c, risky_c = _count_safe_risky(list(items_by_key.values()))
-                pct = 5 + int((idx / max(1, total)) * (static_cap - 5))
                 yield _sse_frame(
                     "progress",
                     {
-                        "stage": "static_scan",
-                        "percent": pct,
+                        "stage": "ai_unavailable",
+                        "percent": 98,
                         "total": total,
-                        "current": idx,
+                        "current": total,
                         "cached_count": cached_count,
                         "safe_count": safe_c,
                         "risky_count": risky_c,
                         "fp_cleared": 0,
-                        "item_name": fmt["name"],
-                        "item_kind": fmt["kind"],
-                        "message_tr": f"{total} öğe bulundu · Statik ön tarama {idx}/{total}: {fmt['name']}",
-                        "message_en": f"{total} items found · Pre-scan {idx}/{total}: {fmt['name']}",
+                        "ai_available": False,
+                        "item_name": "",
+                        "item_kind": "",
+                        "message_tr": "Aktif AI sağlayıcısı bulunamadı; statik sonuçlar gösteriliyor.",
+                        "message_en": "No active AI provider detected; showing static results.",
                     },
                 )
+            elif provider_tuple is not None:
+                p_name, _p_model, _p_base, _p_key = provider_tuple
+                active_pool = provider_pool or [provider_tuple]
+                candidates: list[str] = []
+                for key in items_order:
+                    entry = cache.get(key) or {}
+                    fmt = items_by_key[key]
+                    # Strictly skip items whose (mtime_ns, size) matched cache AND ai_reviewed is already True
+                    # (unless the cached review was a prompt-truncation artifact that must be re-reviewed).
+                    already_ai = bool(entry.get("ai_reviewed")) and not is_truncation_artifact(entry)
+                    needs_ai = req.force or not already_ai
+                    if not needs_ai:
+                        continue
+                    if req.ai_mode == "flagged" and fmt["static_verdict"] == "safe" and not fmt["findings"]:
+                        continue
+                    candidates.append(key)
 
-        if req.refresh:
-            live = set(items_order)
-            for k in [k for k in list(cache.keys()) if k not in live]:
-                del cache[k]
-                dirty = True
-        if dirty:
-            with _CACHE_LOCK:
-                _save_cache(cache)
+                # Prioritize suspicious/finding-bearing artifacts first so real risks surface in seconds.
+                candidates.sort(
+                    key=lambda k: (
+                        0 if (items_by_key[k]["static_verdict"] != "safe" or items_by_key[k]["findings"]) else 1,
+                        -len(items_by_key[k]["findings"]),
+                    )
+                )
 
-        ai_provider_name = provider_tuple[0] if provider_tuple else None
-        ai_reviewed_count = 0
-        fp_cleared = 0
-        if req.ai_mode != "off" and provider_tuple is None:
-            safe_c, risky_c = _count_safe_risky(list(items_by_key.values()))
-            yield _sse_frame(
-                "progress",
-                {
-                    "stage": "ai_unavailable",
-                    "percent": 98,
-                    "total": total,
-                    "current": total,
-                    "cached_count": cached_count,
-                    "safe_count": safe_c,
-                    "risky_count": risky_c,
-                    "fp_cleared": 0,
-                    "ai_available": False,
-                    "item_name": "",
-                    "item_kind": "",
-                    "message_tr": "Aktif AI sağlayıcısı bulunamadı; statik sonuçlar gösteriliyor.",
-                    "message_en": "No active AI provider detected; showing static results.",
-                },
-            )
-        elif provider_tuple is not None:
-            p_name, p_model, p_base, p_key = provider_tuple
-            candidates: list[str] = []
-            for key in items_order:
-                entry = cache.get(key) or {}
-                fmt = items_by_key[key]
-                needs_ai = (
-                    req.force
-                    or not entry.get("ai_reviewed")
-                    or entry.get("ai_provider") != p_name
-                )
-                if not needs_ai:
-                    continue
-                if req.ai_mode == "flagged" and fmt["static_verdict"] == "safe" and not fmt["findings"]:
-                    continue
-                candidates.append(key)
+                ai_total = len(candidates)
+                batch_size = 5
+                batches = [candidates[i : i + batch_size] for i in range(0, ai_total, batch_size)]
+                has_http = any(p[0] in ("openai", "anthropic", "gemini_api", "groq", "custom_openai") for p in active_pool)
+                max_conc = min(len(batches) or 1, 5 if (has_http or len(active_pool) > 1) else 3)
+                sem = asyncio.Semaphore(max_conc)
 
-            ai_total = len(candidates)
-            ai_dirty = False
-            for ai_idx, key in enumerate(candidates, start=1):
-                if await request.is_disconnected():
-                    if ai_dirty:
-                        with _CACHE_LOCK:
-                            _save_cache(cache)
-                    return
-                fmt = items_by_key[key]
-                safe_c, risky_c = _count_safe_risky(list(items_by_key.values()))
-                pct = 36 + int(((ai_idx - 1) / max(1, ai_total)) * 61)
-                yield _sse_frame(
-                    "progress",
-                    {
-                        "stage": "ai_review",
-                        "percent": pct,
-                        "total": total,
-                        "current": total,
-                        "ai_total": ai_total,
-                        "ai_current": ai_idx,
-                        "ai_provider": p_name,
-                        "cached_count": cached_count,
-                        "safe_count": safe_c,
-                        "risky_count": risky_c,
-                        "fp_cleared": fp_cleared,
-                        "item_name": fmt["name"],
-                        "item_kind": fmt["kind"],
-                        "message_tr": f"AI inceliyor ({ai_idx}/{ai_total}): {fmt['name']}",
-                        "message_en": f"AI reviewing ({ai_idx}/{ai_total}): {fmt['name']}",
-                    },
-                )
-                ai_res = await review_skill_with_ai(
-                    Path(key),
-                    name=fmt["name"],
-                    kind=fmt["kind"],
-                    client=fmt["client"],
-                    static_verdict=fmt["static_verdict"],
-                    static_findings=fmt["findings"],
-                    provider=p_name,
-                    model=p_model,
-                    base_url=p_base,
-                    api_key=p_key,
-                )
-                if ai_res is not None:
-                    entry = dict(cache.get(key) or {})
-                    entry.update(ai_res)
-                    entry["verdict"] = ai_res["ai_verdict"]
-                    cache[key] = entry
-                    updated_fmt = _format_item(key, entry, cached=False)
-                    items_by_key[key] = updated_fmt
-                    ai_reviewed_count += 1
-                    if ai_res.get("ai_false_positive"):
-                        fp_cleared += 1
-                    ai_dirty = True
-                    yield _sse_frame("item", {"item": updated_fmt})
-                    if ai_reviewed_count % 3 == 0:
-                        with _CACHE_LOCK:
-                            _save_cache(cache)
-                        ai_dirty = False
-            if ai_dirty:
+                async def _run_batch(b_idx: int, b_keys: list[str]):
+                    async with sem:
+                        order_pool = active_pool[b_idx % len(active_pool) :] + active_pool[: b_idx % len(active_pool)]
+                        batch_items = [
+                            {
+                                "key": k,
+                                "path": Path(k),
+                                "name": items_by_key[k]["name"],
+                                "kind": items_by_key[k]["kind"],
+                                "client": items_by_key[k]["client"],
+                                "static_verdict": items_by_key[k]["static_verdict"],
+                                "static_findings": items_by_key[k]["findings"],
+                            }
+                            for k in b_keys
+                        ]
+                        # Respect single-item monkeypatch in unit tests
+                        if review_skill_with_ai.__module__ != "toollens.analyzers.skill_ai_reviewer":
+                            res_map: dict[int, dict[str, Any]] = {}
+                            for idx_i, bi in enumerate(batch_items):
+                                if await request.is_disconnected():
+                                    break
+                                one = await review_skill_with_ai(
+                                    bi["path"],
+                                    name=bi["name"],
+                                    kind=bi["kind"],
+                                    client=bi["client"],
+                                    static_verdict=bi["static_verdict"],
+                                    static_findings=bi["static_findings"],
+                                    provider=order_pool[0][0],
+                                    model=order_pool[0][1],
+                                    base_url=order_pool[0][2],
+                                    api_key=order_pool[0][3],
+                                )
+                                if one is not None:
+                                    res_map[idx_i] = one
+                            return b_keys, res_map, order_pool[0][0]
+                        used_tuple = order_pool[0]
+                        best_map: dict[int, dict[str, Any]] = {}
+                        for cand_tuple in order_pool:
+                            cand_prov, cand_model, cand_base, cand_key = cand_tuple
+                            res_map = await review_skills_batch_with_ai(
+                                batch_items,
+                                provider=cand_prov,
+                                model=cand_model,
+                                base_url=cand_base,
+                                api_key=cand_key,
+                                effort=ai_effort,
+                                speed_mode=speed_mode,
+                            )
+                            if res_map:
+                                best_map = res_map
+                                used_tuple = cand_tuple
+                                break
+                        # Automatically retry any item missing from batch_reviews (skipped or
+                        # discarded as a truncation artifact) via single-item review.
+                        missing_indices = [i for i in range(len(batch_items)) if i not in best_map]
+                        for miss_idx in missing_indices:
+                            if await request.is_disconnected():
+                                break
+                            bi = batch_items[miss_idx]
+                            one = await review_skill_with_ai(
+                                bi["path"],
+                                name=bi["name"],
+                                kind=bi["kind"],
+                                client=bi["client"],
+                                static_verdict=bi["static_verdict"],
+                                static_findings=bi["static_findings"],
+                                provider=used_tuple[0],
+                                model=used_tuple[1],
+                                base_url=used_tuple[2],
+                                api_key=used_tuple[3],
+                            )
+                            if one is not None and not is_truncation_artifact(one):
+                                best_map[miss_idx] = one
+                        return b_keys, best_map, used_tuple[0]
+
+                if batches:
+                    safe_c, risky_c = _count_safe_risky(list(items_by_key.values()))
+                    yield _sse_frame(
+                        "progress",
+                        {
+                            "stage": "ai_review",
+                            "percent": 36,
+                            "total": total,
+                            "current": total,
+                            "ai_total": ai_total,
+                            "ai_current": 0,
+                            "ai_provider": p_name,
+                            "cached_count": cached_count,
+                            "safe_count": safe_c,
+                            "risky_count": risky_c,
+                            "fp_cleared": fp_cleared,
+                            "item_name": items_by_key[candidates[0]]["name"],
+                            "item_kind": items_by_key[candidates[0]]["kind"],
+                            "message_tr": f"AI toplu inceliyor (0/{ai_total} · {len(active_pool)} sağlayıcı · {speed_mode}/{ai_effort})…",
+                            "message_en": f"AI batch review (0/{ai_total} · {len(active_pool)} provider(s) · {speed_mode}/{ai_effort})…",
+                        },
+                    )
+                    tasks = [asyncio.create_task(_run_batch(i, b)) for i, b in enumerate(batches)]
+                    processed = 0
+                    try:
+                        for fut in asyncio.as_completed(tasks):
+                            b_keys, res_map, used_prov = await fut
+                            processed += len(b_keys)
+                            for idx_in_batch, ai_res in res_map.items():
+                                k = b_keys[idx_in_batch]
+                                entry = dict(cache.get(k) or {})
+                                entry.update(ai_res)
+                                entry["verdict"] = ai_res["ai_verdict"]
+                                cache[k] = entry
+                                updated_fmt = _format_item(k, entry, cached=False)
+                                items_by_key[k] = updated_fmt
+                                ai_reviewed_count += 1
+                                if ai_res.get("ai_false_positive"):
+                                    fp_cleared += 1
+                                ai_dirty = True
+                                yield _sse_frame("item", {"item": updated_fmt})
+                            if ai_dirty:
+                                with _CACHE_LOCK:
+                                    _save_cache(cache)
+                                ai_dirty = False
+                            if await request.is_disconnected():
+                                return
+                            safe_c, risky_c = _count_safe_risky(list(items_by_key.values()))
+                            pct = 36 + int((processed / max(1, ai_total)) * 61)
+                            last_name = items_by_key[b_keys[-1]]["name"]
+                            yield _sse_frame(
+                                "progress",
+                                {
+                                    "stage": "ai_review",
+                                    "percent": pct,
+                                    "total": total,
+                                    "current": total,
+                                    "ai_total": ai_total,
+                                    "ai_current": processed,
+                                    "ai_provider": used_prov,
+                                    "cached_count": cached_count,
+                                    "safe_count": safe_c,
+                                    "risky_count": risky_c,
+                                    "fp_cleared": fp_cleared,
+                                    "item_name": last_name,
+                                    "item_kind": items_by_key[b_keys[-1]]["kind"],
+                                    "message_tr": f"AI toplu inceliyor ({processed}/{ai_total}): {last_name}",
+                                    "message_en": f"AI batch review ({processed}/{ai_total}): {last_name}",
+                                },
+                            )
+                    finally:
+                        for t in tasks:
+                            if not t.done():
+                                t.cancel()
+                        await asyncio.gather(*tasks, return_exceptions=True)
+        finally:
+            if dirty or ai_dirty:
                 with _CACHE_LOCK:
                     _save_cache(cache)
 

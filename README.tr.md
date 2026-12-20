@@ -2,17 +2,17 @@
 
 <img src="site/assets/toollens-logo.png" alt="ToolLens Logo" width="84" />
 
-# ToolLens v3.2.1
+# ToolLens v3.3.3
 
 **Yerel Öncelikli MCP ve Ajan Eklentisi Güvenlik Tarayıcısı, YARA/AST Analizörü ve Gerçek Zamanlı Koruma Proxy'si**
 
-[English](README.md) · [Türkçe](README.tr.md) · [Mimari](docs/architecture.md) · [OWASP Matrisi](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Tez Paketi](docs/thesis-pack.md) · [v3.2.1 Sürüm Notları](docs/releases/v3.2.1.md)
+[English](README.md) · [Türkçe](README.tr.md) · [Mimari](docs/architecture.md) · [OWASP Matrisi](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Tez Paketi](docs/thesis-pack.md) · [v3.3.3 Sürüm Notları](docs/releases/v3.3.3.md)
 
 [![Lisans: MIT](https://img.shields.io/badge/Lisans-MIT-blue.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB.svg)](pyproject.toml)
-[![Sürüm v3.2.1](https://img.shields.io/badge/Sürüm-v3.2.1-111827.svg)](docs/releases/v3.2.1.md)
+[![Sürüm v3.3.3](https://img.shields.io/badge/Sürüm-v3.3.3-111827.svg)](docs/releases/v3.3.3.md)
 [![OWASP MCP Top 10:2025](https://img.shields.io/badge/OWASP-MCP%20Top%2010%3A2025-0d44e8.svg)](docs/owasp-mcp-matrix.md)
-[![100 Vakalık Benchmark](https://img.shields.io/badge/100%20Vaka-%2592.1%20MCP%20Kesinlik%20%7C%20%25100%20Skill-10b981.svg)](docs/benchmark-methodology.md)
+[![207 Vakalık Gerçek Benchmark](https://img.shields.io/badge/207%20Vaka%20Gerçek%20MCP-%2572.0%20Duyarlılık%20%7C%2054%20Depo-10b981.svg)](docs/benchmark-methodology.md)
 
 </div>
 
@@ -28,7 +28,7 @@ ToolLens, Model Context Protocol (MCP) sunucularını, yapay zeka ajan eklentile
 
 ### Çapraz Platform Kurulum Dosyaları (Python Gerektirmez)
 
-GitHub Releases sayfasından en güncel [`ToolLens-Setup-3.2.1-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/latest) (Windows), `.dmg` (macOS) veya `.AppImage` (Linux) dosyasını indirin ve `SHA256SUMS.txt` ile doğrulayın. Masaüstü paketi; bağımsız uygulamayı (Açık ve Saf AMOLED Siyah temalar), yerel FastAPI arka ucunu ve `PATH` üzerinde `toollens` CLI aracını birlikte kurar.
+GitHub Releases sayfasından en güncel [`ToolLens-Setup-3.3.3-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/latest) (Windows), `.dmg` (macOS) veya `.AppImage` (Linux) dosyasını indirin ve `SHA256SUMS.txt` ile doğrulayın. Masaüstü paketi; bağımsız uygulamayı (Açık ve Saf AMOLED Siyah temalar), yerel FastAPI arka ucunu ve `PATH` üzerinde `toollens` CLI aracını birlikte kurar.
 
 ### Python CLI ve Yerel Web Arayüzü (`uv` / `pip`)
 
@@ -69,13 +69,13 @@ toollens ui
 
 ---
 
-## Öne Çıkan Özellikler (v3.2.1)
+## Öne Çıkan Özellikler (v3.3.3)
 
-- **Dürüst Canlı Koruma ve Protokol Savunmaları:** Mutlak yol çözümleme ve otomatik wrapper onarımı yapan gerçek zamanlı `stdio` ve Streamable HTTP/SSE MITM proxy, self-MCP koruması (`is_toollens_mcp_self`), `sampling/createMessage` (`MCP06-SAMPLING-ABUSE`) ve `elicitation/create` (`MCP01-ELICITATION-PHISHING`) korumaları, bildirimsel `~/.toollens/toollens-policy.yaml`, `pin_tofu` + eşleşen `tools/list` `allow` telemetrisi ve **Gerçek Trafik** ile **Simülasyon Testlerini** ayrı gösteren etkileşimli `60 sn / 24 sa` grafik.
-- **AI Anlamsal Skill İnceleyici ve Bağlam Duyarlı AST:** Kalıcı dosya bazlı önbellek ve canlı SSE ilerleme (`POST /api/skills/discover/stream`) ile `Tam AI | Şüpheliler | Statik` modları, sade TR/EN açıklamalar, yinelenen bulgu gruplama ve zararsız alt süreç `env` aktarımını ayırt eden bağlam duyarlı `MCP01-BULK-ENV-EXFIL` filtresi.
-- **10 Sağlayıcılı Copilot, Groq ve Canlı Model Listeleme:** İlk kurulum ve Ayarlar'da yan yana 5×2 kart gridi — Antigravity CLI, Claude Code, Codex CLI, Gemini CLI, Ollama, OpenAI, Anthropic, Gemini API, **Groq** ve Custom OpenAI uyumlu uç noktalar. Satır içi API anahtarı, canlı `POST /api/ai/models` keşfi, güncel 2026 varsayılan modeller, 16 araç (gizli dosya engelli `inspect_file_snippet`, `get_guard_status`, `get_proxy_events`, `list_pins`, `get_benchmark_summary`, `wrap_all_clients`, `set_guard_policy` dahil) ve korumalı `toollens-widget` kartları.
-- **Birleşik Bildirimler ve Sesli Uyarı:** Kalıcı `NotificationHub` + canlı SSE akışı, kayıtlı Windows 11 AppUserModelID (`dev.toollens.desktop`) masaüstü bildirimleri (`<audio>` XML ile), **Ayarlar → Koruma & Proxy → Bildirim Sesi** anahtarı + Test düğmeli Web Audio chime ve tam çift dilli Tauri tepsi SSE izleyicisi.
-- **MCP Sunucusu Olarak ToolLens (`toollens mcp`):** 4 salt okunur aracı (`scan_skill`, `scan_mcp`, `check_local_mcps`, `get_guard_status`) CLI veya **`/guard` → AI MCP** sekmesinden 7 AI istemcisine tek tıkla kurup kaldırır.
+- **Astryx Arayüz, Aura Açılış ve Salt Okunur Mini-IDE:** Figtree tipografili Açık ve Saf AMOLED Siyah (`#000000`) temalar, GPU animasyonlu Aura masaüstü açılış ekranı (`window.location.replace` geçmiş düzeltmesi), nötr keskin `Projelerim` kartları ve gizli dosya engelleme, GitHub çalışma alanı önbelleği, satır içi bulgu vurguları ve `Copilot'a Sor` içeren güvenli **Proje Detay + Mini-IDE** (`/api/projects/{id}`, `/files`, `/file`).
+- **Gelişmiş Canlı Koruma ve Protokol Savunmaları:** Otomatik wrapper onarımı yapan gerçek zamanlı `stdio` ve Streamable HTTP/SSE MITM proxy, self-MCP koruması (`is_toollens_mcp_self`), `sampling/createMessage` ve `elicitation/create` korumaları, bildirimsel `~/.toollens/toollens-policy.yaml`, `pin_tofu` telemetrisi, doğru `wrappable_servers_count` hesabı, temiz `Tüm Yerel MCP'ler Korunuyor` rozeti ve yenilenen `GuardTelemetryChart` (KPI şeridi, Y ekseni, alan + yığın çubuklar, sunucu bazlı etkinlik şeridi).
+- **Yüksek Hızlı AI Motoru, Skills Dışa Aktarım ve Kırpılma Düzeltmesi:** `Hızlı` / `Derin` modları, `Düşük` / `Orta` / `Yüksek` efor ayarları, çoklu sağlayıcı yedekleme havuzu, `24000` karakterlik CLI istem sınırı, 5'li toplu inceleme ile kırpılma önbellek temizliği ve tekil yeniden deneme; ayrıca tek tıkla `JSON`, `CSV`, `MD` ve bağımsız `HTML` dışa aktarma (`SkillsExportBar`).
+- **10 Sağlayıcılı Copilot ve Korumalı Canlı Widget'lar:** Yan yana 5×2 sağlayıcı gridi (Antigravity CLI, Claude Code, Codex CLI, Gemini CLI, Ollama, OpenAI, Anthropic, Gemini API, **Groq** ve Custom OpenAI uyumlu uç noktalar), canlı `POST /api/ai/models` keşfi, 16 araç ve `allow-same-origin` içermeyen sıkı `sandbox="allow-scripts"` iframe'lerde (`connect-src 'none'`) canlı HTML/saat widget'ları ile `Kod / Önizleme` geçişi.
+- **Geçersiz Hedef Doğrulaması ve Birleşik Bildirimler:** Var olmayan hedefler temiz HTTP `400` hata afişiyle reddedilir (sahte `high_risk 55` veya `MCP07-RESEARCH-SSRF` yok); kalıcı `NotificationHub`, Windows 11 AppUserModelID masaüstü bildirimleri, Web Audio sesi ve `toollens mcp` sunucu modu ile birlikte sunulur.
 
 ---
 
@@ -137,17 +137,18 @@ Tam kural izlenebilirliği [docs/owasp-mcp-matrix.md](docs/owasp-mcp-matrix.md) 
 
 ---
 
-## 100 Vakalık Ampirik Benchmark (80 MCP + 20 Skill), Ablasyon ve Proxy Gecikmesi
+## 54 Depo / 207 Vakalık Gerçek MCP Benchmark'ı ve Skill Kümesi
 
-**Aşırı uyum (overfitting) yapılmadan** ve kesin %95 Clopper–Pearson güven aralıklarıyla değerlendirilmiştir: çekirdek 4 depoluk MCP kümesi (**64 vaka**), `invariantlabs-ai/mcp-injection-experiments`, `appsecco/vulnerable-mcp-servers-lab`, `Repello-AI/mcp-exploit-demo`, `upstash/context7` ve `microsoft/playwright-mcp` depolarının eklendiği **9 depoluk genişletilmiş dürüst MCP kümesi (80 vaka)** ve **20 etiketli Ajan Skill vakası** (`0` atlanan):
+**Aşırı uyum (overfitting) yapılmadan**, kesin %95 Clopper–Pearson güven aralıklarıyla ve `0` `INSUFFICIENT_EVIDENCE` sonucuyla **54 gerçek açık kaynak GitHub deposu** (**207 gerçek MCP vakası**: `50` zafiyetli, `157` temiz; `Py: 112, TS: 73, Go: 13, JS: 9`; çalışma süresi **121.3 sn**) ile **40 vakalık etiketli Ajan Skill kümesi** üzerinde değerlendirilmiştir:
 
-| Küme | Vaka ($N$) | TP / FP / TN / FN | Kesinlik (%95 GA) | Duyarlılık (%95 GA) | F1 Skoru | FPR (%95 GA) |
-|---|---:|---|---:|---:|---:|---:|
-| **Çekirdek Gerçek MCP (4 Depo)** | 64 | `27 / 0 / 35 / 2` | **%100.0** `[%87.2, %100.0]` | **%93.1** `[%77.2, %99.2]` | **%96.4** | **%0.0** `[%0.0, %10.0]` |
-| **Genişletilmiş Gerçek MCP (9 Depo)** | 80 | `35 / 3 / 35 / 7` | **%92.1** `[%78.6, %98.3]` | **%83.3** `[%68.6, %93.0]` | **%87.5** | **%7.9** `[%1.7, %21.4]` |
-| **Etiketli Ajan Skills** | 20 | `10 / 0 / 10 / 0` | **%100.0** `[%69.2, %100.0]` | **%100.0** `[%69.2, %100.0]` | **%100.0** | **%0.0** `[%0.0, %30.8]` |
+| Küme | Vaka ($N$) | TP / FP / TN / FN | Kesinlik (%95 GA) | Duyarlılık (%95 GA) | F1 Skoru | Doğruluk (%95 GA) | FPR (%95 GA) |
+|---|---:|---|---:|---:|---:|---:|---:|
+| **Genişletilmiş Gerçek MCP (54 Depo)** | 207 | `36 / 77 / 80 / 14` | **%31.9** `[%23.4, %41.3]` | **%72.0** `[%57.5, %83.8]` | **%44.2** | **%56.0** `[%49.0, %62.9]` | **%49.0** `[%41.0, %57.1]` |
+| **Etiketli Ajan Skills** | 40 | `20 / 0 / 20 / 0` | **%100.0** `[%83.2, %100.0]` | **%100.0** `[%83.2, %100.0]` | **%100.0** | **%100.0** `[%91.2, %100.0]` | **%0.0** `[%0.0, %16.8]` |
 
-- **4 Aşamalı Katman Ablasyonu (`toollens bench --ablation --latex`):** Ham regex imzalarından kanonik normalizasyona, çok dilli Tree-sitter AST + metadata ve tam statik + SCA katmanına geçiş F1 skorunu **%74.0 → %87.5 (+13.5 puan)** yükseltir.
+> **Dürüst Akademik Değerlendirme (Statik Sezgiseller Üretim MCP'lerinde Neden Yanlış Pozitif Üretir?):**
+> Statik AST analizini kontrollü laboratuvar depolarından 54 farklı üretim MCP sunucusuna genişletmek, kural tabanlı tarayıcıların doğal kesinlik–duyarlılık dengesini açıkça ortaya koyar. Gerçek üretim sunucuları sıklıkla API kimlik doğrulaması için ortam değişkeni okur (`MCP01-ENV-SECRET-ACCESS`), dinamik dış HTTP istekleri yapar (`MCP07-SSRF-SINK`), alt süreçlere `env` aktarır (`MCP01-BULK-ENV-EXFIL`), dosya yollarını işler (`MCP02-PATH-TRAVERSAL`), CLI sarmalayıcıları çağırır (`MCP05-UNSAFE-EXEC`) veya `npx`/`uvx` çalıştırır (`MCP04-UNPINNED-RUNNER`). Statik sezgiseller güvenlik **duyarlılığını** (`%72.0`) korumayı önceliklendirdiği için meşru geliştirici niyetiyle kötücül veri sızıntısını her zaman ayırt edemez; ToolLens'in yalnızca statik kurallarla yetinmeyip **AI anlamsal triyajı** ve **canlı çalışma zamanı proxy korumalarıyla** birlikte çalışmasının temel nedeni budur.
+
 - **Proxy Gecikme Mikro-Benchmark'ı (`toollens bench --latency --latex`):** 400 süreç içi JSON-RPC çerçevesinde (temiz çağrılar, zehirli çağrılar, TOFU/rug-pull kontrolleri, sampling/elicitation korumaları) ek yük **p50 = 0.16 ms**, **p95 = 0.84 ms**, **p99 = 0.95 ms** (**~3.953 FPS**).
 
 Commit SHA değerleri, istatistiksel formüller, dürüst FN/FP hata analizi ve `booktabs` LaTeX tabloları için [docs/benchmark-methodology.md](docs/benchmark-methodology.md) ve [docs/thesis-pack.md](docs/thesis-pack.md) belgelerine bakın.
@@ -177,7 +178,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Run ToolLens MCP Security Scan
-        uses: MertAlii/ToolLens-Proxy@v3.2.1
+        uses: MertAlii/ToolLens-Proxy@v3.3.3
         with:
           target: "."
           fail-on: "high"
@@ -234,6 +235,6 @@ Genel seçenekler: `--lang tr|en` (işletim sistemi dilini otomatik algılar), `
 - [OWASP MCP01–MCP10 İzlenebilirlik Matrisi](docs/owasp-mcp-matrix.md)
 - [Benchmark Metodolojisi ve Clopper–Pearson Güven Aralıkları](docs/benchmark-methodology.md)
 - [Sivas Cumhuriyet Üniversitesi Tez Paketi](docs/thesis-pack.md)
-- [ToolLens v3.2.1 Sürüm Notları](docs/releases/v3.2.1.md)
+- [ToolLens v3.3.3 Sürüm Notları](docs/releases/v3.3.3.md)
 
 [MIT Lisansı](LICENSE) ile lisanslanmıştır. **Sivas Cumhuriyet Üniversitesi** bitirme projesi olarak geliştirilmiştir.

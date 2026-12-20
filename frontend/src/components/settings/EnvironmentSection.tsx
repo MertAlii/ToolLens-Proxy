@@ -1,4 +1,5 @@
 import { RefreshCw } from "lucide-react";
+import { Button, Card, Text } from "@astryxdesign/core";
 import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
 import { getTipCopy } from "../../lib/tipCopy";
@@ -10,46 +11,39 @@ export function EnvironmentSection() {
   const { refreshSkills, skillsBusy } = useDataCache();
 
   return (
-    <div className="list-group overflow-hidden">
+    <Card padding={0} className="overflow-hidden divide-y divide-[var(--border)]">
       <div className="setting-row flex-wrap gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
-              Docker Honeypot
-            </span>
+            <Text type="label" color="primary">Docker Honeypot</Text>
             <InfoTip {...getTipCopy("honeypot", resolvedLang)} />
           </div>
-          <div className="mt-0.5" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
+          <Text type="supporting" color="secondary" display="block" className="mt-0.5">
             {docker?.available
               ? `${t("topbar.dockerReady")}${docker.version ? ` (v${docker.version})` : ""}`
               : t("settings.dockerDesc")}
-          </div>
+          </Text>
         </div>
         <div className="flex items-center gap-3 shrink-0">
           <StatusDot
             tone={docker?.available ? "safe" : "neutral"}
             label={docker?.available ? t("topbar.dockerReady") : t("topbar.dockerOff")}
           />
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
+            isLoading={dockerChecking}
+            icon={!dockerChecking ? <RefreshCw className="w-3.5 h-3.5" /> : undefined}
+            label={t("splash.checkDocker")}
             onClick={() => void refreshDocker(true)}
-            disabled={dockerChecking}
-            className="btn-secondary !h-8 !px-3 text-[12px]"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${dockerChecking ? "animate-spin" : ""}`} />
-            <span>{t("splash.checkDocker")}</span>
-          </button>
+          />
         </div>
       </div>
 
-      <div className="setting-row">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
-              {t("onboard.defaultHoneypot")}
-            </span>
-            <InfoTip {...getTipCopy("honeypot", resolvedLang)} />
-          </div>
+      <div className="setting-row gap-3">
+        <div className="min-w-0 flex-1 flex items-center gap-1.5">
+          <Text type="label" color="primary">{t("onboard.defaultHoneypot")}</Text>
+          <InfoTip {...getTipCopy("honeypot", resolvedLang)} />
         </div>
         <ToggleSwitch
           checked={settings.default_honeypot ?? true}
@@ -58,14 +52,10 @@ export function EnvironmentSection() {
         />
       </div>
 
-      <div className="setting-row">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
-              {t("onboard.defaultResearch")}
-            </span>
-            <InfoTip {...getTipCopy("research", resolvedLang)} />
-          </div>
+      <div className="setting-row gap-3">
+        <div className="min-w-0 flex-1 flex items-center gap-1.5">
+          <Text type="label" color="primary">{t("onboard.defaultResearch")}</Text>
+          <InfoTip {...getTipCopy("research", resolvedLang)} />
         </div>
         <ToggleSwitch
           checked={settings.default_research ?? true}
@@ -74,17 +64,15 @@ export function EnvironmentSection() {
         />
       </div>
 
-      <div className="setting-row">
+      <div className="setting-row gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
-              {t("settings.playwright")}
-            </span>
+            <Text type="label" color="primary">{t("settings.playwright")}</Text>
             <InfoTip {...getTipCopy("playwright", resolvedLang)} />
           </div>
-          <div className="mt-0.5" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
+          <Text type="supporting" color="secondary" display="block" className="mt-0.5">
             {t("settings.playwrightDesc")}
-          </div>
+          </Text>
         </div>
         <ToggleSwitch
           checked={Boolean(settings.playwright_enabled)}
@@ -93,14 +81,10 @@ export function EnvironmentSection() {
         />
       </div>
 
-      <div className="setting-row">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
-              {t("onboard.autoScanSkills")}
-            </span>
-            <InfoTip {...getTipCopy("autoSkills", resolvedLang)} />
-          </div>
+      <div className="setting-row gap-3">
+        <div className="min-w-0 flex-1 flex items-center gap-1.5">
+          <Text type="label" color="primary">{t("onboard.autoScanSkills")}</Text>
+          <InfoTip {...getTipCopy("autoSkills", resolvedLang)} />
         </div>
         <ToggleSwitch
           checked={Boolean(settings.auto_scan_skills)}
@@ -113,17 +97,16 @@ export function EnvironmentSection() {
         title={t("settings.cacheRefresh")}
         description={t("settings.cacheRefreshDesc")}
         control={
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
+            isLoading={skillsBusy}
+            icon={!skillsBusy ? <RefreshCw className="w-3.5 h-3.5" /> : undefined}
+            label={t("skills.rescan")}
             onClick={() => void refreshSkills(true)}
-            disabled={skillsBusy}
-            className="btn-secondary !h-8 !px-3 text-[12px]"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${skillsBusy ? "animate-spin" : ""}`} />
-            <span>{t("skills.rescan")}</span>
-          </button>
+          />
         }
       />
-    </div>
+    </Card>
   );
 }

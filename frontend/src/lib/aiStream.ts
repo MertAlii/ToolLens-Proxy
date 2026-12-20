@@ -1,17 +1,21 @@
-import type { AiChatEvent } from "./types";
+import type { AiChatReference, AiStreamEvent } from "./types";
 import { authHeaders } from "./api";
 
 export async function streamAiChat(
   payload: {
     prompt: string;
     provider?: string;
+    model?: string;
+    effort?: "low" | "medium" | "high";
+    speed_mode?: "fast" | "deep";
     page_context?: string;
     target?: string;
     lang?: string;
     project_id?: string;
     session_id?: string;
+    references?: AiChatReference[];
   },
-  onEvent: (event: AiChatEvent) => void,
+  onEvent: (event: AiStreamEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
   const res = await fetch("/api/ai/chat", {
@@ -79,10 +83,11 @@ export async function streamAiChat(
         }
         try {
           const parsed = JSON.parse(dataStr);
-          const evType = (parsed.type || currentEvent) as AiChatEvent["type"];
+          const evType = (parsed.type || currentEvent) as AiStreamEvent["type"];
           onEvent({
             ...parsed,
             type:
+              evType === "status" ||
               evType === "thought" ||
               evType === "text" ||
               evType === "tool_result" ||

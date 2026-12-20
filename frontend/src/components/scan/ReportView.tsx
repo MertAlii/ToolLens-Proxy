@@ -1,13 +1,20 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2 } from "lucide-react";
+import { Download, Sparkles } from "lucide-react";
+import { Banner, Button } from "@astryxdesign/core";
 import { api } from "../../lib/api";
 import { useApp } from "../../lib/theme";
 import { saveExportFile } from "../../lib/windowBridge";
 import type { Finding, ScanReport } from "../../lib/types";
-import { VerdictReadout } from "./VerdictReadout";
+import { VerdictReadout, type EvidenceLayerBadge } from "./VerdictReadout";
 import { FindingsTable } from "./FindingsTable";
 
-export function ReportView({ report }: { report: ScanReport }) {
+export function ReportView({
+  report,
+  onViewInCode,
+}: {
+  report: ScanReport;
+  onViewInCode?: (location: string, line?: number | null) => void;
+}) {
   const { resolvedLang, openAiWithContext, t } = useApp();
   const [exporting, setExporting] = useState<string | null>(null);
   const [exportNote, setExportNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -33,6 +40,34 @@ export function ReportView({ report }: { report: ScanReport }) {
     }));
     return [...base, ...skillItems];
   }, [report.findings, report.skill_findings]);
+
+  const evidenceLayers = useMemo<EvidenceLayerBadge[]>(() => {
+    const layers: EvidenceLayerBadge[] = [];
+    const meta = (report.metadata ?? {}) as Record<string, unknown>;
+    const tiers = new Set(
+      mergedFindings.map((f) => (f.evidence_tier || "").toLowerCase()).filter(Boolean),
+    );
+
+    if (report.files_scanned > 0 || tiers.has("static") || tiers.has("ast")) {
+      layers.push({ label: tr ? "Statik AST" : "Static AST", variant: "info" });
+    }
+    if (report.tools_inspected > 0 || (report.tools && report.tools.length > 0)) {
+      layers.push({ label: tr ? "Sözleşme Analizi" : "Contracts", variant: "purple" });
+    }
+    if (tiers.has("runtime") || tiers.has("honeypot") || meta.honeypot_ran === true) {
+      layers.push({ label: "Docker Honeypot", variant: "orange" });
+    }
+    if (tiers.has("research") || meta.research_ran === true) {
+      layers.push({ label: tr ? "Doküman Analizi" : "Docs Research", variant: "teal" });
+    }
+    if ((report.skill_findings && report.skill_findings.length > 0) || tiers.has("skill")) {
+      layers.push({ label: "Skills & Hooks", variant: "cyan" });
+    }
+    if (layers.length === 0 && report.verdict === "insufficient_evidence") {
+      layers.push({ label: tr ? "Yetersiz Kanıt" : "Limited Evidence", variant: "neutral" });
+    }
+    return layers;
+  }, [mergedFindings, report.files_scanned, report.metadata, report.skill_findings, report.tools, report.tools_inspected, report.verdict, tr]);
 
   const handleExport = async (format: "sarif" | "json" | "html") => {
     setExporting(format);
@@ -119,38 +154,59 @@ export function ReportView({ report }: { report: ScanReport }) {
         verdict={report.verdict}
         summary={summary}
         timestamp={report.timestamp}
+        evidenceLayers={evidenceLayers}
         rightSlot={
           <div className="flex flex-wrap items-center gap-1.5">
             {(["sarif", "json", "html"] as const).map((fmt) => (
-              <button
-                key={fmt}
-                type="button"
-                disabled={exporting !== null}
-                onClick={() => void handleExport(fmt)}
-                className="btn-secondary !h-7 !px-2.5 text-[12px]"
-                data-testid={`export-${fmt}-btn`}
-              >
-                {t(`report.export${fmt.charAt(0).toUpperCase() + fmt.slice(1)}` as Parameters<typeof t>[0])}
-              </button>
+              <span key={fmt} data-testid={`export-${fmt}-btn`}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  isLoading={exporting === fmt}
+                  isDisabled={exporting !== null}
+                  icon={<Download className="w-3.5 h-3.5" />}
+                  label={t(`report.export${fmt.charAt(0).toUpperCase() + fmt.slice(1)}` as Parameters<typeof t>[0])}
+                  onClick={() => void handleExport(fmt)}
+                />
+              </span>
             ))}
-            <button type="button" onClick={askAiAboutReport} className="btn-primary !h-7 !px-3 text-[12px]">
-              {t("report.askAi")}
-            </button>
+            <Button
+              variant="primary"
+              size="sm"
+              icon={<Sparkles className="w-3.5 h-3.5" />}
+              label={t("report.askAi")}
+              onClick={askAiAboutReport}
+            />
           </div>
         }
       />
 
       {exportNote && (
-        <div
-          className="px-3.5 py-2 rounded-xl flex items-center gap-2 text-[12.5px]"
-          style={{
-            background: exportNote.ok ? "var(--safe-bg)" : "var(--critical-bg)",
-            color: exportNote.ok ? "var(--safe)" : "var(--critical)",
-          }}
-          data-testid="export-status-banner"
-        >
-          {exportNote.ok ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
-          <span className="break-all">{exportNote.text}</span>
+        <div data-testid="export-status-banner">
+          <Banner
+            status={exportNote.ok ? "success" : "error"}
+            title={exportNote.text}
+            isDismissable
+            dismissLabel={t("common.close")}
+            onDismiss={() => setExportNote(null)}
+          />
+        </div>
+      )}
+
+      {onViewInCode && mergedFindings.some((f) => Boolean(f.location)) && (
+        <div className="flex flex-wrap items-center gap-1.5" data-testid="report-view-in-code-strip">
+          {mergedFindings
+            .filter((f) => Boolean(f.location))
+            .slice(0, 4)
+            .map((f, i) => (
+              <Button
+                key={`${f.rule_id}-code-${i}`}
+                variant="ghost"
+                size="sm"
+                label={`${tr ? "Kodda Gör" : "View in Code"}: ${f.rule_id}${f.line ? `:${f.line}` : ""}`}
+                onClick={() => onViewInCode(f.location!, f.line)}
+              />
+            ))}
         </div>
       )}
 

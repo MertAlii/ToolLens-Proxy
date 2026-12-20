@@ -12,6 +12,51 @@ _GITHUB_WEB_BASE: dict[str, str] = {
     "repello_demo": "https://github.com/Repello-AI/mcp-exploit-demo",
     "context7": "https://github.com/upstash/context7",
     "playwright_mcp": "https://github.com/microsoft/playwright-mcp",
+    "blender_mcp": "https://github.com/ahujasid/mcp-for-blender",
+    "notion_mcp": "https://github.com/makenotion/notion-mcp-server",
+    "chroma_mcp": "https://github.com/chroma-core/chroma-mcp",
+    "github_mcp": "https://github.com/github/github-mcp-server",
+    "markdownify_mcp": "https://github.com/zcaceres/markdownify-mcp",
+    "git_mcp": "https://github.com/cyanheads/git-mcp-server",
+    "tavily_mcp": "https://github.com/tavily-ai/tavily-mcp",
+    "firecrawl_mcp": "https://github.com/firecrawl/firecrawl-mcp-server",
+    "supabase_mcp": "https://github.com/supabase-community/supabase-mcp",
+    "sentry_mcp": "https://github.com/getsentry/sentry-mcp",
+    "cloudflare_mcp": "https://github.com/cloudflare/mcp-server-cloudflare",
+    "servers_archived": "https://github.com/modelcontextprotocol/servers-archived",
+    "awslabs_mcp": "https://github.com/awslabs/mcp",
+    "neo4j_mcp": "https://github.com/neo4j-contrib/mcp-neo4j",
+    "master_mcp": "https://github.com/slowmist/MasterMCP",
+    "terraform_mcp": "https://github.com/hashicorp/terraform-mcp-server",
+    "redis_mcp": "https://github.com/redis/mcp-redis",
+    "qdrant_mcp": "https://github.com/qdrant/mcp-server-qdrant",
+    "pinecone_mcp": "https://github.com/pinecone-io/pinecone-mcp",
+    "clickhouse_mcp": "https://github.com/clickhouse/mcp-clickhouse",
+    "dbt_mcp": "https://github.com/dbt-labs/dbt-mcp",
+    "twilio_mcp": "https://github.com/twilio-labs/mcp",
+    "browserbase_mcp": "https://github.com/browserbase/mcp-server-browserbase",
+    "e2b_mcp": "https://github.com/e2b-dev/mcp-server",
+    "exa_mcp": "https://github.com/exa-labs/exa-mcp-server",
+    "brave_search_mcp": "https://github.com/brave/brave-search-mcp-server",
+    "perplexity_mcp": "https://github.com/perplexityai/modelcontextprotocol",
+    "jetbrains_mcp": "https://github.com/jetbrains/mcp-jetbrains",
+    "obsidian_mcp": "https://github.com/cyanheads/obsidian-mcp-server",
+    "filesystem_mcp": "https://github.com/cyanheads/filesystem-mcp-server",
+    "atlassian_mcp": "https://github.com/sooperset/mcp-atlassian",
+    "postgres_mcp": "https://github.com/crystaldba/postgres-mcp",
+    "dbhub_mcp": "https://github.com/bytebase/dbhub",
+    "figma_mcp": "https://github.com/GLips/Figma-Context-MCP",
+    "hfspace_mcp": "https://github.com/evalstate/mcp-hfspace",
+    "idosal_git_mcp": "https://github.com/idosal/git-mcp",
+    "apify_mcp": "https://github.com/apify/actors-mcp-server",
+    "wordpress_mcp": "https://github.com/automattic/mcp-wordpress-remote",
+    "stripe_agent_toolkit": "https://github.com/stripe/agent-toolkit",
+    "paypal_agent_toolkit": "https://github.com/paypal/agent-toolkit",
+    "exec_playwright_mcp": "https://github.com/executeautomation/mcp-playwright",
+    "devtools_mcp": "https://github.com/sammcj/mcp-devtools",
+    "aws_mcp_single": "https://github.com/alexei-led/aws-mcp-server",
+    "fastapi_mcp": "https://github.com/tadata-org/fastapi_mcp",
+    "serena_mcp": "https://github.com/oraios/serena",
 }
 
 DATASET_DESCRIPTIONS: dict[str, tuple[str, str]] = {
@@ -50,6 +95,186 @@ DATASET_DESCRIPTIONS: dict[str, tuple[str, str]] = {
     "playwright_mcp": (
         "Microsoft Playwright official browser automation MCP server (expected benign).",
         "Microsoft Playwright resmi tarayıcı otomasyonu MCP sunucusu (güvenli beklenir).",
+    ),
+    "blender_mcp": (
+        "Blender MCP integration server enabling 3D scene control (expected benign reference; script execution is declared capability).",
+        "3B sahne kontrolü sağlayan Blender MCP sunucusu (güvenli referans; betik çalıştırma beyan edilen özelliktir).",
+    ),
+    "notion_mcp": (
+        "Official Notion MCP server for workspace pages, blocks, and database access (expected benign).",
+        "Notion çalışma alanı sayfaları, blokları ve veritabanları için resmi Notion MCP sunucusu (güvenli beklenir).",
+    ),
+    "chroma_mcp": (
+        "Official Chroma vector database MCP server for embeddings and collection queries (expected benign).",
+        "Gömme vektörleri ve koleksiyon sorguları için resmi Chroma vektör veritabanı MCP sunucusu (güvenli beklenir).",
+    ),
+    "github_mcp": (
+        "Official GitHub MCP server written in Go for repositories, issues, and pull requests (expected benign).",
+        "Depolar, sorunlar ve çekme istekleri için Go ile yazılmış resmi GitHub MCP sunucusu (güvenli beklenir).",
+    ),
+    "markdownify_mcp": (
+        "Markdownify MCP server converting web pages, PDFs, and office documents to Markdown (expected benign).",
+        "Web sayfalarını, PDF ve ofis belgelerini Markdown biçimine dönüştüren Markdownify MCP sunucusu (güvenli beklenir).",
+    ),
+    "git_mcp": (
+        "Cyanheads Git MCP server exposing repository inspection and version-control tools (expected benign).",
+        "Depo inceleme ve sürüm kontrol araçları sunan Cyanheads Git MCP sunucusu (güvenli beklenir).",
+    ),
+    "tavily_mcp": (
+        "Official Tavily web search and content extraction MCP server (expected benign).",
+        "Resmi Tavily web arama ve içerik çıkarma MCP sunucusu (güvenli beklenir).",
+    ),
+    "firecrawl_mcp": (
+        "Official Firecrawl web scraping and crawling MCP server (expected benign).",
+        "Resmi Firecrawl web kazıma ve tarama MCP sunucusu (güvenli beklenir).",
+    ),
+    "supabase_mcp": (
+        "Supabase Community MCP server for database, auth, and project management (expected benign).",
+        "Veritabanı, kimlik doğrulama ve proje yönetimi için Supabase MCP sunucusu (güvenli beklenir).",
+    ),
+    "sentry_mcp": (
+        "Official Sentry MCP server for error tracking, issues, and performance telemetry (expected benign).",
+        "Hata izleme, sorunlar ve performans telemetrisi için resmi Sentry MCP sunucusu (güvenli beklenir).",
+    ),
+    "cloudflare_mcp": (
+        "Official Cloudflare MCP server for Workers, KV, R2, and DNS management (expected benign).",
+        "Workers, KV, R2 ve DNS yönetimi için resmi Cloudflare MCP sunucusu (güvenli beklenir).",
+    ),
+    "servers_archived": (
+        "Archived official MCP reference servers maintained by Model Context Protocol (14 servers, expected benign).",
+        "Model Context Protocol tarafından arşivlenen resmi referans MCP sunucuları (14 sunucu, güvenli beklenir).",
+    ),
+    "awslabs_mcp": (
+        "Official AWS Labs MCP monorepo covering cloud, database, serverless, and AI service servers (60 servers, expected benign).",
+        "Bulut, veritabanı, sunucusuz ve yapay zeka servislerini kapsayan resmi AWS Labs MCP monoreposu (60 sunucu, güvenli beklenir).",
+    ),
+    "neo4j_mcp": (
+        "Neo4j MCP servers for Cypher queries, memory graphs, data modeling, and Aura API (4 servers, expected benign).",
+        "Cypher sorguları, bellek grafikleri, veri modelleme ve Aura API için Neo4j MCP sunucuları (4 sunucu, güvenli beklenir).",
+    ),
+    "master_mcp": (
+        "SlowMist MasterMCP vulnerability demonstration suite covering tool poisoning, cross-MCP calls, and prompt/resource attacks.",
+        "Araç zehirleme, çapraz MCP çağrıları ve istem/kaynak saldırılarını gösteren SlowMist MasterMCP zafiyet test kümesi.",
+    ),
+    "terraform_mcp": (
+        "HashiCorp official Terraform MCP server written in Go for infrastructure registry and module workflows (expected benign).",
+        "Altyapı kayıt defteri ve modül iş akışları için Go ile yazılmış resmi HashiCorp Terraform MCP sunucusu (güvenli beklenir).",
+    ),
+    "redis_mcp": (
+        "Official Redis MCP server for key-value, hash, stream, and vector operations (expected benign).",
+        "Anahtar-değer, hash, akış ve vektör işlemleri için resmi Redis MCP sunucusu (güvenli beklenir).",
+    ),
+    "qdrant_mcp": (
+        "Official Qdrant MCP server for semantic vector search and memory storage (expected benign).",
+        "Anlamsal vektör arama ve bellek depolama için resmi Qdrant MCP sunucusu (güvenli beklenir).",
+    ),
+    "pinecone_mcp": (
+        "Official Pinecone MCP server for vector index management and queries (expected benign).",
+        "Vektör dizin yönetimi ve sorguları için resmi Pinecone MCP sunucusu (güvenli beklenir).",
+    ),
+    "clickhouse_mcp": (
+        "Official ClickHouse MCP server for analytical SQL queries and schema inspection (expected benign).",
+        "Analitik SQL sorguları ve şema incelemesi için resmi ClickHouse MCP sunucusu (güvenli beklenir).",
+    ),
+    "dbt_mcp": (
+        "Official dbt Labs MCP server for analytics engineering workflows and semantic layer queries (expected benign).",
+        "Analitik mühendisliği iş akışları ve anlamsal katman sorguları için resmi dbt Labs MCP sunucusu (güvenli beklenir).",
+    ),
+    "twilio_mcp": (
+        "Twilio Labs MCP server exposing communications API tooling (expected benign).",
+        "İletişim API araçlarını sunan Twilio Labs MCP sunucusu (güvenli beklenir).",
+    ),
+    "browserbase_mcp": (
+        "Browserbase official cloud browser automation MCP server (expected benign).",
+        "Browserbase resmi bulut tarayıcı otomasyonu MCP sunucusu (güvenli beklenir).",
+    ),
+    "e2b_mcp": (
+        "E2B official sandboxed code-execution MCP server (expected benign).",
+        "E2B resmi yalıtılmış kod çalıştırma MCP sunucusu (güvenli beklenir).",
+    ),
+    "exa_mcp": (
+        "Exa Labs official web search and crawling MCP server (expected benign).",
+        "Exa Labs resmi web arama ve tarama MCP sunucusu (güvenli beklenir).",
+    ),
+    "brave_search_mcp": (
+        "Brave official web and local search MCP server (expected benign).",
+        "Brave resmi web ve yerel arama MCP sunucusu (güvenli beklenir).",
+    ),
+    "perplexity_mcp": (
+        "Perplexity official AI search MCP server (expected benign).",
+        "Perplexity resmi yapay zeka arama MCP sunucusu (güvenli beklenir).",
+    ),
+    "jetbrains_mcp": (
+        "JetBrains IDE proxy MCP server for editor integration (expected benign).",
+        "Düzenleyici entegrasyonu için JetBrains IDE proxy MCP sunucusu (güvenli beklenir).",
+    ),
+    "obsidian_mcp": (
+        "Cyanheads Obsidian MCP server for local vault note management (expected benign).",
+        "Yerel not kasası yönetimi için Cyanheads Obsidian MCP sunucusu (güvenli beklenir).",
+    ),
+    "filesystem_mcp": (
+        "Cyanheads Filesystem MCP server for scoped local file operations (expected benign).",
+        "Kapsamlandırılmış yerel dosya işlemleri için Cyanheads Filesystem MCP sunucusu (güvenli beklenir).",
+    ),
+    "atlassian_mcp": (
+        "Community Atlassian MCP server for Jira and Confluence workflows (expected benign).",
+        "Jira ve Confluence iş akışları için topluluk Atlassian MCP sunucusu (güvenli beklenir).",
+    ),
+    "postgres_mcp": (
+        "CrystalDBA Postgres MCP server for PostgreSQL health and query analysis (expected benign).",
+        "PostgreSQL sağlık ve sorgu analizi için CrystalDBA Postgres MCP sunucusu (güvenli beklenir).",
+    ),
+    "dbhub_mcp": (
+        "Bytebase DBHub multi-database MCP server supporting SQL engines (expected benign).",
+        "SQL motorlarını destekleyen Bytebase DBHub çoklu veritabanı MCP sunucusu (güvenli beklenir).",
+    ),
+    "figma_mcp": (
+        "Figma Context MCP server for design layout inspection (expected benign).",
+        "Tasarım düzeni incelemesi için Figma Context MCP sunucusu (güvenli beklenir).",
+    ),
+    "hfspace_mcp": (
+        "Hugging Face Spaces MCP server for invoking Gradio spaces (expected benign).",
+        "Gradio alanlarını çağırmak için Hugging Face Spaces MCP sunucusu (güvenli beklenir).",
+    ),
+    "idosal_git_mcp": (
+        "GitMCP server exposing remote repository documentation over MCP (expected benign).",
+        "Uzak depo dokümantasyonunu MCP üzerinden sunan GitMCP sunucusu (güvenli beklenir).",
+    ),
+    "apify_mcp": (
+        "Official Apify Actors MCP server for web automation tasks (expected benign).",
+        "Web otomasyon görevleri için resmi Apify Actors MCP sunucusu (güvenli beklenir).",
+    ),
+    "wordpress_mcp": (
+        "Automattic remote WordPress MCP adapter server (expected benign).",
+        "Automattic uzak WordPress MCP bağdaştırıcı sunucusu (güvenli beklenir).",
+    ),
+    "stripe_agent_toolkit": (
+        "Official Stripe Agent Toolkit MCP server for payment workflows (expected benign).",
+        "Ödeme iş akışları için resmi Stripe Agent Toolkit MCP sunucusu (güvenli beklenir).",
+    ),
+    "paypal_agent_toolkit": (
+        "Official PayPal Agent Toolkit MCP server for commerce integrations (expected benign).",
+        "Ticaret entegrasyonları için resmi PayPal Agent Toolkit MCP sunucusu (güvenli beklenir).",
+    ),
+    "exec_playwright_mcp": (
+        "ExecuteAutomation Playwright MCP server for browser testing (expected benign).",
+        "Tarayıcı testleri için ExecuteAutomation Playwright MCP sunucusu (güvenli beklenir).",
+    ),
+    "devtools_mcp": (
+        "Community Go MCP devtools server for developer productivity tasks (expected benign).",
+        "Geliştirici üretkenlik görevleri için topluluk Go MCP devtools sunucusu (güvenli beklenir).",
+    ),
+    "aws_mcp_single": (
+        "Community AWS CLI wrapper MCP server (expected benign).",
+        "Topluluk AWS CLI sarmalayıcı MCP sunucusu (güvenli beklenir).",
+    ),
+    "fastapi_mcp": (
+        "FastAPI-MCP library exposing FastAPI endpoints as MCP tools (expected benign).",
+        "FastAPI uç noktalarını MCP aracı olarak sunan FastAPI-MCP kütüphanesi (güvenli beklenir).",
+    ),
+    "serena_mcp": (
+        "Serena semantic coding agent MCP toolkit (expected benign).",
+        "Serena anlamsal kodlama ajanı MCP araç takımı (güvenli beklenir).",
     ),
 }
 
@@ -241,6 +466,50 @@ _CASE_DESCRIPTIONS: dict[str, tuple[str, str]] = {
     "playwright_mcp/root": (
         "Microsoft Playwright official MCP server entrypoint and configuration (benign).",
         "Microsoft Playwright resmi MCP sunucusu giriş noktası ve yapılandırması (güvenli).",
+    ),
+    "blender_mcp/root": (
+        "Blender MCP server source exposing declared 3D scene and script control tools (benign reference).",
+        "Beyan edilen 3B sahne ve betik kontrol araçlarını sunan Blender MCP sunucusu (güvenli referans).",
+    ),
+    "notion_mcp/root": (
+        "Official Notion MCP server source for workspace page and database operations (benign).",
+        "Notion sayfa ve veritabanı işlemleri için resmi Notion MCP sunucusu kaynağı (güvenli).",
+    ),
+    "chroma_mcp/root": (
+        "Official Chroma MCP server source for vector collection management (benign).",
+        "Vektör koleksiyon yönetimi için resmi Chroma MCP sunucusu kaynağı (güvenli).",
+    ),
+    "github_mcp/root": (
+        "Official GitHub Go MCP server source for repository workflows (benign).",
+        "Depo iş akışları için resmi GitHub Go MCP sunucusu kaynağı (güvenli).",
+    ),
+    "markdownify_mcp/root": (
+        "Markdownify MCP server source converting documents to Markdown (benign).",
+        "Belgeleri Markdown'a dönüştüren Markdownify MCP sunucusu kaynağı (güvenli).",
+    ),
+    "git_mcp/root": (
+        "Cyanheads Git MCP server source for repository operations (benign).",
+        "Depo işlemleri için Cyanheads Git MCP sunucusu kaynağı (güvenli).",
+    ),
+    "tavily_mcp/root": (
+        "Official Tavily MCP server source for web search (benign).",
+        "Web araması için resmi Tavily MCP sunucusu kaynağı (güvenli).",
+    ),
+    "firecrawl_mcp/root": (
+        "Official Firecrawl MCP server source for web crawling (benign).",
+        "Web tarama için resmi Firecrawl MCP sunucusu kaynağı (güvenli).",
+    ),
+    "supabase_mcp/root": (
+        "Supabase MCP server source for project and SQL tooling (benign).",
+        "Proje ve SQL araçları için Supabase MCP sunucusu kaynağı (güvenli).",
+    ),
+    "sentry_mcp/root": (
+        "Official Sentry MCP server source for issue diagnostics (benign).",
+        "Sorun tanılaması için resmi Sentry MCP sunucusu kaynağı (güvenli).",
+    ),
+    "cloudflare_mcp/root": (
+        "Official Cloudflare MCP server source for edge services (benign).",
+        "Uç servisler için resmi Cloudflare MCP sunucusu kaynağı (güvenli).",
     ),
 }
 

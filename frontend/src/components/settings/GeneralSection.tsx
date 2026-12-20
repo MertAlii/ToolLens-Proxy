@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Button, Card, Text } from "@astryxdesign/core";
 import { useApp } from "../../lib/theme";
 import { getTipCopy } from "../../lib/tipCopy";
 import type { LangOption } from "../../lib/types";
@@ -9,7 +10,7 @@ import { MacSelect } from "../ui/MacSelect";
 import { SettingRow, ToggleSwitch } from "../ui/Primitives";
 import { UpdateRow } from "./UpdateRow";
 
-export function GeneralSection({ onReplayIntro }: { onReplayIntro: () => void }) {
+export function GeneralSection({ onReplayIntro: _unused }: { onReplayIntro?: () => void }) {
   const { settings, resolvedLang, updateSettings, t } = useApp();
   const [legalOpen, setLegalOpen] = useState(false);
   const [legalTab, setLegalTab] = useState<LegalTab>("privacy");
@@ -22,7 +23,7 @@ export function GeneralSection({ onReplayIntro }: { onReplayIntro: () => void })
 
   return (
     <div className="space-y-4">
-      <div className="list-group overflow-hidden">
+      <Card padding={0} className="overflow-hidden divide-y divide-[var(--border)]">
         <SettingRow
           title={t("splash.langLabel")}
           description={tr ? "Türkçe, English veya sistem dili." : "Turkish, English, or system language."}
@@ -40,17 +41,27 @@ export function GeneralSection({ onReplayIntro }: { onReplayIntro: () => void })
           }
         />
 
-        <div className="setting-row">
+        <SettingRow
+          title={t("settings.autostart")}
+          description={t("settings.autostartDesc")}
+          control={
+            <ToggleSwitch
+              checked={Boolean(settings.autostart_enabled)}
+              onChange={(autostart_enabled) => void updateSettings({ autostart_enabled })}
+              label={t("settings.autostart")}
+            />
+          }
+        />
+
+        <div className="setting-row gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
-              <span style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--fg)" }}>
-                {t("onboard.autoUpdate")}
-              </span>
+              <Text type="label" color="primary">{t("onboard.autoUpdate")}</Text>
               <InfoTip {...getTipCopy("autoUpdate", resolvedLang)} />
             </div>
-            <div className="mt-0.5" style={{ fontSize: "var(--text-meta)", color: "var(--muted)" }}>
+            <Text type="supporting" color="secondary" display="block" className="mt-0.5">
               {tr ? "Açılışta yeni sürüm kontrolü yapar." : "Checks GitHub Releases at startup."}
-            </div>
+            </Text>
           </div>
           <div className="shrink-0">
             <ToggleSwitch
@@ -61,33 +72,26 @@ export function GeneralSection({ onReplayIntro }: { onReplayIntro: () => void })
           </div>
         </div>
 
-        <SettingRow
-          title={t("onboard.termsTitle")}
-          description={tr ? "Yerel veri saklama ve sorumluluk kapsamını inceleyin." : "Review local storage policy and liability terms."}
-          control={
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button type="button" onClick={() => openLegal("privacy")} className="btn-secondary !h-8 !px-2.5 text-[12px]">
-                {t("onboard.readPrivacy")}
-              </button>
-              <button type="button" onClick={() => openLegal("terms")} className="btn-secondary !h-8 !px-2.5 text-[12px]">
-                {t("onboard.readTerms")}
-              </button>
-            </div>
-          }
-        />
-
-        <SettingRow
-          title={t("settings.replayIntro")}
-          description={tr ? "İlk açılış karşılama ekranını tekrar açar." : "Re-open the welcome setup experience."}
-          control={
-            <button type="button" onClick={onReplayIntro} className="btn-secondary !h-8 !px-3 text-[12px]">
-              {tr ? "Tekrar izle" : "Replay"}
-            </button>
-          }
-        />
+        <div className="px-4 py-3.5 space-y-2.5" data-testid="settings-legal-row">
+          <div className="space-y-0.5">
+            <Text type="label" color="primary" display="block">
+              {t("onboard.termsTitle")}
+            </Text>
+            <Text type="supporting" color="secondary" display="block" className="leading-relaxed">
+              {tr
+                ? "Yerel veri saklama, kullanım koşulları ve AI uyarılarını inceleyin."
+                : "Review local storage policy, terms of use, and AI disclaimers."}
+            </Text>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" size="sm" label={t("onboard.readPrivacy")} onClick={() => openLegal("privacy")} />
+            <Button variant="secondary" size="sm" label={t("onboard.readTerms")} onClick={() => openLegal("terms")} />
+            <Button variant="secondary" size="sm" label={tr ? "AI Uyarısı" : "AI Note"} onClick={() => openLegal("ai")} />
+          </div>
+        </div>
 
         <UpdateRow />
-      </div>
+      </Card>
 
       <LegalDocsModal open={legalOpen} initialTab={legalTab} onClose={() => setLegalOpen(false)} />
     </div>

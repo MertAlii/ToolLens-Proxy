@@ -1,14 +1,15 @@
+import { SelectableCard, SelectableCardGroup } from "@astryxdesign/core";
 import type { ThemeOption } from "../../lib/types";
 import { useApp } from "../../lib/theme";
 
-function MiniMacWindow({ mode }: { mode: "light" | "dark" }) {
+function MiniPreviewWindow({ mode }: { mode: "light" | "dark" }) {
   const isDark = mode === "dark";
-  const wall = isDark ? "#000000" : "#f2f3f7";
-  const winBg = isDark ? "#111115" : "#ffffff";
-  const sidebarBg = isDark ? "#0b0b0e" : "#f2f3f7";
-  const barBg = isDark ? "#0a84ff" : "#007aff";
-  const lineBg = isDark ? "rgba(229,229,234,0.28)" : "rgba(17,24,39,0.22)";
-  const lineSoft = isDark ? "#18181f" : "#ebedf2";
+  const wall = isDark ? "#000000" : "#f2f3f5";
+  const winBg = isDark ? "#131317" : "#ffffff";
+  const sidebarBg = isDark ? "#0c0c0f" : "#f7f7f8";
+  const barBg = isDark ? "#0a84ff" : "#141416";
+  const lineBg = isDark ? "rgba(245,245,247,0.30)" : "rgba(20,20,22,0.22)";
+  const lineSoft = isDark ? "#1b1b22" : "#ebedf0";
 
   return (
     <div className="relative w-full h-full overflow-hidden" style={{ background: wall }}>
@@ -25,18 +26,18 @@ function MiniMacWindow({ mode }: { mode: "light" | "dark" }) {
         style={{
           background: winBg,
           borderRadius: "5px",
-          border: isDark ? "1px solid rgba(255,255,255,0.14)" : "1px solid rgba(255,255,255,0.8)",
+          border: isDark ? "1px solid rgba(255,255,255,0.14)" : "1px solid rgba(0,0,0,0.08)",
         }}
       >
         <div
           className="w-[34%] h-full p-1 flex flex-col gap-1"
           style={{
             background: sidebarBg,
-            borderRight: isDark ? "1px solid rgba(255,255,255,0.08)" : "1px solid rgba(15,23,42,0.06)",
+            borderRight: isDark ? "1px solid rgba(255,255,255,0.08)" : "1px solid rgba(0,0,0,0.06)",
           }}
         >
           <div className="flex items-center gap-[2px] mb-0.5">
-            <span className="w-[4px] h-[4px] rounded-full" style={{ background: "#4cc02b" }} />
+            <span className="w-[4px] h-[4px] rounded-full" style={{ background: "#30d158" }} />
             <span className="w-3 h-[3px] rounded-full" style={{ background: lineBg }} />
           </div>
           <span className="w-full h-1 rounded-[2px]" style={{ background: barBg }} />
@@ -75,54 +76,64 @@ export function ThemePickerCards({
   ];
 
   return (
-    <div className="flex flex-wrap items-start gap-4" role="radiogroup" aria-label={t("splash.themeLabel")}>
+    <div className="w-full flex justify-center">
+      <SelectableCardGroup
+        label={t("splash.themeLabel")}
+        isLabelHidden
+        value={value}
+        onChange={(next) => onChange(next as ThemeOption)}
+        orientation="horizontal"
+      >
       {items.map((item) => {
         const active = value === item.id;
         return (
-          <button
+          <SelectableCard
             key={item.id}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            onClick={() => onChange(item.id)}
-            className="flex flex-col items-center gap-1.5 p-0 border-0 bg-transparent cursor-pointer text-center"
+            value={item.id}
+            label={item.label}
+            padding={2}
             data-testid={`theme-card-${item.id}`}
           >
-            <div
-              className="overflow-hidden relative"
-              style={{
-                width: 96,
-                height: 62,
-                borderRadius: "var(--r-md)",
-                boxShadow: active ? "0 0 0 2.5px var(--accent)" : "0 0 0 1px var(--border-strong)",
-                transition: "box-shadow 140ms var(--ease-out)",
-              }}
-            >
-              {item.id === "system" ? (
-                <div className="relative w-full h-full">
-                  <div className="absolute inset-0">
-                    <MiniMacWindow mode="light" />
+            <div className="flex flex-col items-center gap-1.5 text-center">
+              <div
+                className="overflow-hidden relative"
+                style={{
+                  width: 96,
+                  height: 62,
+                  borderRadius: "var(--r-sm)",
+                  border: "1px solid var(--border)",
+                }}
+              >
+                {item.id === "system" ? (
+                  <div className="relative w-full h-full">
+                    <div className="absolute inset-0">
+                      <MiniPreviewWindow mode="light" />
+                    </div>
+                    <div
+                      className="absolute inset-0"
+                      style={{ clipPath: "polygon(100% 0, 100% 100%, 0 100%)" }}
+                    >
+                      <MiniPreviewWindow mode="dark" />
+                    </div>
                   </div>
-                  <div className="absolute inset-0" style={{ clipPath: "polygon(100% 0, 100% 100%, 0 100%)" }}>
-                    <MiniMacWindow mode="dark" />
-                  </div>
-                </div>
-              ) : (
-                <MiniMacWindow mode={item.id} />
-              )}
+                ) : (
+                  <MiniPreviewWindow mode={item.id} />
+                )}
+              </div>
+              <span
+                style={{
+                  fontSize: "var(--text-meta)",
+                  color: active ? "var(--ink-strong)" : "var(--muted)",
+                  fontWeight: active ? 600 : 400,
+                }}
+              >
+                {item.label}
+              </span>
             </div>
-            <span
-              style={{
-                fontSize: "var(--text-meta)",
-                color: active ? "var(--fg)" : "var(--muted)",
-                fontWeight: active ? 600 : 400,
-              }}
-            >
-              {item.label}
-            </span>
-          </button>
+          </SelectableCard>
         );
       })}
+      </SelectableCardGroup>
     </div>
   );
 }

@@ -20,7 +20,13 @@ from toollens.ai._tools import (
     exec_wrap_all_clients,
 )
 from toollens.ai.copilot_prompt import render_copilot_system_prompt
-from toollens.ai.providers import StreamEvent, StreamTagParser, discover_providers, invoke_provider
+from toollens.ai.providers import (
+    StreamEvent,
+    StreamTagParser,
+    discover_providers,
+    invoke_provider,
+    invoke_provider_with_fallback,
+)
 from toollens.analyzers.orchestrator import scan_target as run_scan_target
 from toollens.analyzers.protocol import detect_target
 from toollens.analyzers.skills_plugins import scan_skills_and_plugins
@@ -175,6 +181,9 @@ class AiAssistant:
         self,
         *,
         provider: str | None = None,
+        model: str | None = None,
+        effort: str | None = None,
+        speed_mode: str | None = None,
         policy: AiPolicy = "balanced",
         lang: str = "en",
         workspace: Path | None = None,
@@ -190,6 +199,10 @@ class AiAssistant:
         self.approval_callback = approval_callback
         self.max_tool_rounds = max_tool_rounds
         self.settings = settings
+        self.model = (model or "").strip()
+        self.speed_mode = "deep" if (speed_mode or str(getattr(settings, "ai_speed_mode", "fast") or "fast")).lower() == "deep" else "fast"
+        raw_eff = (effort or str(getattr(settings, "ai_effort", "low") or "low")).lower()
+        self.effort = raw_eff if raw_eff in ("low", "medium", "high") else ("high" if self.speed_mode == "deep" else "low")
         raw_prov = (provider or "").strip()
         self.provider = raw_prov if (raw_prov and raw_prov.lower() != "auto") else self._pick_default_provider(settings)
         self.history: list[dict[str, Any]] = []
@@ -345,14 +358,23 @@ class AiAssistant:
             self.provider = avail[0]
         s = self.settings
         saved_match = s is not None and str(getattr(s, "ai_provider", "")) == self.provider
-        return await invoke_provider(
-            self.provider,
+        fallbacks = list(getattr(s, "ai_fallback_providers", None) or []) if s is not None else []
+        eff_model = self.model or ((str(getattr(s, "ai_model", "") or "") or None) if saved_match else None)
+        reply, used = await invoke_provider_with_fallback(
+            "agy" if False else self.provider,
             self.history,
+            fallback_providers=fallbacks,
+            settings=s,
             system_prompt=self._system_prompt,
             api_key=(str(getattr(s, "ai_api_key", "") or "") or None) if saved_match else None,
-            model=(str(getattr(s, "ai_model", "") or "") or None) if saved_match else None,
+            model=eff_model,
             base_url=(str(getattr(s, "ai_base_url", "") or "") or None) if saved_match else None,
+            effort=self.effort,
+            speed_mode=self.speed_mode,
+            invoker=invoke_provider,
         )
+        self.provider = used
+        return reply
 
     async def _continue_loop(
         self,

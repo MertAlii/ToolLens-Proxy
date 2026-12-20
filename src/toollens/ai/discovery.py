@@ -43,6 +43,10 @@ _API_LABELS = {
 }
 
 DEFAULT_MODELS: dict[str, str] = {
+    "agy": "gemini-4-hydrogen-low",
+    "claude": "claude-sonnet-5-5",
+    "codex": "gpt-6.2-sol",
+    "gemini": "gemini-4-hydrogen",
     "openai": "gpt-6.2-sol",
     "anthropic": "claude-sonnet-5-5",
     "gemini_api": "gemini-4-hydrogen",
@@ -50,7 +54,50 @@ DEFAULT_MODELS: dict[str, str] = {
     "custom_openai": "",
 }
 
+FAST_DEFAULT_MODELS: dict[str, str] = {
+    "agy": "gemini-4-hydrogen-low",
+    "claude": "claude-haiku-5-5",
+    "codex": "gpt-5-mini",
+    "gemini": "gemini-3.8-flash",
+    "openai": "gpt-5-mini",
+    "anthropic": "claude-haiku-5-5",
+    "gemini_api": "gemini-3.8-flash",
+    "groq": "openai/gpt-oss-20b",
+    "custom_openai": "",
+}
+
 CURATED_MODELS: dict[str, list[str]] = {
+    "agy": [
+        "gemini-4-hydrogen-low",
+        "gemini-4-hydrogen-medium",
+        "gemini-4-hydrogen-high",
+        "gemini-helium-low",
+        "gemini-helium-high",
+        "gemini-4-neon-low",
+        "gemini-4-neon-high",
+        "gemini-4-carbon-low",
+        "gemini-4-carbon-high",
+        "claude-sonnet-5-5-low",
+        "claude-sonnet-5-5-high",
+        "claude-opus-5-5-high",
+    ],
+    "claude": [
+        "claude-haiku-5-5",
+        "claude-sonnet-5-5",
+        "claude-opus-5-5",
+    ],
+    "codex": [
+        "gpt-5-mini",
+        "gpt-6.1-terra",
+        "gpt-6.2-sol",
+        "gpt-6.3-astra",
+    ],
+    "gemini": [
+        "gemini-3.8-flash",
+        "gemini-4-hydrogen",
+        "gemini-4-neon",
+        "gemini-4-carbon",
+    ],
     "openai": [
         "gpt-6.3-astra",
         "gpt-6.2-sol",
@@ -79,6 +126,9 @@ CURATED_MODELS: dict[str, list[str]] = {
     ],
     "custom_openai": [],
 }
+
+_AGY_MODELS_CACHE: tuple[float, list[str]] | None = None
+_AGY_MODELS_TTL_S = 60.0
 
 _NON_CHAT_MODEL_RE = re.compile(
     r"(?:whisper|tts|dall-e|embedding|moderation|realtime|audio|transcribe|sora|babbage|davinci|omni-moderation|playai|distil-whisper|canopylabs)",
@@ -500,6 +550,52 @@ def _fetch_models_sync(
     return _filter_chat_models(raw_ids)
 
 
+def _parse_agy_models_output(raw: str) -> list[str]:
+    models: list[str] = []
+    seen: set[str] = set()
+    for line in (raw or "").splitlines():
+        text = line.strip()
+        if not text or text.lower().startswith("fetching"):
+            continue
+        tok = text.split("\t", 1)[0].split(" ", 1)[0].strip()
+        if not tok or not re.match(r"^[a-z0-9][a-z0-9._-]{2,}$", tok, re.IGNORECASE):
+            continue
+        if tok not in seen:
+            seen.add(tok)
+            models.append(tok)
+    return models
+
+
+def _fetch_agy_models_sync(agy_bin: str) -> list[str]:
+    import subprocess
+
+    cmd_prefix, _ = resolve_safe_cli_exec(agy_bin)
+    try:
+        res = subprocess.run(
+            [*cmd_prefix, "models"],
+            capture_output=True,
+            text=True,
+            timeout=6,
+            check=False,
+            **no_window_kwargs(),
+        )
+        combined = f"{res.stdout or ''}\n{res.stderr or ''}"
+        return _parse_agy_models_output(combined)
+    except Exception:
+        return []
+
+
+async def _list_agy_models_cached(agy_bin: str) -> list[str]:
+    global _AGY_MODELS_CACHE
+    now = time.monotonic()
+    if _AGY_MODELS_CACHE is not None and (now - _AGY_MODELS_CACHE[0]) < _AGY_MODELS_TTL_S:
+        return list(_AGY_MODELS_CACHE[1])
+    found = await asyncio.to_thread(_fetch_agy_models_sync, agy_bin)
+    if found:
+        _AGY_MODELS_CACHE = (now, list(found))
+    return found
+
+
 async def list_provider_models(
     provider: str,
     *,
@@ -527,13 +623,21 @@ async def list_provider_models(
         }
 
     if prov in ("agy", "claude", "codex", "gemini"):
-        present = bool(find_cli_binary(prov))
+        cli_bin = find_cli_binary(prov)
+        present = bool(cli_bin)
+        if prov == "agy" and cli_bin:
+            live_agy = await _list_agy_models_cached(cli_bin)
+            models = live_agy or curated
+            source = "live" if live_agy else "fallback"
+        else:
+            models = curated
+            source = "cli"
         return {
             "ok": present,
             "provider": prov,
-            "models": [],
-            "source": "cli",
-            "default_model": "",
+            "models": models,
+            "source": source,
+            "default_model": FAST_DEFAULT_MODELS.get(prov, "") or (models[0] if models else ""),
             "error": "" if present else f"{prov} CLI not found.",
         }
 

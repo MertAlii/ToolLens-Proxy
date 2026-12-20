@@ -8,7 +8,12 @@ from pathlib import Path
 import httpx
 import pytest
 
-from toollens.analyzers.skill_ai_reviewer import extract_review_excerpt, review_skill_with_ai
+from toollens.analyzers.skill_ai_reviewer import (
+    extract_review_excerpt,
+    is_truncation_artifact,
+    review_skill_with_ai,
+    review_skills_batch_with_ai,
+)
 from toollens.web.app import create_app
 
 
@@ -161,3 +166,70 @@ async def test_discover_stream_emits_progress_item_complete_and_caches_ai(
         assert complete2["ai_reviewed_count"] == 0
         assert calls == 2
         assert all(it["ai_reviewed"] is True and it["ai_subtitle_tr"].startswith("AI özeti:") for it in complete2["items"])
+
+
+async def test_truncation_artifact_detection_and_batch_discard_and_retry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert is_truncation_artifact({"ai_subtitle_tr": "İçerik promptta kırpılmış, incelenemedi."}) is True
+    assert is_truncation_artifact({"ai_why_en": "Code was cut off in prompt."}) is True
+    assert is_truncation_artifact({"ai_why_tr": "Dosya sonu görünmüyor."}) is True
+    assert is_truncation_artifact({"ai_subtitle_en": "Content missing in prompt"}) is True
+    assert is_truncation_artifact({"ai_why_tr": "Kısa içerik eksik olduğu için doğrulanamadı."}) is True
+    assert is_truncation_artifact({
+        "ai_subtitle_tr": "Güvenli yerel yardımcı betik.",
+        "ai_subtitle_en": "Safe local helper script.",
+        "ai_why_tr": "Ağ veya sır sızıntısı tespit edilmedi.",
+        "ai_why_en": "No network or credential leak detected.",
+    }) is False
+
+    # Batch review must discard any truncation-artifact item and respect budget
+    f1 = tmp_path / "a.md"
+    f2 = tmp_path / "b.md"
+    f1.write_text("# Tool A\n" + ("Safe doc line.\n" * 400), encoding="utf-8")
+    f2.write_text("# Tool B\n" + ("Another safe line.\n" * 400), encoding="utf-8")
+
+    captured_prompt: list[str] = []
+
+    async def fake_batch_invoker(provider, messages, **kwargs):
+        captured_prompt.append(messages[0]["content"])
+        return json.dumps({
+            "reviews": [
+                {
+                    "index": 0,
+                    "verdict": "caution",
+                    "is_false_positive": False,
+                    "confidence": 0.5,
+                    "subtitle_tr": "İçerik promptta kırpılmış.",
+                    "subtitle_en": "Content truncated in prompt.",
+                    "why_tr": "Tam içerik görünmüyor.",
+                    "why_en": "Full content cut off in prompt.",
+                    "action_tr": "Tekrar inceleyin.",
+                    "action_en": "Review again.",
+                },
+                {
+                    "index": 1,
+                    "verdict": "safe",
+                    "is_false_positive": True,
+                    "confidence": 0.92,
+                    "subtitle_tr": "Sadece güvenli doküman.",
+                    "subtitle_en": "Pure documentation file.",
+                    "why_tr": "Çalıştırılabilir kod yok.",
+                    "why_en": "No executable code present.",
+                    "action_tr": "Sorun yok.",
+                    "action_en": "No action needed.",
+                },
+            ]
+        })
+
+    batch_out = await review_skills_batch_with_ai(
+        [
+            {"path": f1, "name": "a.md", "kind": "skill", "client": "codex", "static_verdict": "safe", "static_findings": []},
+            {"path": f2, "name": "b.md", "kind": "skill", "client": "codex", "static_verdict": "safe", "static_findings": []},
+        ],
+        provider="mock-ai",
+        invoker=fake_batch_invoker,
+    )
+    assert len(captured_prompt[0]) < 15000
+    assert 0 not in batch_out
+    assert 1 in batch_out and batch_out[1]["ai_verdict"] == "safe"

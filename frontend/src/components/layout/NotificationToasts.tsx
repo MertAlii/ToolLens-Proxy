@@ -1,5 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
+import { Card, IconButton, Text } from "@astryxdesign/core";
 import { AlertTriangle, Info, ShieldAlert, X } from "lucide-react";
 import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
@@ -36,7 +37,7 @@ export function NotificationToasts() {
       <AnimatePresence initial={false}>
         {notificationToasts.map((item) => {
           const st = sevStyle(item.severity);
-          const Icon =
+          const SevIcon =
             item.severity === "critical" || item.severity === "high"
               ? ShieldAlert
               : item.severity === "medium"
@@ -51,34 +52,41 @@ export function NotificationToasts() {
               transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
               onClick={() => openItem(item)}
               role="status"
-              className="tl-popover p-3 pointer-events-auto cursor-pointer flex items-start gap-2.5"
+              className="pointer-events-auto cursor-pointer"
               data-testid="notification-toast-item"
             >
-              <span
-                className="w-7 h-7 rounded-[8px] inline-flex items-center justify-center shrink-0"
-                style={{ background: st.bg, color: st.color }}
-              >
-                <Icon className="w-4 h-4" />
-              </span>
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <div className="text-[12.5px] font-semibold truncate" style={{ color: "var(--ink-strong)" }}>
-                  {tr ? item.title_tr : item.title_en}
+              <Card elevation="med" padding={3}>
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <span
+                    className="w-7 h-7 rounded-[var(--r-sm)] inline-flex items-center justify-center shrink-0"
+                    style={{ background: st.bg, color: st.color }}
+                  >
+                    <SevIcon className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <Text size="xsm" weight="semibold" color="primary" display="block" maxLines={1}>
+                      {tr ? item.title_tr : item.title_en}
+                    </Text>
+                    <Text type="supporting" size="xsm" color="secondary" display="block">
+                      {tr ? item.body_tr : item.body_en}
+                    </Text>
+                  </div>
+                  <div
+                    className="shrink-0"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                    }}
+                  >
+                    <IconButton
+                      variant="ghost"
+                      size="sm"
+                      icon={<X size={14} />}
+                      label={tr ? "Kapat" : "Dismiss"}
+                      onClick={() => dismissToast(item.id)}
+                    />
+                  </div>
                 </div>
-                <div className="text-[12px] leading-snug break-words" style={{ color: "var(--muted)" }}>
-                  {tr ? item.body_tr : item.body_en}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  dismissToast(item.id);
-                }}
-                className="btn-ghost !h-6 !w-6 !p-0 shrink-0"
-                aria-label={tr ? "Kapat" : "Dismiss"}
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+              </Card>
             </motion.div>
           );
         })}

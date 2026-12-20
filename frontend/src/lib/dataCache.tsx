@@ -52,7 +52,7 @@ interface DataCacheValue {
   skillsProgress: SkillScanProgress | null;
   loadCachedSkills: () => Promise<void>;
   refreshSkills: (force?: boolean, aiMode?: SkillAiMode) => Promise<void>;
-  cancelSkillsScan: () => void;
+  cancelSkillsScan: () => Promise<number>;
 
   benchmarkStatus: BenchmarkStatusResponse | null;
   setBenchmarkStatus: React.Dispatch<React.SetStateAction<BenchmarkStatusResponse | null>>;
@@ -163,11 +163,21 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
     try { setSkillsData(await api.getCachedSkills()); } catch { /* keep cache */ }
   }, []);
 
-  const cancelSkillsScan = useCallback(() => {
-    skillsAbortRef.current?.abort();
+  const cancelSkillsScan = useCallback(async (): Promise<number> => {
+    const active = skillsAbortRef.current;
     skillsAbortRef.current = null;
+    active?.abort();
     setSkillsBusy(false);
     setSkillsProgress(null);
+    await new Promise((r) => window.setTimeout(r, 150));
+    try {
+      const cached = await api.getCachedSkills();
+      setSkillsData(cached);
+      const aiDone = cached.items.filter((i) => i.ai_reviewed).length;
+      return aiDone || cached.items.length;
+    } catch {
+      return 0;
+    }
   }, []);
 
   const refreshSkills = useCallback(async (force = false, aiMode: SkillAiMode = "all") => {
@@ -178,22 +188,12 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
     setSkillsProgress(makeInitialSkillsProgress());
     try {
       const res = await runSkillsStreamWithFallback(
-        { force, aiMode },
-        ctrl.signal,
-        (ev) => {
-          if (!ctrl.signal.aborted) setSkillsProgress(ev);
-        },
+        { force, aiMode }, ctrl.signal,
+        (ev) => { if (!ctrl.signal.aborted) setSkillsProgress(ev); },
         (updated) => {
           if (ctrl.signal.aborted) return;
           setSkillsData((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  items: prev.items.map((it) =>
-                    it.path.toLowerCase() === updated.path.toLowerCase() ? updated : it,
-                  ),
-                }
-              : prev,
+            prev ? { ...prev, items: prev.items.map((it) => (it.path.toLowerCase() === updated.path.toLowerCase() ? updated : it)) } : prev,
           );
         },
       );
@@ -208,44 +208,22 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const refreshBenchmark = useCallback(async () => {
-    try {
-      const res = await api.benchmarkStatus();
-      setBenchmarkStatus(res);
-    } catch {
-      // keep cache
-    }
+    try { setBenchmarkStatus(await api.benchmarkStatus()); } catch { /* keep cache */ }
   }, []);
 
   const refreshAiProviders = useCallback(async () => {
-    try {
-      const list = await api.aiProviders();
-      setAiProviders(list);
-      return list;
-    } catch {
-      return [];
-    }
+    try { const list = await api.aiProviders(); setAiProviders(list); return list; } catch { return []; }
   }, []);
 
-  // Preload everything once on boot so route switches NEVER flash loading
   useEffect(() => {
-    void refreshScans();
-    void refreshProjects();
-    void refreshGuard();
-    void loadCachedSkills();
-    void refreshBenchmark();
-    void refreshAiProviders();
-    api
-      .getSystemLogs(200)
-      .then((initial) => setLogs(initial))
-      .catch(() => {});
-    api
-      .getNotifications()
-      .then((res) => {
-        const items = res.items ?? [];
-        for (const it of items) seenNotifIdsRef.current.add(it.id);
-        setNotifications(items);
-      })
-      .catch(() => {});
+    void refreshScans(); void refreshProjects(); void refreshGuard();
+    void loadCachedSkills(); void refreshBenchmark(); void refreshAiProviders();
+    api.getSystemLogs(200).then((initial) => setLogs(initial)).catch(() => {});
+    api.getNotifications().then((res) => {
+      const items = res.items ?? [];
+      for (const it of items) seenNotifIdsRef.current.add(it.id);
+      setNotifications(items);
+    }).catch(() => {});
   }, [refreshScans, refreshProjects, refreshGuard, loadCachedSkills, refreshBenchmark, refreshAiProviders]);
 
   // Single persistent global Guard SSE stream

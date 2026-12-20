@@ -224,39 +224,71 @@ def load_structured_config(target: ClientConfigTarget) -> tuple[str, dict[str, A
     return raw, data
 
 
+def _is_gui_desktop_exe(path: Path) -> bool:
+    """Return True if path points to the Tauri GUI ToolLens.exe rather than the CLI binary."""
+    if sys.platform != "win32":
+        return False
+    try:
+        if path.name.lower() != "toollens.exe":
+            return False
+        parent = path.parent
+        return (
+            (parent / "toollens-backend.exe").is_file()
+            or (parent / "WebView2Loader.dll").is_file()
+            or (parent / "bin" / "toollens.exe").is_file()
+        )
+    except OSError:
+        return False
+
+
 def resolve_toollens_command() -> str:
-    """Resolve an absolute `toollens` executable path so GUI MCP clients can spawn it reliably."""
+    """Resolve an absolute `toollens` CLI executable path; never return the GUI desktop exe."""
     exe_name = "toollens.exe" if sys.platform == "win32" else "toollens"
     local_app = os.environ.get("LOCALAPPDATA", "").strip()
 
-    # Check PATH first, but ALWAYS resolve relative hits (e.g. `.\toollens.EXE`) to absolute paths.
+    # 1. Prefer the installed CLI sidecar under %LOCALAPPDATA%\Programs\ToolLens\bin\toollens.exe.
+    if local_app:
+        installed_cli = Path(local_app) / "Programs" / "ToolLens" / "bin" / exe_name
+        try:
+            if installed_cli.is_file():
+                resolved_cli = installed_cli.resolve()
+                if not _is_gui_desktop_exe(resolved_cli):
+                    return str(resolved_cli)
+        except OSError:
+            pass
+
+    # 2. If running frozen, prefer sibling bin/<exe_name>.
+    try:
+        sys_dir = Path(sys.executable).resolve().parent
+        if getattr(sys, "frozen", False):
+            frozen_cli = sys_dir / "bin" / exe_name
+            if frozen_cli.is_file():
+                resolved_frozen = frozen_cli.resolve()
+                if not _is_gui_desktop_exe(resolved_frozen):
+                    return str(resolved_frozen)
+    except OSError:
+        sys_dir = None
+
+    # 3. Check PATH, always resolving to an absolute path and never returning the GUI desktop exe.
     found = shutil.which("toollens")
     if found:
         try:
             resolved = Path(found).resolve()
-            if resolved.is_file() and resolved.is_absolute():
+            if resolved.is_file() and resolved.is_absolute() and not _is_gui_desktop_exe(resolved):
                 return str(resolved)
         except OSError:
             pass
 
-    candidates: list[Path] = []
-    if local_app:
-        candidates.append(Path(local_app) / "Programs" / "ToolLens" / "bin" / exe_name)
-        candidates.append(Path(local_app) / "Programs" / "ToolLens" / exe_name)
-    try:
-        sys_dir = Path(sys.executable).resolve().parent
-        candidates.append(sys_dir / exe_name)
-        if getattr(sys, "frozen", False):
-            candidates.append(sys_dir / "bin" / exe_name)
-    except OSError:
-        pass
-
-    for cand in candidates:
+    # 4. Fallback to sibling exe next to sys.executable if it is not the GUI desktop exe.
+    if sys_dir is not None:
         try:
+            cand = sys_dir / exe_name
             if cand.is_file():
-                return str(cand.resolve())
+                resolved_cand = cand.resolve()
+                if not _is_gui_desktop_exe(resolved_cand):
+                    return str(resolved_cand)
         except OSError:
-            continue
+            pass
     return "toollens"
 
 
@@ -279,11 +311,18 @@ def needs_wrapper_repair(cmd: str, args: Sequence[str]) -> bool:
         return True
     if "/" in raw or "\\" in raw:
         try:
-            return not Path(raw).is_file()
+            target_path = Path(raw)
+            return not target_path.is_file() or _is_gui_desktop_exe(target_path)
         except OSError:
             return True
     if raw.lower() in ("toollens", "toollens.exe"):
-        return shutil.which("toollens") is None
+        found = shutil.which("toollens")
+        if not found:
+            return True
+        try:
+            return _is_gui_desktop_exe(Path(found).resolve())
+        except OSError:
+            return True
     return False
 
 

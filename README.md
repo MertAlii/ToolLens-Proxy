@@ -2,17 +2,17 @@
 
 <img src="site/assets/toollens-logo.png" alt="ToolLens Logo" width="84" />
 
-# ToolLens v3.2.1
+# ToolLens v3.3.3
 
 **Local-First MCP & Agent Skill Security Scanner, YARA/AST Analyzer & Real-Time Runtime Guard Proxy**
 
-[English](README.md) · [Türkçe](README.tr.md) · [Architecture](docs/architecture.md) · [OWASP Matrix](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Thesis Pack](docs/thesis-pack.md) · [v3.2.1 Release Notes](docs/releases/v3.2.1.md)
+[English](README.md) · [Türkçe](README.tr.md) · [Architecture](docs/architecture.md) · [OWASP Matrix](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Thesis Pack](docs/thesis-pack.md) · [v3.3.3 Release Notes](docs/releases/v3.3.3.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB.svg)](pyproject.toml)
-[![Release v3.2.1](https://img.shields.io/badge/Release-v3.2.1-111827.svg)](docs/releases/v3.2.1.md)
+[![Release v3.3.3](https://img.shields.io/badge/Release-v3.3.3-111827.svg)](docs/releases/v3.3.3.md)
 [![OWASP MCP Top 10:2025](https://img.shields.io/badge/OWASP-MCP%20Top%2010%3A2025-0d44e8.svg)](docs/owasp-mcp-matrix.md)
-[![100-Case Benchmark](https://img.shields.io/badge/100--Case%20Benchmark-92.1%25%20MCP%20Precision%20%7C%20100%25%20Skill-10b981.svg)](docs/benchmark-methodology.md)
+[![207-Case Real Benchmark](https://img.shields.io/badge/207--Case%20Real%20MCP-72.0%25%20Recall%20%7C%2054%20Repos-10b981.svg)](docs/benchmark-methodology.md)
 
 </div>
 
@@ -28,7 +28,7 @@ ToolLens audits Model Context Protocol (MCP) servers, AI agent skills, `.zip` bu
 
 ### Cross-Platform Installers (Zero Python Required)
 
-Download the latest [`ToolLens-Setup-3.2.1-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/latest) (Windows), `.dmg` (macOS), or `.AppImage` (Linux) from GitHub Releases and verify its digest against `SHA256SUMS.txt`. The desktop package bundles the standalone app (Light and Pure Pitch-Black AMOLED themes), local FastAPI backend, and global `toollens` CLI on `PATH`.
+Download the latest [`ToolLens-Setup-3.3.3-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/latest) (Windows), `.dmg` (macOS), or `.AppImage` (Linux) from GitHub Releases and verify its digest against `SHA256SUMS.txt`. The desktop package bundles the standalone app (Light and Pure Pitch-Black AMOLED themes), local FastAPI backend, and global `toollens` CLI on `PATH`.
 
 ### Python CLI & Web Workbench (`uv` / `pip`)
 
@@ -69,13 +69,13 @@ toollens ui
 
 ---
 
-## Key Capabilities (v3.2.1)
+## Key Capabilities (v3.3.3)
 
-- **Honest Live Guard & Protocol Defenses:** Real-time `stdio` and Streamable HTTP/SSE MITM proxy with absolute path resolution and automatic wrapper repair, self-MCP guard (`is_toollens_mcp_self`), `sampling/createMessage` (`MCP06-SAMPLING-ABUSE`) and `elicitation/create` (`MCP01-ELICITATION-PHISHING`) guards, declarative `~/.toollens/toollens-policy.yaml`, `pin_tofu` + matched `tools/list` `allow` telemetry, and an interactive `60s / 24h` chart separating **Real Traffic** from **Simulation Tests**.
-- **AI Semantic Skill Reviewer & Context-Aware AST:** Persistent per-file cache and live SSE progress (`POST /api/skills/discover/stream`) with `Full AI | Suspicious | Static` modes, plain TR/EN explanations, duplicate finding grouping, and context-aware `MCP01-BULK-ENV-EXFIL` filtering that ignores benign subprocess environment inheritance.
-- **10-Provider Copilot, Groq & Live Model Auto-Fetch:** Side-by-side 5×2 card grid in Onboarding and Settings featuring Antigravity CLI, Claude Code, Codex CLI, Gemini CLI, Ollama, OpenAI, Anthropic, Gemini API, **Groq**, and Custom OpenAI-compatible endpoints—complete with inline API keys, live `POST /api/ai/models` discovery, updated 2026 default models, 16 tools (including read-only secret-blocked `inspect_file_snippet`, `get_guard_status`, `get_proxy_events`, `list_pins`, `get_benchmark_summary`, `wrap_all_clients`, `set_guard_policy`), and resilient sandboxed `toollens-widget` cards.
-- **Unified Notifications & Audio Chime:** Persistent `NotificationHub` + live SSE stream, registered Windows 11 AppUserModelID (`dev.toollens.desktop`) desktop toasts with `<audio>` XML, subtle Web Audio chime with **Settings → Guard & Proxy → Notification Sound** toggle + Test button, and full bilingual Tauri tray SSE monitoring.
-- **ToolLens as an MCP Server (`toollens mcp`):** Exposes 4 read-only tools (`scan_skill`, `scan_mcp`, `check_local_mcps`, `get_guard_status`) with 1-click install/uninstall across 7 AI clients from the CLI or **`/guard` → AI MCP**.
+- **Astryx UI, Aura Splash & Read-Only Mini-IDE:** Crisp Light and Pure Pitch-Black AMOLED (`#000000`) themes with Figtree typography, GPU-animated Aura desktop splash (`window.location.replace` session fix), neutral sharper `Projelerim` cards, and a jailed read-only **Project Detail + Mini-IDE** (`/api/projects/{id}`, `/files`, `/file`) featuring secret-file blocking, GitHub workspace cache snapshots, finding-line highlights, and `Copilot'a Sor`.
+- **Upgraded Live Guard & Protocol Defenses:** Real-time `stdio` and Streamable HTTP/SSE MITM proxy with automatic wrapper repair, self-MCP guard (`is_toollens_mcp_self`), `sampling/createMessage` and `elicitation/create` guards, declarative `~/.toollens/toollens-policy.yaml`, `pin_tofu` telemetry, accurate `wrappable_servers_count` reporting, clean `All Local MCPs Protected` badge, and a redesigned `GuardTelemetryChart` (KPI strip, Y-axis, area + stacked bars, per-server activity strip).
+- **High-Speed AI Engine, Skills Export & Prompt-Truncation Fix:** `Fast` / `Deep` speed modes, `Low` / `Medium` / `High` effort controls, multi-provider failover pool, `24000`-char CLI prompt cap, chunk-5 batching with automatic truncation-artifact cache invalidation and single-item retry, plus one-click `JSON`, `CSV`, `MD`, and standalone `HTML` Skills report exports (`SkillsExportBar`).
+- **10-Provider Copilot & Live Sandboxed Widgets:** Side-by-side 5×2 provider grid (including Antigravity CLI, Claude Code, Codex CLI, Gemini CLI, Ollama, OpenAI, Anthropic, Gemini API, **Groq**, and Custom OpenAI-compatible endpoints) with live `POST /api/ai/models` discovery, 16 tools, and animated HTML/clock widgets inside strict `sandbox="allow-scripts"` iframes (no `allow-same-origin`, `connect-src 'none'`) with a `Code / Preview` toggle.
+- **Invalid Target Validation & Unified Notifications:** Nonexistent targets fail fast with clean HTTP `400` error banners (zero false `high_risk 55` reports or bogus `MCP07-RESEARCH-SSRF` findings), paired with persistent `NotificationHub`, Windows 11 AppUserModelID desktop toasts, Web Audio chime, and `toollens mcp` server mode.
 
 ---
 
@@ -137,17 +137,18 @@ Full rule traceability is documented in [docs/owasp-mcp-matrix.md](docs/owasp-mc
 
 ---
 
-## Empirical 100-Case Benchmark (80 MCP + 20 Skill), Ablation & Proxy Latency
+## Empirical 54-Repo / 207-Case Real MCP Benchmark & Skill Suite
 
-Evaluated with **zero overfitting** and exact 95% Clopper–Pearson confidence intervals across the core 4-repository MCP corpus (**64 cases**), the **expanded 9-repository honest MCP corpus (80 cases)** adding `invariantlabs-ai/mcp-injection-experiments`, `appsecco/vulnerable-mcp-servers-lab`, `Repello-AI/mcp-exploit-demo`, `upstash/context7`, and `microsoft/playwright-mcp`, plus **20 labeled Agent Skill cases** (`0` skipped):
+Evaluated with **zero overfitting**, exact 95% Clopper–Pearson confidence intervals, and `0` `INSUFFICIENT_EVIDENCE` outcomes across **54 real public GitHub repositories** (**207 real MCP cases**: `50` vulnerable, `157` benign; `Py: 112, TS: 73, Go: 13, JS: 9`; runtime **121.3s**) plus the **40-case labeled Agent Skill suite**:
 
-| Suite | Cases ($N$) | TP / FP / TN / FN | Precision (95% CI) | Recall (95% CI) | F1 Score | FPR (95% CI) |
-|---|---:|---|---:|---:|---:|---:|
-| **Core Real MCP (4 Repos)** | 64 | `27 / 0 / 35 / 2` | **100.0%** `[87.2%, 100.0%]` | **93.1%** `[77.2%, 99.2%]` | **96.4%** | **0.0%** `[0.0%, 10.0%]` |
-| **Expanded Real MCP (9 Repos)** | 80 | `35 / 3 / 35 / 7` | **92.1%** `[78.6%, 98.3%]` | **83.3%** `[68.6%, 93.0%]` | **87.5%** | **7.9%** `[1.7%, 21.4%]` |
-| **Labeled Agent Skills** | 20 | `10 / 0 / 10 / 0` | **100.0%** `[69.2%, 100.0%]` | **100.0%** `[69.2%, 100.0%]` | **100.0%** | **0.0%** `[0.0%, 30.8%]` |
+| Suite | Cases ($N$) | TP / FP / TN / FN | Precision (95% CI) | Recall (95% CI) | F1 Score | Accuracy (95% CI) | FPR (95% CI) |
+|---|---:|---|---:|---:|---:|---:|---:|
+| **Expanded Real MCP (54 Repos)** | 207 | `36 / 77 / 80 / 14` | **31.9%** `[23.4%, 41.3%]` | **72.0%** `[57.5%, 83.8%]` | **44.2%** | **56.0%** `[49.0%, 62.9%]` | **49.0%** `[41.0%, 57.1%]` |
+| **Labeled Agent Skills** | 40 | `20 / 0 / 20 / 0` | **100.0%** `[83.2%, 100.0%]` | **100.0%** `[83.2%, 100.0%]` | **100.0%** | **100.0%** `[91.2%, 100.0%]` | **0.0%** `[0.0%, 16.8%]` |
 
-- **4-Stage Layer Ablation (`toollens bench --ablation --latex`):** Progressing from raw regex signatures to canonicalization, multi-language Tree-sitter AST + metadata, and full static + SCA raises F1 from **74.0% → 87.5% (+13.5 pp)**.
+> **Honest Academic Analysis (Why Static Heuristics Trigger False Positives on Production MCPs):**
+> Scaling static AST analysis from curated lab repos to 54 diverse production MCP servers naturally exposes the precision–recall trade-off of rule-based scanners. Legitimate production servers frequently read environment secrets for API authentication (`MCP01-ENV-SECRET-ACCESS`), issue dynamic outbound HTTP requests (`MCP07-SSRF-SINK`), pass environment blocks to child processes (`MCP01-BULK-ENV-EXFIL`), handle filesystem paths (`MCP02-PATH-TRAVERSAL`), execute CLI wrappers (`MCP05-UNSAFE-EXEC`), or launch packages via `npx`/`uvx` (`MCP04-UNPINNED-RUNNER`). Because static heuristics intentionally optimize for **security recall** (`72.0%`), they cannot always distinguish benign developer intent from malicious exfiltration—which is precisely why ToolLens pairs static AST analysis with **AI semantic triage** and **live runtime proxy guardrails** instead of relying on static rules alone.
+
 - **Proxy Latency Micro-Benchmark (`toollens bench --latency --latex`):** Across 400 in-process JSON-RPC frames (clean calls, poisoned calls, TOFU/rug-pull checks, sampling/elicitation guards), overhead measures **p50 = 0.16 ms**, **p95 = 0.84 ms**, **p99 = 0.95 ms** (**~3,953 FPS**).
 
 See [docs/benchmark-methodology.md](docs/benchmark-methodology.md) and [docs/thesis-pack.md](docs/thesis-pack.md) for commit SHAs, statistical formulas, honest FN/FP failure analysis, and `booktabs` LaTeX tables.
@@ -177,7 +178,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Run ToolLens MCP Security Scan
-        uses: MertAlii/ToolLens-Proxy@v3.2.1
+        uses: MertAlii/ToolLens-Proxy@v3.3.3
         with:
           target: "."
           fail-on: "high"
@@ -234,6 +235,6 @@ Global flags: `--lang tr|en` (auto-detects OS locale), `--json`.
 - [OWASP MCP01–MCP10 Traceability Matrix](docs/owasp-mcp-matrix.md)
 - [Benchmark Methodology & Clopper–Pearson CIs](docs/benchmark-methodology.md)
 - [Sivas Cumhuriyet University Thesis Pack](docs/thesis-pack.md)
-- [ToolLens v3.2.1 Release Notes](docs/releases/v3.2.1.md)
+- [ToolLens v3.3.3 Release Notes](docs/releases/v3.3.3.md)
 
 Licensed under the [MIT License](LICENSE). Developed as a graduation thesis project at **Sivas Cumhuriyet University**.

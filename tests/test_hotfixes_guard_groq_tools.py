@@ -47,6 +47,7 @@ def test_resolve_toollens_command_returns_absolute_path_never_relative(
     rel_hit = r".\toollens.EXE" if sys.platform == "win32" else "./toollens"
     fake_exe = tmp_path / fake_name
     fake_exe.write_bytes(b"stub")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "no_local"))
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr("shutil.which", lambda _name: rel_hit)
     resolved = resolve_toollens_command()
