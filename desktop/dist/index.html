@@ -11,11 +11,11 @@
       --fg: #f5f5f7;
       --muted: rgba(245, 245, 247, 0.62);
       --track: rgba(255, 255, 255, 0.12);
-      --bar: rgba(165, 196, 255, 0.92);
-      --aura-a: rgba(56, 130, 246, 0.42);
-      --aura-b: rgba(139, 92, 246, 0.34);
-      --aura-c: rgba(20, 184, 166, 0.28);
-      --ring-bg: rgba(255, 255, 255, 0.06);
+      --bar: rgba(167, 139, 250, 0.94);
+      --horizon-base: radial-gradient(125% 125% at 50% 10%, #000000 40%, #6633ee 100%);
+      --horizon-rim: radial-gradient(ellipse 90% 48% at 50% 105%, rgba(132, 94, 247, 0.58) 0%, rgba(102, 51, 238, 0.28) 45%, transparent 78%);
+      --horizon-vignette: radial-gradient(ellipse 95% 58% at 50% 0%, rgba(0, 0, 0, 0.55) 0%, transparent 72%);
+      --ring-bg: rgba(255, 255, 255, 0.05);
       --ring-border: rgba(255, 255, 255, 0.14);
     }
 
@@ -25,10 +25,10 @@
         --fg: #0b0d12;
         --muted: rgba(11, 13, 18, 0.58);
         --track: rgba(11, 13, 18, 0.09);
-        --bar: rgba(37, 99, 235, 0.88);
-        --aura-a: rgba(59, 130, 246, 0.28);
-        --aura-b: rgba(124, 58, 237, 0.22);
-        --aura-c: rgba(13, 148, 136, 0.18);
+        --bar: rgba(102, 51, 238, 0.88);
+        --horizon-base: radial-gradient(125% 125% at 50% 10%, #ffffff 44%, rgba(102, 51, 238, 0.22) 82%, rgba(102, 51, 238, 0.44) 100%);
+        --horizon-rim: radial-gradient(ellipse 90% 48% at 50% 105%, rgba(132, 94, 247, 0.34) 0%, rgba(102, 51, 238, 0.16) 46%, transparent 78%);
+        --horizon-vignette: radial-gradient(ellipse 95% 52% at 50% 0%, rgba(255, 255, 255, 0.65) 0%, transparent 72%);
         --ring-bg: rgba(11, 13, 18, 0.03);
         --ring-border: rgba(11, 13, 18, 0.1);
       }
@@ -67,43 +67,27 @@
       inset: 0;
       overflow: hidden;
       pointer-events: none;
-      display: flex;
-      align-items: center;
-      justify-content: center;
     }
 
-    .aura-layer {
+    .aura-base {
       position: absolute;
-      border-radius: 50%;
+      inset: 0;
+      background: var(--horizon-base);
+    }
+
+    .aura-rim {
+      position: absolute;
+      inset: -12% -10% -6% -10%;
+      background: var(--horizon-rim);
       will-change: transform, opacity;
       transform: translate3d(0, 0, 0);
+      animation: horizon-breathe 6.5s ease-in-out infinite;
     }
 
-    .aura-primary {
-      width: 520px;
-      height: 520px;
-      background: radial-gradient(circle, var(--aura-a) 0%, transparent 68%);
-      filter: blur(42px);
-      opacity: 0.9;
-      animation: aura-drift-a 7.5s ease-in-out infinite;
-    }
-
-    .aura-secondary {
-      width: 440px;
-      height: 440px;
-      background: radial-gradient(circle, var(--aura-b) 0%, transparent 68%);
-      filter: blur(48px);
-      opacity: 0.85;
-      animation: aura-drift-b 9s ease-in-out infinite;
-    }
-
-    .aura-tertiary {
-      width: 360px;
-      height: 360px;
-      background: radial-gradient(circle, var(--aura-c) 0%, transparent 70%);
-      filter: blur(36px);
-      opacity: 0.78;
-      animation: aura-pulse 6s ease-in-out infinite;
+    .aura-vignette {
+      position: absolute;
+      inset: 0;
+      background: var(--horizon-vignette);
     }
 
     .content {
@@ -166,36 +150,14 @@
       line-height: 1.45;
     }
 
-    @keyframes aura-drift-a {
+    @keyframes horizon-breathe {
       0%, 100% {
-        transform: translate3d(-44px, -22px, 0) scale(1);
-        opacity: 0.85;
+        transform: translate3d(0, 14px, 0) scale(1);
+        opacity: 0.78;
       }
       50% {
-        transform: translate3d(38px, 18px, 0) scale(1.12);
+        transform: translate3d(0, -10px, 0) scale(1.06);
         opacity: 1;
-      }
-    }
-
-    @keyframes aura-drift-b {
-      0%, 100% {
-        transform: translate3d(52px, 24px, 0) scale(1.06);
-        opacity: 0.72;
-      }
-      50% {
-        transform: translate3d(-36px, -28px, 0) scale(0.95);
-        opacity: 0.96;
-      }
-    }
-
-    @keyframes aura-pulse {
-      0%, 100% {
-        transform: translate3d(0, 12px, 0) scale(0.92);
-        opacity: 0.58;
-      }
-      50% {
-        transform: translate3d(0, -14px, 0) scale(1.16);
-        opacity: 0.92;
       }
     }
 
@@ -220,7 +182,7 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .aura-layer,
+      .aura-rim,
       .emblem-wrap,
       .progress-bar {
         animation: none !important;
@@ -237,9 +199,9 @@
 <body>
   <main class="splash" aria-busy="true" aria-live="polite">
     <div class="aura-stage" aria-hidden="true">
-      <div class="aura-layer aura-primary"></div>
-      <div class="aura-layer aura-secondary"></div>
-      <div class="aura-layer aura-tertiary"></div>
+      <div class="aura-base"></div>
+      <div class="aura-rim"></div>
+      <div class="aura-vignette"></div>
     </div>
 
     <section class="content">

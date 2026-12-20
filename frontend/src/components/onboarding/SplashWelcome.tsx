@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Badge, Button, Divider, Heading, Step, Stepper, Text } from "@astryxdesign/core";
 import { useApp } from "../../lib/theme";
 import { APP_VERSION_TAG } from "../../lib/version";
+import { BottomHorizonAura } from "../ui/BottomHorizonAura";
 import { useDataCache } from "../../lib/dataCache";
 import { WindowChrome } from "../layout/WindowChrome";
 import {
@@ -220,11 +221,13 @@ export function OnboardingScreen() {
         </aside>
 
         {/* Main Editorial Content Area */}
-        <main className="flex-1 min-w-0 overflow-y-auto mac-scroll flex flex-col">
-          <div
-            className="flex-1 w-full max-w-[780px] mx-auto px-4 sm:px-8 lg:px-12 py-6 sm:py-10 flex flex-col gap-7"
-            data-testid="splash-setup-card"
-          >
+        <main className="relative flex-1 min-w-0 overflow-hidden flex flex-col">
+          <BottomHorizonAura />
+          <div className="relative z-10 flex-1 min-h-0 overflow-y-auto mac-scroll flex flex-col">
+            <div
+              className="flex-1 w-full max-w-[780px] mx-auto px-4 sm:px-8 lg:px-12 py-6 sm:py-10 flex flex-col gap-7"
+              data-testid="splash-setup-card"
+            >
             {/* Compact Mobile/Tablet Stepper */}
             <div className="lg:hidden space-y-3">
               <div className="flex items-center justify-between gap-2">
@@ -340,6 +343,7 @@ export function OnboardingScreen() {
                 )}
               </div>
             </div>
+          </div>
           </div>
         </main>
       </div>
