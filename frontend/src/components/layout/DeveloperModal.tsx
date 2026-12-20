@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Badge, Banner, Button, Dialog, DialogHeader, Divider, Text } from "@astryxdesign/core";
-import { BellRing, RotateCcw, ShieldAlert, Sparkles, Terminal } from "lucide-react";
+import { BellRing, RotateCcw, ShieldAlert, Sparkles } from "lucide-react";
 import { api } from "../../lib/api";
 import { useDataCache } from "../../lib/dataCache";
 import { playNotificationSound } from "../../lib/sound";
@@ -21,7 +21,7 @@ export function DeveloperModal({
     setReducedMotion,
     settings,
   } = useApp();
-  const { terminalOpen, setTerminalOpen, sendTestNotification } = useDataCache();
+  const { sendTestNotification } = useDataCache();
   const tr = resolvedLang === "tr";
 
   const [notifBusy, setNotifBusy] = useState(false);
@@ -100,11 +100,6 @@ export function DeveloperModal({
     } finally {
       setProxyBusy(false);
     }
-  };
-
-  const handleToggleConsole = () => {
-    setTerminalOpen((v) => !v);
-    onClose();
   };
 
   const rowClass =
@@ -269,32 +264,6 @@ export function DeveloperModal({
                 description={proxyError}
               />
             )}
-          </div>
-
-          <div className={rowClass}>
-            <div className="flex items-start gap-3 min-w-0">
-              <Terminal size={17} strokeWidth={1.75} className="shrink-0 mt-0.5" style={{ color: "var(--color-text-secondary)" }} />
-              <div className="min-w-0 space-y-0.5">
-                <Text size="sm" weight="medium" color="primary" display="block">
-                  {tr ? "Konsolu Aç/Kapat" : "Toggle Console"}
-                </Text>
-                <Text type="supporting" size="xsm" color="secondary" display="block">
-                  {terminalOpen
-                    ? tr
-                      ? "Alt log konsolu şu anda açık."
-                      : "Bottom log console is currently open."
-                    : tr
-                      ? "Alt log konsolu şu anda kapalı."
-                      : "Bottom log console is currently closed."}
-                </Text>
-              </div>
-            </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              label={terminalOpen ? (tr ? "Kapat" : "Close") : tr ? "Aç" : "Open"}
-              onClick={handleToggleConsole}
-            />
           </div>
         </div>
 

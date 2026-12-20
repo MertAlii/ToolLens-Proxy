@@ -1,0 +1,221 @@
+"""Tests for Phase 1 frozen terminal fixes, terminal meta API, Codex-style TUI, and store delta tie-breaker."""
+
+from __future__ import annotations
+
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+import httpx
+import pytest
+from typer.testing import CliRunner
+
+from toollens.cli import app
+from toollens.cli_tui import _autocomplete_ghost, render_dot_logo_frame
+from toollens.core.models import EvidenceTier, Finding, ScanReport, Severity, Verdict
+from toollens.core.store import ToolLensStore
+from toollens.web.app import create_app
+from toollens.web.routes.system import (
+    _resolve_terminal_argv,
+    _resolve_terminal_cwd,
+    parse_terminal_command,
+)
+
+
+@pytest.fixture(autouse=True)
+def _isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    home = tmp_path / "toollens_home"
+    home.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("TOOLLENS_HOME", str(home))
+    monkeypatch.setenv("TOOLLENS_DISABLE_AUTOSTART_REG", "1")
+    monkeypatch.setenv("TOOLLENS_DISABLE_SCAN_AI_TRIAGE", "1")
+    monkeypatch.setenv("TOLLENS_NO_OS_NOTIFY", "1")
+    return home
+
+
+def test_resolve_terminal_argv_source_and_frozen(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    argv_src = _resolve_terminal_argv(["doctor", "--json"])
+    assert argv_src == [sys.executable, "-m", "toollens.cli", "doctor", "--json"]
+
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    argv_frozen = _resolve_terminal_argv(["doctor", "--json"])
+    assert argv_frozen == [sys.executable, "doctor", "--json"]
+    assert "-m" not in argv_frozen
+    assert "toollens.cli" not in argv_frozen
+
+
+def test_resolve_terminal_cwd_install_dir_and_system32_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(Path, "cwd", lambda: Path(r"C:\Users\dev\AppData\Local\Programs\ToolLens"))
+    assert _resolve_terminal_cwd(None) == str(Path.home())
+
+    monkeypatch.setattr(Path, "cwd", lambda: Path(r"C:\Windows\System32"))
+    assert _resolve_terminal_cwd(None) == str(Path.home())
+
+
+def test_parse_terminal_command_expanded_allowlist_and_safety() -> None:
+    assert parse_terminal_command("toollens unwrap --dry-run") == ["unwrap", "--dry-run"]
+    assert parse_terminal_command("toollens mcp status") == ["mcp", "status"]
+    assert parse_terminal_command("toollens honeypot --json") == ["honeypot", "--json"]
+    assert parse_terminal_command("toollens update") == ["update"]
+
+    from fastapi import HTTPException
+
+    for bad in ("unwrap", "mcp", "wrap --apply", "update --apply", "pins clear", "rm -rf /"):
+        with pytest.raises(HTTPException) as exc_info:
+            parse_terminal_command(bad)
+        assert exc_info.value.status_code == 400
+
+
+async def test_terminal_meta_and_run_endpoints(tmp_path: Path) -> None:
+    web_app = create_app(static_dir=tmp_path / "no_static")
+    custom_cwd = tmp_path / "scan_here"
+    custom_cwd.mkdir()
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=web_app), base_url="http://127.0.0.1:8765") as client:
+        r_meta = await client.get("/api/system/terminal/meta")
+        assert r_meta.status_code == 200
+        meta = r_meta.json()
+        assert {"cwd", "version", "frozen", "commands"}.issubset(meta.keys())
+        assert Path(meta["cwd"]).is_dir()
+        assert isinstance(meta["frozen"], bool)
+        assert len(meta["commands"]) >= 10
+        required_cmd_keys = {"cmd", "label_tr", "label_en", "category", "desc_tr", "desc_en", "runnable_immediately"}
+        for entry in meta["commands"]:
+            assert required_cmd_keys.issubset(entry.keys())
+
+        r_ver = await client.post("/api/system/terminal/run", json={"command": "toollens --version"})
+        assert r_ver.status_code == 200
+        v_body = r_ver.json()
+        assert v_body["ok"] is True
+        assert "toollens" in v_body["stdout"].lower()
+        assert Path(v_body["cwd"]).is_dir()
+
+        r_doc = await client.post(
+            "/api/system/terminal/run",
+            json={"command": "toollens doctor --json", "cwd": str(custom_cwd)},
+        )
+        assert r_doc.status_code == 200
+        d_body = r_doc.json()
+        assert d_body["ok"] is True
+        assert Path(d_body["cwd"]).resolve() == custom_cwd.resolve()
+
+        missing_cwd = tmp_path / "does_not_exist"
+        r_bad_cwd = await client.post(
+            "/api/system/terminal/run",
+            json={"command": "toollens --version", "cwd": str(missing_cwd)},
+        )
+        assert r_bad_cwd.status_code == 400
+
+
+def test_render_dot_logo_frame_braille_and_ascii_dimensions() -> None:
+    width, height = 38, 16
+    frames_unicode: list[str] = []
+    for angle in (0.0, 0.7, 1.4, 2.1):
+        txt = render_dot_logo_frame(angle, unicode_ok=True, width=width, height=height)
+        plain = txt.plain
+        lines = plain.split("\n")
+        assert len(lines) == height
+        assert all(len(line) == width for line in lines)
+        braille_chars = [ch for ch in plain if "\u2800" <= ch <= "\u28ff"]
+        assert len(braille_chars) > 40
+        frames_unicode.append(plain)
+
+    # Confirm rotation actually changes rendered frames
+    assert len(set(frames_unicode)) == 4
+
+    ascii_txt = render_dot_logo_frame(0.5, unicode_ok=False, width=30, height=12)
+    ascii_lines = ascii_txt.plain.split("\n")
+    assert len(ascii_lines) == 12
+    assert all(len(line) == 30 for line in ascii_lines)
+    assert all("\u2800" > ch or ch > "\u28ff" for ch in ascii_txt.plain)
+    assert any(ch in ".:+*#@" for ch in ascii_txt.plain)
+
+
+def test_autocomplete_ghost_and_cli_non_tty_safety() -> None:
+    assert _autocomplete_ghost("/sc") == "an"
+    assert _autocomplete_ghost("/doc") == "tor"
+    assert _autocomplete_ghost("/scan") == ""
+    assert _autocomplete_ghost("hello") == ""
+
+    runner = CliRunner()
+    res_root = runner.invoke(app, [])
+    assert res_root.exit_code == 0
+    assert "TOOLLENS" in res_root.stdout
+
+    res_tui = runner.invoke(app, ["tui"])
+    assert res_tui.exit_code == 0
+    assert "TOOLLENS" in res_tui.stdout
+
+
+def test_store_scan_delta_identical_timestamps(tmp_path: Path) -> None:
+    same_ts = datetime(2026, 12, 20, 12, 0, 0, tzinfo=timezone.utc)
+    target = str(tmp_path / "demo_repo")
+    finding = Finding(
+        rule_id="MCP05-TEST",
+        owasp_mcp="MCP05",
+        title="Test finding",
+        severity=Severity.HIGH,
+        evidence_tier=EvidenceTier.AST,
+        location="srv.py",
+        line=1,
+    )
+
+    s1 = ScanReport(
+        scan_id="scan-001",
+        target=target,
+        target_type="local_dir",
+        timestamp=same_ts,
+        score=20.0,
+        verdict=Verdict.SAFE,
+        files_scanned=1,
+        tools_inspected=1,
+        contract_hash="hash-1",
+        findings=[],
+    )
+    s2 = ScanReport(
+        scan_id="scan-002",
+        target=target,
+        target_type="local_dir",
+        timestamp=same_ts,
+        score=80.0,
+        verdict=Verdict.HIGH_RISK,
+        files_scanned=1,
+        tools_inspected=1,
+        contract_hash="hash-2",
+        findings=[finding],
+    )
+    s3_unsaved = ScanReport(
+        scan_id="scan-003",
+        target=target,
+        target_type="local_dir",
+        timestamp=same_ts,
+        score=80.0,
+        verdict=Verdict.HIGH_RISK,
+        files_scanned=1,
+        tools_inspected=1,
+        contract_hash="hash-2",
+        findings=[finding],
+    )
+
+    with ToolLensStore(tmp_path / "store.db") as store:
+        store.save_scan(s1)
+        store.save_scan(s2)
+
+        delta_explicit = store.get_scan_delta(target, current_report=s2)
+        assert delta_explicit is not None
+        assert delta_explicit.previous_scan_id == "scan-001"
+        assert delta_explicit.current_scan_id == "scan-002"
+        assert delta_explicit.score_delta == 60.0
+        assert len(delta_explicit.new_findings) == 1
+        assert delta_explicit.contract_changed is True
+
+        delta_latest = store.get_scan_delta(target)
+        assert delta_latest is not None
+        assert delta_latest.previous_scan_id == "scan-001"
+        assert delta_latest.current_scan_id == "scan-002"
+
+        delta_unsaved = store.get_scan_delta(target, current_report=s3_unsaved)
+        assert delta_unsaved is not None
+        assert delta_unsaved.previous_scan_id == "scan-002"
+        assert delta_unsaved.current_scan_id == "scan-003"

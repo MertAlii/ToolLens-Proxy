@@ -315,6 +315,23 @@ export interface AiContextPayload {
   data?: unknown;
 }
 
+export interface TerminalCommandMeta {
+  cmd: string;
+  label_tr: string;
+  label_en: string;
+  category: string;
+  desc_tr: string;
+  desc_en: string;
+  runnable_immediately: boolean;
+}
+
+export interface TerminalMetaResponse {
+  cwd: string;
+  version: string;
+  frozen: boolean;
+  commands: TerminalCommandMeta[];
+}
+
 declare global {
   interface Window {
     __TOLLENS_TOKEN__?: string;

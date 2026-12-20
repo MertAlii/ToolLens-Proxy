@@ -115,9 +115,25 @@ def root_callback(
     """Configure global CLI options (--lang, --json)."""
     ctx.obj = CliState(lang=lang, json_output=json_out)
     if ctx.invoked_subcommand is None and not json_out:
+        has_help = any(a in ("-h", "--help") for a in sys.argv[1:])
+        if sys.stdin.isatty() and sys.stdout.isatty() and not has_help:
+            from toollens.cli_tui import run_tui
+
+            raise typer.Exit(code=run_tui(_console, lang=_lang(ctx, lang)))
         render_banner(_console)
         typer.echo(ctx.get_help())
         raise typer.Exit()
+
+
+@app.command()
+def tui(
+    ctx: typer.Context,
+    lang: Annotated[Optional[str], typer.Option("--lang", help="Language override (tr|en).")] = None,
+) -> None:
+    """Launch the interactive Codex-style rotating dot-matrix ToolLens CLI."""
+    from toollens.cli_tui import run_tui
+
+    raise typer.Exit(code=run_tui(_console, lang=_lang(ctx, lang)))
 
 
 def _apply_custom_rules(report: Any, target: str, rules_path: Path) -> None:

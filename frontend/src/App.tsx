@@ -11,6 +11,7 @@ import { ScanPage } from "./pages/ScanPage";
 import { GuardPage } from "./pages/GuardPage";
 import { SkillsPage } from "./pages/SkillsPage";
 import { BenchmarkPage } from "./pages/BenchmarkPage";
+import { TerminalPage } from "./pages/TerminalPage";
 
 function AppContent() {
   const { showSplash, settings, resolvedReducedMotion, resolvedTheme } = useApp();
@@ -28,6 +29,7 @@ function AppContent() {
               <Route path="/guard" element={<GuardPage />} />
               <Route path="/skills" element={<SkillsPage />} />
               <Route path="/benchmark" element={<BenchmarkPage />} />
+              <Route path="/terminal" element={<TerminalPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </AppShell>

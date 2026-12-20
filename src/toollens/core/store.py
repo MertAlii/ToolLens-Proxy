@@ -200,10 +200,13 @@ class ToolLensStore:
             current, previous = history[0], history[1]
         else:
             current = current_report
+            current_ts = current.timestamp.isoformat()
             row = self._conn.execute(
-                "SELECT report_json FROM scans WHERE target = ? AND scan_id != ? AND timestamp < ? "
+                "SELECT report_json FROM scans WHERE target = ? AND scan_id != ? "
+                "AND (timestamp < ? OR (timestamp = ? AND rowid < COALESCE("
+                "(SELECT rowid FROM scans WHERE scan_id = ?), 9223372036854775807))) "
                 "ORDER BY timestamp DESC, rowid DESC LIMIT 1",
-                (target, current.scan_id, current.timestamp.isoformat()),
+                (target, current.scan_id, current_ts, current_ts, current.scan_id),
             ).fetchone()
             if row is None:
                 return None

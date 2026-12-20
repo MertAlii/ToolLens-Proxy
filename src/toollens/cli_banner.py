@@ -5,6 +5,7 @@ from __future__ import annotations
 from rich import box
 from rich.console import Console
 from rich.panel import Panel
+from rich.table import Table
 from rich.text import Text
 
 from toollens import __version__
@@ -85,7 +86,17 @@ def render_banner(console: Console | None = None, *, version: str | None = None)
         body.append(_safe_text(desc + sep, enc), style="dim")
 
     try:
-        out.print(Panel(body, box=panel_box, border_style="bright_blue", expand=False, padding=(1, 2)))
+        if unicode_ok:
+            from toollens.cli_tui import render_dot_logo_frame
+
+            mini = render_dot_logo_frame(0.35, unicode_ok=True, width=18, height=7)
+            grid = Table.grid(padding=(0, 2))
+            grid.add_column(vertical="middle")
+            grid.add_column(vertical="middle")
+            grid.add_row(mini, body)
+            out.print(Panel(grid, box=panel_box, border_style="bright_blue", expand=False, padding=(1, 2)))
+        else:
+            out.print(Panel(body, box=panel_box, border_style="bright_blue", expand=False, padding=(1, 2)))
     except UnicodeEncodeError:
         ascii_lines = [_ASCII_WORDMARK, f"TOOLLENS {ver_tag} - {TAGLINE_ASCII}"]
         ascii_lines.extend(f"  > {cmd:<18}{desc}" for cmd, desc in QUICK_HINTS)

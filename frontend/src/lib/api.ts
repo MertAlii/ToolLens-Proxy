@@ -35,6 +35,7 @@ import type {
   UpdateStatus,
   WrapAllResult,
 } from "./types";
+import type { TerminalMetaResponse } from "./typesExtra";
 import {
   enrichGuardClients,
   normalizeProvider,
@@ -94,10 +95,11 @@ export const api = {
     const res = await requestJson<{ logs?: BackendLogEntry[] }>(`/api/system/logs?limit=${limit}`);
     return res.logs ?? [];
   },
-  runTerminalCommand: (command: string) =>
+  getTerminalMeta: () => requestJson<TerminalMetaResponse>("/api/system/terminal/meta"),
+  runTerminalCommand: (command: string, cwd?: string) =>
     requestJson<TerminalRunResult>("/api/system/terminal/run", {
       method: "POST",
-      body: JSON.stringify({ command }),
+      body: JSON.stringify(cwd ? { command, cwd } : { command }),
     }),
   checkUpdate: () => requestJson<UpdateStatus>("/api/system/update"),
   applyUpdate: (downloadUrl?: string) =>

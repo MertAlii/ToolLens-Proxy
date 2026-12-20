@@ -5,7 +5,6 @@ import { useApp } from "../../lib/theme";
 import { Aurora } from "../reactbits/Aurora";
 import { WindowChrome } from "./WindowChrome";
 import { Sidebar } from "./Sidebar";
-import { TerminalPanel } from "./TerminalPanel";
 import { AiAssistantDrawer } from "./AiAssistantDrawer";
 import { NotificationToasts } from "./NotificationToasts";
 import { DeveloperModal } from "./DeveloperModal";
@@ -72,6 +71,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       else if (k === "g") navigate("/guard");
       else if (k === "s") navigate("/skills");
       else if (k === "b") navigate("/benchmark");
+      else if (k === "t") navigate("/terminal");
       else if (k === ",") {
         e.preventDefault();
         setSettingsOpen(true);
@@ -144,8 +144,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               )}
             </div>
           </main>
-
-          <TerminalPanel />
         </div>
 
         <div className="tl-copilot-frame shrink-0 h-full">

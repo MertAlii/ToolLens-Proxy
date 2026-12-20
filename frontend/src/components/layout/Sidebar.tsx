@@ -1,18 +1,19 @@
 import { NavLink, useLocation } from "react-router-dom";
 import { Badge, Divider, IconButton, StatusDot, Text, Tooltip } from "@astryxdesign/core";
-import { BarChart3, Blocks, Compass, Settings, ShieldCheck, X } from "lucide-react";
+import { BarChart3, Blocks, Compass, Settings, ShieldCheck, Terminal, X } from "lucide-react";
 import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
 
 const NAV_ITEMS: Array<{
   to: string;
-  key: "nav.scanShort" | "nav.guard" | "nav.skills" | "nav.benchmark";
+  key: "nav.scanShort" | "nav.guard" | "nav.skills" | "nav.benchmark" | "nav.terminal";
   icon: typeof Compass;
 }> = [
   { to: "/", key: "nav.scanShort", icon: Compass },
   { to: "/guard", key: "nav.guard", icon: ShieldCheck },
   { to: "/skills", key: "nav.skills", icon: Blocks },
   { to: "/benchmark", key: "nav.benchmark", icon: BarChart3 },
+  { to: "/terminal", key: "nav.terminal", icon: Terminal },
 ];
 
 export function Sidebar({

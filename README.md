@@ -2,15 +2,15 @@
 
 <img src="site/assets/toollens-logo.png" alt="ToolLens Logo" width="84" />
 
-# ToolLens v3.3.3
+# ToolLens v3.3.4
 
 **Local-First MCP & Agent Skill Security Scanner, YARA/AST Analyzer & Real-Time Runtime Guard Proxy**
 
-[English](README.md) · [Türkçe](README.tr.md) · [Architecture](docs/architecture.md) · [OWASP Matrix](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Thesis Pack](docs/thesis-pack.md) · [v3.3.3 Release Notes](docs/releases/v3.3.3.md)
+[English](README.md) · [Türkçe](README.tr.md) · [Architecture](docs/architecture.md) · [OWASP Matrix](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Thesis Pack](docs/thesis-pack.md) · [Final Thesis PDF](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf) · [v3.3.4 Release Notes](docs/releases/v3.3.4.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB.svg)](pyproject.toml)
-[![Release v3.3.3](https://img.shields.io/badge/Release-v3.3.3-111827.svg)](docs/releases/v3.3.3.md)
+[![Release v3.3.4](https://img.shields.io/badge/Release-v3.3.4-111827.svg)](docs/releases/v3.3.4.md)
 [![OWASP MCP Top 10:2025](https://img.shields.io/badge/OWASP-MCP%20Top%2010%3A2025-0d44e8.svg)](docs/owasp-mcp-matrix.md)
 [![207-Case Real Benchmark](https://img.shields.io/badge/207--Case%20Real%20MCP-72.0%25%20Recall%20%7C%2054%20Repos-10b981.svg)](docs/benchmark-methodology.md)
 
@@ -20,7 +20,7 @@
 
 ToolLens audits Model Context Protocol (MCP) servers, AI agent skills, `.zip` bundles, plugins, and live JSON-RPC traffic **100% locally**—catching tool poisoning, rug-pull schema mutations, memory poisoning, command injection, and secret exfiltration before they reach your model.
 
-> **Academic Attribution:** Developed as a graduation thesis project at **Sivas Cumhuriyet University** (*Sivas Cumhuriyet Üniversitesi bitirme projesi olarak geliştirilmiştir*). See [docs/thesis-pack.md](docs/thesis-pack.md) for the full thesis summary, honest failure analysis, and ready-to-paste LaTeX tables.
+> **Academic Attribution:** Developed as a graduation thesis project at **Sivas Cumhuriyet University** (*Sivas Cumhuriyet Üniversitesi bitirme projesi olarak geliştirilmiştir*). See the [Final Graduation Thesis PDF](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf) and [docs/thesis-pack.md](docs/thesis-pack.md) for the full report, honest failure analysis, and ready-to-paste LaTeX tables.
 
 ---
 
@@ -28,7 +28,7 @@ ToolLens audits Model Context Protocol (MCP) servers, AI agent skills, `.zip` bu
 
 ### Cross-Platform Installers (Zero Python Required)
 
-Download the latest [`ToolLens-Setup-3.3.3-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/latest) (Windows), `.dmg` (macOS), or `.AppImage` (Linux) from GitHub Releases and verify its digest against `SHA256SUMS.txt`. The desktop package bundles the standalone app (Light and Pure Pitch-Black AMOLED themes), local FastAPI backend, and global `toollens` CLI on `PATH`.
+Download the latest [`ToolLens-Setup-3.3.4-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/latest) (Windows), `.dmg` (macOS), or `.AppImage` (Linux) from GitHub Releases and verify its digest against `SHA256SUMS.txt`. The desktop package bundles the standalone app (Light and Pure Pitch-Black AMOLED themes), local FastAPI backend, and global `toollens` CLI on `PATH`.
 
 ### Python CLI & Web Workbench (`uv` / `pip`)
 
@@ -63,19 +63,21 @@ toollens bench --skills --json
 toollens bench --ablation --latex
 toollens bench --latency --latex
 
-# Launch the cross-platform local Web UI
+# Launch the interactive Codex-style dot-matrix CLI or local Web UI
+toollens tui
 toollens ui
 ```
 
 ---
 
-## Key Capabilities (v3.3.3)
+## Key Capabilities (v3.3.4)
 
+- **Codex-Style Dot-Matrix Interactive CLI (`toollens` / `toollens tui`):** Launching `toollens` in an interactive TTY (or `toollens tui`) opens a minimal ~14 FPS rotating 3D Unicode Braille dot-matrix logo with live non-blocking input, Tab ghost autocomplete, Up/Down history, slash-command dispatch (`/scan`, `/doctor`, `/skills`, `/guard`, `/pins`, `/bench`, `/mcp`, `/honeypot`), and inline AI Markdown replies—while keeping non-TTY/CI execution immediate and script-safe.
+- **First-Class Terminal Workspace Page (`/terminal`):** Promoted from the bottom drawer to a dedicated Sidebar page with a DPR-aware rotating dot-matrix canvas logo, clickable quick-run command chips, live `GET /api/system/terminal/meta` autocomplete with `Tab` completion, working directory (`cwd`) picker, styled output cards, and a **Live Logs** tab (filter, search, pause/resume, copy, clear).
+- **Frozen Sidecar Terminal Fix & Thesis Report:** Fixed the PyInstaller frozen sidecar `-m toollens.cli` invocation error (`_resolve_terminal_argv` dispatches directly when `sys.frozen` is true and defaults `cwd` safely away from install/`System32` dirs), added deterministic `rowid DESC` tie-breaking in `store.py`, and published the final 12-page graduation thesis report at [`docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf`](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf).
 - **Astryx UI, Aura Splash & Read-Only Mini-IDE:** Crisp Light and Pure Pitch-Black AMOLED (`#000000`) themes with Figtree typography, GPU-animated Aura desktop splash (`window.location.replace` session fix), neutral sharper `Projelerim` cards, and a jailed read-only **Project Detail + Mini-IDE** (`/api/projects/{id}`, `/files`, `/file`) featuring secret-file blocking, GitHub workspace cache snapshots, finding-line highlights, and `Copilot'a Sor`.
 - **Upgraded Live Guard & Protocol Defenses:** Real-time `stdio` and Streamable HTTP/SSE MITM proxy with automatic wrapper repair, self-MCP guard (`is_toollens_mcp_self`), `sampling/createMessage` and `elicitation/create` guards, declarative `~/.toollens/toollens-policy.yaml`, `pin_tofu` telemetry, accurate `wrappable_servers_count` reporting, clean `All Local MCPs Protected` badge, and a redesigned `GuardTelemetryChart` (KPI strip, Y-axis, area + stacked bars, per-server activity strip).
-- **High-Speed AI Engine, Skills Export & Prompt-Truncation Fix:** `Fast` / `Deep` speed modes, `Low` / `Medium` / `High` effort controls, multi-provider failover pool, `24000`-char CLI prompt cap, chunk-5 batching with automatic truncation-artifact cache invalidation and single-item retry, plus one-click `JSON`, `CSV`, `MD`, and standalone `HTML` Skills report exports (`SkillsExportBar`).
-- **10-Provider Copilot & Live Sandboxed Widgets:** Side-by-side 5×2 provider grid (including Antigravity CLI, Claude Code, Codex CLI, Gemini CLI, Ollama, OpenAI, Anthropic, Gemini API, **Groq**, and Custom OpenAI-compatible endpoints) with live `POST /api/ai/models` discovery, 16 tools, and animated HTML/clock widgets inside strict `sandbox="allow-scripts"` iframes (no `allow-same-origin`, `connect-src 'none'`) with a `Code / Preview` toggle.
-- **Invalid Target Validation & Unified Notifications:** Nonexistent targets fail fast with clean HTTP `400` error banners (zero false `high_risk 55` reports or bogus `MCP07-RESEARCH-SSRF` findings), paired with persistent `NotificationHub`, Windows 11 AppUserModelID desktop toasts, Web Audio chime, and `toollens mcp` server mode.
+- **High-Speed AI Engine, Skills Export & 10-Provider Copilot:** `Fast` / `Deep` speed modes, `Low` / `Medium` / `High` effort controls, `24000`-char CLI prompt cap, chunk-5 batching with truncation-artifact cache invalidation, `JSON`/`CSV`/`MD`/`HTML` Skills exports (`SkillsExportBar`), 5×2 provider grid with **Groq** and live `POST /api/ai/models` discovery, and animated HTML widgets inside strict `sandbox="allow-scripts"` iframes (`connect-src 'none'`).
 
 ---
 
@@ -178,7 +180,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Run ToolLens MCP Security Scan
-        uses: MertAlii/ToolLens-Proxy@v3.3.3
+        uses: MertAlii/ToolLens-Proxy@v3.3.4
         with:
           target: "."
           fail-on: "high"
@@ -223,6 +225,7 @@ Global flags: `--lang tr|en` (auto-detects OS locale), `--json`.
 | `watch` | Monitor local MCP configs and skill files for drift | `toollens watch --once --json` |
 | `honeypot` | Check Docker sandbox readiness or run target in container | `toollens honeypot --json` |
 | `bench` | Run MCP/Skill benchmarks, 4-stage ablation, and proxy latency micro-benchmark | `toollens bench --ablation --latex` / `toollens bench --latency --latex` |
+| `tui` | Launch the Codex-style animated dot-matrix interactive CLI (auto on bare `toollens` in TTY) | `toollens tui` |
 | `ai` / `chat` | Local TR/EN security Q&A with policy-gated tool approvals | `toollens chat --policy balanced` |
 | `serve` / `ui` | Start localhost FastAPI backend (`127.0.0.1`) & Web UI | `toollens ui` |
 | `doctor` | Check Python, SQLite WAL, rules, pins, and local MCP clients | `toollens doctor --json` |
@@ -235,6 +238,7 @@ Global flags: `--lang tr|en` (auto-detects OS locale), `--json`.
 - [OWASP MCP01–MCP10 Traceability Matrix](docs/owasp-mcp-matrix.md)
 - [Benchmark Methodology & Clopper–Pearson CIs](docs/benchmark-methodology.md)
 - [Sivas Cumhuriyet University Thesis Pack](docs/thesis-pack.md)
-- [ToolLens v3.3.3 Release Notes](docs/releases/v3.3.3.md)
+- [Final Graduation Thesis PDF (TR)](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf)
+- [ToolLens v3.3.4 Release Notes](docs/releases/v3.3.4.md)
 
 Licensed under the [MIT License](LICENSE). Developed as a graduation thesis project at **Sivas Cumhuriyet University**.

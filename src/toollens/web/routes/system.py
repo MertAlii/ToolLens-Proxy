@@ -43,10 +43,26 @@ router = APIRouter(prefix="/api/system", tags=["system"])
 _log = logging.getLogger("toollens.web.terminal")
 
 TERMINAL_ALLOWED_SUBCOMMANDS = frozenset(
-    {"doctor", "scan", "skills", "pins", "bench", "wrap", "ai", "watch", "--version", "--help"}
+    {
+        "doctor",
+        "scan",
+        "skills",
+        "pins",
+        "bench",
+        "wrap",
+        "unwrap",
+        "honeypot",
+        "mcp",
+        "ai",
+        "watch",
+        "update",
+        "--version",
+        "--help",
+    }
 )
 _TERMINAL_FORBIDDEN_FLAGS = frozenset({"--apply", "--out", "--output", "--force", "--rules", "-o", "-f"})
 _TERMINAL_FORBIDDEN_PINS_ACTIONS = frozenset({"clear", "remove", "delete", "reset"})
+_TERMINAL_ALLOWED_MCP_ACTIONS = frozenset({"status", "install", "uninstall", "--help", "-h"})
 _OFFICIAL_RELEASE_PREFIX = "https://github.com/MertAlii/ToolLens-Proxy/releases/download/"
 _EXPORT_ALLOWED_EXTS = frozenset({".json", ".sarif", ".html", ".md", ".csv", ".tex", ".txt"})
 _EXPORT_MAX_BYTES = 10 * 1024 * 1024  # 10 MiB
@@ -57,6 +73,188 @@ class TerminalRunRequest(BaseModel):
     """Payload for POST /api/system/terminal/run."""
 
     command: str = Field(..., min_length=1, max_length=2000)
+    cwd: str | None = None
+
+
+_TERMINAL_COMMANDS_META: tuple[dict[str, Any], ...] = (
+    {
+        "cmd": "toollens doctor",
+        "label_tr": "Sistem Tanısı",
+        "label_en": "System Doctor",
+        "category": "system",
+        "desc_tr": "SQLite WAL, kurallar, pinler ve istemci MCP durumunu kontrol eder.",
+        "desc_en": "Check SQLite WAL, rules, pins, and local client MCP status.",
+        "runnable_immediately": True,
+    },
+    {
+        "cmd": "toollens scan .",
+        "label_tr": "Dizini Tara",
+        "label_en": "Scan Directory",
+        "category": "scan",
+        "desc_tr": "Aktif çalışma dizinini MCP güvenlik risklerine karşı tarar.",
+        "desc_en": "Scan the active working directory for MCP security risks.",
+        "runnable_immediately": True,
+    },
+    {
+        "cmd": "toollens skills",
+        "label_tr": "Skill ve Eklenti Tara",
+        "label_en": "Scan Skills & Plugins",
+        "category": "scan",
+        "desc_tr": "Yerel AI ajan skill, kural ve eklenti dosyalarını analiz eder.",
+        "desc_en": "Analyze local AI agent skills, instructions, and plugin files.",
+        "runnable_immediately": True,
+    },
+    {
+        "cmd": "toollens pins list",
+        "label_tr": "Pinli Sözleşmeler",
+        "label_en": "Pinned Contracts",
+        "category": "guard",
+        "desc_tr": "Kriptografik olarak sabitlenmiş MCP araç sözleşmelerini listeler.",
+        "desc_en": "List cryptographically pinned MCP tool contracts.",
+        "runnable_immediately": True,
+    },
+    {
+        "cmd": "toollens wrap",
+        "label_tr": "Koruma Önizlemesi",
+        "label_en": "Preview Guard Wrap",
+        "category": "guard",
+        "desc_tr": "AI istemci yapılandırmaları için salt-okunur proxy diff önizler.",
+        "desc_en": "Preview read-only proxy wrap diffs for local AI client configs.",
+        "runnable_immediately": True,
+    },
+    {
+        "cmd": "toollens unwrap --dry-run",
+        "label_tr": "Kaldırma Önizlemesi",
+        "label_en": "Preview Unwrap",
+        "category": "guard",
+        "desc_tr": "Proxy sarmalamasını kaldırmadan önce kuru çalıştırma farkı gösterir.",
+        "desc_en": "Show dry-run diff before unwrapping ToolLens proxy entries.",
+        "runnable_immediately": True,
+    },
+    {
+        "cmd": "toollens mcp status",
+        "label_tr": "MCP Sunucu Durumu",
+        "label_en": "MCP Server Status",
+        "category": "guard",
+        "desc_tr": "7 AI istemcisinde ToolLens MCP kurulum durumunu listeler.",
+        "desc_en": "List ToolLens MCP installation status across 7 AI clients.",
+        "runnable_immediately": True,
+    },
+    {
+        "cmd": "toollens honeypot",
+        "label_tr": "Honeypot Durumu",
+        "label_en": "Honeypot Status",
+        "category": "system",
+        "desc_tr": "Docker sandbox ve yalıtılmış honeypot hazırlığını denetler.",
+        "desc_en": "Check Docker sandbox and isolated honeypot readiness.",
+        "runnable_immediately": True,
+    },
+    {
+        "cmd": "toollens bench --skills",
+        "label_tr": "Skill Benchmark",
+        "label_en": "Skill Benchmark",
+        "category": "benchmark",
+        "desc_tr": "20 vakalık etiketli skill güvenlik benchmark paketini çalıştırır.",
+        "desc_en": "Run the 20-case labeled skill security benchmark suite.",
+        "runnable_immediately": True,
+    },
+    {
+        "cmd": "toollens bench --latency",
+        "label_tr": "Gecikme Benchmarkı",
+        "label_en": "Latency Benchmark",
+        "category": "benchmark",
+        "desc_tr": "Runtime proxy gecikme mikro-benchmarkını ölçer.",
+        "desc_en": "Measure runtime proxy latency micro-benchmark metrics.",
+        "runnable_immediately": True,
+    },
+    {
+        "cmd": "toollens bench --ablation",
+        "label_tr": "Ablasyon Çalışması",
+        "label_en": "Ablation Study",
+        "category": "benchmark",
+        "desc_tr": "4 yapılandırmalı tespit ablasyon karşılaştırmasını çalıştırır.",
+        "desc_en": "Run the 4-configuration detection ablation study.",
+        "runnable_immediately": True,
+    },
+    {
+        "cmd": "toollens watch --once",
+        "label_tr": "İzleme Anlık Görüntüsü",
+        "label_en": "Watch Snapshot",
+        "category": "guard",
+        "desc_tr": "İstemci MCP ve skill dosyalarında tek seferlik kontrol yapar.",
+        "desc_en": "Run a single check pass over client MCP configs and skills.",
+        "runnable_immediately": True,
+    },
+    {
+        "cmd": "toollens update",
+        "label_tr": "Güncelleme Kontrolü",
+        "label_en": "Check Updates",
+        "category": "system",
+        "desc_tr": "GitHub sürümlerinde daha yeni bir ToolLens sürümü arar.",
+        "desc_en": "Check GitHub releases for a newer ToolLens version.",
+        "runnable_immediately": True,
+    },
+    {
+        "cmd": 'toollens ai "Summarize my local MCP risks"',
+        "label_tr": "AI Güvenlik Sorusu",
+        "label_en": "Ask AI Assistant",
+        "category": "ai",
+        "desc_tr": "Yapay zeka asistanına tek seferlik güvenlik sorusu sorar.",
+        "desc_en": "Ask the AI security assistant a single-shot question.",
+        "runnable_immediately": False,
+    },
+    {
+        "cmd": "toollens --version",
+        "label_tr": "Sürüm Bilgisi",
+        "label_en": "Version Info",
+        "category": "system",
+        "desc_tr": "Kurulu ToolLens sürüm numarasını gösterir.",
+        "desc_en": "Print the installed ToolLens version string.",
+        "runnable_immediately": True,
+    },
+    {
+        "cmd": "toollens --help",
+        "label_tr": "Yardım",
+        "label_en": "Help",
+        "category": "system",
+        "desc_tr": "Tüm CLI komutlarını ve seçeneklerini listeler.",
+        "desc_en": "List available CLI commands and options.",
+        "runnable_immediately": True,
+    },
+)
+
+
+def _resolve_terminal_argv(args: list[str]) -> list[str]:
+    """Build subprocess argv for source Python or frozen PyInstaller sidecar."""
+    if getattr(sys, "frozen", False):
+        return [sys.executable, *args]
+    return [sys.executable, "-m", "toollens.cli", *args]
+
+
+def _resolve_terminal_cwd(requested_cwd: str | None = None) -> str:
+    """Resolve and validate working directory for web terminal subprocess execution."""
+    if requested_cwd is not None and requested_cwd.strip():
+        candidate = Path(requested_cwd.strip()).expanduser()
+        if not candidate.is_dir():
+            raise HTTPException(
+                status_code=400,
+                detail=f"Working directory does not exist or is not a directory: {requested_cwd!r}",
+            )
+        return str(candidate.resolve())
+    try:
+        current = Path.cwd()
+    except OSError:
+        return str(Path.home())
+    normalized = str(current).lower().replace("/", "\\")
+    if (
+        "\\programs\\toollens" in normalized
+        or normalized.endswith("\\windows\\system32")
+        or "\\windows\\system32\\" in normalized
+        or normalized.endswith("\\windows\\syswow64")
+        or "\\windows\\syswow64\\" in normalized
+    ):
+        return str(Path.home())
+    return str(current)
 
 
 class UpdateApplyRequest(BaseModel):
@@ -283,6 +481,19 @@ def parse_terminal_command(raw: str) -> list[str]:
         for tok in tokens[1:]:
             if tok.lower() in _TERMINAL_FORBIDDEN_PINS_ACTIONS:
                 raise HTTPException(status_code=400, detail=f"Mutating pins action not allowed in web terminal: {tok}")
+    if sub == "unwrap":
+        rest = {tok.lower() for tok in tokens[1:]}
+        if not (rest & {"--dry-run", "--help", "-h"}):
+            raise HTTPException(
+                status_code=400,
+                detail="Mutating unwrap is not allowed in web terminal; pass --dry-run.",
+            )
+    if sub == "mcp":
+        if len(tokens) < 2 or tokens[1].lower() not in _TERMINAL_ALLOWED_MCP_ACTIONS:
+            raise HTTPException(
+                status_code=400,
+                detail="Interactive stdio MCP mode is not allowed in web terminal; use 'toollens mcp status'.",
+            )
     if sub == "scan":
         positionals = [tok for tok in tokens[1:] if not tok.startswith("-")]
         for target_arg in positionals:
@@ -298,17 +509,28 @@ def parse_terminal_command(raw: str) -> list[str]:
     return tokens
 
 
+@router.get("/terminal/meta")
+async def terminal_meta() -> dict[str, Any]:
+    """Return active terminal cwd, version, frozen state, and synced command catalog."""
+    return {
+        "cwd": _resolve_terminal_cwd(None),
+        "version": __version__,
+        "frozen": bool(getattr(sys, "frozen", False)),
+        "commands": list(_TERMINAL_COMMANDS_META),
+    }
+
+
 @router.post("/terminal/run")
 async def terminal_run(req: TerminalRunRequest) -> dict[str, Any]:
     """Run an allowlisted ToolLens CLI subcommand (never via a shell) and return its output."""
     args = parse_terminal_command(req.command)
+    resolved_cwd = _resolve_terminal_cwd(req.cwd)
+    argv = _resolve_terminal_argv(args)
     env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "NO_COLOR": "1"}
     started = time.perf_counter()
     proc = await asyncio.create_subprocess_exec(
-        sys.executable,
-        "-m",
-        "toollens.cli",
-        *args,
+        *argv,
+        cwd=resolved_cwd,
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
@@ -332,7 +554,7 @@ async def terminal_run(req: TerminalRunRequest) -> dict[str, Any]:
     duration_ms = round((time.perf_counter() - started) * 1000.0, 2)
     exit_code = proc.returncode if proc.returncode is not None else -1
     cmd_str = "toollens " + " ".join(args)
-    _log.info("terminal: %s -> exit=%s (%.0fms)", cmd_str, exit_code, duration_ms)
+    _log.info("terminal: %s (cwd=%s) -> exit=%s (%.0fms)", cmd_str, resolved_cwd, exit_code, duration_ms)
     return {
         "ok": exit_code == 0 and not timed_out,
         "exit_code": exit_code,
@@ -340,6 +562,7 @@ async def terminal_run(req: TerminalRunRequest) -> dict[str, Any]:
         "stderr": err_b.decode("utf-8", errors="replace"),
         "duration_ms": duration_ms,
         "command": cmd_str,
+        "cwd": resolved_cwd,
     }
 
 
