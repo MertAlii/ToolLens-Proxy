@@ -1,85 +1,66 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useLang } from '../../i18n/LangContext.jsx';
 
 const DOCS = 'https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/architecture.md';
 const RELEASE = 'https://github.com/MertAlii/ToolLens-Proxy/releases/tag/v3.3.4';
 
-const cards = [
-  [
-    '▣',
-    'TOFU contract pinning (-32099)',
-    'Hashes tool names, descriptions, and input schemas on handshake and blocks silent mid-session rug-pulls.',
-    'RUNTIME GUARD',
-  ],
-  [
-    '⌘',
-    'Prompt injection & stego shield',
-    'Normalizes Unicode homoglyphs and strips hidden zero-width directives before they reach your LLM (-32098).',
-    'OWASP MCP03',
-  ],
-  [
-    '⚑',
-    'DLP secret blocking & OS alerts',
-    'Detects leaked API keys and credentials in real time, fires native tray notifications with sound, and logs locally.',
-    'ENFORCE MODE',
-  ],
-  [
-    '◧',
-    '7-client one-click config wrap',
-    'Automatically discovers and wraps local MCP configs for Antigravity, Claude, Cursor, Windsurf, Codex, and VS Code.',
-    'AUTO-WRAP',
-  ],
-];
-
-function Dashboard() {
+function Dashboard({ isTr }) {
   return (
     <div className="dashboard">
       <aside>
         <strong>
           ◈ ToolLens <span>⌄</span>
         </strong>
-        {[
-          '⌕ Overview',
-          '▣ Live Guard',
-          '▶ Skills',
-          '♧ Benchmark',
-          '♙ Projects',
-          '♬ Terminal',
-          '▤ Mini-IDE',
-          '⚙ Settings',
-        ].map((x) => (
+        {(isTr
+          ? ['⌕ Genel bakış', '▣ Canlı koruma', '▶ Skills', '♧ Benchmark', '♙ Projeler', '♬ Terminal', '▤ Mini-IDE', '⚙ Ayarlar']
+          : ['⌕ Overview', '▣ Live Guard', '▶ Skills', '♧ Benchmark', '♙ Projects', '♬ Terminal', '▤ Mini-IDE', '⚙ Settings']
+        ).map((x) => (
           <div key={x}>{x}</div>
         ))}
         <footer>
-          ● Enforce<small>v3.3.4 local</small>
+          ● Enforce<small>{isTr ? 'v3.3.4 yerel' : 'v3.3.4 local'}</small>
         </footer>
       </aside>
       <article>
         <header>
           <span>
-            Live Guard　 <b>JSON-RPC Telemetry</b>
+            {isTr ? 'Canlı Koruma' : 'Live Guard'}　 <b>{isTr ? 'JSON-RPC Telemetrisi' : 'JSON-RPC Telemetry'}</b>
           </span>
-          <span>◉ Local WAL　　↗ Export</span>
+          <span>◉ {isTr ? 'Yerel WAL' : 'Local WAL'}　　↗ {isTr ? 'Dışa aktar' : 'Export'}</span>
         </header>
-        <nav>Overview　 Blocked　 TOFU Pins　 Clients</nav>
+        <nav>{isTr ? 'Genel　 Engellenen　 TOFU Kilidi　 İstemciler' : 'Overview　 Blocked　 TOFU Pins　 Clients'}</nav>
         <div className="metrics">
-          {[
-            ['Wrapped clients', '7'],
-            ['OWASP rules', '16'],
-            ['Blocked codes', '-32099'],
-            ['Cloud telemetry', '0 B'],
-          ].map(([a, b]) => (
+          {(isTr
+            ? [
+                ['Sarmalanan istemci', '7'],
+                ['OWASP kuralı', '16'],
+                ['Engel kodu', '-32099'],
+                ['Bulut telemetrisi', '0 B'],
+              ]
+            : [
+                ['Wrapped clients', '7'],
+                ['OWASP rules', '16'],
+                ['Blocked codes', '-32099'],
+                ['Cloud telemetry', '0 B'],
+              ]
+          ).map(([a, b]) => (
             <div key={a}>
               <small>{a}</small>
               <strong>
-                {b} <em>live</em>
+                {b} <em>{isTr ? 'canlı' : 'live'}</em>
               </strong>
             </div>
           ))}
         </div>
         <div className="chart-title">
-          Inspected JSON-RPC calls <small>● Allowed　 ◦ Blocked</small>
+          {isTr ? 'İncelenen JSON-RPC çağrıları' : 'Inspected JSON-RPC calls'}{' '}
+          <small>{isTr ? '● İzin verilen　 ◦ Engellenen' : '● Allowed　 ◦ Blocked'}</small>
         </div>
-        <p className="subtitle">Local MITM proxy stream across stdio and HTTP transports</p>
+        <p className="subtitle">
+          {isTr
+            ? 'stdio ve HTTP taşıyıcılarında yerel MITM proxy akışı'
+            : 'Local MITM proxy stream across stdio and HTTP transports'}
+        </p>
         <svg viewBox="0 0 750 300" className="chart" preserveAspectRatio="none">
           <defs>
             <linearGradient id="tl-proxy-area" x1="0" y1="0" x2="0" y2="1">
@@ -105,7 +86,10 @@ function Dashboard() {
             stroke="#6065fa"
             strokeWidth="3"
           />
-          {['Handshake', 'TOFU Pin', 'tools/list', 'tools/call', 'Audit'].map((x, i) => (
+          {(isTr
+            ? ['El Sıkışma', 'TOFU Kilit', 'tools/list', 'tools/call', 'Kayıt']
+            : ['Handshake', 'TOFU Pin', 'tools/list', 'tools/call', 'Audit']
+          ).map((x, i) => (
             <text key={x} x={30 + i * 165} y="297">
               {x}
             </text>
@@ -169,13 +153,13 @@ function Cursor({ x, y, show = true, press = false }) {
   );
 }
 
-function Tour({ time, onStep }) {
+function Tour({ time, onStep, isTr }) {
   const step = time < 2805 ? 0 : time < 5185 ? 1 : time < 7395 ? 2 : 3;
   const series = time >= 8000;
   return (
     <>
       {series ? (
-        <Journey time={time - 8000} />
+        <Journey time={time - 8000} isTr={isTr} />
       ) : (
         <>
           <div className={'shade ' + (step !== 0 ? 'hidden' : '')} />
@@ -185,13 +169,13 @@ function Tour({ time, onStep }) {
               <div className={'metric-highlight highlight-' + step}>
                 {step === 1 ? (
                   <>
-                    <small>TOFU hash</small>
+                    <small>{isTr ? 'TOFU özeti' : 'TOFU hash'}</small>
                     <strong>
-                      f24cf111 <em>pinned</em>
+                      f24cf111 <em>{isTr ? 'sabit' : 'pinned'}</em>
                     </strong>
                   </>
                 ) : (
-                  <>-32099 Blocked</>
+                  <>{isTr ? '-32099 Engellendi' : '-32099 Blocked'}</>
                 )}
               </div>
             </>
@@ -204,7 +188,7 @@ function Tour({ time, onStep }) {
                   <button
                     type="button"
                     className="close"
-                    aria-label="Skip walkthrough"
+                    aria-label={isTr ? 'Turu atla' : 'Skip walkthrough'}
                     onClick={() => onStep(7400)}
                   >
                     ×
@@ -213,23 +197,31 @@ function Tour({ time, onStep }) {
               </div>
               {step === 0 ? (
                 <>
-                  <h3>Enforce mode active</h3>
-                  <p>Inspecting every MCP tool call locally before the model sees it.</p>
+                  <h3>{isTr ? 'Enforce modu etkin' : 'Enforce mode active'}</h3>
+                  <p>
+                    {isTr
+                      ? 'Her MCP araç çağrısı modele gitmeden önce yerelde inceleniyor.'
+                      : 'Inspecting every MCP tool call locally before the model sees it.'}
+                  </p>
                 </>
               ) : (
                 <p className="tip-copy">
-                  <b>{step === 1 ? 'Contract pinned.' : 'Drift stopped.'}</b>{' '}
+                  <b>{step === 1 ? (isTr ? 'Sözleşme kilitlendi.' : 'Contract pinned.') : isTr ? 'Sapma durduruldu.' : 'Drift stopped.'}</b>{' '}
                   {step === 1
-                    ? 'Tool names, descriptions, and schemas are SHA-256 hashed on handshake.'
+                    ? isTr
+                      ? 'Araç adları, açıklamaları ve şemaları el sıkışmada SHA-256 ile özetlenir.'
+                      : 'Tool names, descriptions, and schemas are SHA-256 hashed on handshake.'
+                    : isTr
+                    ? 'Sessiz değişiklikler -32099 döndürür ve yerel OS uyarısı üretir.'
                     : 'Silent mid-session changes return -32099 and trigger a native OS alert.'}
                 </p>
               )}
               <div className="tour-bottom">
-                <small>{step + 1} of 3</small>
+                <small>{step + 1} / 3</small>
                 <div>
                   {step === 0 && (
                     <button type="button" onClick={() => onStep(7400)}>
-                      Skip
+                      {isTr ? 'Atla' : 'Skip'}
                     </button>
                   )}
                   <button
@@ -237,7 +229,7 @@ function Tour({ time, onStep }) {
                     className="primary"
                     onClick={() => onStep([2805, 5185, 7395][step])}
                   >
-                    {['Inspect', 'Next', 'Done'][step]}
+                    {(isTr ? ['İncele', 'İleri', 'Tamam'] : ['Inspect', 'Next', 'Done'])[step]}
                   </button>
                 </div>
               </div>
@@ -256,8 +248,23 @@ function Tour({ time, onStep }) {
   );
 }
 
-function Journey({ time }) {
+function Journey({ time, isTr }) {
   const k = time < 1300 ? 0 : time < 3100 ? 1 : time < 4900 ? 2 : 3;
+  const nodes = isTr
+    ? [
+        ['İstemci istek gönderir', 'stdio / HTTP · JSON-RPC'],
+        ['TOFU şema kontrolü', time > 2500 ? 'SHA-256 doğrulandı' : 'Sabit özeti karşılaştır'],
+        ['Enjeksiyon & DLP tarama', 'Unicode stego + sır regex'],
+        ['Modele ilet', time > 7100 ? 'Temiz yük onaylandı' : 'WAL kaydı güncellendi'],
+        ['Engelle ve uyar', '-32099 / -32098 döndür'],
+      ]
+    : [
+        ['Client sends request', 'stdio / HTTP · JSON-RPC'],
+        ['TOFU schema check', time > 2500 ? 'SHA-256 verified' : 'Compare pinned hash'],
+        ['Injection & DLP scan', 'Unicode stego + secret regex'],
+        ['Forward to model', time > 7100 ? 'Clean payload allowed' : 'Audit WAL updated'],
+        ['Block & alert', 'Return -32099 / -32098'],
+      ];
   return (
     <div className="journey">
       <svg viewBox="0 0 954 550">
@@ -269,13 +276,7 @@ function Journey({ time }) {
           strokeDasharray="4 4"
         />
       </svg>
-      {[
-        ['Client sends request', 'stdio / HTTP · JSON-RPC'],
-        ['TOFU schema check', time > 2500 ? 'SHA-256 verified' : 'Compare pinned hash'],
-        ['Injection & DLP scan', 'Unicode stego + secret regex'],
-        ['Forward to model', time > 7100 ? 'Clean payload allowed' : 'Audit WAL updated'],
-        ['Block & alert', 'Return -32099 / -32098'],
-      ].map(([title, sub], i) => (
+      {nodes.map(([title, sub], i) => (
         <div key={title} className={'node node-' + i + (k === i ? ' lit' : '')}>
           <i>{['⚡', '▣', '⑂', '✓', '⛨'][i]}</i>
           <div>
@@ -285,9 +286,9 @@ function Journey({ time }) {
           {((i === 1 && time > 2500) || (i === 3 && time > 7100)) && <em>✓</em>}
         </div>
       ))}
-      <label className="wait-label">◷ &lt; 2ms local</label>
-      <label className="yes-label">Clean response</label>
-      <label className="else-label">Threat blocked</label>
+      <label className="wait-label">{isTr ? '◷ < 2ms yerel' : '◷ < 2ms local'}</label>
+      <label className="yes-label">{isTr ? 'Temiz yanıt' : 'Clean response'}</label>
+      <label className="else-label">{isTr ? 'Tehdit engellendi' : 'Threat blocked'}</label>
       <div className={'traveller travel-' + k}>
         <i>T</i> tools/call
       </div>
@@ -295,38 +296,46 @@ function Journey({ time }) {
   );
 }
 
-function Message({ outbound = false, panel = false, time = 0 }) {
+function Message({ outbound = false, panel = false, time = 0, isTr }) {
   return (
     <div className={'message ' + (panel ? 'chat-panel' : '')}>
       <div className="author">
         <i>T</i>
         <b>ToolLens Guard</b>
-        <span> {panel ? '' : 'Just now'}</span>
-        <button type="button" className="close" aria-label="Dismiss notification">
+        <span> {panel ? '' : isTr ? 'Az önce' : 'Just now'}</span>
+        <button type="button" className="close" aria-label={isTr ? 'Bildirimi kapat' : 'Dismiss notification'}>
           {panel ? '···' : '×'}
         </button>
       </div>
       <p>
         {outbound
-          ? 'Blocked MCP03-UNICODE-STEGO on blender-mcp (-32098). Hidden instruction stripped before model context.'
+          ? isTr
+            ? 'blender-mcp üzerinde MCP03-UNICODE-STEGO engellendi (-32098). Gizli yönerge modele ulaşmadan silindi.'
+            : 'Blocked MCP03-UNICODE-STEGO on blender-mcp (-32098). Hidden instruction stripped before model context.'
+          : isTr
+          ? 'tools/list üzerinde rug-pull tespit edildi: SHA-256 özeti f24cf111fea0 → 5e530b60059d olarak değişti.'
           : 'Rug-pull detected on tools/list: SHA-256 hash changed from f24cf111fea0 to 5e530b60059d.'}
       </p>
       {panel && time > 4700 && (
-        <div className="user-message">Show blocked payload in local audit log</div>
+        <div className="user-message">
+          {isTr ? 'Engellenen yükü yerel kayıtta göster' : 'Show blocked payload in local audit log'}
+        </div>
       )}
       {panel && time > 6800 && (
         <div className="reply-message">
-          Logged to SQLite WAL with timestamp, client ID, rule code, and redacted snippet.
+          {isTr
+            ? 'Zaman damgası, istemci kimliği, kural kodu ve maskelenmiş kesit SQLite WAL içine yazıldı.'
+            : 'Logged to SQLite WAL with timestamp, client ID, rule code, and redacted snippet.'}
         </div>
       )}
       <div className="message-input">
         <input
-          placeholder={panel ? 'Filter guard events…' : 'Acknowledge…'}
+          placeholder={panel ? (isTr ? 'Olayları filtrele…' : 'Filter guard events…') : isTr ? 'Onayla…' : 'Acknowledge…'}
           onKeyDown={(e) => {
             if (e.key === 'Enter') e.target.value = '';
           }}
         />
-        <button type="button" aria-label="Submit filter">
+        <button type="button" aria-label={isTr ? 'Filtrele' : 'Submit filter'}>
           ↑
         </button>
       </div>
@@ -334,7 +343,7 @@ function Message({ outbound = false, panel = false, time = 0 }) {
   );
 }
 
-function Reach({ time }) {
+function Reach({ time, isTr }) {
   return (
     <>
       <div className="shade" />
@@ -342,17 +351,17 @@ function Reach({ time }) {
         <path d="M547 312C630 312 628 440 716 440" stroke="white" fill="none" />
       </svg>
       <div className="rule-card">
-        <h3>ϟ　When tool response arrives</h3>
+        <h3>{isTr ? 'ϟ　Araç yanıtı geldiğinde' : 'ϟ　When tool response arrives'}</h3>
         <div>
-          ♧　Rule matches <b>MCP03-UNICODE-STEGO</b>
+          ♧　{isTr ? 'Eşleşen kural' : 'Rule matches'} <b>MCP03-UNICODE-STEGO</b>
           <em>{time > 350 ? '✓' : ''}</em>
         </div>
         <div>
-          ◷　Action <b>Block -32098</b>
+          ◷　{isTr ? 'İşlem' : 'Action'} <b>{isTr ? 'Engelle -32098' : 'Block -32098'}</b>
           <em>{time > 1450 ? '✓' : ''}</em>
         </div>
       </div>
-      {time > 2120 && <Message />}
+      {time > 2120 && <Message isTr={isTr} />}
       {time > 1650 && (
         <div className="launcher">
           ◉<sup>1</sup>
@@ -362,99 +371,108 @@ function Reach({ time }) {
   );
 }
 
-function Announce({ time }) {
+function Announce({ time, isTr }) {
   const panel = time > 4200;
   return (
     <>
       <div className="washed" />
       {time > 800 && (
         <div className="banner">
-          <b>Threat blocked locally.</b> Secret &amp; injection never left your machine.{' '}
-          <button type="button">Inspect</button>
+          <b>{isTr ? 'Tehdit yerelde engellendi.' : 'Threat blocked locally.'}</b>{' '}
+          {isTr ? 'Sır ve enjeksiyon makinenizden çıkmadı.' : 'Secret & injection never left your machine.'}{' '}
+          <button type="button">{isTr ? 'İncele' : 'Inspect'}</button>
           <span>×</span>
         </div>
       )}
-      {time > 2800 && <Message outbound panel={panel} time={time} />}
+      {time > 2800 && <Message outbound panel={panel} time={time} isTr={isTr} />}
       {time > 2800 && <div className="launcher">{panel ? '⌄' : '◉'}</div>}
       <Cursor x={panel ? 951 : 885} y={panel ? 440 : 370} show={time > 1200 && time < 4500} />
     </>
   );
 }
 
-function Portal({ time }) {
+function Portal({ time, isTr }) {
   const section =
     time < 4500 ? 'Overview' : time < 8500 ? 'Clients' : time < 11500 ? 'Rules' : 'Releases';
+  const navLabel = (key) =>
+    !isTr ? key : { Overview: 'Genel', Clients: 'İstemciler', Rules: 'Kurallar', Releases: 'Sürümler' }[key];
   return (
     <div className="portal">
       <div className="browser-bar">
         <span>● ● ●</span>
-        <label>◈ toollens · local workbench</label>
+        <label>{isTr ? '◈ toollens · yerel çalışma alanı' : '◈ toollens · local workbench'}</label>
       </div>
       <nav>
         <b className="acme-icon">◈</b> ToolLens　 <span>Guard</span>　{' '}
-        <b className={section === 'Clients' ? 'selected' : ''}>Clients</b>　{' '}
-        <b className={section === 'Rules' ? 'selected' : ''}>Rules</b>　{' '}
-        <b className={section === 'Releases' ? 'selected' : ''}>Releases</b>　{' '}
-        <b className={section === 'Overview' ? 'selected' : ''}>Overview</b>
+        <b className={section === 'Clients' ? 'selected' : ''}>{navLabel('Clients')}</b>　{' '}
+        <b className={section === 'Rules' ? 'selected' : ''}>{navLabel('Rules')}</b>　{' '}
+        <b className={section === 'Releases' ? 'selected' : ''}>{navLabel('Releases')}</b>　{' '}
+        <b className={section === 'Overview' ? 'selected' : ''}>{navLabel('Overview')}</b>
         <em>⌕　v3.3.4　MIT</em>
       </nav>
       {section === 'Overview' ? (
         <>
           <div className="subnav">
-            ▥ Local CLI　　<b>‹/› Proxy wrap</b>
+            ▥ {isTr ? 'Yerel CLI' : 'Local CLI'}　　<b>‹/› Proxy wrap</b>
           </div>
           <div className="docs">
             <aside>
               <div>▧ CLI v3.3.4　⌄</div>
-              <p>Quickstart</p>
+              <p>{isTr ? 'Hızlı Başlangıç' : 'Quickstart'}</p>
               <b>Proxy Guard</b>
               <p>toollens proxy wrap --all</p>
-              <p>TOFU contract pinning</p>
-              <p>DLP redaction</p>
+              <p>{isTr ? 'TOFU kilitleme' : 'TOFU contract pinning'}</p>
+              <p>{isTr ? 'DLP maskeleme' : 'DLP redaction'}</p>
               <br />
-              <b>Clients (7)</b>
+              <b>{isTr ? 'İstemciler (7)' : 'Clients (7)'}</b>
               <p>Antigravity</p>
               <p>Claude Code &amp; Desktop</p>
               <p className="selected">Cursor &amp; Windsurf</p>
               <br />
-              <b>Exports</b>
+              <b>{isTr ? 'Çıktılar' : 'Exports'}</b>
               <p>SARIF 2.1.0　 ›</p>
               <p>JSON / HTML　 ›</p>
             </aside>
             <article>
-              <small>Runtime guard</small>
-              <h2>Wrap local MCP clients</h2>
-              <p>Automatically intercepts stdio JSON-RPC traffic with reversible config backups.</p>
+              <small>{isTr ? 'Canlı koruma' : 'Runtime guard'}</small>
+              <h2>{isTr ? 'Yerel MCP istemcilerini sarmala' : 'Wrap local MCP clients'}</h2>
+              <p>
+                {isTr
+                  ? 'Geri alınabilir yedeklerle stdio JSON-RPC trafiğini otomatik denetler.'
+                  : 'Automatically intercepts stdio JSON-RPC traffic with reversible config backups.'}
+              </p>
               <div className="endpoint">
-                CLI　toollens proxy wrap --all <button type="button">Copy</button>
+                CLI　toollens proxy wrap --all <button type="button">{isTr ? 'Kopyala' : 'Copy'}</button>
               </div>
-              <h4>Policy Modes</h4>
+              <h4>{isTr ? 'Politika Modları' : 'Policy Modes'}</h4>
               <hr />
               <code>
-                enforce　 <span>default</span>
+                enforce　 <span>{isTr ? 'varsayılan' : 'default'}</span>
               </code>
               <p className="detail">
-                Blocks rug-pulls (-32099) and critical injections/DLP leaks (-32098) immediately.
+                {isTr
+                  ? 'Rug-pull (-32099) ve kritik enjeksiyon/DLP sızıntılarını (-32098) anında engeller.'
+                  : 'Blocks rug-pulls (-32099) and critical injections/DLP leaks (-32098) immediately.'}
               </p>
-              <h4>Audit Mode</h4>
+              <h4>{isTr ? 'İzleme Modu' : 'Audit Mode'}</h4>
               <hr />
               <code>
-                audit　 <span>observe only</span>
+                audit　 <span>{isTr ? 'yalnızca izle' : 'observe only'}</span>
               </code>
             </article>
             <div className="code-panel">
               <div>
-                Wrap command
+                {isTr ? 'Sarmalama komutu' : 'Wrap command'}
                 <pre>
                   $ toollens proxy wrap --all
                   <br />
-                  ✓ 7 clients detected
+                  {isTr ? '✓ 7 istemci algılandı' : '✓ 7 clients detected'}
                   <br />
-                  ✓ Reversible backups saved
+                  {isTr ? '✓ Yedekler kaydedildi' : '✓ Reversible backups saved'}
                 </pre>
               </div>
               <div>
-                JSON-RPC Block
+                {isTr ? 'JSON-RPC Engeli' : 'JSON-RPC Block'}
                 <pre>
                   {'{'}
                   <br />
@@ -472,11 +490,11 @@ function Portal({ time }) {
         </>
       ) : section === 'Releases' ? (
         <div className="update">
-          <h2>Releases</h2>
-          <p>Latest milestones shipped to GitHub Releases.</p>
+          <h2>{navLabel('Releases')}</h2>
+          <p>{isTr ? 'GitHub Releases üzerinde yayınlanan son sürümler.' : 'Latest milestones shipped to GitHub Releases.'}</p>
           <hr />
           <small>v3.3.4</small>
-          <h2>Codex-style CLI TUI &amp; 207-case benchmark</h2>
+          <h2>{isTr ? 'Nokta matrisli CLI TUI ve 207 vakalı benchmark' : 'Dot-matrix CLI TUI & 207-case benchmark'}</h2>
           <div className="update-art">
             <div>
               ▦ v3.3.4
@@ -492,16 +510,17 @@ function Portal({ time }) {
             </div>
           </div>
           <p>
-            Adds rotating dot-matrix CLI, jailed Mini-IDE explorer, Skills export bar, and expanded
-            54-repo evaluation.
+            {isTr
+              ? 'Dönen nokta matrisli CLI, yalıtılmış Mini-IDE gezgini, Skills dışa aktarım ve 54 depolu değerlendirme.'
+              : 'Adds rotating dot-matrix CLI, jailed Mini-IDE explorer, Skills export bar, and expanded 54-repo evaluation.'}
           </p>
           <button type="button">MIT</button> <button type="button">Windows</button>{' '}
           <button type="button">CLI</button>
         </div>
       ) : (
         <div className="feedback">
-          <h2>{section}</h2>
-          <p>Verified locally on every scan run.</p>
+          <h2>{navLabel(section)}</h2>
+          <p>{isTr ? 'Her taramada yerel olarak doğrulanır.' : 'Verified locally on every scan run.'}</p>
           {[
             'Antigravity CLI & Desktop config',
             'Claude Code & Claude Desktop',
@@ -513,7 +532,15 @@ function Portal({ time }) {
               <button type="button">✓</button>
               <span>
                 <b>{x}</b>
-                <p>{i % 2 ? 'Auto-wrap ready' : 'Reversible backup'}</p>
+                <p>
+                  {isTr
+                    ? i % 2
+                      ? 'Oto-sarmalama hazır'
+                      : 'Geri alınabilir yedek'
+                    : i % 2
+                    ? 'Auto-wrap ready'
+                    : 'Reversible backup'}
+                </p>
               </span>
             </div>
           ))}
@@ -525,12 +552,67 @@ function Portal({ time }) {
 }
 
 export default function App() {
+  const { isTr } = useLang();
   const [tab, setTab] = useState(0);
   const [manual, setManual] = useState(false);
   const [time, setTime] = useState(0);
   const [reset, setReset] = useState(0);
   const origin = useRef(performance.now());
   const durations = [17000, 3400, 10500, 15000];
+
+  const cards = isTr
+    ? [
+        [
+          '▣',
+          'TOFU sözleşme kilidi (-32099)',
+          'İlk el sıkışmada araç adlarını, açıklamalarını ve şemalarını özetler; sessiz rug-pull değişikliklerini engeller.',
+          'CANLI KORUMA',
+        ],
+        [
+          '⌘',
+          'Enjeksiyon & stego kalkanı',
+          'Unicode homoglyph karakterleri normalize eder ve gizli sıfır genişlikli yönergeleri modele ulaşmadan durdurur (-32098).',
+          'OWASP MCP03',
+        ],
+        [
+          '⚑',
+          'DLP sır engelleme & OS uyarısı',
+          'Sızan API anahtarlarını anlık yakalar, sesli masaüstü bildirimi gönderir ve olayı yerel kaydeder.',
+          'ENFORCE MODU',
+        ],
+        [
+          '◧',
+          '7 istemciye tek tık sarmalama',
+          'Antigravity, Claude, Cursor, Windsurf, Codex ve VS Code MCP ayarlarını otomatik bulup sarmalar.',
+          'OTO-SARMALA',
+        ],
+      ]
+    : [
+        [
+          '▣',
+          'TOFU contract pinning (-32099)',
+          'Hashes tool names, descriptions, and input schemas on handshake and blocks silent mid-session rug-pulls.',
+          'RUNTIME GUARD',
+        ],
+        [
+          '⌘',
+          'Prompt injection & stego shield',
+          'Normalizes Unicode homoglyphs and strips hidden zero-width directives before they reach your LLM (-32098).',
+          'OWASP MCP03',
+        ],
+        [
+          '⚑',
+          'DLP secret blocking & OS alerts',
+          'Detects leaked API keys and credentials in real time, fires native tray notifications with sound, and logs locally.',
+          'ENFORCE MODE',
+        ],
+        [
+          '◧',
+          '7-client one-click config wrap',
+          'Automatically discovers and wraps local MCP configs for Antigravity, Claude, Cursor, Windsurf, Codex, and VS Code.',
+          'AUTO-WRAP',
+        ],
+      ];
 
   useEffect(() => {
     origin.current = performance.now();
@@ -567,38 +649,48 @@ export default function App() {
         <svg className="feature-icon" viewBox="0 0 24 24" fill="currentColor">
           <path d="M12 2 20 6v6c0 5-3.4 8.5-8 10-4.6-1.5-8-5-8-10V6l8-4Z" />
         </svg>{' '}
-        RUNTIME PROTECTION
+        {isTr ? 'ÇALIŞMA ZAMANI KORUMASI' : 'RUNTIME PROTECTION'}
       </div>
       <div className="heading">
         <h1>
-          Stop threats at runtime
-          <br />
-          <span>before they reach your model</span>
+          {isTr ? (
+            <>
+              Tehditleri çalışma anında
+              <br />
+              <span>modelinize ulaşmadan durdurun</span>
+            </>
+          ) : (
+            <>
+              Stop threats at runtime
+              <br />
+              <span>before they reach your model</span>
+            </>
+          )}
         </h1>
         <a href={DOCS} target="_blank" rel="noopener noreferrer">
-          EXPLORE RUNTIME GUARD <span>→</span>
+          {isTr ? 'CANLI KORUMAYI İNCELE' : 'EXPLORE RUNTIME GUARD'} <span>→</span>
         </a>
       </div>
       <div className={'stage stage-' + tab}>
         <Backdrop />
         <div className="scene">
           <div className={tab === 0 && time > 8000 ? 'dash-disappear' : ''}>
-            <Dashboard />
+            <Dashboard isTr={isTr} />
           </div>
           {tab === 0 ? (
-            <Tour time={time} onStep={seek} />
+            <Tour time={time} onStep={seek} isTr={isTr} />
           ) : tab === 1 ? (
-            <Reach time={time} />
+            <Reach time={time} isTr={isTr} />
           ) : tab === 2 ? (
-            <Announce time={time} />
+            <Announce time={time} isTr={isTr} />
           ) : (
-            <Portal time={time} />
+            <Portal time={time} isTr={isTr} />
           )}
         </div>
       </div>
       <div className="cards" role="tablist">
         {cards.map(([icon, title, desc, label], i) => (
-          <div className={'card ' + (tab === i ? 'active' : '')} key={title}>
+          <div className={'card ' + (tab === i ? 'active' : '')} key={i}>
             <Icon type={i} />
             <button type="button" role="tab" aria-selected={tab === i} onClick={() => select(i)}>
               {title}

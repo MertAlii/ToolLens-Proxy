@@ -48,11 +48,66 @@
       ]
     }
   ],
+  "colsTr": [
+    {
+      "title": "Platform",
+      "links": [
+        ["MCP Tarayıcı", "#scanner"],
+        ["Canlı Proxy", "#proxy"],
+        ["Skills & Hooks", "#skills"],
+        ["AI Copilot", "#copilot"],
+        ["CLI & TUI", "#insights"],
+        ["v3.3.4 İndir", "#download"]
+      ]
+    },
+    {
+      "title": "Güvenlik",
+      "links": [
+        ["OWASP MCP Top 10", "https://owasp.org/www-project-mcp-top-10/"],
+        ["TOFU Kilidi (-32099)", "#proxy"],
+        ["Enjeksiyon Koruması (-32098)", "#proxy"],
+        ["Sertleştirilmiş Sandbox", "#security"],
+        ["Mimari Rehberi", "https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/architecture.md"]
+      ]
+    },
+    {
+      "title": "Araştırma",
+      "links": [
+        ["Bitirme Tezi PDF", "https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf"],
+        ["Benchmark (247 vaka)", "#benchmark"],
+        ["README (Türkçe)", "https://github.com/MertAlii/ToolLens-Proxy/blob/main/README.tr.md"],
+        ["README (English)", "https://github.com/MertAlii/ToolLens-Proxy/blob/main/README.md"]
+      ]
+    },
+    {
+      "title": "Sürümler",
+      "links": [
+        ["Son Sürüm (v3.3.4)", "https://github.com/MertAlii/ToolLens-Proxy/releases/tag/v3.3.4"],
+        ["Tüm Sürümler", "https://github.com/MertAlii/ToolLens-Proxy/releases"],
+        ["Kaynak Deposu", "https://github.com/MertAlii/ToolLens-Proxy"],
+        ["Sorun Bildirimi", "https://github.com/MertAlii/ToolLens-Proxy/issues"]
+      ]
+    },
+    {
+      "title": "Akademik",
+      "links": [
+        ["Sivas Cumhuriyet Üniv.", "https://github.com/MertAlii/ToolLens-Proxy"],
+        ["Şarkışla UBYO", "https://github.com/MertAlii/ToolLens-Proxy"],
+        ["MIT Lisansı", "https://github.com/MertAlii/ToolLens-Proxy/blob/main/LICENSE"]
+      ]
+    }
+  ],
   "legal": [
     ["MIT License", "https://github.com/MertAlii/ToolLens-Proxy/blob/main/LICENSE"],
     ["Releases", "https://github.com/MertAlii/ToolLens-Proxy/releases"],
     ["Issues", "https://github.com/MertAlii/ToolLens-Proxy/issues"],
     ["Thesis PDF", "https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf"]
+  ],
+  "legalTr": [
+    ["MIT Lisansı", "https://github.com/MertAlii/ToolLens-Proxy/blob/main/LICENSE"],
+    ["Sürümler", "https://github.com/MertAlii/ToolLens-Proxy/releases"],
+    ["Sorunlar", "https://github.com/MertAlii/ToolLens-Proxy/issues"],
+    ["Tez PDF", "https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf"]
   ],
   "social": [
     {

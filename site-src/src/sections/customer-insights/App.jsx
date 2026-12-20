@@ -1,22 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useLang } from '../../i18n/LangContext.jsx';
 import './style.css';
 
 const DOCS = 'https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/architecture.md';
-
-const features = [
-  [
-    'Multi-layer static & dynamic scanning',
-    'Combine Tree-sitter AST (Py/TS/JS/Go), 16 OWASP MCP01–MCP10 YAML rules, YARA signatures, OSV.dev SCA, and Docker honeypots.',
-  ],
-  [
-    'Incremental Skills & Hooks audit',
-    'SHA-256 caching skips unchanged files so only newly added or modified skills, plugins, hooks, and rules trigger AI batch review.',
-  ],
-  [
-    'Export anywhere — CLI, TUI & CI',
-    'Produce SARIF 2.1.0, JSON, CSV, Markdown, or HTML reports directly from the desktop app, sidebar Terminal, or Codex-style TUI.',
-  ],
-];
 
 function Field() {
   const ref = useRef();
@@ -105,7 +91,7 @@ function Cursor({ x, y, show = true }) {
   );
 }
 
-function Capture({ t }) {
+function Capture({ t, isTr }) {
   const scan = (t >= 1100 && t < 2650) || (t >= 5100 && t < 6450);
   return (
     <div className="capture app-window">
@@ -114,19 +100,26 @@ function Capture({ t }) {
           <Orb />
           <b>mcp-for-blender</b>
           <span className="close">
-            <Icon name="check" /> Clean
+            <Icon name="check" /> {isTr ? 'Temiz' : 'Clean'}
           </span>
         </div>
         <div className="messages">
           {t >= 500 && (
-            <Message keyed={t > 2300}>
-              Tree-sitter AST parsed <mark>server.py &amp; addon.py</mark> across 16 OWASP MCP
-              rules.
+            <Message keyed={t > 2300} isTr={isTr}>
+              {isTr ? (
+                <>Tree-sitter AST, <mark>server.py ve addon.py</mark> dosyalarını 16 OWASP kuralıyla taradı.</>
+              ) : (
+                <>Tree-sitter AST parsed <mark>server.py &amp; addon.py</mark> across 16 OWASP MCP rules.</>
+              )}
             </Message>
           )}
           {t >= 4500 && (
-            <Message keyed={t > 6100}>
-              YARA signature check matched <mark>0 critical obfuscated payloads</mark>.
+            <Message keyed={t > 6100} isTr={isTr}>
+              {isTr ? (
+                <>YARA imza kontrolünde <mark>0 kritik gizlenmiş yük</mark> eşleşti.</>
+              ) : (
+                <>YARA signature check matched <mark>0 critical obfuscated payloads</mark>.</>
+              )}
             </Message>
           )}
         </div>
@@ -144,32 +137,32 @@ function Capture({ t }) {
             <Icon name="image" />
             <Icon name="more" />
           </div>
-          <span className="send">Run</span>
+          <span className="send">{isTr ? 'Çalıştır' : 'Run'}</span>
         </div>
       </div>
       <div className="details card">
         <header>
-          Layers <span>Mini-IDE</span>
+          {isTr ? 'Katmanlar' : 'Layers'} <span>Mini-IDE</span>
           <i>
             <Icon name="panel" />
           </i>
         </header>
         <div className="assign">
-          <span>Engine</span>
+          <span>{isTr ? 'Motor' : 'Engine'}</span>
           <span>
-            <Orb small blue /> Local v3.3.4
+            <Orb small blue /> {isTr ? 'Yerel v3.3.4' : 'Local v3.3.4'}
           </span>
         </div>
         <div className="info">
           <div className="info-title">
-            <Icon name="insight" /> Signals{' '}
+            <Icon name="insight" /> {isTr ? 'Sinyaller' : 'Signals'}{' '}
             <em>
               <Icon name="chevron" />
             </em>
           </div>
           {t >= 2650 && (
             <>
-              <small>Detected</small>
+              <small>{isTr ? 'Bulunan' : 'Detected'}</small>
               <div className={'linked ' + (t < 3650 ? 'waiting' : '')}>
                 <i>↔</i>MCP05-UNSAFE-EXEC <span>AST</span>
               </div>
@@ -182,32 +175,32 @@ function Capture({ t }) {
           )}
           {scan && (
             <div className="scan">
-              Running local analyzers…
+              {isTr ? 'Yerel analizörler çalışıyor…' : 'Running local analyzers…'}
               <div />
             </div>
           )}
         </div>
         <div className="info">
           <div className="info-title">
-            <Icon name="user" /> Languages{' '}
+            <Icon name="user" /> {isTr ? 'Diller' : 'Languages'}{' '}
             <em>
               <Icon name="chevron" />
             </em>
           </div>
-          <Pair a="Python" b="112 cases" />
-          <Pair a="TypeScript" b="73 cases" />
+          <Pair a="Python" b={isTr ? '112 vaka' : '112 cases'} />
+          <Pair a="TypeScript" b={isTr ? '73 vaka' : '73 cases'} />
         </div>
         <div className="info">
           <div className="info-title">
-            <Icon name="company" /> Coverage{' '}
+            <Icon name="company" /> {isTr ? 'Kapsam' : 'Coverage'}{' '}
             <em>
               <Icon name="chevron" />
             </em>
           </div>
-          <Pair a="Go / JS" b="13 / 9 cases" />
-          <Pair a="Skills" b="40 cases" />
-          <Pair a="Repos" b="54 GitHub" />
-          <Pair a="Telemetry" b="0 bytes" />
+          <Pair a="Go / JS" b={isTr ? '13 / 9 vaka' : '13 / 9 cases'} />
+          <Pair a="Skills" b={isTr ? '40 vaka' : '40 cases'} />
+          <Pair a={isTr ? 'Depolar' : 'Repos'} b="54 GitHub" />
+          <Pair a={isTr ? 'Telemetri' : 'Telemetry'} b={isTr ? '0 bayt' : '0 bytes'} />
         </div>
       </div>
       {((t >= 2650 && t < 3650) || (t >= 6450 && t < 7450)) && (
@@ -219,13 +212,13 @@ function Capture({ t }) {
   );
 }
 
-function Message({ children, keyed }) {
+function Message({ children, keyed, isTr }) {
   return (
     <div className={'message ' + (keyed ? 'keyed' : '')}>
       <Orb small />
       <div className="bubble">
         {children}
-        <small>local</small>
+        <small>{isTr ? 'yerel' : 'local'}</small>
       </div>
     </div>
   );
@@ -241,46 +234,48 @@ function Pair({ a, b }) {
 }
 
 const rows = [
-  ['hooks.json', 'Hook', 'Cached', 0],
-  ['mcp_config.json', 'Plugin', 'Cached', 0],
-  ['plugin.json', 'Plugin', 'Cached', 0],
-  ['AGENTS.md', 'Rule', 'AI Safe', 0],
-  ['install.mjs', 'Script', 'Review', 2],
-  ['sync-account.mjs', 'Script', 'AI Safe', 0],
-  ['fetch-docs.mjs', 'Script', 'High', 1],
-  ['github_utils.py', 'Script', 'High', 2],
-  ['SKILL.md', 'Skill', 'AI Safe', 0],
-  ['release/SKILL.md', 'Skill', 'Med', 1],
-  ['smoke/SKILL.md', 'Skill', 'Med', 2],
+  ['hooks.json', 'Hook', 'Cached', 'Önbellek', 0],
+  ['mcp_config.json', 'Plugin', 'Cached', 'Önbellek', 0],
+  ['plugin.json', 'Plugin', 'Cached', 'Önbellek', 0],
+  ['AGENTS.md', 'Rule', 'AI Safe', 'AI Güvenli', 0],
+  ['install.mjs', 'Script', 'Review', 'İncele', 2],
+  ['sync-account.mjs', 'Script', 'AI Safe', 'AI Güvenli', 0],
+  ['fetch-docs.mjs', 'Script', 'High', 'Yüksek', 1],
+  ['github_utils.py', 'Script', 'High', 'Yüksek', 2],
+  ['SKILL.md', 'Skill', 'AI Safe', 'AI Güvenli', 0],
+  ['release/SKILL.md', 'Skill', 'Med', 'Orta', 1],
+  ['smoke/SKILL.md', 'Skill', 'Med', 'Orta', 2],
 ];
 
-function RequestList({ t }) {
+function RequestList({ t, isTr }) {
   const sorted = t >= 4300;
   const menu = t >= 1440 && t < 4050;
   const groups = [rows.slice(0, 4), rows.slice(4, 6), rows.slice(6)];
+  const gNames = isTr
+    ? ['Önbellekli (SHA-256)', 'Toplu AI Doğrulandı', 'İnceleme Gereken']
+    : ['Cached (SHA-256)', 'AI Batch Verified', 'Needs Review'];
   return (
     <div className="app-window list-window">
       <div className="card request-list">
         <header>
-          <span className="pill selected">All 630</span>
-          <span className="pill">Review 20</span>
-          <span className="pill">Safe 565</span>
+          <span className="pill selected">{isTr ? 'Tümü 630' : 'All 630'}</span>
+          <span className="pill">{isTr ? 'İncele 20' : 'Review 20'}</span>
+          <span className="pill">{isTr ? 'Güvenli 565' : 'Safe 565'}</span>
           <div className="list-actions">
             <span>⌕</span>
             <span>≡</span>
             <span>☷</span>
-            <b>＋ Export CSV</b>
+            <b>{isTr ? '＋ CSV Aktar' : '＋ Export CSV'}</b>
           </div>
         </header>
         {groups.map((group, i) => (
           <div key={i}>
             <div className="group-title">
-              ⌄ <i className={'status s' + i}>{i === 0 ? '↔' : '◯'}</i>{' '}
-              {['Cached (SHA-256)', 'AI Batch Verified', 'Needs Review'][i]}{' '}
+              ⌄ <i className={'status s' + i}>{i === 0 ? '↔' : '◯'}</i> {gNames[i]}{' '}
               <span>{group.length}</span>
             </div>
             {[...group]
-              .sort((a, b) => (sorted ? b[3] - a[3] : 0))
+              .sort((a, b) => (sorted ? b[4] - a[4] : 0))
               .map((row) => (
                 <div
                   className={
@@ -291,8 +286,8 @@ function RequestList({ t }) {
                   <i className={'status s' + i}>{i === 0 ? '↔' : '◯'}</i>
                   <b>{row[0]}</b>
                   <span className="category">{row[1]}</span>
-                  <span className="revenue">{row[2]}</span>
-                  <span className="count">{row[3]}</span>
+                  <span className="revenue">{isTr ? row[3] : row[2]}</span>
+                  <span className="count">{row[4]}</span>
                   <Orb small blue />
                 </div>
               ))}
@@ -300,27 +295,30 @@ function RequestList({ t }) {
         ))}
         {menu && (
           <div className="options">
-            <Pair a="Grouping　 ↕" b={<span className="select">Verdict　⌄</span>} />
             <Pair
-              a="Ordering　 ≡"
-              b={<span className="select">{t > 3750 ? 'Severity' : 'Path'}　⌄</span>}
+              a={isTr ? 'Gruplama　 ↕' : 'Grouping　 ↕'}
+              b={<span className="select">{isTr ? 'Karar　⌄' : 'Verdict　⌄'}</span>}
+            />
+            <Pair
+              a={isTr ? 'Sıralama　 ≡' : 'Ordering　 ≡'}
+              b={
+                <span className="select">
+                  {t > 3750 ? (isTr ? 'Seviye' : 'Severity') : isTr ? 'Yol' : 'Path'}　⌄
+                </span>
+              }
             />
             <hr />
-            <Pair a="Cache filter" b={<span className="select">All　　 ⌄</span>} />
+            <Pair
+              a={isTr ? 'Önbellek' : 'Cache filter'}
+              b={<span className="select">{isTr ? 'Tümü　　 ⌄' : 'All　　 ⌄'}</span>}
+            />
             <hr />
-            <p>Display properties</p>
+            <p>{isTr ? 'Görünüm alanları' : 'Display properties'}</p>
             <div className="chips">
-              {[
-                'Verdict',
-                'Client',
-                'Type',
-                'SHA-256',
-                'Rule',
-                'AI Note',
-                'Line',
-                'Cache',
-                'Export',
-              ].map((s, i) => (
+              {(isTr
+                ? ['Karar', 'İstemci', 'Tür', 'SHA-256', 'Kural', 'AI Not', 'Satır', 'Önbellek', 'Çıktı']
+                : ['Verdict', 'Client', 'Type', 'SHA-256', 'Rule', 'AI Note', 'Line', 'Cache', 'Export']
+              ).map((s, i) => (
                 <span key={s} className={[0, 1, 2, 3, 4, 5].includes(i) ? 'checked' : ''}>
                   {s}
                 </span>
@@ -328,8 +326,11 @@ function RequestList({ t }) {
             </div>
             {t > 2690 && t < 3750 && (
               <div className="ordering">
-                {['Path', 'Severity', 'Client', 'Type', 'Updated'].map((s) => (
-                  <p className={s === 'Severity' && t > 3500 ? 'selected' : ''} key={s}>
+                {(isTr
+                  ? ['Yol', 'Seviye', 'İstemci', 'Tür', 'Tarih']
+                  : ['Path', 'Severity', 'Client', 'Type', 'Updated']
+                ).map((s, idx) => (
+                  <p className={idx === 1 && t > 3500 ? 'selected' : ''} key={s}>
                     {s}
                   </p>
                 ))}
@@ -347,29 +348,40 @@ function RequestList({ t }) {
   );
 }
 
-const formats = [
-  ['SARIF 2.1.0', 'GitHub Code Scanning compatible output with exact file, line, and OWASP rule ID.'],
-  ['JSON', 'Structured findings, evidence tiers, risk scores, and TOFU pin metadata for automation.'],
-  ['CSV', 'Spreadsheet-ready export for Skills, Plugins, Hooks, and local rule audit inventories.'],
-  ['Markdown', 'Clean review summary ready for pull requests, thesis documentation, or issue threads.'],
-  ['HTML', 'Self-contained offline security report with dark mode and severity filtering.'],
-];
 const update = 'toollens scan . --format sarif --output results.sarif';
 
-function Detail({ t, loop = false }) {
+function Detail({ t, loop = false, isTr }) {
   const completed = loop && t >= 2550;
   const modal = loop && t >= 3000 && t < 7200;
+  const formats = isTr
+    ? [
+        ['SARIF 2.1.0', 'Dosya, satır ve OWASP kural kimliğiyle GitHub Code Scanning uyumlu çıktı.'],
+        ['JSON', 'Otomasyon için yapılandırılmış bulgular, kanıt düzeyleri ve TOFU özetleri.'],
+        ['CSV', 'Skill, eklenti, hook ve yerel kural envanteri için tablo çıktısı.'],
+        ['Markdown', 'Pull request, tez dokümanı veya issue için okunabilir özet rapor.'],
+        ['HTML', 'Koyu tema ve önem filtresine sahip bağımsız çevrimdışı güvenlik raporu.'],
+      ]
+    : [
+        ['SARIF 2.1.0', 'GitHub Code Scanning compatible output with exact file, line, and OWASP rule ID.'],
+        ['JSON', 'Structured findings, evidence tiers, risk scores, and TOFU pin metadata for automation.'],
+        ['CSV', 'Spreadsheet-ready export for Skills, Plugins, Hooks, and local rule audit inventories.'],
+        ['Markdown', 'Clean review summary ready for pull requests, thesis documentation, or issue threads.'],
+        ['HTML', 'Self-contained offline security report with dark mode and severity filtering.'],
+      ];
   return (
     <div className="app-window detail-window">
       <div className="card detail-card">
         <div className="request-main">
-          <h3>Multi-format export &amp; CLI TUI</h3>
+          <h3>{isTr ? 'Çoklu dışa aktarım ve CLI TUI' : 'Multi-format export & CLI TUI'}</h3>
           <p className="description">
-            Export findings from the desktop app, sidebar Terminal, or Codex-style dot-matrix CLI
-            (<code>toollens tui</code>) with zero external dependencies.
+            {isTr ? (
+              <>Masaüstü uygulamasından, kenar çubuğu Terminalinden veya nokta matrisli CLI’dan (<code>toollens tui</code>) dışa aktarın.</>
+            ) : (
+              <>Export findings from the desktop app, sidebar Terminal, or rotating dot-matrix CLI (<code>toollens tui</code>) with zero external dependencies.</>
+            )}
           </p>
           <div className="detail-tabs">
-            <span>Formats　5</span> Offline
+            <span>{isTr ? 'Biçim　5' : 'Formats　5'}</span> {isTr ? 'Çevrimdışı' : 'Offline'}
           </div>
           {formats.map(([fmt, desc], i) => (
             <div className="feedback" key={fmt}>
@@ -378,37 +390,37 @@ function Detail({ t, loop = false }) {
                   <i>{['◈', '▣', '▤', '◧', '✦'][i]}</i>
                   {fmt}
                 </span>
-                <small>ready</small>
+                <small>{isTr ? 'hazır' : 'ready'}</small>
               </div>
               <p>{desc}</p>
             </div>
           ))}
         </div>
         <aside>
-          <small>Export</small>
+          <small>{isTr ? 'Çıktı' : 'Export'}</small>
           <div className="property">
             <i className={completed ? 'green' : 'cyan'}>{completed ? '✓' : '↔'}</i>{' '}
-            {completed ? 'Exported' : 'Ready'}
+            {completed ? (isTr ? 'Kaydedildi' : 'Exported') : isTr ? 'Hazır' : 'Ready'}
           </div>
-          <div className="property muted">◌　Local disk</div>
+          <div className="property muted">◌　{isTr ? 'Yerel disk' : 'Local disk'}</div>
           <div className="property">▣　v3.3.4</div>
-          <small className="impact-label">Stats</small>
+          <small className="impact-label">{isTr ? 'Özet' : 'Stats'}</small>
           <div className={'property ' + (!loop && t > 7950 ? 'selected' : '')}>
-            ♟　54 <span>repos</span>
+            ♟　54 <span>{isTr ? 'depo' : 'repos'}</span>
           </div>
           <div className="property">
-            ◉　207 <span>MCP cases</span>
+            ◉　207 <span>{isTr ? 'MCP vakası' : 'MCP cases'}</span>
           </div>
           <div className="property">
-            ▲　40 <span>Skill cases</span>
+            ▲　40 <span>{isTr ? 'Skill vakası' : 'Skill cases'}</span>
           </div>
           <div className="property">
-            ◆　16 <span>OWASP rules</span>
+            ◆　16 <span>{isTr ? 'OWASP kuralı' : 'OWASP rules'}</span>
           </div>
           {loop && t >= 1450 && t < 2550 && (
             <div className="status-menu">
-              <div>Select format...</div>
-              {['SARIF 2.1.0', 'JSON', 'HTML Report', 'Markdown'].map((s, i) => (
+              <div>{isTr ? 'Biçim seç...' : 'Select format...'}</div>
+              {['SARIF 2.1.0', 'JSON', isTr ? 'HTML Rapor' : 'HTML Report', 'Markdown'].map((s, i) => (
                 <p key={s} className={i === 0 ? 'selected' : ''}>
                   <i className={i === 0 ? 'green' : 'cyan'}>{i === 0 ? '✓' : '◯'}</i> {s}
                 </p>
@@ -421,20 +433,28 @@ function Detail({ t, loop = false }) {
         <>
           <div className="modal-shade" />
           <div className="update-modal">
-            <h4>Export report locally</h4>
-            <p>Writes directly to disk via ToolLens CLI or desktop app. Zero cloud upload.</p>
+            <h4>{isTr ? 'Raporu yerele kaydet' : 'Export report locally'}</h4>
+            <p>
+              {isTr
+                ? 'ToolLens CLI veya masaüstü uygulamasıyla doğrudan diske yazar. Bulut yüklemesi yok.'
+                : 'Writes directly to disk via ToolLens CLI or desktop app. Zero cloud upload.'}
+            </p>
             <div className="update-text">
               {update.slice(0, Math.floor((Math.max(0, t - 3450) / 2850) * update.length))}
               <i />
             </div>
             <footer>
-              <span>Cancel</span>
-              <b>Run export</b>
+              <span>{isTr ? 'İptal' : 'Cancel'}</span>
+              <b>{isTr ? 'Aktar' : 'Run export'}</b>
             </footer>
           </div>
         </>
       )}
-      {loop && t >= 7450 && <div className="toast">▣　Saved results.sarif locally</div>}
+      {loop && t >= 7450 && (
+        <div className="toast">
+          ▣　{isTr ? 'results.sarif yerele kaydedildi' : 'Saved results.sarif locally'}
+        </div>
+      )}
       <Cursor
         x={loop ? (t < 1950 ? 495 : t < 3000 ? 485 : t < 6500 ? 470 : 550) : 465}
         y={loop ? (t < 1950 ? 115 : t < 3000 ? 243 : t < 6500 ? 350 : 427) : 265}
@@ -445,11 +465,42 @@ function Detail({ t, loop = false }) {
 }
 
 export default function App() {
+  const { isTr } = useLang();
   const [active, setActive] = useState(0);
   const [auto, setAuto] = useState(true);
   const [t, setT] = useState(0);
   const start = useRef(performance.now());
   const activeRef = useRef(active);
+
+  const features = isTr
+    ? [
+        [
+          'Çok katmanlı statik & dinamik tarama',
+          'Tree-sitter AST (Py/TS/JS/Go), 16 OWASP MCP01–MCP10 YAML kuralı, YARA imzaları, OSV.dev SCA ve Docker honeypot bir arada.',
+        ],
+        [
+          'Artımlı Skills & Hooks denetimi',
+          'SHA-256 önbelleği değişmeyen dosyaları atlar; yalnızca yeni veya değişen öğeler toplu AI incelemesine girer.',
+        ],
+        [
+          'Her yerde dışa aktar — CLI, TUI & CI',
+          'Masaüstü uygulaması, kenar çubuğu Terminali veya dönen nokta matrisli CLI’dan SARIF 2.1.0, JSON, CSV, MD ve HTML raporu alın.',
+        ],
+      ]
+    : [
+        [
+          'Multi-layer static & dynamic scanning',
+          'Combine Tree-sitter AST (Py/TS/JS/Go), 16 OWASP MCP01–MCP10 YAML rules, YARA signatures, OSV.dev SCA, and Docker honeypots.',
+        ],
+        [
+          'Incremental Skills & Hooks audit',
+          'SHA-256 caching skips unchanged files so only newly added or modified skills, plugins, hooks, and rules trigger AI batch review.',
+        ],
+        [
+          'Export anywhere — CLI, TUI & CI',
+          'Produce SARIF 2.1.0, JSON, CSV, Markdown, or HTML reports directly from the desktop app, sidebar Terminal, or interactive TUI.',
+        ],
+      ];
 
   useEffect(() => {
     activeRef.current = active;
@@ -489,20 +540,28 @@ export default function App() {
           <div>
             <div className="eyebrow">
               <Icon name="bulb" />
-              Skills, AST &amp; Reporting
+              {isTr ? 'Skills, AST ve Raporlama' : 'Skills, AST & Reporting'}
             </div>
             <h1>
-              Every layer <span>verifies your agent stack</span>
+              {isTr ? (
+                <>
+                  Her katman <span>ajan yığınınızı doğrular</span>
+                </>
+              ) : (
+                <>
+                  Every layer <span>verifies your agent stack</span>
+                </>
+              )}
             </h1>
           </div>
           <a className="discover" href={DOCS} target="_blank" rel="noopener noreferrer">
-            Read pipeline docs <span>→</span>
+            {isTr ? 'Hat dokümanlarını oku' : 'Read pipeline docs'} <span>→</span>
           </a>
         </header>
         <div className="feature-layout">
           <ol className="tabs">
             {features.map(([title, desc], i) => (
-              <li key={title} className={active === i ? 'active' : ''}>
+              <li key={i} className={active === i ? 'active' : ''}>
                 <button type="button" aria-pressed={active === i} onClick={() => pick(i)}>
                   <i />
                   {title}
@@ -515,11 +574,11 @@ export default function App() {
             <Field />
             <div className="scene" key={active}>
               {active === 0 ? (
-                <Capture t={t} />
+                <Capture t={t} isTr={isTr} />
               ) : active === 1 && t < 6650 ? (
-                <RequestList t={t} />
+                <RequestList t={t} isTr={isTr} />
               ) : (
-                <Detail t={t} loop={active === 2} />
+                <Detail t={t} loop={active === 2} isTr={isTr} />
               )}
             </div>
           </div>

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { useLang } from '../../i18n/LangContext.jsx';
 import Background from './Background';
 import { Icon, Desk, Agent, Workflows, HelpCenter } from './Scenes';
 
@@ -7,102 +8,295 @@ const RELEASE = 'https://github.com/MertAlii/ToolLens-Proxy/releases/tag/v3.3.4'
 const DOCS = 'https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/architecture.md';
 const THESIS = 'https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf';
 
-const products = [
-  {
-    name: 'Scanner',
-    icon: 'desk',
-    href: '#scanner',
-    text: 'Static AST analysis, 16 OWASP MCP01–MCP10 YAML rules, YARA, and OSV.dev SCA — all running locally.',
-    duration: 26330,
+const COPY = {
+  en: {
+    products: [
+      {
+        name: 'Scanner',
+        icon: 'desk',
+        href: '#scanner',
+        text: 'Static AST analysis, 16 OWASP MCP01–MCP10 YAML rules, YARA, and OSV.dev SCA — all running locally.',
+        duration: 26330,
+      },
+      {
+        name: 'Live Proxy',
+        icon: 'fibi',
+        href: '#proxy',
+        text: 'Real-time JSON-RPC MITM firewall blocking rug-pulls (-32099) and prompt injections (-32098) before they reach your model.',
+        duration: 27194,
+      },
+      {
+        name: 'Skills',
+        icon: 'flow',
+        href: '#skills',
+        text: 'SHA-256 incremental scanning for local skills, plugins, hooks, and rules with batch AI false-positive triage.',
+        duration: 14800,
+      },
+      {
+        name: 'CLI & IDE',
+        icon: 'book',
+        href: '#download',
+        text: 'Rotating dot-matrix TUI, jailed read-only Mini-IDE, and exportable SARIF 2.1.0, JSON, Markdown, and HTML reports.',
+        duration: 14100,
+      },
+    ],
+    menus: {
+      Platform: [
+        {
+          heading: 'CORE ENGINE',
+          items: [
+            ['MCP Scanner', 'Tree-sitter AST, YAML & YARA', '#scanner', 'desk'],
+            ['Runtime Proxy', 'TOFU rug-pull (-32099) & injection guard', '#proxy', 'fibi'],
+            ['Skills & Hooks', 'Incremental audit with AI triage', '#skills', 'flow'],
+            ['CLI & TUI', 'Rotating dot-matrix terminal workbench', '#insights', 'book'],
+            ['Docker Honeypot', 'Hardened isolated dynamic probing', '#security', 'plus'],
+          ],
+        },
+        {
+          heading: 'CAPABILITIES',
+          items: [
+            ['AI Copilot', 'Local CLIs, Ollama, Groq & BYOK', '#copilot', 'sidebar'],
+            ['OWASP MCP Top 10', '16 structured detection rules', '#scanner', 'desk'],
+            ['Mini-IDE', 'Jailed read-only finding explorer', '#insights', 'book'],
+            ['SARIF 2.1.0', 'CI-ready security gate exports', '#download', 'plus'],
+            ['OS Alerts', 'Instant tray & desktop notifications', '#proxy', 'flow'],
+          ],
+        },
+        {
+          heading: 'ECOSYSTEM',
+          items: [
+            ['7 AI Clients', 'Auto-wrap local MCP configs', '#integrations', 'plus'],
+            ['Live Benchmark', '54 repos · 247 labeled cases', '#benchmark', 'plus'],
+          ],
+        },
+      ],
+      Research: [
+        {
+          heading: 'EMPIRICAL STUDY',
+          items: [
+            ['Thesis Report (PDF)', 'Sivas Cumhuriyet Üniversitesi study', THESIS, 'book'],
+            ['Benchmark Suite', '207 real MCP + 40 Skill cases', '#benchmark', 'plus'],
+            ['Architecture Docs', '4-layer local-first design', DOCS, 'sidebar'],
+          ],
+        },
+        {
+          heading: 'VERIFICATION',
+          items: [
+            ['False-Positive Triage', 'Transparent Precision / Recall metrics', '#benchmark', 'plus'],
+            ['MIT Source Code', 'Inspect every rule and analyzer', REPO, 'plus'],
+          ],
+        },
+      ],
+      Resources: [
+        {
+          heading: 'LEARN',
+          items: [
+            ['README (EN)', 'Quickstart & feature reference', `${REPO}/blob/main/README.md`, 'book'],
+            ['README (TR)', 'Türkçe kurulum ve kullanım rehberi', `${REPO}/blob/main/README.tr.md`, 'book'],
+            ['Architecture', 'Engine, proxy, web & desktop layers', DOCS, 'plus'],
+          ],
+        },
+        {
+          heading: 'PROJECT',
+          items: [
+            ['GitHub Releases', 'Download v3.3.4 installer & wheel', RELEASE, 'plus'],
+            ['Issue Tracker', 'Report bugs or request rules', `${REPO}/issues`, 'plus'],
+            ['MIT License', 'Free for personal & academic use', `${REPO}/blob/main/LICENSE`, 'plus'],
+          ],
+        },
+      ],
+    },
+    featurePlatform: { small: 'RELEASE v3.3.4', bold: 'Desktop & CLI →', p: 'Single-click Windows installer, Python wheel, and interactive TUI.' },
+    featureResearch: { small: 'THESIS REPORT', bold: 'Read PDF Study →', p: '' },
+    navBench: 'Benchmark',
+    navDownload: 'Download',
+    ctaPrimary: 'Download v3.3.4',
+    ctaSecondary: 'View on GitHub',
+    heroTitle1: 'MCP security across every client, ',
+    heroTitle2: '100% local before your AI trusts a tool',
+    heroSub1: 'Scan MCP servers, Agent Skills, and live JSON-RPC traffic with zero cloud ',
+    heroSub2: 'telemetry. Catch rug-pulls (-32099), prompt injections (-32098), and secret leaks in real time.',
+    learnMore: 'Learn more',
+    langAria: 'Switch language to Turkish',
+    langLabel: 'TR',
+    quick: {
+      openAria: 'Open ToolLens quick guide',
+      closeAria: 'Close quick guide',
+      heroSub: 'Local-first security',
+      openCli: 'Open CLI commands',
+      jumpsTitle: 'Quick jumps',
+      jumps: [
+        ['Static & AST Scanner ↗', '#scanner'],
+        ['Runtime Proxy (-32099) ↗', '#proxy'],
+        ['54-Repo Benchmark ↗', '#benchmark'],
+      ],
+      relTitle: 'Releases & Docs',
+      relDownload: 'Download v3.3.4 ↗',
+      relThesis: 'Final Thesis PDF ↗',
+      cliTitle: 'CLI Quickstart',
+      cliCards: [
+        ['Interactive TUI', 'toollens tui'],
+        ['Scan & SARIF export', 'toollens scan . --format sarif'],
+        ['Wrap local AI clients', 'toollens proxy wrap --all'],
+      ],
+      placeholder: 'Paste a local path or repo URL note…',
+      clear: 'Clear scratchpad',
+      docsLinks: [
+        ['README (English) ↗', `${REPO}/blob/main/README.md`],
+        ['README (Türkçe) ↗', `${REPO}/blob/main/README.tr.md`],
+        ['Architecture Guide ↗', DOCS],
+      ],
+      updTitle: 'v3.3.4 Released',
+      updBody: 'Interactive dot-matrix CLI TUI, Mini-IDE explorer, 207 real MCP benchmark cases, and bottom-rising splash aura.',
+      updLink: 'View release notes ↗',
+      tabs: ['Overview', 'CLI', 'Docs', 'Updates'],
+      powered: 'MIT Open Source · ',
+    },
   },
-  {
-    name: 'Live Proxy',
-    icon: 'fibi',
-    href: '#proxy',
-    text: 'Real-time JSON-RPC MITM firewall blocking rug-pulls (-32099) and prompt injections (-32098) before they reach your model.',
-    duration: 27194,
+  tr: {
+    products: [
+      {
+        name: 'Tarayıcı',
+        icon: 'desk',
+        href: '#scanner',
+        text: 'Statik AST analizi, 16 OWASP MCP01–MCP10 YAML kuralı, YARA ve OSV.dev SCA — tamamen yerel çalışır.',
+        duration: 26330,
+      },
+      {
+        name: 'Canlı Proxy',
+        icon: 'fibi',
+        href: '#proxy',
+        text: 'Modelinize ulaşmadan rug-pull (-32099) ve prompt enjeksiyonu (-32098) saldırılarını engelleyen JSON-RPC duvarı.',
+        duration: 27194,
+      },
+      {
+        name: 'Skills',
+        icon: 'flow',
+        href: '#skills',
+        text: 'Yerel skill, eklenti, hook ve kurallar için SHA-256 artımlı önbellek ve toplu AI yanlış pozitif incelemesi.',
+        duration: 14800,
+      },
+      {
+        name: 'CLI & IDE',
+        icon: 'book',
+        href: '#download',
+        text: 'Dönen nokta matrisli TUI, yalıtılmış Mini-IDE ve SARIF 2.1.0, JSON, Markdown ile HTML dışa aktarım.',
+        duration: 14100,
+      },
+    ],
+    menus: {
+      Platform: [
+        {
+          heading: 'ANA MOTOR',
+          items: [
+            ['MCP Tarayıcı', 'Tree-sitter AST, YAML ve YARA', '#scanner', 'desk'],
+            ['Canlı Proxy', 'TOFU rug-pull (-32099) ve enjeksiyon koruması', '#proxy', 'fibi'],
+            ['Skills & Hooks', 'AI destekli artımlı denetim', '#skills', 'flow'],
+            ['CLI & TUI', 'Dönen nokta matrisli terminal arayüzü', '#insights', 'book'],
+            ['Docker Honeypot', 'Sertleştirilmiş yalıtılmış test ortamı', '#security', 'plus'],
+          ],
+        },
+        {
+          heading: 'YETENEKLER',
+          items: [
+            ['AI Copilot', 'Yerel CLI, Ollama, Groq ve BYOK', '#copilot', 'sidebar'],
+            ['OWASP MCP Top 10', '16 yapılandırılmış tespit kuralı', '#scanner', 'desk'],
+            ['Mini-IDE', 'Salt okunur güvenli kod gezgini', '#insights', 'book'],
+            ['SARIF 2.1.0', 'CI/CD güvenlik kapısı çıktıları', '#download', 'plus'],
+            ['OS Bildirimleri', 'Anlık sistem tepsisi ve masaüstü uyarıları', '#proxy', 'flow'],
+          ],
+        },
+        {
+          heading: 'EKOSİSTEM',
+          items: [
+            ['7 AI İstemci', 'Yerel MCP ayarlarını tek tıkla sarmala', '#integrations', 'plus'],
+            ['Canlı Benchmark', '54 depo · 247 etiketli vaka', '#benchmark', 'plus'],
+          ],
+        },
+      ],
+      Araştırma: [
+        {
+          heading: 'BİLİMSEL ÇALIŞMA',
+          items: [
+            ['Bitirme Raporu (PDF)', 'Sivas Cumhuriyet Üniversitesi çalışması', THESIS, 'book'],
+            ['Benchmark Veri Seti', '207 gerçek MCP + 40 Skill vakası', '#benchmark', 'plus'],
+            ['Mimari Dokümanlar', '4 katmanlı yerel öncelikli tasarım', DOCS, 'sidebar'],
+          ],
+        },
+        {
+          heading: 'DOĞRULAMA',
+          items: [
+            ['Yanlış Pozitif Ayıklama', 'Şeffaf Kesinlik / Duyarlılık metrikleri', '#benchmark', 'plus'],
+            ['MIT Kaynak Kodu', 'Tüm kuralları ve analizörleri inceleyin', REPO, 'plus'],
+          ],
+        },
+      ],
+      Kaynaklar: [
+        {
+          heading: 'ÖĞREN',
+          items: [
+            ['README (TR)', 'Türkçe kurulum ve kullanım rehberi', `${REPO}/blob/main/README.tr.md`, 'book'],
+            ['README (EN)', 'İngilizce hızlı başlangıç dokümanı', `${REPO}/blob/main/README.md`, 'book'],
+            ['Mimari', 'Motor, proxy, web ve masaüstü katmanları', DOCS, 'plus'],
+          ],
+        },
+        {
+          heading: 'PROJE',
+          items: [
+            ['GitHub Sürümleri', 'v3.3.4 kurulum ve wheel paketi', RELEASE, 'plus'],
+            ['Sorun Bildirimi', 'Hata bildir veya yeni kural öner', `${REPO}/issues`, 'plus'],
+            ['MIT Lisansı', 'Kişisel ve akademik kullanıma açık', `${REPO}/blob/main/LICENSE`, 'plus'],
+          ],
+        },
+      ],
+    },
+    featurePlatform: { small: 'SÜRÜM v3.3.4', bold: 'Masaüstü & CLI →', p: 'Tek tık Windows kurulumu, Python paketi ve etkileşimli TUI.' },
+    featureResearch: { small: 'BİTİRME TEZİ', bold: 'PDF Raporunu Oku →', p: '' },
+    navBench: 'Benchmark',
+    navDownload: 'İndir',
+    ctaPrimary: 'v3.3.4 İndir',
+    ctaSecondary: 'GitHub’da Gör',
+    heroTitle1: 'Tüm istemcilerde MCP güvenliği, ',
+    heroTitle2: 'modeliniz araca güvenmeden önce tamamen yerel',
+    heroSub1: 'MCP sunucularını, Agent Skill dosyalarını ve canlı JSON-RPC trafiğini sıfır bulut telemetrisiyle tarayın. ',
+    heroSub2: 'Rug-pull (-32099), enjeksiyon (-32098) ve sır sızıntılarını anında yakalayın.',
+    learnMore: 'Detaylar',
+    langAria: 'Dili İngilizceye çevir',
+    langLabel: 'EN',
+    quick: {
+      openAria: 'ToolLens hızlı rehberini aç',
+      closeAria: 'Hızlı rehberi kapat',
+      heroSub: 'Yerel öncelikli güvenlik',
+      openCli: 'CLI komutlarını aç',
+      jumpsTitle: 'Hızlı bağlantılar',
+      jumps: [
+        ['Statik & AST Tarayıcı ↗', '#scanner'],
+        ['Canlı Proxy (-32099) ↗', '#proxy'],
+        ['54 Depo Benchmark ↗', '#benchmark'],
+      ],
+      relTitle: 'Sürümler & Dokümanlar',
+      relDownload: 'v3.3.4 İndir ↗',
+      relThesis: 'Bitirme Tezi PDF ↗',
+      cliTitle: 'CLI Hızlı Başlangıç',
+      cliCards: [
+        ['Etkileşimli TUI', 'toollens tui'],
+        ['Tara & SARIF çıktısı', 'toollens scan . --format sarif'],
+        ['Yerel istemcileri sarmala', 'toollens proxy wrap --all'],
+      ],
+      placeholder: 'Yerel dosya yolu veya repo notu yapıştır…',
+      clear: 'Notu temizle',
+      docsLinks: [
+        ['README (Türkçe) ↗', `${REPO}/blob/main/README.tr.md`],
+        ['README (English) ↗', `${REPO}/blob/main/README.md`],
+        ['Mimari Rehberi ↗', DOCS],
+      ],
+      updTitle: 'v3.3.4 Yayınlandı',
+      updBody: 'Dönen nokta matrisli CLI TUI, Mini-IDE gezgini, 207 gerçek MCP benchmark vakası ve yeni açılış ekranı.',
+      updLink: 'Sürüm notlarını gör ↗',
+      tabs: ['Genel', 'CLI', 'Doküman', 'Yenilik'],
+      powered: 'MIT Açık Kaynak · ',
+    },
   },
-  {
-    name: 'Skills & Hooks',
-    icon: 'flow',
-    href: '#skills',
-    text: 'SHA-256 incremental scanning for local skills, plugins, hooks, and rules with batch AI false-positive triage.',
-    duration: 14800,
-  },
-  {
-    name: 'CLI & IDE',
-    icon: 'book',
-    href: '#download',
-    text: 'Codex-style dot-matrix TUI, jailed read-only Mini-IDE, and exportable SARIF 2.1.0, JSON, Markdown, and HTML reports.',
-    duration: 14100,
-  },
-];
-
-const menus = {
-  Platform: [
-    {
-      heading: 'CORE ENGINE',
-      items: [
-        ['MCP Scanner', 'Tree-sitter AST, YAML & YARA', '#scanner', 'desk'],
-        ['Runtime Proxy', 'TOFU rug-pull (-32099) & injection guard', '#proxy', 'fibi'],
-        ['Skills & Hooks', 'Incremental audit with AI triage', '#skills', 'flow'],
-        ['CLI & TUI', 'Rotating dot-matrix terminal workbench', '#insights', 'book'],
-        ['Docker Honeypot', 'Hardened isolated dynamic probing', '#security', 'plus'],
-      ],
-    },
-    {
-      heading: 'CAPABILITIES',
-      items: [
-        ['AI Copilot', 'Local CLIs, Ollama, Groq & BYOK', '#copilot', 'sidebar'],
-        ['OWASP MCP Top 10', '16 structured detection rules', '#scanner', 'desk'],
-        ['Mini-IDE', 'Jailed read-only finding explorer', '#insights', 'book'],
-        ['SARIF 2.1.0', 'CI-ready security gate exports', '#download', 'plus'],
-        ['OS Alerts', 'Instant tray & desktop notifications', '#proxy', 'flow'],
-      ],
-    },
-    {
-      heading: 'ECOSYSTEM',
-      items: [
-        ['7 AI Clients', 'Auto-wrap local MCP configs', '#integrations', 'plus'],
-        ['Live Benchmark', '54 repos · 247 labeled cases', '#benchmark', 'plus'],
-      ],
-    },
-  ],
-  Research: [
-    {
-      heading: 'EMPIRICAL STUDY',
-      items: [
-        ['Thesis Report (PDF)', 'Sivas Cumhuriyet Üniversitesi study', THESIS, 'book'],
-        ['Benchmark Suite', '207 real MCP + 40 Skill cases', '#benchmark', 'plus'],
-        ['Architecture Docs', '4-layer local-first design', DOCS, 'sidebar'],
-      ],
-    },
-    {
-      heading: 'VERIFICATION',
-      items: [
-        ['False-Positive Triage', 'Transparent Precision / Recall metrics', '#benchmark', 'plus'],
-        ['MIT Source Code', 'Inspect every rule and analyzer', REPO, 'plus'],
-      ],
-    },
-  ],
-  Resources: [
-    {
-      heading: 'LEARN',
-      items: [
-        ['README (EN)', 'Quickstart & feature reference', `${REPO}/blob/main/README.md`, 'book'],
-        ['README (TR)', 'Türkçe kurulum ve kullanım rehberi', `${REPO}/blob/main/README.tr.md`, 'book'],
-        ['Architecture', 'Engine, proxy, web & desktop layers', DOCS, 'plus'],
-      ],
-    },
-    {
-      heading: 'PROJECT',
-      items: [
-        ['GitHub Releases', 'Download v3.3.4 installer & wheel', RELEASE, 'plus'],
-        ['Issue Tracker', 'Report bugs or request rules', `${REPO}/issues`, 'plus'],
-        ['MIT License', 'Free for personal & academic use', `${REPO}/blob/main/LICENSE`, 'plus'],
-      ],
-    },
-  ],
 };
 
 function BrandLogo({ size = 20 }) {
@@ -118,9 +312,15 @@ function BrandLogo({ size = 20 }) {
 }
 
 function Header() {
+  const { lang, toggleLang } = useLang();
+  const c = COPY[lang];
   const [open, setOpen] = useState(null);
   const [scrolled, setScrolled] = useState(false);
   const close = useRef();
+
+  useEffect(() => {
+    setOpen(null);
+  }, [lang]);
 
   useEffect(() => {
     function key(e) {
@@ -138,6 +338,10 @@ function Header() {
     };
   }, []);
 
+  const menuKeys = Object.keys(c.menus);
+  const isFirstMenu = open === menuKeys[0];
+  const isLastMenu = open === menuKeys[2];
+
   return (
     <header
       className={'site-header ' + (scrolled ? 'scrolled' : '')}
@@ -147,15 +351,15 @@ function Header() {
       onMouseEnter={() => clearTimeout(close.current)}
     >
       <div className="nav-inner">
-        <a className="brand" href="#top" aria-label="ToolLens home">
+        <a className="brand" href="#top" aria-label="ToolLens">
           <span className="logo-tile">
             <BrandLogo size={22} />
           </span>
           <b>ToolLens</b>
         </a>
-        <nav aria-label="Main">
+        <nav aria-label={lang === 'tr' ? 'Ana menü' : 'Main'}>
           <div className="nav-links">
-            {Object.keys(menus).map((name) => (
+            {menuKeys.map((name) => (
               <button
                 key={name}
                 type="button"
@@ -169,16 +373,16 @@ function Header() {
               </button>
             ))}
             <a href="#benchmark" onMouseEnter={() => setOpen(null)}>
-              Benchmark
+              {c.navBench}
             </a>
             <a href="#download" onMouseEnter={() => setOpen(null)}>
-              Download
+              {c.navDownload}
             </a>
           </div>
-          {open && (
-            <div className={'nav-dropdown nav-' + open.toLowerCase()}>
+          {open && c.menus[open] && (
+            <div className={'nav-dropdown ' + (isFirstMenu ? 'nav-product' : isLastMenu ? 'nav-resources' : 'nav-solutions')}>
               <div className="menu-cols">
-                {menus[open].map((col) => (
+                {c.menus[open].map((col) => (
                   <div className="menu-col" key={col.heading}>
                     <small>{col.heading}</small>
                     {col.items.map(([name, text, href, icon]) => (
@@ -198,10 +402,10 @@ function Header() {
                     ))}
                   </div>
                 ))}
-                {open !== 'Resources' && (
+                {!isLastMenu && (
                   <a
                     className="menu-feature"
-                    href={open === 'Platform' ? RELEASE : THESIS}
+                    href={isFirstMenu ? RELEASE : THESIS}
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => setOpen(null)}
@@ -209,11 +413,9 @@ function Header() {
                     <div className="feature-art">
                       <span>✦</span>
                     </div>
-                    <small>{open === 'Platform' ? 'RELEASE v3.3.4' : 'THESIS REPORT'}</small>
-                    <b>{open === 'Platform' ? 'Desktop & CLI →' : 'Read PDF Study →'}</b>
-                    {open === 'Platform' && (
-                      <p>Single-click Windows installer, Python wheel, and Codex-style TUI.</p>
-                    )}
+                    <small>{isFirstMenu ? c.featurePlatform.small : c.featureResearch.small}</small>
+                    <b>{isFirstMenu ? c.featurePlatform.bold : c.featureResearch.bold}</b>
+                    {isFirstMenu && <p>{c.featurePlatform.p}</p>}
                   </a>
                 )}
               </div>
@@ -224,8 +426,19 @@ function Header() {
           <a className="pill glass" href={REPO} target="_blank" rel="noopener noreferrer">
             GitHub
           </a>
+          <button
+            type="button"
+            className="pill glass"
+            onClick={toggleLang}
+            aria-label={c.langAria}
+            title={c.langAria}
+            data-testid="lang-toggle-header"
+            style={{ minWidth: 46, padding: '0 12px', fontSize: 12.5, fontWeight: 600, letterSpacing: '0.04em' }}
+          >
+            {c.langLabel}
+          </button>
           <a className="pill white" href={RELEASE} target="_blank" rel="noopener noreferrer">
-            Download v3.3.4
+            {c.ctaPrimary}
           </a>
         </div>
       </div>
@@ -234,8 +447,10 @@ function Header() {
 }
 
 function QuickLauncher() {
+  const { lang } = useLang();
+  const q = COPY[lang].quick;
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState('Overview');
+  const [tab, setTab] = useState(0);
   const [note, setNote] = useState('');
 
   return (
@@ -243,7 +458,7 @@ function QuickLauncher() {
       <button
         type="button"
         className="messenger-launch"
-        aria-label={open ? 'Close quick guide' : 'Open ToolLens quick guide'}
+        aria-label={open ? q.closeAria : q.openAria}
         onClick={() => setOpen(!open)}
       >
         {open ? (
@@ -268,7 +483,7 @@ function QuickLauncher() {
       {open && (
         <div className="messenger">
           <div className="messenger-body">
-            {tab === 'Overview' ? (
+            {tab === 0 ? (
               <>
                 <div className="messenger-hero">
                   <span className="logo-tile">
@@ -277,97 +492,83 @@ function QuickLauncher() {
                   <h2>
                     ToolLens v3.3.4
                     <br />
-                    Local-first security
+                    {q.heroSub}
                   </h2>
                 </div>
-                <button
-                  type="button"
-                  className="messenger-item"
-                  onClick={() => setTab('CLI')}
-                >
-                  Open CLI commands <span>›</span>
+                <button type="button" className="messenger-item" onClick={() => setTab(1)}>
+                  {q.openCli} <span>›</span>
                 </button>
                 <div className="messenger-card">
-                  <p>Quick jumps</p>
-                  <a href="#scanner">Static &amp; AST Scanner ↗</a>
-                  <a href="#proxy">Runtime Proxy (-32099) ↗</a>
-                  <a href="#benchmark">54-Repo Benchmark ↗</a>
+                  <p>{q.jumpsTitle}</p>
+                  {q.jumps.map(([label, href]) => (
+                    <a href={href} key={href} onClick={() => setOpen(false)}>
+                      {label}
+                    </a>
+                  ))}
                 </div>
                 <div className="messenger-card">
-                  <p>Releases &amp; Docs</p>
+                  <p>{q.relTitle}</p>
                   <a href={RELEASE} target="_blank" rel="noopener noreferrer">
-                    Download v3.3.4 ↗
+                    {q.relDownload}
                   </a>
                   <a href={THESIS} target="_blank" rel="noopener noreferrer">
-                    Final Thesis PDF ↗
+                    {q.relThesis}
                   </a>
                 </div>
               </>
-            ) : tab === 'CLI' ? (
+            ) : tab === 1 ? (
               <>
-                <h2>CLI Quickstart</h2>
-                <div className="messenger-card">
-                  <b>Interactive TUI</b>
-                  <p>toollens tui</p>
-                </div>
-                <div className="messenger-card">
-                  <b>Scan &amp; SARIF export</b>
-                  <p>toollens scan . --format sarif</p>
-                </div>
-                <div className="messenger-card">
-                  <b>Wrap local AI clients</b>
-                  <p>toollens proxy wrap --all</p>
-                </div>
+                <h2>{q.cliTitle}</h2>
+                {q.cliCards.map(([title, cmd]) => (
+                  <div className="messenger-card" key={title}>
+                    <b>{title}</b>
+                    <p>{cmd}</p>
+                  </div>
+                ))}
                 <textarea
-                  placeholder="Paste a local path or repo URL note…"
+                  placeholder={q.placeholder}
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                 />
-                <button
-                  type="button"
-                  className="local-send"
-                  onClick={() => setNote('')}
-                >
-                  Clear scratchpad
+                <button type="button" className="local-send" onClick={() => setNote('')}>
+                  {q.clear}
                 </button>
+              </>
+            ) : tab === 2 ? (
+              <>
+                <h2>{q.tabs[2]}</h2>
+                {q.docsLinks.map(([label, href]) => (
+                  <a
+                    className="messenger-item"
+                    href={href}
+                    key={href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {label}
+                  </a>
+                ))}
               </>
             ) : (
               <>
-                <h2>{tab}</h2>
-                {tab === 'Docs' ? (
-                  <>
-                    <a className="messenger-item" href={`${REPO}/blob/main/README.md`} target="_blank" rel="noopener noreferrer">
-                      README (English) ↗
-                    </a>
-                    <a className="messenger-item" href={`${REPO}/blob/main/README.tr.md`} target="_blank" rel="noopener noreferrer">
-                      README (Türkçe) ↗
-                    </a>
-                    <a className="messenger-item" href={DOCS} target="_blank" rel="noopener noreferrer">
-                      Architecture Guide ↗
-                    </a>
-                  </>
-                ) : (
-                  <div className="messenger-card">
-                    <h3>v3.3.4 Released</h3>
-                    <p>
-                      Codex-style dot-matrix CLI TUI, Mini-IDE explorer, 207 real MCP benchmark
-                      cases, and bottom-rising splash aura.
-                    </p>
-                    <a href={RELEASE} target="_blank" rel="noopener noreferrer">
-                      View release notes ↗
-                    </a>
-                  </div>
-                )}
+                <h2>{q.tabs[3]}</h2>
+                <div className="messenger-card">
+                  <h3>{q.updTitle}</h3>
+                  <p>{q.updBody}</p>
+                  <a href={RELEASE} target="_blank" rel="noopener noreferrer">
+                    {q.updLink}
+                  </a>
+                </div>
               </>
             )}
           </div>
           <div className="messenger-tabs">
-            {['Overview', 'CLI', 'Docs', 'Updates'].map((s, i) => (
+            {q.tabs.map((s, i) => (
               <button
                 type="button"
                 key={s}
-                className={s === tab ? 'selected' : ''}
-                onClick={() => setTab(s)}
+                className={i === tab ? 'selected' : ''}
+                onClick={() => setTab(i)}
               >
                 <span>{['⌂', '›_', '▣', '✦'][i]}</span>
                 {s}
@@ -375,7 +576,8 @@ function QuickLauncher() {
             ))}
           </div>
           <div className="powered">
-            MIT Open Source · <b>ToolLens</b>
+            {q.powered}
+            <b>ToolLens</b>
           </div>
         </div>
       )}
@@ -384,6 +586,10 @@ function QuickLauncher() {
 }
 
 export default function App() {
+  const { lang } = useLang();
+  const c = COPY[lang];
+  const products = c.products;
+
   const [active, setActive] = useState(0);
   const [replay, setReplay] = useState(0);
   const [auto, setAuto] = useState(true);
@@ -396,12 +602,14 @@ export default function App() {
   const tabs = useRef([]);
 
   useEffect(() => {
-    const btn = tabs.current[active];
-    const bar = tablist.current;
-    if (btn && bar) {
-      setIndicator({ left: btn.offsetLeft, width: btn.offsetWidth });
-    }
-  }, [active]);
+    const measure = () => {
+      const btn = tabs.current[active];
+      if (btn) setIndicator({ left: btn.offsetLeft, width: btn.offsetWidth });
+    };
+    measure();
+    const raf = requestAnimationFrame(measure);
+    return () => cancelAnimationFrame(raf);
+  }, [active, lang]);
 
   useEffect(() => {
     const onResize = () => {
@@ -473,21 +681,21 @@ export default function App() {
         <Header />
         <div className="hero-copy">
           <h1 id="hero-title">
-            MCP security across every client,{' '}
+            {c.heroTitle1}
             <br />
-            <span>100% local before your AI trusts a tool</span>
+            <span>{c.heroTitle2}</span>
           </h1>
           <p>
-            Scan MCP servers, Agent Skills, and live JSON-RPC traffic with zero cloud
-            <br className="desktop-break" /> telemetry. Catch rug-pulls (-32099), prompt
-            injections (-32098), and secret leaks in real time.
+            {c.heroSub1}
+            <br className="desktop-break" />
+            {c.heroSub2}
           </p>
           <div className="hero-actions">
             <a className="pill white" href={RELEASE} target="_blank" rel="noopener noreferrer">
-              Download v3.3.4
+              {c.ctaPrimary}
             </a>
             <a className="pill glass" href={REPO} target="_blank" rel="noopener noreferrer">
-              View on GitHub
+              {c.ctaSecondary}
             </a>
           </div>
         </div>
@@ -496,7 +704,7 @@ export default function App() {
             className="product-tabs"
             ref={tablist}
             role="tablist"
-            aria-label="ToolLens Modules"
+            aria-label={lang === 'tr' ? 'ToolLens Modülleri' : 'ToolLens Modules'}
             onKeyDown={key}
           >
             <div
@@ -506,7 +714,7 @@ export default function App() {
             {products.map((item, i) => (
               <button
                 type="button"
-                key={item.name}
+                key={i}
                 ref={(e) => {
                   tabs.current[i] = e;
                 }}
@@ -548,7 +756,7 @@ export default function App() {
                 <b>{p.name}</b>
                 <p>{p.text}</p>
               </div>
-              <a href={p.href}>Learn more</a>
+              <a href={p.href}>{c.learnMore}</a>
             </div>
           </div>
         </div>

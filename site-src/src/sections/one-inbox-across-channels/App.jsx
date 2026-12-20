@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { useLang } from '../../i18n/LangContext.jsx';
+
 const clientTiles = [
   { name: 'Antigravity', code: 'A', bg: '#3b5bff', fg: '#ffffff' },
   { name: 'Claude Code', code: 'CC', bg: '#b45309', fg: '#ffffff' },
@@ -54,6 +56,7 @@ function Icon({ index }) {
 }
 
 export default function App() {
+  const { isTr } = useLang();
   const section = useRef(null);
   const heading = useRef(null);
   const dock = useRef(null);
@@ -167,12 +170,12 @@ export default function App() {
       <section
         ref={section}
         className="channels"
-        aria-label="Unified MCP auditing"
+        aria-label={isTr ? 'Birleşik MCP denetimi' : 'Unified MCP auditing'}
         style={{ '--tx': tx }}
       >
         <h2 ref={heading}>
           <span className="line first">
-            Tools run across
+            {isTr ? 'Araçlar' : 'Tools run across'}
             <span
               ref={dock}
               className={'marks' + (sizes ? ' hovering' : '')}
@@ -201,10 +204,10 @@ export default function App() {
                 7
               </span>
             </span>{' '}
-            every AI client.
+            {isTr ? 'her istemcide çalışır.' : 'every AI client.'}
           </span>
           <span className="line second">
-            ToolLens audits them in
+            {isTr ? 'ToolLens hepsini' : 'ToolLens audits them in'}
             <span className="pair">
               <span className="tile inbox">
                 <Icon index={6} />
@@ -213,7 +216,7 @@ export default function App() {
                 1
               </span>
             </span>{' '}
-            local workbench.
+            {isTr ? 'yerel alanda denetler.' : 'local workbench.'}
           </span>
         </h2>
       </section>

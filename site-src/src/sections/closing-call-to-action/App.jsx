@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useLang } from '../../i18n/LangContext.jsx';
 import BlueField from './BlueField';
 
 const REPO = 'https://github.com/MertAlii/ToolLens-Proxy';
@@ -11,6 +12,7 @@ const badges = [
 ];
 
 export default function App() {
+  const { isTr } = useLang();
   const [active, setActive] = useState([0, 0, 0]);
   const ref = useRef(null);
 
@@ -41,7 +43,7 @@ export default function App() {
           <BlueField />
           <div className="veil" />
           <div className="cta-copy">
-            <ul className="customer-logos" aria-label="Supported stack" ref={ref}>
+            <ul className="customer-logos" aria-label={isTr ? 'Desteklenen yığın' : 'Supported stack'} ref={ref}>
               {badges.map((group, i) => (
                 <li key={i}>
                   {group.map((label, j) => (
@@ -66,18 +68,27 @@ export default function App() {
               ))}
             </ul>
             <h1 id="closing-title">
-              Audit every MCP tool. <span>Before your model trusts it.</span>
+              {isTr ? (
+                <>
+                  Her MCP aracını denetleyin. <span>Modeliniz ona güvenmeden önce.</span>
+                </>
+              ) : (
+                <>
+                  Audit every MCP tool. <span>Before your model trusts it.</span>
+                </>
+              )}
             </h1>
             <p>
-              Free, open-source, and 100% local-first security workbench for desktop, CLI, and
-              CI pipelines.
+              {isTr
+                ? 'Masaüstü, CLI ve CI hatları için ücretsiz, açık kaynak ve %100 yerel güvenlik çalışma alanı.'
+                : 'Free, open-source, and 100% local-first security workbench for desktop, CLI, and CI pipelines.'}
             </p>
             <div className="actions">
               <a className="pill primary" href={RELEASE} target="_blank" rel="noopener noreferrer">
-                Download v3.3.4
+                {isTr ? 'v3.3.4 İndir' : 'Download v3.3.4'}
               </a>
               <a className="pill secondary" href={REPO} target="_blank" rel="noopener noreferrer">
-                View on GitHub
+                {isTr ? 'GitHub’da Gör' : 'View on GitHub'}
               </a>
             </div>
           </div>

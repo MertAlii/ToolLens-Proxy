@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useLang } from '../../i18n/LangContext.jsx';
 import icons from './icons.json';
 
 export function Icon({ name = 'desk', size = 16, ...props }) {
@@ -68,34 +69,44 @@ const targets = [
   'brave-search-mcp',
 ];
 const ruleTags = ['MCP05', 'MCP03', 'MCP01', 'MCP04', 'MCP07'];
-const previews = [
-  'AST finding: subprocess shell=True in server.py',
-  'Rug-Pull TOFU pin changed: f24cf1 → 5e530b',
-  'Bulk process.env copy flagged for review',
-  'Unpinned npx runner in SKILL.md',
-  'Outbound fetch to unvalidated URL',
-];
 
 function Orb({ i = 0, small = false }) {
   return <span className={'avatar avatar-' + i + (small ? ' small' : '')} />;
 }
 
 function Bubble({ children, right = false, note = false, meta = true }) {
+  const { isTr } = useLang();
   return (
     <div className={'message ' + (right ? 'right ' : '') + (note ? 'note' : '')}>
       <Orb small />
       <div className="message-bubble">
         {children}
-        {meta && <small>{right ? 'ToolLens · now' : 'now'}</small>}
+        {meta && <small>{right ? (isTr ? 'ToolLens · şimdi' : 'ToolLens · now') : isTr ? 'şimdi' : 'now'}</small>}
       </div>
     </div>
   );
 }
 
-const triageReply =
-  'Verified in Mini-IDE: cleanMcpEnv is passed only to a 5s local smoke test with no network sink. Safe to keep with an explicit allowlist.';
-
 export function Desk({ time }) {
+  const { isTr } = useLang();
+  const triageReply = isTr
+    ? 'Mini-IDE’de doğrulandı: cleanMcpEnv yalnızca 5 sn’lik yerel testte çalışır ve ağ çıkışı yoktur. İzin listesiyle tutulması güvenlidir.'
+    : 'Verified in Mini-IDE: cleanMcpEnv is passed only to a 5s local smoke test with no network sink. Safe to keep with an explicit allowlist.';
+  const previews = isTr
+    ? [
+        'AST bulgusu: server.py içinde subprocess shell=True',
+        'Rug-Pull TOFU özeti değişti: f24cf1 → 5e530b',
+        'Toplu process.env kopyası incelemeye alındı',
+        'SKILL.md içinde sabitlenmemiş npx çalıştırıcısı',
+        'Doğrulanmamış adrese giden fetch çağrısı',
+      ]
+    : [
+        'AST finding: subprocess shell=True in server.py',
+        'Rug-Pull TOFU pin changed: f24cf1 → 5e530b',
+        'Bulk process.env copy flagged for review',
+        'Unpinned npx runner in SKILL.md',
+        'Outbound fetch to unvalidated URL',
+      ];
   const t = Math.min(time, 26330);
   const starter = t < 4290;
   const initialList = t < 3120;
@@ -112,25 +123,39 @@ export function Desk({ time }) {
       ]
     : targets;
   const listTags = initialList
-    ? ['Plugin', 'AST', 'Hook', 'Skill', 'TS', 'Go', 'Config', 'CLI']
+    ? [isTr ? 'Eklenti' : 'Plugin', 'AST', 'Hook', 'Skill', 'TS', 'Go', isTr ? 'Ayar' : 'Config', 'CLI']
     : ruleTags;
   const listPreviews = initialList
-    ? [
-        'process.env copied for local smoke test',
-        'Tree-sitter AST: 0 critical sinks',
-        'PreToolUse command hook inspected',
-        'SHA-256 unchanged · cached Safe',
-        'Zod schema validated on 4 tools',
-        'Read-only SQL query builder',
-        'Wrapped via ToolLens stdio proxy',
-        'SARIF 2.1.0 report exported',
-      ]
+    ? isTr
+      ? [
+          'Yerel smoke testi için process.env kopyalandı',
+          'Tree-sitter AST: 0 kritik akış',
+          'PreToolUse komut hook’u incelendi',
+          'SHA-256 değişmedi · Güvenli önbellek',
+          '4 araçta Zod şeması doğrulandı',
+          'Salt okunur SQL sorgu oluşturucu',
+          'ToolLens stdio proxy ile sarmalandı',
+          'SARIF 2.1.0 raporu dışa aktarıldı',
+        ]
+      : [
+          'process.env copied for local smoke test',
+          'Tree-sitter AST: 0 critical sinks',
+          'PreToolUse command hook inspected',
+          'SHA-256 unchanged · cached Safe',
+          'Zod schema validated on 4 tools',
+          'Read-only SQL query builder',
+          'Wrapped via ToolLens stdio proxy',
+          'SARIF 2.1.0 report exported',
+        ]
     : previews;
   const note = t > 11200 && t < 14600;
   const copilot = t > 15100 && t < 20500;
   const typing =
     t > 12900 && t < 14300
-      ? '@blender-mcp pin version in mcp_config.json'.slice(0, Math.floor((t - 12900) / 22))
+      ? (isTr
+          ? '@blender-mcp sürümü mcp_config.json içinde sabitle'
+          : '@blender-mcp pin version in mcp_config.json'
+        ).slice(0, Math.floor((t - 12900) / 22))
       : t > 18500 && t < 20300
       ? triageReply
       : '';
@@ -143,10 +168,20 @@ export function Desk({ time }) {
             <Icon name="sidebar" />
           </span>
           <span>
-            {t < 1560 ? 'All scans' : t < 3120 ? 'Local skills' : 'OWASP findings'}{' '}
+            {t < 1560
+              ? isTr
+                ? 'Tüm taramalar'
+                : 'All scans'
+              : t < 3120
+              ? isTr
+                ? 'Yerel skills'
+                : 'Local skills'
+              : isTr
+              ? 'OWASP bulguları'
+              : 'OWASP findings'}{' '}
             <em>({t < 1560 ? 207 : t < 3120 ? 40 : 16})</em>
           </span>
-          <span className="mini-pill">Local</span>
+          <span className="mini-pill">{isTr ? 'Yerel' : 'Local'}</span>
           <span className="mini-pill">AST</span>
         </div>
         {listNames.map((n, i) => (
@@ -161,7 +196,9 @@ export function Desk({ time }) {
               </div>
               <p>
                 {i === 0 && t > 21400
-                  ? 'Triaged: allowlist env vars recommended'
+                  ? isTr
+                    ? 'İncelendi: izin listesi önerildi'
+                    : 'Triaged: allowlist env vars recommended'
                   : listPreviews[i]}
               </p>
             </div>
@@ -171,14 +208,20 @@ export function Desk({ time }) {
                   <mark>AST</mark> 0.4s
                 </>
               ) : (
-                ['', 'High', 'Low', 'Med', 'Safe'][i % 5]
+                (isTr ? ['', 'Yüksek', 'Düşük', 'Orta', 'Güvenli'] : ['', 'High', 'Low', 'Med', 'Safe'])[i % 5]
               )}
             </span>
           </div>
         ))}
         {t > 1560 && t < 4550 && (
           <div className="view-note">
-            {t < 3120 ? 'SHA-256 cached · incremental scan' : 'OWASP MCP01–MCP10 · 16 rules'}
+            {t < 3120
+              ? isTr
+                ? 'SHA-256 önbellekli · artımlı tarama'
+                : 'SHA-256 cached · incremental scan'
+              : isTr
+              ? 'OWASP MCP01–MCP10 · 16 kural'
+              : 'OWASP MCP01–MCP10 · 16 rules'}
           </div>
         )}
       </div>
@@ -189,46 +232,89 @@ export function Desk({ time }) {
           <div className="thread-tools">
             <span className="circle">···</span>
             <span className="circle">⇄</span>
-            <span className="black-pill">● Protected</span>
+            <span className="black-pill">{isTr ? '● Korunuyor' : '● Protected'}</span>
           </div>
         </div>
         <div className={'thread-messages ' + (t > 21400 ? 'scroll-messages' : '')}>
           {starter ? (
             <>
-              <Bubble>Why did MCP01-BULK-ENV-EXFIL trigger on install.mjs:1223?</Bubble>
-              <Bubble right>
-                AST detected <code>{'{ ...process.env }'}</code>. Context check shows it stays inside a local
-                5s smoke test with zero network calls.
+              <Bubble>
+                {isTr
+                  ? 'install.mjs:1223 üzerinde neden MCP01-BULK-ENV-EXFIL uyarısı verdi?'
+                  : 'Why did MCP01-BULK-ENV-EXFIL trigger on install.mjs:1223?'}
               </Bubble>
-              <Bubble>Mark as reviewed and export SARIF report.</Bubble>
+              <Bubble right>
+                {isTr ? (
+                  <>
+                    AST <code>{'{ ...process.env }'}</code> buldu. Bağlam incelemesi bunun yalnızca
+                    ağ çıkışı olmayan 5 sn’lik yerel bir test olduğunu gösteriyor.
+                  </>
+                ) : (
+                  <>
+                    AST detected <code>{'{ ...process.env }'}</code>. Context check shows it stays
+                    inside a local 5s smoke test with zero network calls.
+                  </>
+                )}
+              </Bubble>
+              <Bubble>
+                {isTr
+                  ? 'İncelendi olarak işaretle ve SARIF raporu al.'
+                  : 'Mark as reviewed and export SARIF report.'}
+              </Bubble>
             </>
           ) : (
             <>
-              <Bubble>Scan https://github.com/ahujasid/mcp-for-blender with AST + YARA.</Bubble>
+              <Bubble>
+                {isTr
+                  ? 'https://github.com/ahujasid/mcp-for-blender deposunu AST + YARA ile tara.'
+                  : 'Scan https://github.com/ahujasid/mcp-for-blender with AST + YARA.'}
+              </Bubble>
               {t > 5500 && t < 7150 && (
                 <Bubble right meta={false}>
-                  Analyzing Python/TS AST<span className="dots">...</span>
+                  {isTr ? 'Python/TS AST analiz ediliyor' : 'Analyzing Python/TS AST'}
+                  <span className="dots">...</span>
                 </Bubble>
               )}
               {t > 7150 && (
                 <Bubble right>
-                  Found 16 OWASP rule checks completed across 7 files. <code>execute_blender_code</code> flagged
-                  for dynamic execution review (MCP05).
+                  {isTr ? (
+                    <>
+                      7 dosyada 16 OWASP kuralı çalıştırıldı. <code>execute_blender_code</code>{' '}
+                      dinamik çalıştırma incelemesi (MCP05) için işaretlendi.
+                    </>
+                  ) : (
+                    <>
+                      Found 16 OWASP rule checks completed across 7 files.{' '}
+                      <code>execute_blender_code</code> flagged for dynamic execution review (MCP05).
+                    </>
+                  )}
                   <div className="sources">
-                    Evidence
+                    {isTr ? 'Kanıt' : 'Evidence'}
                     <p>
                       server.py · Tree-sitter AST <span>↗</span>
                     </p>
                   </div>
                 </Bubble>
               )}
-              {t > 8450 && <Bubble>Wrap it with the local stdio guard proxy.</Bubble>}
+              {t > 8450 && (
+                <Bubble>
+                  {isTr
+                    ? 'Yerel stdio koruma proxy’si ile sarmala.'
+                    : 'Wrap it with the local stdio guard proxy.'}
+                </Bubble>
+              )}
               {t > 9750 && (
-                <p className="thread-event">now　ToolLens pinned SHA-256 TOFU contract f24cf111</p>
+                <p className="thread-event">
+                  {isTr
+                    ? 'şimdi　ToolLens SHA-256 TOFU sözleşmesini sabitledi (f24cf111)'
+                    : 'now　ToolLens pinned SHA-256 TOFU contract f24cf111'}
+                </p>
               )}
               {t > 14300 && (
                 <Bubble right note>
-                  @blender-mcp pin version in mcp_config.json
+                  {isTr
+                    ? '@blender-mcp sürümü mcp_config.json içinde sabitle'
+                    : '@blender-mcp pin version in mcp_config.json'}
                 </Bubble>
               )}
               {t > 20300 && <Bubble right>{triageReply}</Bubble>}
@@ -236,47 +322,74 @@ export function Desk({ time }) {
           )}
         </div>
         <div className={'composer ' + (note ? 'composer-note' : '')}>
-          <div>☷ {note ? 'Policy Note' : 'Copilot'}⌄</div>
+          <div>☷ {note ? (isTr ? 'İlke Notu' : 'Policy Note') : 'Copilot'}⌄</div>
           <div className="draft">
-            {typing || <span>Use @project or /skill for context</span>}
+            {typing || (
+              <span>
+                {isTr ? 'Bağlam için @proje veya /skill yaz' : "Use @project or /skill for context"}
+              </span>
+            )}
           </div>
           <div className="composer-tools">
             <span>AST　YARA　SCA　SARIF　···</span>
             <span className={'send ' + (typing ? 'ready' : '')}>
-              {note ? 'Save rule' : 'Ask'}
+              {note ? (isTr ? 'Kaydet' : 'Save rule') : isTr ? 'Sor' : 'Ask'}
             </span>
           </div>
           {t > 11900 && t < 12900 && (
             <div className="mention">
-              <Orb i={2} small /> @blender-mcp <small>local project</small>
+              <Orb i={2} small /> @blender-mcp <small>{isTr ? 'yerel proje' : 'local project'}</small>
             </div>
           )}
         </div>
       </div>
       <div className="desk-details card">
         <div className="details-tabs">
-          <span className={!copilot ? 'active' : ''}>Findings</span>
+          <span className={!copilot ? 'active' : ''}>{isTr ? 'Bulgular' : 'Findings'}</span>
           <span className={copilot ? 'active' : ''}>Copilot</span>
           <Icon name="sidebar" size={14} />
         </div>
         {copilot ? (
           <div className="copilot">
-            <p className="cop-question">Is this env copy a real exfiltration risk?</p>
+            <p className="cop-question">
+              {isTr
+                ? 'Bu env kopyası gerçek bir sızıntı riski mi?'
+                : 'Is this env copy a real exfiltration risk?'}
+            </p>
             {t < 17300 ? (
-              <p className="thinking">✦ Inspecting Mini-IDE lines 1218–1242...</p>
+              <p className="thinking">
+                {isTr
+                  ? '✦ Mini-IDE 1218–1242. satırlar inceleniyor...'
+                  : '✦ Inspecting Mini-IDE lines 1218–1242...'}
+              </p>
             ) : (
               <>
                 <p>
-                  No outbound socket or fetch sink reads <code>cleanMcpEnv</code>. Restricting inherited keys
-                  is still good defense-in-depth.
+                  {isTr ? (
+                    <>
+                      Hiçbir soket veya fetch çağrısı <code>cleanMcpEnv</code> okumuyor. Yine de
+                      izin listesi iyi bir ek önlemdir.
+                    </>
+                  ) : (
+                    <>
+                      No outbound socket or fetch sink reads <code>cleanMcpEnv</code>. Restricting
+                      inherited keys is still good defense-in-depth.
+                    </>
+                  )}
                 </p>
                 <div className="cop-answer">
                   {triageReply}
                   <div className="mini-pill">
-                    {t > 18500 ? '✓ Added to report' : '↙ Save note'}
+                    {t > 18500
+                      ? isTr
+                        ? '✓ Rapora eklendi'
+                        : '✓ Added to report'
+                      : isTr
+                      ? '↙ Not kaydet'
+                      : '↙ Save note'}
                   </div>
                 </div>
-                <small>Evidence</small>
+                <small>{isTr ? 'Kanıt' : 'Evidence'}</small>
                 <p>▣ install.mjs:1223 (AST)</p>
                 <p>◷ MCP01-BULK-ENV-EXFIL</p>
               </>
@@ -286,65 +399,79 @@ export function Desk({ time }) {
           <>
             <div className="detail-group">
               <div>
-                <span>Engine</span>
+                <span>{isTr ? 'Motor' : 'Engine'}</span>
                 <span>
-                  <Orb i={2} small /> Local AST
+                  <Orb i={2} small /> {isTr ? 'Yerel AST' : 'Local AST'}
                 </span>
               </div>
               {!starter && (
                 <>
                   <div>
-                    <span>Client</span>
+                    <span>{isTr ? 'İstemci' : 'Client'}</span>
                     <span>↗ Cursor / Codex</span>
                   </div>
                   <div>
-                    <span>Telemetry</span>
-                    <mark>0 bytes</mark>
+                    <span>{isTr ? 'Telemetri' : 'Telemetry'}</span>
+                    <mark>{isTr ? '0 bayt' : '0 bytes'}</mark>
                   </div>
                 </>
               )}
             </div>
             <div className="detail-group">
-              <h4>▣ Target summary <span>⌃</span></h4>
+              <h4>
+                ▣ {isTr ? 'Hedef özeti' : 'Target summary'} <span>⌃</span>
+              </h4>
               <div>
-                <span>Target</span>
+                <span>{isTr ? 'Hedef' : 'Target'}</span>
                 <span>{starter ? 'install.mjs' : 'mcp-for-blender'}</span>
               </div>
               <div>
-                <span>Category</span>
-                <span>{starter ? 'Local Plugin' : 'GitHub MCP'}</span>
+                <span>{isTr ? 'Tür' : 'Category'}</span>
+                <span>
+                  {starter ? (isTr ? 'Yerel Eklenti' : 'Local Plugin') : 'GitHub MCP'}
+                </span>
               </div>
             </div>
             <div className="detail-group">
-              <h4>▥ Scan layers <span>⌃</span></h4>
+              <h4>
+                ▥ {isTr ? 'Tarama katmanları' : 'Scan layers'} <span>⌃</span>
+              </h4>
               <div>
                 <span>AST</span>
                 <span>Py / TS / JS / Go</span>
               </div>
               <div>
                 <span>OWASP</span>
-                <span>16 YAML rules</span>
+                <span>{isTr ? '16 YAML kuralı' : '16 YAML rules'}</span>
               </div>
               <div>
                 <span>SCA</span>
-                <span>OSV.dev offline</span>
+                <span>{isTr ? 'OSV.dev yerel' : 'OSV.dev offline'}</span>
               </div>
               <div>
-                <span>Export</span>
+                <span>{isTr ? 'Çıktı' : 'Export'}</span>
                 <span>SARIF / JSON / HTML</span>
               </div>
             </div>
             {t > 21400 && (
               <div className="detail-group requests">
-                <h4>▧ Remediation <span>⌃</span></h4>
-                <small>Suggested</small>
+                <h4>
+                  ▧ {isTr ? 'Öneri' : 'Remediation'} <span>⌃</span>
+                </h4>
+                <small>{isTr ? 'Önerilen' : 'Suggested'}</small>
                 <p>
                   {t > 23400
-                    ? 'Pin runner version & allowlist env vars'
+                    ? isTr
+                      ? 'Sürümü sabitle ve env izin listesi kullan'
+                      : 'Pin runner version & allowlist env vars'
+                    : isTr
+                    ? 'AI Copilot kod akışını inceliyor...'
                     : 'AI Copilot reviewing code sink...'}
                 </p>
                 {t > 24500 ? (
-                  <div className="mini-pill">✓ Exported to SARIF 2.1.0</div>
+                  <div className="mini-pill">
+                    {isTr ? '✓ SARIF 2.1.0 aktarıldı' : '✓ Exported to SARIF 2.1.0'}
+                  </div>
                 ) : (
                   <div className="shimmer" />
                 )}
@@ -356,7 +483,7 @@ export function Desk({ time }) {
       {t > 11000 && t < 11800 && (
         <div className="reply-menu">
           <p>☷ Copilot</p>
-          <p className="chosen">▧ Policy Note</p>
+          <p className="chosen">▧ {isTr ? 'İlke Notu' : 'Policy Note'}</p>
         </div>
       )}
     </div>
@@ -382,6 +509,7 @@ function LogRow({ title, children, active }) {
 }
 
 export function Agent({ time }) {
+  const { isTr } = useLang();
   const t = Math.min(time, 27194);
   const first = 'tools/list -> blender-mcp';
   const draft =
@@ -390,27 +518,31 @@ export function Agent({ time }) {
       : t > 7650 && t < 9000
       ? 'tools/call -> read_scene'.slice(0, (t - 7650) / 60)
       : t > 14900 && t < 16900
-      ? 'tools/call -> dump_env (injected)'.slice(0, (t - 14900) / 31)
+      ? (isTr ? 'tools/call -> dump_env (enjeksiyon)' : 'tools/call -> dump_env (injected)').slice(0, (t - 14900) / 31)
       : '';
 
   return (
     <div className="agent scene-art" aria-hidden="true">
-      <Log title="INTERCEPTED">
+      <Log title={isTr ? 'YAKALANAN' : 'INTERCEPTED'}>
         {t > 2300 && (
           <LogRow title="tofu_pin_contract" active={t < 5100}>
-            SHA-256: f24cf111fea0 pinned
+            {isTr ? 'SHA-256: f24cf111fea0 sabitlendi' : 'SHA-256: f24cf111fea0 pinned'}
             <br />
             blender-mcp · stdio proxy
           </LogRow>
         )}
         {t > 5100 && (
           <LogRow title="tools_list_drift" active={t < 12000}>
-            Expected f24cf111fea0 · Got 5e530b60059d · Blocked (-32099)
+            {isTr
+              ? 'Beklenen f24cf111fea0 · Gelen 5e530b60059d · Engellendi (-32099)'
+              : 'Expected f24cf111fea0 · Got 5e530b60059d · Blocked (-32099)'}
           </LogRow>
         )}
         {t > 12000 && (
           <LogRow title="unicode_stego_guard" active={t < 18800}>
-            Zero-width hidden instruction stripped (-32098)
+            {isTr
+              ? 'Sıfır genişlikli gizli yönerge temizlendi (-32098)'
+              : 'Zero-width hidden instruction stripped (-32098)'}
           </LogRow>
         )}
       </Log>
@@ -418,7 +550,7 @@ export function Agent({ time }) {
         <header>
           <span>‹</span>
           <b>
-            <Icon name="fibi" size={20} /> Runtime Proxy
+            <Icon name="fibi" size={20} /> {isTr ? 'Canlı Proxy' : 'Runtime Proxy'}
           </b>
           <span>···</span>
         </header>
@@ -429,75 +561,95 @@ export function Agent({ time }) {
           {t > 1900 && <div className="customer-msg">tools/list → blender-mcp</div>}
           {t > 2250 && t < 5800 && (
             <div className="agent-thinking">
-              ✦ {t < 3300 ? 'Checking TOFU hash…' : 'Pinning f24cf111fea0…'}
+              ✦ {t < 3300 ? (isTr ? 'TOFU özeti kontrol ediliyor…' : 'Checking TOFU hash…') : (isTr ? 'f24cf111fea0 sabitleniyor…' : 'Pinning f24cf111fea0…')}
             </div>
           )}
           {t > 5800 && (
             <div className="agent-bubble">
-              Contract hash changed mid-session. ToolLens blocked the response with JSON-RPC error
-              -32099.
+              {isTr
+                ? 'Sözleşme özeti oturum ortasında değişti. ToolLens yanıtı -32099 JSON-RPC hatasıyla engelledi.'
+                : 'Contract hash changed mid-session. ToolLens blocked the response with JSON-RPC error -32099.'}
             </div>
           )}
           {t > 7300 && (
             <div className="agent-bubble">
-              Desktop notification dispatched.<small>Enforce mode · Now</small>
+              {isTr ? 'Masaüstü bildirimi gönderildi.' : 'Desktop notification dispatched.'}
+              <small>{isTr ? 'Enforce modu · Şimdi' : 'Enforce mode · Now'}</small>
             </div>
           )}
           {t > 9000 && <div className="customer-msg">tools/call → read_scene</div>}
           {t > 9300 && t < 12400 && (
-            <div className="agent-thinking">✦ Scanning response payload…</div>
+            <div className="agent-thinking">
+              ✦ {isTr ? 'Yanıt yükü taranıyor…' : 'Scanning response payload…'}
+            </div>
           )}
           {t > 12400 && (
             <div className="agent-bubble">
-              Clean payload allowed. Forwarded to client in 1.8ms.<small>Proxy · Now</small>
+              {isTr
+                ? 'Temiz yük onaylandı. İstemciye 1.8ms içinde iletildi.'
+                : 'Clean payload allowed. Forwarded to client in 1.8ms.'}
+              <small>{isTr ? 'Proxy · Şimdi' : 'Proxy · Now'}</small>
             </div>
           )}
-          {t > 16900 && <div className="customer-msg">tools/call → hidden prompt injection</div>}
+          {t > 16900 && (
+            <div className="customer-msg">
+              {isTr ? 'tools/call → gizli prompt enjeksiyonu' : 'tools/call → hidden prompt injection'}
+            </div>
+          )}
           {t > 17200 && t < 19400 && (
-            <div className="agent-thinking">✦ Unicode / DLP check triggered…</div>
+            <div className="agent-thinking">
+              ✦ {isTr ? 'Unicode / DLP denetimi tetiklendi…' : 'Unicode / DLP check triggered…'}
+            </div>
           )}
           {t > 19400 && (
             <div className="agent-bubble">
-              Blocked MCP03-UNICODE-STEGO (-32098). Secret token never reached the LLM.
-              <small>Enforce mode · Now</small>
+              {isTr
+                ? 'MCP03-UNICODE-STEGO engellendi (-32098). Gizli belirteç modele hiç ulaşmadı.'
+                : 'Blocked MCP03-UNICODE-STEGO (-32098). Secret token never reached the LLM.'}
+              <small>{isTr ? 'Enforce modu · Şimdi' : 'Enforce mode · Now'}</small>
             </div>
           )}
-          {t > 20700 && t < 22400 && <div className="agent-event">◷ Audit event logged locally</div>}
+          {t > 20700 && t < 22400 && (
+            <div className="agent-event">
+              ◷ {isTr ? 'Denetim kaydı yerelde tutuldu' : 'Audit event logged locally'}
+            </div>
+          )}
           {t > 22400 && (
             <div className="agent-event">
-              <Orb i={2} small /> SQLite WAL guard feed updated
+              <Orb i={2} small />{' '}
+              {isTr ? 'SQLite WAL koruma akışı güncellendi' : 'SQLite WAL guard feed updated'}
             </div>
           )}
         </div>
         <div className={'agent-compose ' + (draft ? 'has-draft' : '')}>
-          {draft || <span>Enforce mode active…</span>}
+          {draft || <span>{isTr ? 'Enforce modu etkin…' : 'Enforce mode active…'}</span>}
           <b>↑</b>
         </div>
       </div>
-      <Log title="ENFORCED">
+      <Log title={isTr ? 'UYGULANAN' : 'ENFORCED'}>
         {t > 3300 && (
           <LogRow title="jsonrpc_-32099" active={t < 4600}>
-            Rug-Pull contract drift blocked
+            {isTr ? 'Rug-Pull sözleşme kayması engellendi' : 'Rug-Pull contract drift blocked'}
           </LogRow>
         )}
         {t > 5800 && (
           <LogRow title="os_tray_alert" active={t < 9900}>
-            Native toast + sound sent
+            {isTr ? 'Sesli yerel bildirim gönderildi' : 'Native toast + sound sent'}
           </LogRow>
         )}
         {t > 9900 && (
           <LogRow title="jsonrpc_-32098" active={t < 11200}>
-            Hidden instruction blocked
+            {isTr ? 'Gizli yönerge engellendi' : 'Hidden instruction blocked'}
           </LogRow>
         )}
         {t > 12400 && (
           <LogRow title="dlp_secret_filter" active={t < 18200}>
-            API keys &amp; tokens blocked
+            {isTr ? 'API anahtarları ve belirteçler engellendi' : 'API keys & tokens blocked'}
           </LogRow>
         )}
         {t > 18200 && (
           <LogRow title="audit_log_wal" active>
-            Recorded locally · 0 cloud uploads
+            {isTr ? 'Yerel kayıt · 0 bulut yüklemesi' : 'Recorded locally · 0 cloud uploads'}
           </LogRow>
         )}
       </Log>
@@ -515,6 +667,7 @@ function WorkflowNode({ className = '', label, children, style }) {
 }
 
 export function Workflows({ time }) {
+  const { isTr } = useLang();
   const t = Math.min(time, 14800);
   const zoom = t > 9500;
   const menu =
@@ -536,7 +689,7 @@ export function Workflows({ time }) {
     <div className="workflow scene-art" aria-hidden="true">
       <header>
         <span>
-          Skills &amp; Hooks　›　<b>Incremental Audit</b>
+          Skills &amp; Hooks　›　<b>{isTr ? 'Artımlı Denetim' : 'Incremental Audit'}</b>
         </span>
         <div>
           <i />
@@ -559,95 +712,116 @@ export function Workflows({ time }) {
             </>
           )}
         </svg>
-        <WorkflowNode label="ϟ Discovery" className="trigger">
-          <b>Scan local agent folders</b>
-          <p>Detects skills, plugins, hooks.json, and rule files across 7 clients</p>
-          <small>Sources</small>
+        <WorkflowNode label={isTr ? 'ϟ Keşif' : 'ϟ Discovery'} className="trigger">
+          <b>{isTr ? 'Yerel ajan klasörlerini tara' : 'Scan local agent folders'}</b>
+          <p>
+            {isTr
+              ? '7 istemcideki skills, eklenti, hooks.json ve kural dosyalarını bulur'
+              : 'Detects skills, plugins, hooks.json, and rule files across 7 clients'}
+          </p>
+          <small>{isTr ? 'Kaynaklar' : 'Sources'}</small>
           <div className="node-pill">▣ Antigravity　⌘ Claude　✦ Codex</div>
-          <small>Cache</small>
-          <div className="node-pill">SHA-256 unchanged → skip</div>
+          <small>{isTr ? 'Önbellek' : 'Cache'}</small>
+          <div className="node-pill">
+            {isTr ? 'SHA-256 değişmedi → atla' : 'SHA-256 unchanged → skip'}
+          </div>
         </WorkflowNode>
-        <WorkflowNode label="Change detection" className="branches">
-          <div className="add-step">＋ Add rule</div>
-          <p>File status</p>
-          <div>⚐ Compare SHA-256 hash</div>
+        <WorkflowNode label={isTr ? 'Değişiklik tespiti' : 'Change detection'} className="branches">
+          <div className="add-step">{isTr ? '＋ Kural ekle' : '＋ Add rule'}</div>
+          <p>{isTr ? 'Dosya durumu' : 'File status'}</p>
+          <div>⚐ {isTr ? 'SHA-256 özetini karşılaştır' : 'Compare SHA-256 hash'}</div>
           <div className="branch-lines">
-            <div className="node-pill">⑆　Unchanged　 ▸</div>
-            <div className="node-pill">⑆　Modified　　 ▸</div>
+            <div className="node-pill">⑆　{isTr ? 'Değişmeyen' : 'Unchanged'}　 ▸</div>
+            <div className="node-pill">⑆　{isTr ? 'Düzenlenen' : 'Modified'}　　 ▸</div>
             {zoom ? (
-              <div className="node-pill">⑆　New file　　 ▸</div>
+              <div className="node-pill">⑆　{isTr ? 'Yeni dosya' : 'New file'}　　 ▸</div>
             ) : (
-              <div className="node-pill">＋ Check cache</div>
+              <div className="node-pill">{isTr ? '＋ Önbellek' : '＋ Check cache'}</div>
             )}
-            <span>else</span>
+            <span>{isTr ? 'diğer' : 'else'}</span>
           </div>
           <i className="add-point">+</i>
         </WorkflowNode>
         {t > 900 && t < 2400 && (
           <div className="branch-popover">
             <small>
-              ☰　<b>ALL</b> rules checked locally
+              ☰　<b>{isTr ? 'TÜMÜ' : 'ALL'}</b> {isTr ? 'yerelde denetlenir' : 'rules checked locally'}
             </small>
             <p>
-              <span>Target ·</span> Type <span>is</span> SKILL.md / hooks.json
+              <span>{isTr ? 'Hedef ·' : 'Target ·'}</span> {isTr ? 'Tür' : 'Type'}{' '}
+              <span>=</span> SKILL.md / hooks.json
             </p>
             <p>
-              <span>Cache ·</span> SHA-256 <span>changed</span> since last run
+              <span>{isTr ? 'Önbellek ·' : 'Cache ·'}</span> SHA-256{' '}
+              <span>{isTr ? 'değişti' : 'changed'}</span>
             </p>
           </div>
         )}
         {t > 3850 && (
           <WorkflowNode label="Static + AST" className="action sla-node">
-            <div>◷ OWASP Rules</div>
-            <p>Rule pack</p>
+            <div>◷ {isTr ? 'OWASP Kuralları' : 'OWASP Rules'}</div>
+            <p>{isTr ? 'Kural paketi' : 'Rule pack'}</p>
             <div className="node-pill">
-              {t > 5050 ? 'MCP01–MCP10　⌄' : 'Loading pack…　⌄'}
+              {t > 5050 ? 'MCP01–MCP10　⌄' : isTr ? 'Yükleniyor…　⌄' : 'Loading pack…　⌄'}
             </div>
-            {t > 5050 && <small>16 YAML rules + YARA</small>}
+            {t > 5050 && <small>{isTr ? '16 YAML kuralı + YARA' : '16 YAML rules + YARA'}</small>}
             {t > 6000 && (
               <div className="assign-step">
-                <div>♟ Verify</div>
-                <p>AI Batch Triage</p>
-                <div className="node-pill">{t > 7050 ? 'Batch of 5' : 'Queue'}　⌄</div>
+                <div>♟ {isTr ? 'Doğrula' : 'Verify'}</div>
+                <p>{isTr ? 'Toplu AI İnceleme' : 'AI Batch Triage'}</p>
                 <div className="node-pill">
-                  {t > 8100 ? 'False-positive check' : 'Select check…'}　⌄
+                  {t > 7050 ? (isTr ? '5’li grup' : 'Batch of 5') : isTr ? 'Kuyruk' : 'Queue'}　⌄
+                </div>
+                <div className="node-pill">
+                  {t > 8100
+                    ? isTr
+                      ? 'Yanlış pozitif kontrolü'
+                      : 'False-positive check'
+                    : isTr
+                    ? 'Kontrol seç…'
+                    : 'Select check…'}
+                  　⌄
                 </div>
               </div>
             )}
-            <div className="add-step">＋ Export</div>
+            <div className="add-step">{isTr ? '＋ Dışa aktar' : '＋ Export'}</div>
           </WorkflowNode>
         )}
         {t > 9150 && (
-          <WorkflowNode label="AI Review" className="action free-node">
-            <div className="add-step">＋ Save</div>
-            <small>Batch triage</small>
+          <WorkflowNode label={isTr ? 'AI İnceleme' : 'AI Review'} className="action free-node">
+            <div className="add-step">{isTr ? '＋ Kaydet' : '＋ Save'}</div>
+            <small>{isTr ? 'Toplu ayıklama' : 'Batch triage'}</small>
             <div className="fibi-takes">
               <Icon name="fibi" size={28} />
-              <b>AI checks real context</b>
-              <p>Distinguishes local smoke tests from real exfiltration sinks.</p>
+              <b>{isTr ? 'AI gerçek bağlamı kontrol eder' : 'AI checks real context'}</b>
+              <p>
+                {isTr
+                  ? 'Yerel smoke testlerini gerçek sızıntı akışlarından ayırır.'
+                  : 'Distinguishes local smoke tests from real exfiltration sinks.'}
+              </p>
             </div>
-            <div className="node-pill">Plain-language verdict　↗</div>
+            <div className="node-pill">{isTr ? 'Sade Türkçe karar　↗' : 'Plain-language verdict　↗'}</div>
           </WorkflowNode>
         )}
         {zoom && (
           <>
-            <WorkflowNode label="Export Report" className="action pro-node">
-              <div className="add-step">＋ Download</div>
-              <p>Supported formats</p>
+            <WorkflowNode label={isTr ? 'Rapor Çıktısı' : 'Export Report'} className="action pro-node">
+              <div className="add-step">{isTr ? '＋ İndir' : '＋ Download'}</div>
+              <p>{isTr ? 'Desteklenen biçimler' : 'Supported formats'}</p>
               <div className="reply-buttons">
                 <div>SARIF 2.1.0　 ›</div>
                 <div>JSON / CSV　 ›</div>
                 <div>HTML / MD　 ›</div>
-                <span>＋ Copy path</span>
+                <span>{isTr ? '＋ Yolu kopyala' : '＋ Copy path'}</span>
               </div>
             </WorkflowNode>
             {[
-              ['Cache', 'Unchanged: 630 skipped', 1050, 270],
-              ['Verdict', 'Safe · 565 items', 1050, 588],
-              ['Verdict', 'Attention · 20 items', 1050, 748],
-              ['Verdict', 'Critical · inspect code', 1050, 908],
-              ['Mini-IDE', 'Open exact line in app', 1375, 244],
-              ['Copilot', 'Ask with @project /skill', 1375, 540],
+              [isTr ? 'Önbellek' : 'Cache', isTr ? 'Değişmeyen: 630 atlandı' : 'Unchanged: 630 skipped', 1050, 270],
+              [isTr ? 'Karar' : 'Verdict', isTr ? 'Güvenli · 565 öğe' : 'Safe · 565 items', 1050, 588],
+              [isTr ? 'Karar' : 'Verdict', isTr ? 'Dikkat · 20 öğe' : 'Attention · 20 items', 1050, 748],
+              [isTr ? 'Karar' : 'Verdict', isTr ? 'Kritik · kodu incele' : 'Critical · inspect code', 1050, 908],
+              ['Mini-IDE', isTr ? 'Satırı uygulamada aç' : 'Open exact line in app', 1375, 244],
+              ['Copilot', isTr ? '@proje /skill ile sor' : 'Ask with @project /skill', 1375, 540],
             ].map(([label, txt, left, top]) => (
               <WorkflowNode
                 key={txt}
@@ -656,7 +830,7 @@ export function Workflows({ time }) {
                 style={{ left, top }}
               >
                 <div>{txt}</div>
-                <p>Persisted locally</p>
+                <p>{isTr ? 'Yerel olarak kaydedildi' : 'Persisted locally'}</p>
               </WorkflowNode>
             ))}
           </>
@@ -664,19 +838,19 @@ export function Workflows({ time }) {
         {menu && (
           <div className={'workflow-picker picker-' + menu}>
             <div className="picker-search">
-              ⌕　{menu === 'assign' ? 'batch' : menu === 'team' ? 'Filter checks…' : 'Search…'}
+              ⌕　{menu === 'assign' ? (isTr ? 'grup' : 'batch') : menu === 'team' ? (isTr ? 'Kontrol filtrele…' : 'Filter checks…') : isTr ? 'Ara…' : 'Search…'}
             </div>
             {(menu === 'sla'
-              ? ['OWASP MCP01–MCP10', 'YARA Signatures', 'OSV.dev SCA']
+              ? ['OWASP MCP01–MCP10', isTr ? 'YARA İmzaları' : 'YARA Signatures', 'OSV.dev SCA']
               : menu === 'type'
-              ? ['Batch of 5', 'Single-item retry']
+              ? [isTr ? '5’li grup' : 'Batch of 5', isTr ? 'Tekil yeniden deneme' : 'Single-item retry']
               : menu === 'team'
-              ? ['False-positive check', 'Env exfil check', 'Prompt injection']
+              ? [isTr ? 'Yanlış pozitif kontrolü' : 'False-positive check', isTr ? 'Env sızıntı kontrolü' : 'Env exfil check', isTr ? 'Prompt enjeksiyonu' : 'Prompt injection']
               : menu === 'fibi'
-              ? ['AI batch review', 'Skip cached', 'Export SARIF']
+              ? [isTr ? 'Toplu AI inceleme' : 'AI batch review', isTr ? 'Önbelleği atla' : 'Skip cached', 'SARIF aktar']
               : menu === 'assign'
-              ? ['AST Analysis', 'AI Batch Triage', 'Save verdict']
-              : ['Skip cached', 'OWASP Rules', 'AI Batch Triage', 'Export JSON', 'Notify user']
+              ? [isTr ? 'AST Analizi' : 'AST Analysis', isTr ? 'Toplu AI İnceleme' : 'AI Batch Triage', isTr ? 'Kararı kaydet' : 'Save verdict']
+              : [isTr ? 'Önbelleği atla' : 'Skip cached', isTr ? 'OWASP Kuralları' : 'OWASP Rules', isTr ? 'Toplu AI' : 'AI Batch Triage', 'JSON aktar', isTr ? 'Bildirim gönder' : 'Notify user']
             ).map((v, i) => (
               <div
                 className={
@@ -711,16 +885,24 @@ export function Workflows({ time }) {
   );
 }
 
-const hcGroups = [
-  ['›_', 'Interactive CLI TUI', 'Rotating dot-matrix terminal workbench with slash commands.', 'toollens tui'],
-  ['◈', 'Static & AST Scan', 'Scan GitHub repos, local folders, or remote HTTP/SSE endpoints.', 'toollens scan .'],
-  ['▣', 'Runtime Proxy', 'Wrap 7 local AI clients with TOFU contract pinning and DLP.', 'toollens proxy wrap'],
-  ['✦', 'Export & CI Gate', 'Emit SARIF 2.1.0, JSON, Markdown, or HTML reports anywhere.', '--format sarif'],
-];
-const answer =
-  'Run toollens scan . --format sarif for CI gates, or toollens tui for the rotating dot-matrix terminal UI.';
-
 export function HelpCenter({ time }) {
+  const { isTr } = useLang();
+  const hcGroups = isTr
+    ? [
+        ['›_', 'Etkileşimli CLI TUI', 'Eğik çizgi komutlu dönen nokta matrisli terminal.', 'toollens tui'],
+        ['◈', 'Statik & AST Tarama', 'GitHub depoları, yerel klasörler ve uzak HTTP/SSE uçları.', 'toollens scan .'],
+        ['▣', 'Canlı Proxy', '7 yerel AI istemcisini TOFU kilidi ve DLP ile sarmala.', 'toollens proxy wrap'],
+        ['✦', 'Dışa Aktarım & CI', 'Her yerde SARIF 2.1.0, JSON, Markdown ve HTML raporu.', '--format sarif'],
+      ]
+    : [
+        ['›_', 'Interactive CLI TUI', 'Rotating dot-matrix terminal workbench with slash commands.', 'toollens tui'],
+        ['◈', 'Static & AST Scan', 'Scan GitHub repos, local folders, or remote HTTP/SSE endpoints.', 'toollens scan .'],
+        ['▣', 'Runtime Proxy', 'Wrap 7 local AI clients with TOFU contract pinning and DLP.', 'toollens proxy wrap'],
+        ['✦', 'Export & CI Gate', 'Emit SARIF 2.1.0, JSON, Markdown, or HTML reports anywhere.', '--format sarif'],
+      ];
+  const answer = isTr
+    ? 'CI kapıları için toollens scan . --format sarif, etkileşimli terminal için toollens tui çalıştırın.'
+    : 'Run toollens scan . --format sarif for CI gates, or toollens tui for the rotating dot-matrix terminal UI.';
   const t = Math.min(time, 14100);
   const search = t > 1340 && t < 9390;
   const ai = t > 4640;
@@ -733,8 +915,8 @@ export function HelpCenter({ time }) {
           <span className="acme-logo">◈</span>
           <b>ToolLens</b>
           <span className="hc-divider" />
-          <span>Overview</span>
-          <span>Live Guard</span>
+          <span>{isTr ? 'Genel' : 'Overview'}</span>
+          <span>{isTr ? 'Canlı Koruma' : 'Live Guard'}</span>
           <span>Skills</span>
           <b className="hc-nav-active">Terminal</b>
           <span className="hc-nav-right">
@@ -742,7 +924,7 @@ export function HelpCenter({ time }) {
           </span>
         </header>
         <div className="hc-subnav">
-          <b>◧ Commands</b>
+          <b>◧ {isTr ? 'Komutlar' : 'Commands'}</b>
           <span>⌘ Mini-IDE</span>
         </div>
         <aside>
@@ -754,7 +936,7 @@ export function HelpCenter({ time }) {
               {[
                 ['toollens tui', 'toollens doctor', 'toollens ai'],
                 ['toollens scan .', 'toollens scan <url>', 'AST + YARA'],
-                ['proxy wrap --all', 'proxy status　 ›', 'Audit log'],
+                ['proxy wrap --all', 'proxy status　 ›', isTr ? 'Denetim kaydı' : 'Audit log'],
                 ['SARIF 2.1.0', 'JSON / CSV', 'HTML / MD'],
               ][i].map((s) => (
                 <p key={s}>{s}</p>
@@ -763,10 +945,14 @@ export function HelpCenter({ time }) {
           ))}
         </aside>
         <div className="hc-content">
-          <h2>Built for terminal &amp; desktop</h2>
-          <p>Run every analyzer from the sidebar Terminal, Codex-style TUI, or CI pipeline.</p>
+          <h2>{isTr ? 'Terminal ve masaüstü için' : 'Built for terminal & desktop'}</h2>
+          <p>
+            {isTr
+              ? 'Tüm analizörleri kenar çubuğu Terminali, TUI veya CI hattından çalıştırın.'
+              : 'Run every analyzer from the sidebar Terminal, interactive TUI, or CI pipeline.'}
+          </p>
           <div className="hc-search">
-            <Icon name="search" /> toollens doctor... <span>✦ Run</span>
+            <Icon name="search" /> toollens doctor... <span>✦ {isTr ? 'Çalıştır' : 'Run'}</span>
           </div>
           <div className="hc-grid">
             {hcGroups.map((g) => (
@@ -786,7 +972,11 @@ export function HelpCenter({ time }) {
           <div className="hc-search-dialog">
             <div className="hc-dialog-input">
               <Icon name="search" size={14} />
-              {ai ? <span>Command palette…</span> : query || <span>Command palette…</span>}
+              {ai ? (
+                <span>{isTr ? 'Komut paleti…' : 'Command palette…'}</span>
+              ) : (
+                query || <span>{isTr ? 'Komut paleti…' : 'Command palette…'}</span>
+              )}
               <i />
             </div>
             {ai ? (
@@ -794,33 +984,50 @@ export function HelpCenter({ time }) {
                 <h3>
                   <span className={t < 7800 ? 'spin' : ''}>✦</span> toollens scan . --format sarif
                 </h3>
-                <small>{t < 7800 ? 'Scanning AST + 16 OWASP rules…' : 'Report generated locally'}</small>
+                <small>
+                  {t < 7800
+                    ? isTr
+                      ? 'AST + 16 OWASP kuralı taranıyor…'
+                      : 'Scanning AST + 16 OWASP rules…'
+                    : isTr
+                    ? 'Rapor yerelde oluşturuldu'
+                    : 'Report generated locally'}
+                </small>
                 <p>{answer.slice(0, Math.max(0, (t - 5900) / 13))}</p>
                 {t > 6800 && (
                   <p>
-                    Inspect exact lines in the jailed <b>Mini-IDE</b> or pass <code>@project</code>{' '}
-                    into the <u>AI Copilot</u> drawer.
+                    {isTr ? (
+                      <>
+                        Satırları yalıtılmış <b>Mini-IDE</b> içinde inceleyin veya <code>@proje</code>{' '}
+                        etiketiyle <u>AI Copilot</u> çekmecesine sorun.
+                      </>
+                    ) : (
+                      <>
+                        Inspect exact lines in the jailed <b>Mini-IDE</b> or pass <code>@project</code>{' '}
+                        into the <u>AI Copilot</u> drawer.
+                      </>
+                    )}
                   </p>
                 )}
                 {t > 7800 && (
                   <div className="hc-ai-sources">
-                    <small>Outputs</small>
+                    <small>{isTr ? 'Çıktılar' : 'Outputs'}</small>
                     <div>
                       ▣ results.sarif <span>SARIF 2.1.0</span>
                     </div>
                     <div>
-                      <mark>OK</mark> 0 cloud uploads
+                      <mark>OK</mark> {isTr ? '0 bulut yüklemesi' : '0 cloud uploads'}
                     </div>
                   </div>
                 )}
-                <footer>‹ Back to commands</footer>
+                <footer>{isTr ? '‹ Komutlara dön' : '‹ Back to commands'}</footer>
               </div>
             ) : (
               <div className="hc-results">
                 <div className="hc-result ask">
-                  ✦　Launch interactive TUI <span>toollens tui</span>
+                  ✦　{isTr ? 'Etkileşimli TUI başlat' : 'Launch interactive TUI'} <span>toollens tui</span>
                 </div>
-                <small>Commands　{query.length > 10 ? '2' : ''}</small>
+                <small>{isTr ? 'Komutlar' : 'Commands'}　{query.length > 10 ? '2' : ''}</small>
                 <div className="hc-result">
                   ▣　
                   <span className="result-blue">
@@ -830,20 +1037,24 @@ export function HelpCenter({ time }) {
                 <div className="hc-result">
                   ▣　
                   <span className="result-blue">
-                    toollens doctor<small>Check Docker, AI CLIs &amp; clients</small>
+                    toollens doctor
+                    <small>
+                      {isTr ? 'Docker, AI CLI ve istemci kontrolü' : 'Check Docker, AI CLIs & clients'}
+                    </small>
                   </span>
                 </div>
                 <small>Proxy　1</small>
                 <div className="hc-result">
                   <mark>CLI</mark>　
                   <span>
-                    toollens proxy wrap<small>7 local clients supported</small>
+                    toollens proxy wrap
+                    <small>{isTr ? '7 yerel istemci desteklenir' : '7 local clients supported'}</small>
                   </span>
                 </div>
-                <small>Export　1</small>
-                <div className="hc-result">▧　Export SARIF 2.1.0 / JSON / HTML</div>
+                <small>{isTr ? 'Dışa aktar' : 'Export'}　1</small>
+                <div className="hc-result">▧　{isTr ? 'SARIF 2.1.0 / JSON / HTML aktar' : 'Export SARIF 2.1.0 / JSON / HTML'}</div>
                 <footer>
-                  ↵ run　　tab autocomplete <span>esc</span>
+                  ↵ {isTr ? 'çalıştır' : 'run'}　　tab {isTr ? 'tamamla' : 'autocomplete'} <span>esc</span>
                 </footer>
               </div>
             )}
@@ -854,10 +1065,20 @@ export function HelpCenter({ time }) {
         <div className="hc-article">
           <small>Terminal　›　CLI TUI</small>
           <h2>toollens scan . --format sarif</h2>
-          <p>Runs locally with bundled PyInstaller sidecar — no Python setup required.</p>
-          <h3>Outputs</h3>
-          <p>Writes SARIF 2.1.0, JSON, Markdown, or HTML reports for review and CI.</p>
-          <div className="article-code">toollens tui · rotating dot-matrix CLI</div>
+          <p>
+            {isTr
+              ? 'Gömülü PyInstaller yan süreciyle yerelde çalışır — Python kurulumu gerekmez.'
+              : 'Runs locally with bundled PyInstaller sidecar — no Python setup required.'}
+          </p>
+          <h3>{isTr ? 'Çıktılar' : 'Outputs'}</h3>
+          <p>
+            {isTr
+              ? 'İnceleme ve CI için SARIF 2.1.0, JSON, Markdown veya HTML raporu üretir.'
+              : 'Writes SARIF 2.1.0, JSON, Markdown, or HTML reports for review and CI.'}
+          </p>
+          <div className="article-code">
+            {isTr ? 'toollens tui · dönen nokta matrisli CLI' : 'toollens tui · rotating dot-matrix CLI'}
+          </div>
         </div>
       )}
       {t > 250 && (

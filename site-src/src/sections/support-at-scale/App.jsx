@@ -1,25 +1,38 @@
 import { useEffect, useRef, useState } from 'react';
+import { useLang } from '../../i18n/LangContext.jsx';
 
-const metrics = [
-  { label: 'Real MCP cases', to: 207, suffix: '' },
-  { label: 'GitHub repos', to: 54, suffix: '' },
-  { label: 'OWASP YAML rules', to: 16, suffix: '' },
-  { label: 'Recall (TP=36)', to: 72.0, decimals: 1, suffix: '%' },
-];
 const curve = Array.from({ length: 73 }, (_, i) => {
   const x = (i * 1200) / 72;
   return `${i ? 'L' : 'M'}${x.toFixed(1)},${(534 - 414 * Math.pow(x / 1200, 2.2)).toFixed(1)}`;
 }).join(' ');
-const format = (metric, value) =>
-  `${metric.prefix || ''}${value.toLocaleString('en-US', {
+const format = (metric, value, isTr) => {
+  const num = value.toLocaleString('en-US', {
     minimumFractionDigits: metric.decimals || 0,
     maximumFractionDigits: metric.decimals || 0,
-  })}${metric.suffix}`;
+  });
+  if (isTr && metric.suffix === '%') return `%${num}`;
+  return `${metric.prefix || ''}${num}${metric.suffix}`;
+};
 
 export default function App() {
+  const { isTr } = useLang();
   const chart = useRef(null);
   const [started, setStarted] = useState(true);
   const [progress, setProgress] = useState(1);
+
+  const metrics = isTr
+    ? [
+        { label: 'Gerçek MCP vakası', to: 207, suffix: '' },
+        { label: 'GitHub deposu', to: 54, suffix: '' },
+        { label: 'OWASP YAML kuralı', to: 16, suffix: '' },
+        { label: 'Duyarlılık (TP=36)', to: 72.0, decimals: 1, suffix: '%' },
+      ]
+    : [
+        { label: 'Real MCP cases', to: 207, suffix: '' },
+        { label: 'GitHub repos', to: 54, suffix: '' },
+        { label: 'OWASP YAML rules', to: 16, suffix: '' },
+        { label: 'Recall (TP=36)', to: 72.0, decimals: 1, suffix: '%' },
+      ];
 
   useEffect(() => {
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -86,15 +99,24 @@ export default function App() {
           </svg>
           <div className="chart-copy">
             <h2 id="support-title">
-              Grounded in real repositories.{' '}
-              <span>Honest metrics across 247 labeled MCP &amp; Skill cases.</span>
+              {isTr ? (
+                <>
+                  Gerçek depolara dayalı.{' '}
+                  <span>247 etiketli MCP ve Skill vakasında dürüst metrikler.</span>
+                </>
+              ) : (
+                <>
+                  Grounded in real repositories.{' '}
+                  <span>Honest metrics across 247 labeled MCP &amp; Skill cases.</span>
+                </>
+              )}
             </h2>
           </div>
           <dl className="metrics">
             {metrics.map((m) => (
               <div className="metric" key={m.label}>
                 <dt>{m.label}</dt>
-                <dd aria-label={format(m, m.to)}>{format(m, m.to * progress)}</dd>
+                <dd aria-label={format(m, m.to, isTr)}>{format(m, m.to * progress, isTr)}</dd>
               </div>
             ))}
           </dl>

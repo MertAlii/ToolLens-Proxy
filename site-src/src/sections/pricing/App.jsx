@@ -1,45 +1,80 @@
 import React from 'react';
+import { useLang } from '../../i18n/LangContext.jsx';
 
 const REPO = 'https://github.com/MertAlii/ToolLens-Proxy';
 const RELEASE = 'https://github.com/MertAlii/ToolLens-Proxy/releases/tag/v3.3.4';
 const THESIS =
   'https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf';
 
-const facts = [
-  {
-    value: '$0',
-    prefix: 'MIT',
-    label: 'Windows Desktop App (v3.3.4)',
-    detail: 'ToolLens-Setup-3.3.4-x64.exe · bundled sidecar, no Python required.',
-    href: RELEASE,
-  },
-  {
-    value: 'CLI',
-    prefix: 'uv / pip',
-    label: 'toollens tui & SARIF scanner',
-    detail: 'Rotating dot-matrix terminal UI, CI/CD gates, and 7-client proxy wrap.',
-    href: REPO,
-  },
-  {
-    value: 'PDF',
-    prefix: 'Thesis',
-    label: 'Final Research Report',
-    detail: 'Sivas Cumhuriyet Üniversitesi · full methodology & 247-case benchmark.',
-    href: THESIS,
-  },
-];
-
 export default function App() {
+  const { isTr } = useLang();
+  const facts = isTr
+    ? [
+        {
+          value: '₺0',
+          prefix: 'MIT',
+          label: 'Windows Masaüstü Uygulaması (v3.3.4)',
+          detail: 'ToolLens-Setup-3.3.4-x64.exe · gömülü yan süreç, Python gerekmez.',
+          href: RELEASE,
+        },
+        {
+          value: 'CLI',
+          prefix: 'uv / pip',
+          label: 'toollens tui & SARIF tarayıcı',
+          detail: 'Dönen nokta matrisli terminal, CI/CD kapıları ve 7 istemci sarmalama.',
+          href: REPO,
+        },
+        {
+          value: 'PDF',
+          prefix: 'Tez',
+          label: 'Final Bitirme Raporu',
+          detail: 'Sivas Cumhuriyet Üniversitesi · tam yöntem ve 247 vakalı benchmark.',
+          href: THESIS,
+        },
+      ]
+    : [
+        {
+          value: '$0',
+          prefix: 'MIT',
+          label: 'Windows Desktop App (v3.3.4)',
+          detail: 'ToolLens-Setup-3.3.4-x64.exe · bundled sidecar, no Python required.',
+          href: RELEASE,
+        },
+        {
+          value: 'CLI',
+          prefix: 'uv / pip',
+          label: 'toollens tui & SARIF scanner',
+          detail: 'Rotating dot-matrix terminal UI, CI/CD gates, and 7-client proxy wrap.',
+          href: REPO,
+        },
+        {
+          value: 'PDF',
+          prefix: 'Thesis',
+          label: 'Final Research Report',
+          detail: 'Sivas Cumhuriyet Üniversitesi · full methodology & 247-case benchmark.',
+          href: THESIS,
+        },
+      ];
+
   return (
     <main id="download">
       <section className="pricing" aria-labelledby="pricing-title">
         <div className="pricing-wrap">
           <div className="pricing-head">
             <h2 id="pricing-title">
-              100% free and open source. <span>No accounts. No telemetry. Start locally.</span>
+              {isTr ? (
+                <>
+                  Tamamen ücretsiz ve açık kaynak.{' '}
+                  <span>Hesap yok. Telemetri yok. Yerelde başlayın.</span>
+                </>
+              ) : (
+                <>
+                  100% free and open source. <span>No accounts. No telemetry. Start locally.</span>
+                </>
+              )}
             </h2>
             <a className="pricing-link" href={RELEASE} target="_blank" rel="noopener noreferrer">
-              Download v3.3.4
+              {isTr ? 'v3.3.4 İndir' : 'Download v3.3.4'}
               <svg
                 aria-hidden="true"
                 viewBox="0 0 24 24"

@@ -1,21 +1,27 @@
+import { useLang } from '../../i18n/LangContext.jsx';
+
 const clients = [
-  { name: 'Antigravity', tag: 'CLI & IDE' },
-  { name: 'Claude Code', tag: 'Auto-wrap' },
-  { name: 'Claude Desktop', tag: 'Auto-wrap' },
-  { name: 'Cursor', tag: 'Auto-wrap' },
-  { name: 'Windsurf', tag: 'Auto-wrap' },
-  { name: 'OpenAI Codex', tag: 'Auto-wrap' },
-  { name: 'VS Code MCP', tag: 'Auto-wrap' },
-  { name: 'OWASP MCP10', tag: '16 Rules' },
-  { name: 'Tree-sitter', tag: '4 Languages' },
-  { name: 'YARA', tag: 'Signatures' },
-  { name: 'Docker', tag: 'Honeypot' },
+  { name: 'Antigravity', en: 'CLI & IDE', tr: 'CLI ve IDE' },
+  { name: 'Claude Code', en: 'Auto-wrap', tr: 'Oto-Sarmala' },
+  { name: 'Claude Desktop', en: 'Auto-wrap', tr: 'Oto-Sarmala' },
+  { name: 'Cursor', en: 'Auto-wrap', tr: 'Oto-Sarmala' },
+  { name: 'Windsurf', en: 'Auto-wrap', tr: 'Oto-Sarmala' },
+  { name: 'OpenAI Codex', en: 'Auto-wrap', tr: 'Oto-Sarmala' },
+  { name: 'VS Code MCP', en: 'Auto-wrap', tr: 'Oto-Sarmala' },
+  { name: 'OWASP MCP10', en: '16 Rules', tr: '16 Kural' },
+  { name: 'Tree-sitter', en: '4 Languages', tr: '4 Dil' },
+  { name: 'YARA', en: 'Signatures', tr: 'İmzalar' },
+  { name: 'Docker', en: 'Honeypot', tr: 'Honeypot' },
 ];
 
 export default function App() {
+  const { isTr } = useLang();
   return (
     <main>
-      <section className="customer-logos" aria-label="Supported AI clients and security engines">
+      <section
+        className="customer-logos"
+        aria-label={isTr ? 'Desteklenen AI istemcileri ve güvenlik motorları' : 'Supported AI clients and security engines'}
+      >
         <div className="logo-container">
           <ul className="logo-grid">
             {clients.map((item) => (
@@ -49,13 +55,13 @@ export default function App() {
                     color: '#888884',
                   }}
                 >
-                  {item.tag}
+                  {isTr ? item.tr : item.en}
                 </span>
               </li>
             ))}
             <li className="logo-tile customer-link">
               <a href="#integrations">
-                All integrations <span aria-hidden="true">→</span>
+                {isTr ? 'Tüm entegrasyonlar' : 'All integrations'} <span aria-hidden="true">→</span>
               </a>
             </li>
           </ul>

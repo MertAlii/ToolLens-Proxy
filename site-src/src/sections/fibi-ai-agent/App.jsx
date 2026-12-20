@@ -1,40 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useLang } from '../../i18n/LangContext.jsx';
 import BlueField from './BlueField';
 
 const REPO = 'https://github.com/MertAlii/ToolLens-Proxy';
 const DOCS = 'https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/architecture.md';
-
-const titles = [
-  'Triages real vs false positives',
-  'Connects local CLIs & BYOK APIs',
-  'Sandboxed live widgets',
-  'Fast & Deep analysis modes',
-];
-const descriptions = [
-  'Copilot reads exact source lines from your Mini-IDE to separate harmless local smoke tests from true exfiltration sinks.',
-  'Use Antigravity CLI, Claude CLI, Codex CLI, local Ollama models, Groq, OpenAI, Anthropic, or Gemini with zero lock-in.',
-  'Generates interactive HTML/CSS summary blocks rendered inside strict sandbox="allow-scripts" frames with connect-src none.',
-  'Pick speed or depth per query, tag @project or /skill directly in the composer, and keep chat history grouped per project.',
-];
 const providers = ['Antigravity', 'Ollama', 'Groq', 'Claude CLI', 'Codex CLI'];
-
-const highlights = [
-  [
-    '“Static rules alone produce noisy alerts. Context-aware AI triage turned install.mjs’s process.env copy into a clear, actionable engineering verdict.”',
-    'Finding Triage',
-    'MCP01-BULK-ENV-EXFIL Case',
-  ],
-  [
-    '“Copilot works completely over your existing local CLIs or BYOK keys — so private source code and findings never pass through a third-party SaaS.”',
-    'Local-First AI',
-    'ToolLens v3.3.4 Architecture',
-  ],
-  [
-    '“Every dynamic Copilot widget renders in an isolated iframe with connect-src \'none\', preventing untrusted markup from making network requests.”',
-    'Widget Sandbox',
-    'Security Design Principle',
-  ],
-];
 
 function Face({ large = false, tiny = false }) {
   const ref = useRef();
@@ -104,10 +74,10 @@ function ProviderIcon({ type }) {
   );
 }
 
-function Composer() {
+function Composer({ isTr }) {
   return (
     <div className="composer">
-      <span>Ask with @project or /skill...</span>
+      <span>{isTr ? '@proje veya /skill ile sor...' : 'Ask with @project or /skill...'}</span>
       <div>
         <svg viewBox="0 0 24 24">
           <path d="m8 13 7-7a3 3 0 0 1 4 4L9 20a5 5 0 0 1-7-7L12 3a4 4 0 0 1 6 6L8 19a2 2 0 0 1-3-3L15 6" />
@@ -126,7 +96,7 @@ function Composer() {
   );
 }
 
-function Chat({ children, rules = false }) {
+function Chat({ children, rules = false, isTr }) {
   return (
     <div className={`chat ${rules ? 'rules-chat' : ''}`}>
       <header>
@@ -135,50 +105,72 @@ function Chat({ children, rules = false }) {
         <span>ToolLens Copilot</span>
       </header>
       <div className="chat-view">{children}</div>
-      <Composer />
+      <Composer isTr={isTr} />
     </div>
   );
 }
 
-function Caption() {
+function Caption({ isTr }) {
   return (
     <div className="caption">
-      ToolLens Copilot <span>· Local</span>
+      ToolLens Copilot <span>· {isTr ? 'Yerel' : 'Local'}</span>
     </div>
   );
 }
 
-function Answer({ age }) {
+function Answer({ age, isTr }) {
   return (
-    <Chat>
+    <Chat isTr={isTr}>
       <div className="thread">
         <div className="bubble visitor arrive">
-          Explain MCP01-BULK-ENV-EXFIL in /agy-fast/scripts/install.mjs in plain language.
+          {isTr
+            ? '/agy-fast/scripts/install.mjs içindeki MCP01-BULK-ENV-EXFIL uyarısını sade dille açıkla.'
+            : 'Explain MCP01-BULK-ENV-EXFIL in /agy-fast/scripts/install.mjs in plain language.'}
         </div>
         {age >= 900 && age < 3780 && (
           <div className="bubble thinking arrive">
-            {age < 2000 ? 'Reading Mini-IDE lines...' : 'Checking sinks for: “cleanMcpEnv”'}
+            {age < 2000
+              ? isTr
+                ? 'Mini-IDE satırları okunuyor...'
+                : 'Reading Mini-IDE lines...'
+              : isTr
+              ? 'Akış kontrolü: “cleanMcpEnv”'
+              : 'Checking sinks for: “cleanMcpEnv”'}
           </div>
         )}
         {age >= 3780 && (
           <div className="answer arrive">
             <div className="bubble bot">
-              <p>Likely a low-risk false positive — no data leaves your machine:</p>
+              <p>
+                {isTr
+                  ? 'Büyük olasılıkla düşük riskli yanlış pozitif — veri dışarı çıkmıyor:'
+                  : 'Likely a low-risk false positive — no data leaves your machine:'}
+              </p>
               <ol>
                 <li>
-                  Line 1223 clones <code>process.env</code> into <code>cleanMcpEnv</code>. <sup>1</sup>
+                  {isTr ? (
+                    <>1223. satır <code>process.env</code> nesnesini <code>cleanMcpEnv</code> içine kopyalar. <sup>1</sup></>
+                  ) : (
+                    <>Line 1223 clones <code>process.env</code> into <code>cleanMcpEnv</code>. <sup>1</sup></>
+                  )}
                 </li>
                 <li>
-                  It only runs a 5-second local stdio smoke test (<code>initialize</code>). <sup>2</sup>
+                  {isTr ? (
+                    <>Yalnızca 5 sn’lik yerel stdio smoke testini (<code>initialize</code>) çalıştırır. <sup>2</sup></>
+                  ) : (
+                    <>It only runs a 5-second local stdio smoke test (<code>initialize</code>). <sup>2</sup></>
+                  )}
                 </li>
                 <li>
-                  Optional hardening: pass an explicit allowlist of keys.{' '}
+                  {isTr
+                    ? 'Ek sertleştirme: açık bir izin listesi ile anahtarları sınırlayın.'
+                    : 'Optional hardening: pass an explicit allowlist of keys.'}{' '}
                   <span className="citation">
                     <sup className={age > 5480 ? 'dark' : ''}>3</sup>
                     {age > 5480 && (
                       <span className="source-card">
                         <b>install.mjs:1223–1242</b>
-                        <span>▤ &nbsp;Mini-IDE evidence</span>
+                        <span>▤ &nbsp;{isTr ? 'Mini-IDE kanıtı' : 'Mini-IDE evidence'}</span>
                       </span>
                     )}
                     {age > 4680 && (
@@ -190,7 +182,7 @@ function Answer({ age }) {
                 </li>
               </ol>
             </div>
-            <Caption />
+            <Caption isTr={isTr} />
           </div>
         )}
       </div>
@@ -198,11 +190,13 @@ function Answer({ age }) {
   );
 }
 
-const question = 'Audit @blender-mcp and list the highest-priority finding to review first.';
-const response =
-  'Start with MCP05-UNSAFE-EXEC in server.py. Verify whether tool arguments reach dynamic code execution.';
-
-function Channels({ channel, setChannel }) {
+function Channels({ channel, setChannel, isTr }) {
+  const question = isTr
+    ? '@blender-mcp hedefini denetle ve ilk incelenecek en kritik bulguyu söyle.'
+    : 'Audit @blender-mcp and list the highest-priority finding to review first.';
+  const response = isTr
+    ? 'Önce server.py içindeki MCP05-UNSAFE-EXEC bulgusuyla başlayın. Araç argümanlarının dinamik çalıştırmaya ulaşıp ulaşmadığını doğrulayın.'
+    : 'Start with MCP05-UNSAFE-EXEC in server.py. Verify whether tool arguments reach dynamic code execution.';
   return (
     <>
       <div className="channel-tabs">
@@ -223,13 +217,13 @@ function Channels({ channel, setChannel }) {
       </div>
       <div className="channel-deck" key={channel}>
         {channel === 0 ? (
-          <Chat>
+          <Chat isTr={isTr}>
             <div className="thread">
               <div className="bubble visitor">{question}</div>
               <div className="bubble bot channel-answer">
                 {response} <sup>1</sup>
               </div>
-              <Caption />
+              <Caption isTr={isTr} />
             </div>
           </Chat>
         ) : channel === 4 ? (
@@ -237,15 +231,15 @@ function Channels({ channel, setChannel }) {
             <header>
               <Face />
               <div>
-                <b>Codex CLI Bridge</b>
-                <small>Local subprocess · live</small>
+                <b>{isTr ? 'Codex CLI Köprüsü' : 'Codex CLI Bridge'}</b>
+                <small>{isTr ? 'Yerel alt süreç · canlı' : 'Local subprocess · live'}</small>
               </div>
             </header>
             <div className="wa-body">
-              <small className="today">Session</small>
+              <small className="today">{isTr ? 'Oturum' : 'Session'}</small>
               <div className="wa-q">
                 {question}
-                <time>local</time>
+                <time>{isTr ? 'yerel' : 'local'}</time>
               </div>
               <div className="wa-a channel-answer">
                 {response}
@@ -260,27 +254,39 @@ function Channels({ channel, setChannel }) {
               <div>
                 <b>
                   {channel === 1
-                    ? 'Ollama · local inference'
+                    ? isTr
+                      ? 'Ollama · yerel çıkarım'
+                      : 'Ollama · local inference'
                     : channel === 2
-                    ? 'Groq · fast API'
+                    ? isTr
+                      ? 'Groq · hızlı API'
+                      : 'Groq · fast API'
+                    : isTr
+                    ? 'Claude CLI · yerel'
                     : 'Claude CLI · local'}
                 </b>
-                {channel === 1 && <small>http://localhost:11434 · zero external calls</small>}
+                {channel === 1 && (
+                  <small>
+                    {isTr
+                      ? 'http://localhost:11434 · sıfır dış çağrı'
+                      : 'http://localhost:11434 · zero external calls'}
+                  </small>
+                )}
               </div>
               {channel === 2 ? (
                 <small className="right">BYOK</small>
               ) : channel === 3 ? (
-                <span className="billing">› &nbsp;Verified</span>
+                <span className="billing">› &nbsp;{isTr ? 'Doğrulandı' : 'Verified'}</span>
               ) : null}
             </header>
             <div className="service-body">
               <div className="service-msg">
                 <span className="avatar">U</span>
                 <div>
-                  <b>Developer</b>
-                  <time>now</time>
+                  <b>{isTr ? 'Geliştirici' : 'Developer'}</b>
+                  <time>{isTr ? 'şimdi' : 'now'}</time>
                   <p>{question}</p>
-                  {channel === 2 && <small className="reply">Fast mode</small>}
+                  {channel === 2 && <small className="reply">{isTr ? 'Hızlı mod' : 'Fast mode'}</small>}
                 </div>
               </div>
               <div className="service-msg channel-answer reply-body">
@@ -288,9 +294,11 @@ function Channels({ channel, setChannel }) {
                 <div>
                   <b>Copilot</b>
                   <em>{providers[channel]}</em>
-                  <time>now</time>
+                  <time>{isTr ? 'şimdi' : 'now'}</time>
                   <p>{response}</p>
-                  <small className="help-link">▥ &nbsp;@blender-mcp · Mini-IDE context</small>
+                  <small className="help-link">
+                    ▥ &nbsp;@blender-mcp · {isTr ? 'Mini-IDE bağlamı' : 'Mini-IDE context'}
+                  </small>
                 </div>
               </div>
             </div>
@@ -301,52 +309,80 @@ function Channels({ channel, setChannel }) {
   );
 }
 
-function Actions({ age }) {
+function Actions({ age, isTr }) {
   return (
-    <Chat rules>
+    <Chat rules isTr={isTr}>
       <div
         className={`thread action-thread ${age > 7000 ? 'scrolled' : age > 5000 ? 'middle' : ''}`}
       >
         <div className="bubble visitor arrive">
-          Render a quick security posture widget for @local-skills.
+          {isTr
+            ? '@yerel-skills için özet bir güvenlik widget’ı oluştur.'
+            : 'Render a quick security posture widget for @local-skills.'}
         </div>
         {age > 900 && (
           <div className="procedure arrive">
-            <b>✧ &nbsp;Sandboxed widget</b>
-            <small>CSP Policy</small>
-            {['Strip external URLs', 'Apply connect-src none', 'Mount sandboxed iframe'].map(
-              (s, i) => (
-                <div key={s} className={age > 2000 + i * 900 ? 'checked' : ''}>
-                  <span>{age > 2000 + i * 900 ? '●' : '◌'}</span>
-                  {s}
-                  <span className="right">
-                    {age > 2000 + i * 900 ? (i === 0 ? 'Clean' : i === 1 ? 'Locked' : '') : ''}
-                  </span>
-                  {i === 2 && age > 3800 && <code>sandbox=&quot;allow-scripts&quot;</code>}
-                </div>
-              )
-            )}
+            <b>✧ &nbsp;{isTr ? 'Yalıtılmış widget' : 'Sandboxed widget'}</b>
+            <small>{isTr ? 'CSP İlkesi' : 'CSP Policy'}</small>
+            {(isTr
+              ? ['Dış URL’leri temizle', 'connect-src none uygula', 'Sandbox iframe başlat']
+              : ['Strip external URLs', 'Apply connect-src none', 'Mount sandboxed iframe']
+            ).map((s, i) => (
+              <div key={s} className={age > 2000 + i * 900 ? 'checked' : ''}>
+                <span>{age > 2000 + i * 900 ? '●' : '◌'}</span>
+                {s}
+                <span className="right">
+                  {age > 2000 + i * 900
+                    ? i === 0
+                      ? isTr
+                        ? 'Temiz'
+                        : 'Clean'
+                      : i === 1
+                      ? isTr
+                        ? 'Kilitli'
+                        : 'Locked'
+                      : ''
+                    : ''}
+                </span>
+                {i === 2 && age > 3800 && <code>sandbox=&quot;allow-scripts&quot;</code>}
+              </div>
+            ))}
           </div>
         )}
         {age > 4400 && (
           <div className="arrive">
-            <div className="bubble bot">Widget rendered offline: 565 safe · 20 review · 45 critical.</div>
-            <Caption />
+            <div className="bubble bot">
+              {isTr
+                ? 'Widget çevrimdışı çizildi: 565 güvenli · 20 inceleme · 45 kritik.'
+                : 'Widget rendered offline: 565 safe · 20 review · 45 critical.'}
+            </div>
+            <Caption isTr={isTr} />
           </div>
         )}
         {age > 5400 && (
-          <div className="bubble visitor arrive">Wrap cursor-mcp with ToolLens proxy too.</div>
+          <div className="bubble visitor arrive">
+            {isTr
+              ? 'cursor-mcp sunucusunu da ToolLens proxy ile sarmala.'
+              : 'Wrap cursor-mcp with ToolLens proxy too.'}
+          </div>
         )}
-        {age > 6000 && age < 7100 && <div className="bubble thinking arrive">Awaiting approval...</div>}
+        {age > 6000 && age < 7100 && (
+          <div className="bubble thinking arrive">
+            {isTr ? 'Onay bekleniyor...' : 'Awaiting approval...'}
+          </div>
+        )}
         {age > 7100 && (
           <div className="arrive">
             <div className="bubble bot">
-              Config changes always request confirmation in balanced safety mode.
+              {isTr
+                ? 'Dengeli güvenlik modunda yapılandırma değişiklikleri her zaman onay ister.'
+                : 'Config changes always request confirmation in balanced safety mode.'}
             </div>
-            <Caption />
+            <Caption isTr={isTr} />
             <div className="waiting">
-              <i>B</i>
-              <i>M</i> &nbsp; Balanced mode · approval required
+              <i>D</i>
+              <i>M</i> &nbsp;{' '}
+              {isTr ? 'Dengeli mod · kullanıcı onayı gerekli' : 'Balanced mode · approval required'}
             </div>
           </div>
         )}
@@ -355,15 +391,22 @@ function Actions({ age }) {
   );
 }
 
-function Recommendations() {
+function Recommendations({ isTr }) {
   return (
     <div className="dashboard arrive">
       <div className="kpis">
-        {[
-          ['Real MCP cases', '207', '54 GitHub repos'],
-          ['Skill cases', '40', 'Labeled benchmark'],
-          ['Recall', '72.0%', '36 TP · 14 FN'],
-        ].map((v) => (
+        {(isTr
+          ? [
+              ['Gerçek MCP vakası', '207', '54 GitHub deposu'],
+              ['Skill vakası', '40', 'Etiketli benchmark'],
+              ['Duyarlılık', '%72.0', '36 TP · 14 FN'],
+            ]
+          : [
+              ['Real MCP cases', '207', '54 GitHub repos'],
+              ['Skill cases', '40', 'Labeled benchmark'],
+              ['Recall', '72.0%', '36 TP · 14 FN'],
+            ]
+        ).map((v) => (
           <div className="kpi" key={v[0]}>
             <h3>{v[0]}</h3>
             <b>{v[1]}</b>
@@ -372,7 +415,7 @@ function Recommendations() {
         ))}
       </div>
       <div className="recommendations">
-        <h3>Copilot modes</h3>
+        <h3>{isTr ? 'Copilot modları' : 'Copilot modes'}</h3>
         <div className="color-bar">
           <i />
           <i />
@@ -380,36 +423,48 @@ function Recommendations() {
         </div>
         <div className="legend">
           <span>
-            Fast <b>CLI/Groq</b>
+            {isTr ? 'Hızlı' : 'Fast'} <b>CLI/Groq</b>
           </span>
           <span>
-            Balanced <b>Default</b>
+            {isTr ? 'Dengeli' : 'Balanced'} <b>{isTr ? 'Varsayılan' : 'Default'}</b>
           </span>
           <span>
-            Deep <b>AST+AI</b>
+            {isTr ? 'Derin' : 'Deep'} <b>AST+AI</b>
           </span>
         </div>
         <div className="gap-card">
-          <small>CONTEXT REFERENCE</small>
-          <b>Tag @project or /skill in any prompt</b>
-          <p>Reads real files, findings, and scan history locally</p>
-          <span className="pill ink">✦ &nbsp;Open Copilot</span>
+          <small>{isTr ? 'BAĞLAM REFERANSI' : 'CONTEXT REFERENCE'}</small>
+          <b>
+            {isTr
+              ? 'Her soruda @proje veya /skill etiketleyin'
+              : 'Tag @project or /skill in any prompt'}
+          </b>
+          <p>
+            {isTr
+              ? 'Gerçek dosyaları, bulguları ve tarama geçmişini yerelde okur'
+              : 'Reads real files, findings, and scan history locally'}
+          </p>
+          <span className="pill ink">✦ &nbsp;{isTr ? 'Copilot’u Aç' : 'Open Copilot'}</span>
         </div>
         <div className="gap-row action-gap">
           <i />
           <div>
-            <small>Safety · Config mutations</small>
-            <b>Explicit approval before wrapping clients</b>
+            <small>{isTr ? 'Güvenlik · Ayar değişiklikleri' : 'Safety · Config mutations'}</small>
+            <b>
+              {isTr
+                ? 'İstemci sarmalamadan önce açık onay'
+                : 'Explicit approval before wrapping clients'}
+            </b>
           </div>
-          <span className="pill">Protected</span>
+          <span className="pill">{isTr ? 'Korumalı' : 'Protected'}</span>
         </div>
         <div className="gap-row knowledge-gap">
           <i />
           <div>
-            <small>Widgets · CSP isolated</small>
-            <b>connect-src &apos;none&apos; sandboxed frames</b>
+            <small>{isTr ? 'Widget’lar · CSP yalıtımlı' : 'Widgets · CSP isolated'}</small>
+            <b>connect-src &apos;none&apos; {isTr ? 'yalıtılmış çerçeve' : 'sandboxed frames'}</b>
           </div>
-          <span className="pill">Offline</span>
+          <span className="pill">{isTr ? 'Çevrimdışı' : 'Offline'}</span>
         </div>
       </div>
     </div>
@@ -417,6 +472,7 @@ function Recommendations() {
 }
 
 export default function App() {
+  const { isTr } = useLang();
   const [active, setActive] = useState(0);
   const [age, setAge] = useState(0);
   const [channel, setChannelState] = useState(0);
@@ -431,6 +487,68 @@ export default function App() {
     hover: false,
     visible: true,
   });
+
+  const titles = isTr
+    ? [
+        'Gerçek ve yanlış pozitifleri ayırır',
+        'Yerel CLI ve BYOK API bağlar',
+        'Yalıtılmış canlı widget üretir',
+        'Hızlı ve Derin analiz modları',
+      ]
+    : [
+        'Triages real vs false positives',
+        'Connects local CLIs & BYOK APIs',
+        'Sandboxed live widgets',
+        'Fast & Deep analysis modes',
+      ];
+  const descriptions = isTr
+    ? [
+        'Copilot, masum yerel smoke testlerini gerçek veri sızıntılarından ayırmak için Mini-IDE satırlarını doğrudan okur.',
+        'Kilitlenme olmadan Antigravity CLI, Claude CLI, Codex CLI, Ollama, Groq, OpenAI, Anthropic veya Gemini kullanın.',
+        'Etkileşimli HTML/CSS özet blokları sandbox="allow-scripts" ve connect-src none korumasıyla çizilir.',
+        'Sorgu başına hız veya derinlik seçin, @proje veya /skill etiketleyin ve proje bazlı sohbet geçmişini saklayın.',
+      ]
+    : [
+        'Copilot reads exact source lines from your Mini-IDE to separate harmless local smoke tests from true exfiltration sinks.',
+        'Use Antigravity CLI, Claude CLI, Codex CLI, local Ollama models, Groq, OpenAI, Anthropic, or Gemini with zero lock-in.',
+        'Generates interactive HTML/CSS summary blocks rendered inside strict sandbox="allow-scripts" frames with connect-src none.',
+        'Pick speed or depth per query, tag @project or /skill directly in the composer, and keep chat history grouped per project.',
+      ];
+  const highlights = isTr
+    ? [
+        [
+          '“Statik kurallar tek başına gürültülü uyarı üretebilir. Bağlama duyarlı AI incelemesi, install.mjs’deki process.env kopyasını net bir mühendislik kararına çevirdi.”',
+          'Bulgu Ayıklama',
+          'MCP01-BULK-ENV-EXFIL Vakası',
+        ],
+        [
+          '“Copilot tamamen mevcut yerel CLI araçlarınız veya BYOK anahtarlarınızla çalışır — özel kodlarınız hiçbir üçüncü taraf SaaS’tan geçmez.”',
+          'Yerel Öncelikli AI',
+          'ToolLens v3.3.4 Mimarisi',
+        ],
+        [
+          '“Her dinamik Copilot widget’ı connect-src none kuralıyla yalıtılmış bir iframe içinde çalışır ve dış ağ isteği yapamaz.”',
+          'Widget Yalıtımı',
+          'Güvenlik Tasarım İlkesi',
+        ],
+      ]
+    : [
+        [
+          '“Static rules alone produce noisy alerts. Context-aware AI triage turned install.mjs’s process.env copy into a clear, actionable engineering verdict.”',
+          'Finding Triage',
+          'MCP01-BULK-ENV-EXFIL Case',
+        ],
+        [
+          '“Copilot works completely over your existing local CLIs or BYOK keys — so private source code and findings never pass through a third-party SaaS.”',
+          'Local-First AI',
+          'ToolLens v3.3.4 Architecture',
+        ],
+        [
+          '“Every dynamic Copilot widget renders in an isolated iframe with connect-src none, preventing untrusted markup from making network requests.”',
+          'Widget Sandbox',
+          'Security Design Principle',
+        ],
+      ];
 
   const select = (i) => {
     const l = logic.current;
@@ -494,13 +612,17 @@ export default function App() {
               <div className="eyebrow">
                 <Face tiny /> TOOLLENS AI COPILOT
               </div>
-              <h1>Understand every finding with local CLIs &amp; BYOK AI</h1>
+              <h1>
+                {isTr
+                  ? 'Her bulguyu yerel CLI ve BYOK AI ile anlayın'
+                  : 'Understand every finding with local CLIs & BYOK AI'}
+              </h1>
               <div className="ctas">
                 <a href={REPO} target="_blank" rel="noopener noreferrer">
-                  View source
+                  {isTr ? 'Kaynağı gör' : 'View source'}
                 </a>
                 <a href={DOCS} target="_blank" rel="noopener noreferrer">
-                  Read architecture
+                  {isTr ? 'Mimariyi oku' : 'Read architecture'}
                 </a>
               </div>
             </div>
@@ -518,20 +640,20 @@ export default function App() {
               <BlueField />
               <div className={`view view-${active}`} key={active}>
                 {active === 0 ? (
-                  <Answer age={age} />
+                  <Answer age={age} isTr={isTr} />
                 ) : active === 1 ? (
-                  <Channels channel={channel} setChannel={setChannel} />
+                  <Channels channel={channel} setChannel={setChannel} isTr={isTr} />
                 ) : active === 2 ? (
-                  <Actions age={age} />
+                  <Actions age={age} isTr={isTr} />
                 ) : (
-                  <Recommendations />
+                  <Recommendations isTr={isTr} />
                 )}
               </div>
             </div>
             <div className="points">
               {titles.map((title, i) => (
                 <div
-                  key={title}
+                  key={i}
                   className={`point ${active === i ? 'on' : ''}`}
                   onClick={() => select(i)}
                 >
@@ -554,7 +676,7 @@ export default function App() {
           <div className="quote-strip">
             <div className="quotes">
               {highlights.map((q, i) => (
-                <div className={`quote ${quote === i ? 'visible' : ''}`} key={q[1]}>
+                <div className={`quote ${quote === i ? 'visible' : ''}`} key={i}>
                   <p>{q[0]}</p>
                   <div className="quote-by">
                     <img
@@ -569,7 +691,11 @@ export default function App() {
                 </div>
               ))}
             </div>
-            <div className="quote-dots" role="group" aria-label="Copilot highlights">
+            <div
+              className="quote-dots"
+              role="group"
+              aria-label={isTr ? 'Copilot öne çıkanları' : 'Copilot highlights'}
+            >
               {highlights.map((q, i) => (
                 <button
                   type="button"
@@ -577,7 +703,7 @@ export default function App() {
                   aria-pressed={quote === i}
                   className={quote === i ? 'on' : ''}
                   onClick={() => setQuote(i)}
-                  key={q[1]}
+                  key={i}
                 />
               ))}
             </div>

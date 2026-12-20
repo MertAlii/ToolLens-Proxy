@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useLang } from '../../i18n/LangContext.jsx';
 import rows from './integrations.json';
 
 const REPO = 'https://github.com/MertAlii/ToolLens-Proxy';
@@ -184,15 +185,21 @@ function IntegrationRow({ items, reverse, duration }) {
 }
 
 export default function App() {
+  const { isTr } = useLang();
   return (
     <main id="integrations">
       <section className="integrations" aria-labelledby="integrations-title">
         <div className="section-wrap">
           <header className="section-head">
-            <h2 id="integrations-title">Built for your entire MCP ecosystem</h2>
+            <h2 id="integrations-title">
+              {isTr
+                ? 'Tüm MCP ekosisteminiz için geliştirildi'
+                : 'Built for your entire MCP ecosystem'}
+            </h2>
             <p>
-              Wrap 7 local AI clients, plug in local CLIs or BYOK models, and integrate with
-              OWASP, Tree-sitter, YARA, Docker, and GitHub SARIF.
+              {isTr
+                ? '7 yerel AI istemcisini sarmalayın, yerel CLI veya BYOK modelleri bağlayın; OWASP, Tree-sitter, YARA, Docker ve GitHub SARIF ile bütünleştirin.'
+                : 'Wrap 7 local AI clients, plug in local CLIs or BYOK models, and integrate with OWASP, Tree-sitter, YARA, Docker, and GitHub SARIF.'}
             </p>
           </header>
           <div className="marquee">
@@ -201,7 +208,7 @@ export default function App() {
             ))}
             <div className="integrations-foot">
               <a className="browse" href={REPO} target="_blank" rel="noopener noreferrer">
-                Explore full stack on GitHub
+                {isTr ? 'GitHub’da tüm yığını incele' : 'Explore full stack on GitHub'}
                 <svg
                   width="16"
                   height="16"

@@ -1,7 +1,13 @@
+import { useLang } from '../../i18n/LangContext.jsx';
+
 export default function App() {
+  const { isTr } = useLang();
   return (
     <main>
-      <section className="testimonial" aria-label="Empirical benchmark summary">
+      <section
+        className="testimonial"
+        aria-label={isTr ? 'Deneysel benchmark özeti' : 'Empirical benchmark summary'}
+      >
         <figure className="testimonial-content">
           <div
             style={{
@@ -24,9 +30,20 @@ export default function App() {
             <span>ToolLens Benchmark v3.3.4</span>
           </div>
           <blockquote>
-            Evaluated across <b>54 real GitHub MCP repositories</b> and <b>247 labeled cases</b>{' '}
-            (207 MCP + 40 Agent Skill) in Python, TypeScript, JavaScript, and Go — reporting honest
-            Precision, Recall, F1, and FPR instead of inflated 100% claims.
+            {isTr ? (
+              <>
+                Python, TypeScript, JavaScript ve Go dillerinde{' '}
+                <b>54 gerçek GitHub MCP deposu</b> ve <b>247 etiketli vaka</b> (207 MCP + 40 Agent
+                Skill) üzerinde değerlendirildi — şişirilmiş %100 iddialar yerine gerçek Kesinlik,
+                Duyarlılık, F1 ve FPR sonuçları yayınlandı.
+              </>
+            ) : (
+              <>
+                Evaluated across <b>54 real GitHub MCP repositories</b> and <b>247 labeled cases</b>{' '}
+                (207 MCP + 40 Agent Skill) in Python, TypeScript, JavaScript, and Go — reporting
+                honest Precision, Recall, F1, and FPR instead of inflated 100% claims.
+              </>
+            )}
           </blockquote>
           <figcaption>
             <div
@@ -46,7 +63,11 @@ export default function App() {
             </div>
             <span className="author">
               <b>TP=36 · FP=77 · TN=80 · FN=14</b>
-              <span>Recall 72.0% · Precision 31.9% · F1 44.2% · 0 insufficient</span>
+              <span>
+                {isTr
+                  ? 'Duyarlılık %72.0 · Kesinlik %31.9 · F1 %44.2 · 0 yetersiz'
+                  : 'Recall 72.0% · Precision 31.9% · F1 44.2% · 0 insufficient'}
+              </span>
             </span>
           </figcaption>
         </figure>
