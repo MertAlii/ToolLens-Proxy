@@ -32,6 +32,7 @@ export interface SystemSettings {
   default_research: boolean;
   auto_update_check: boolean;
   auto_scan_skills: boolean;
+  notification_sound?: boolean;
 }
 
 export type WebSettings = SystemSettings;
@@ -226,8 +227,12 @@ export interface LocalClientServer {
   args?: string[];
   url?: string;
   config_path?: string;
+  transport?: "stdio" | "remote";
+  is_self_mcp?: boolean;
   wrapped?: boolean;
+  needs_repair?: boolean;
   wrappable?: boolean;
+  wrappable_stdio?: boolean;
 }
 
 export interface LocalClientInfo {
@@ -241,6 +246,8 @@ export interface LocalClientInfo {
   exists?: boolean;
   wrapped?: boolean;
   wrapped_count?: number;
+  needs_repair_count?: number;
+  wrappable_stdio_count?: number;
   server_count?: number;
   servers?: LocalClientServer[];
   has_secrets?: boolean;
@@ -269,6 +276,10 @@ export interface GuardStatus {
   real_allowed_count?: number;
   synthetic_count?: number;
   wrapped_servers_count?: number;
+  healthy_wrapped_count?: number;
+  wrappable_servers_count?: number;
+  remote_servers_count?: number;
+  repair_needed_count?: number;
   total_servers_count?: number;
   trifecta_alerts?: number;
   recent_events?: ProxyEvent[];
@@ -316,11 +327,23 @@ export interface SkillArtifactItem {
   artifact_kind?: "plugin" | "skill" | "hook" | "rule" | "script" | string;
   name: string;
   path: string;
+  static_verdict?: Verdict;
   verdict: Verdict;
   risk_level?: string;
   cached?: boolean;
   scanned_at?: string;
   findings: SkillFinding[];
+  ai_reviewed?: boolean;
+  ai_provider?: string | null;
+  ai_verdict?: Verdict | null;
+  ai_false_positive?: boolean;
+  ai_confidence?: number | null;
+  ai_subtitle_tr?: string | null;
+  ai_subtitle_en?: string | null;
+  ai_why_tr?: string | null;
+  ai_why_en?: string | null;
+  ai_action_tr?: string | null;
+  ai_action_en?: string | null;
 }
 
 export interface SkillDiscoverResponse {

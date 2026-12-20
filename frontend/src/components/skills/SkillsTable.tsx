@@ -8,12 +8,19 @@ import {
   HelpCircle,
   Puzzle,
   ShieldCheck,
+  Sparkles,
   Terminal,
   Webhook,
   Wrench,
 } from "lucide-react";
 import { useApp } from "../../lib/theme";
-import type { Finding, SkillArtifactItem, Verdict } from "../../lib/types";
+import type { SkillArtifactItem, Verdict } from "../../lib/types";
+import {
+  groupSkillFindings,
+  readActionHint,
+  readPlainReason,
+  type EnrichedFinding,
+} from "./skillFindingsHelpers";
 import { AnimatedList } from "../reactbits/AnimatedList";
 import { GlassSurface } from "../reactbits/GlassSurface";
 import {
@@ -26,11 +33,6 @@ import {
 
 type EnrichedSkillItem = SkillArtifactItem & {
   artifact_kind?: "skill" | "plugin" | "hook" | "rule" | "script" | string;
-};
-
-type EnrichedFinding = Finding & {
-  plain_reason_tr?: string;
-  plain_reason_en?: string;
 };
 
 function verdictTone(verdict: Verdict | string): StatusTone {
@@ -85,49 +87,6 @@ function clientLabel(client: string, tr: boolean): string {
   return tr ? "Özel" : "Custom";
 }
 
-function readPlainReason(f: EnrichedFinding, tr: boolean): string {
-  const meta = (f.metadata ?? {}) as Record<string, unknown>;
-  const trText =
-    f.plain_reason_tr ||
-    (typeof meta.plain_reason_tr === "string" ? meta.plain_reason_tr : "") ||
-    f.description_tr ||
-    f.title_tr ||
-    "";
-  const enText =
-    f.plain_reason_en ||
-    (typeof meta.plain_reason_en === "string" ? meta.plain_reason_en : "") ||
-    f.description ||
-    f.title ||
-    "";
-  if (tr) {
-    return (
-      trText ||
-      enText ||
-      "Bu dosya olağandışı sistem yetkisi veya harici komut çalıştırma kalıbı içeriyor."
-    );
-  }
-  return (
-    enText ||
-    trText ||
-    "This file contains an unusual permission, external command, or instruction pattern."
-  );
-}
-
-function readActionHint(findings: EnrichedFinding[], verdict: Verdict | string, tr: boolean): string {
-  const firstFix = findings
-    .map((f) => (tr ? f.remediation_tr || f.remediation : f.remediation || f.remediation_tr))
-    .find((txt) => Boolean(txt && txt.trim()));
-  if (firstFix && firstFix.trim()) return firstFix.trim();
-  if (verdict === "critical_risk" || verdict === "high_risk") {
-    return tr
-      ? "Bu dosyayı kendiniz eklemediyseniz hemen devre dışı bırakın veya silin. Güvendiğiniz bir kaynaktan geldiyse ne yaptığını aşağıdan Copilot ile kontrol edin."
-      : "If you did not add this file yourself, disable or remove it right away. If it is from a trusted source, review what it runs using Copilot below.";
-  }
-  return tr
-    ? "Bu öğeyi bilerek kurduysanız içeriğine göz atıp onaylayın. Emin değilseniz aşağıdan Copilot'a sorarak sade bir özet alabilirsiniz."
-    : "If you installed this intentionally, skim the file to make sure it matches what you expect. Not sure? Ask Copilot below for a plain breakdown.";
-}
-
 function shortSubPath(fullPath: string): string {
   const parts = fullPath.replace(/\\/g, "/").split("/").filter(Boolean);
   if (parts.length <= 1) return "";
@@ -176,14 +135,19 @@ export function SkillsTable({
           const rowId = `${item.id || item.path}-${idx}`;
           const isOpen = expandedId === rowId;
           const verdict = item.verdict ?? (item.findings.length > 0 ? "caution" : "safe");
-          const isFlagged = verdict !== "safe" || item.findings.length > 0;
+          const aiReviewed = Boolean(item.ai_reviewed);
+          const aiFpCleared = Boolean(item.ai_false_positive && verdict === "safe");
+          const isFlagged = verdict !== "safe" || (!aiReviewed && item.findings.length > 0);
           const isSevere = verdict === "critical_risk" || verdict === "high_risk";
           const tone = verdictTone(verdict);
           const effectiveKind = item.artifact_kind || item.kind || "skill";
           const km = kindMeta(effectiveKind, tr);
           const findings = item.findings as EnrichedFinding[];
-          const primaryReason = findings[0] ? readPlainReason(findings[0], tr) : "";
-          const actionHint = isFlagged ? readActionHint(findings, verdict, tr) : "";
+          const aiSub = (tr ? item.ai_subtitle_tr : item.ai_subtitle_en) || "";
+          const aiWhy = (tr ? item.ai_why_tr : item.ai_why_en) || "";
+          const aiAct = (tr ? item.ai_action_tr : item.ai_action_en) || "";
+          const primaryReason = aiSub || (findings[0] ? readPlainReason(findings[0], tr) : "");
+          const actionHint = aiAct || (isFlagged ? readActionHint(findings, verdict, tr) : "");
           const subPath = shortSubPath(item.path);
 
           return (
@@ -222,12 +186,12 @@ export function SkillsTable({
                         {subPath}
                       </div>
                     )}
-                    {isFlagged && primaryReason ? (
+                    {primaryReason ? (
                       <div
                         className="truncate"
                         style={{
                           fontSize: "var(--text-caption)",
-                          color: isSevere ? "var(--critical)" : "var(--caution)",
+                          color: isFlagged ? (isSevere ? "var(--critical)" : "var(--caution)") : "var(--muted)",
                         }}
                       >
                         {primaryReason}
@@ -250,9 +214,19 @@ export function SkillsTable({
                   </span>
                 </div>
 
-                <div className="col-span-4 sm:col-span-2 flex items-center gap-1.5">
+                <div className="col-span-4 sm:col-span-2 flex flex-wrap items-center gap-1">
                   <StatusPill tone={tone} label={verdictLabel(verdict)} />
-                  {findings.length > 1 && (
+                  {aiReviewed && (
+                    <span
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10.5px] font-medium"
+                      style={{ borderRadius: "var(--r-full)", background: "var(--violet-soft)", color: "var(--violet)" }}
+                      title={item.ai_provider ? `AI: ${item.ai_provider}` : "AI reviewed"}
+                    >
+                      <Sparkles className="w-2.5 h-2.5" />
+                      {aiFpCleared ? (tr ? "FP" : "FP") : "AI"}
+                    </span>
+                  )}
+                  {isFlagged && findings.length > 1 && (
                     <span
                       className="mono-num"
                       style={{ fontSize: "var(--text-caption)", color: "var(--muted)" }}
@@ -288,16 +262,29 @@ export function SkillsTable({
                       }}
                     >
                       {!isFlagged ? (
-                        <div className="flex items-start gap-2">
-                          <ShieldCheck
-                            className="w-4 h-4 shrink-0 mt-0.5"
-                            style={{ color: "var(--safe)" }}
-                          />
-                          <p className="m-0" style={{ fontSize: "var(--text-body)", color: "var(--fg)" }}>
-                            {tr
-                              ? "Bu dosyada şüpheli bir komut veya gizli yönlendirme bulunmadı."
-                              : "No suspicious commands or hidden instructions were found in this file."}
-                          </p>
+                        <div className="space-y-2">
+                          <div className="flex items-start gap-2">
+                            <ShieldCheck
+                              className="w-4 h-4 shrink-0 mt-0.5"
+                              style={{ color: "var(--safe)" }}
+                            />
+                            <p className="m-0 leading-snug" style={{ fontSize: "var(--text-body)", color: "var(--fg)" }}>
+                              {aiWhy || (tr
+                                ? "Bu dosyada şüpheli bir komut veya gizli yönlendirme bulunmadı."
+                                : "No suspicious commands or hidden instructions were found in this file.")}
+                            </p>
+                          </div>
+                          {aiAct && (
+                            <p className="m-0 pl-6 text-[12px]" style={{ color: "var(--muted)" }}>
+                              {aiAct}
+                            </p>
+                          )}
+                          {aiFpCleared && findings.length > 0 && (
+                            <div className="pl-6 mono-num text-[11px]" style={{ color: "var(--muted)" }}>
+                              {tr ? "Statik kural (AI yanlış pozitif dedi): " : "Dismissed static rule(s): "}
+                              {Array.from(new Set(findings.map((f) => f.rule_id).filter(Boolean))).join(", ")}
+                            </div>
+                          )}
                         </div>
                       ) : (
                         <>
@@ -323,28 +310,55 @@ export function SkillsTable({
                               {tr ? "Neden riskli?" : "Why flagged?"}
                             </div>
 
+                            {aiWhy && (
+                              <p className="m-0 leading-snug break-words" style={{ fontSize: "var(--text-body)", color: "var(--fg)", fontWeight: 500 }}>
+                                {aiWhy}
+                              </p>
+                            )}
+
                             <div className="space-y-2">
-                              {findings.map((f, fIdx) => (
-                                <div key={`${f.rule_id}-${fIdx}`} className="space-y-1">
+                              {groupSkillFindings(findings, tr).map((g, gIdx) => (
+                                <div key={`${g.ruleId}-${gIdx}`} className="space-y-1">
                                   <p
                                     className="m-0 leading-snug break-words"
                                     style={{ fontSize: "var(--text-body)", color: "var(--fg)" }}
                                   >
-                                    {readPlainReason(f, tr)}
+                                    {g.reason}
                                   </p>
-                                  {f.rule_id && (
-                                    <span
-                                      className="mono-num inline-block px-1.5 py-0.5"
-                                      style={{
-                                        borderRadius: "var(--r-xs)",
-                                        background: "var(--surface)",
-                                        border: "1px solid var(--border)",
-                                        fontSize: "var(--text-caption)",
-                                        color: "var(--muted)",
-                                      }}
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {g.ruleId && (
+                                      <span
+                                        className="mono-num inline-block px-1.5 py-0.5"
+                                        style={{
+                                          borderRadius: "var(--r-xs)",
+                                          background: "var(--surface)",
+                                          border: "1px solid var(--border)",
+                                          fontSize: "var(--text-caption)",
+                                          color: "var(--muted)",
+                                        }}
+                                      >
+                                        {g.ruleId}
+                                      </span>
+                                    )}
+                                    {g.count > 1 && (
+                                      <span className="mono-num text-[11px] font-semibold" style={{ color: isSevere ? "var(--critical)" : "var(--caution)" }}>
+                                        ×{g.count}
+                                      </span>
+                                    )}
+                                    {g.lines.length > 0 && (
+                                      <span className="mono-num text-[11px]" style={{ color: "var(--muted)" }}>
+                                        {tr ? "Satır" : "Line"} {g.lines.slice(0, 5).join(", ")}
+                                      </span>
+                                    )}
+                                  </div>
+                                  {g.evidence && (
+                                    <code
+                                      className="block truncate px-2 py-1 mono-num text-[11px]"
+                                      style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: "var(--r-xs)", color: "var(--muted)" }}
+                                      title={g.evidence}
                                     >
-                                      {f.rule_id}
-                                    </span>
+                                      {g.evidence}
+                                    </code>
                                   )}
                                 </div>
                               ))}

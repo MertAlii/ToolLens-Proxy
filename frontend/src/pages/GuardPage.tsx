@@ -135,6 +135,11 @@ export function GuardPage() {
   };
 
   const activePolicy = guardStatus?.policy || "enforce";
+  const wrappableTotal =
+    guardStatus?.wrappable_servers_count ??
+    (guardServers.length > 0
+      ? guardServers.filter((s) => s.transport !== "remote" && Boolean(s.command || s.wrappable_stdio)).length
+      : guardClients.reduce((sum, c) => sum + (c.wrappable_stdio_count ?? c.server_count ?? c.servers?.length ?? 0), 0));
   const totalServers =
     guardStatus?.total_servers_count ??
     (guardServers.length > 0
@@ -145,6 +150,12 @@ export function GuardPage() {
     (guardServers.length > 0
       ? guardServers.filter((s) => s.wrapped).length
       : guardClients.reduce((sum, c) => sum + (c.wrapped_count ?? 0), 0));
+  const repairNeededCount =
+    guardStatus?.repair_needed_count ??
+    (guardServers.length > 0 ? guardServers.filter((s) => s.needs_repair).length : 0);
+  const remoteServersCount =
+    guardStatus?.remote_servers_count ??
+    (guardServers.length > 0 ? guardServers.filter((s) => s.transport === "remote").length : 0);
 
   const realEvents = guardEvents.filter((e) => !e.metadata?.synthetic && e.server_name !== "live-test-server");
   const syntheticEvents = guardEvents.filter((e) => Boolean(e.metadata?.synthetic) || e.server_name === "live-test-server");
@@ -171,19 +182,30 @@ export function GuardPage() {
     heroTone = "caution";
     heroTitle = tr ? "Yeniden bağlanıyor" : "Reconnecting";
     heroHint = tr ? "Canlı proxy olay akışına yeniden bağlanılıyor." : "Reconnecting to the live proxy event stream.";
+  } else if (repairNeededCount > 0) {
+    heroTone = "caution";
+    heroTitle = tr
+      ? `Proxy yolu onarımı gerekli (${repairNeededCount})`
+      : `Proxy path repair needed (${repairNeededCount})`;
+    heroHint = tr
+      ? "Bazı sarılı sunucular göreli (.\toollens.EXE) yol kullanıyor. Trafik yakalamak için yolları onarıp AI uygulamasını yeniden başlatın."
+      : "Some wrapped servers use relative paths (.\toollens.EXE). Repair them and restart your AI client to capture live traffic.";
   } else if (protectedServers === 0) {
     heroTone = "caution";
     heroTitle = tr
-      ? `Korumada sunucu yok (0/${totalServers})`
-      : `No servers protected (0/${totalServers})`;
+      ? `Korumada sunucu yok (0/${wrappableTotal || totalServers})`
+      : `No servers protected (0/${wrappableTotal || totalServers})`;
     heroHint = tr
       ? "Gerçek MCP çağrılarını yakalamak için yerel istemcilerinizi ToolLens proxy ile sarın."
       : "Wrap your local AI clients with the ToolLens proxy to intercept live MCP calls.";
   } else if (realTotal === 0) {
     heroTone = "accent";
+    const remoteNote = remoteServersCount > 0
+      ? (tr ? ` · ${remoteServersCount} uzak HTTP` : ` · ${remoteServersCount} remote HTTP`)
+      : "";
     heroTitle = tr
-      ? `Dinleniyor · ${protectedServers} sunucu sarılı`
-      : `Listening · ${protectedServers} servers wrapped`;
+      ? `Dinleniyor · ${protectedServers}/${wrappableTotal || protectedServers} yerel MCP sarılı${remoteNote}`
+      : `Listening · ${protectedServers}/${wrappableTotal || protectedServers} local MCP wrapped${remoteNote}`;
     heroHint = tr
       ? "Canlı yakalama için ilgili AI uygulamasını yeniden başlatın veya simülasyon testi çalıştırın."
       : "Restart the wrapped AI client to start capturing live traffic, or run a simulation test.";
@@ -269,7 +291,7 @@ export function GuardPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3 shrink-0">
-            {sseConnected && protectedServers === 0 && totalServers > 0 && (
+            {sseConnected && (repairNeededCount > 0 || (protectedServers === 0 && totalServers > 0)) && (
               <button
                 type="button"
                 disabled={wrappingAll}
@@ -278,7 +300,11 @@ export function GuardPage() {
                 data-testid="guard-hero-wrap-all-btn"
               >
                 {wrappingAll ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />}
-                <span>{t("overview.wrapAll")}</span>
+                <span>
+                  {repairNeededCount > 0
+                    ? (tr ? "Proxy Yollarını Onar" : "Repair Proxy Paths")
+                    : t("overview.wrapAll")}
+                </span>
               </button>
             )}
 

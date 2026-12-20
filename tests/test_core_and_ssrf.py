@@ -79,7 +79,7 @@ def _make_finding(
 
 
 def test_version_and_models_construction() -> None:
-    assert __version__ == "3.2.0"
+    assert __version__ == "3.2.1"
     assert Verdict.INSUFFICIENT_EVIDENCE == "insufficient_evidence"
 
     tool = ToolContract(

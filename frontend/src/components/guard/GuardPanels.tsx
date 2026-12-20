@@ -245,7 +245,18 @@ export function GuardPanels({
                       <span className="font-medium text-[13px] text-[var(--fg)]">{s.server_name}</span>
                       <span className="pill-neutral font-mono text-[10.5px]">{s.plugin_name}</span>
                     </div>
-                    <StatusPill tone={s.wrapped ? "safe" : "caution"} label={s.wrapped ? t("scan.wrappedBadge") : t("scan.unprotected")} />
+                    <StatusPill
+                      tone={s.needs_repair ? "caution" : s.wrapped ? "safe" : s.transport === "remote" ? "neutral" : "caution"}
+                      label={
+                        s.needs_repair
+                          ? (tr ? "Yol Onarımı Gerekli" : "Repair Needed")
+                          : s.wrapped
+                            ? t("scan.wrappedBadge")
+                            : s.transport === "remote"
+                              ? (tr ? "Uzak HTTP" : "Remote HTTP")
+                              : t("scan.unprotected")
+                      }
+                    />
                   </div>
                 ))}
               </div>

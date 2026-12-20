@@ -101,7 +101,15 @@ export function CopilotWidgetFrame({
     [html, resolvedTheme],
   );
 
-  const frameHeight = expanded ? 480 : 260;
+  const estimatedHeight = useMemo(() => {
+    const blocks = (html.match(/<(?:div|tr|li|path)\b/gi) || []).length;
+    if (blocks <= 5) return 150;
+    if (blocks <= 12) return 210;
+    if (blocks <= 22) return 260;
+    return 320;
+  }, [html]);
+
+  const frameHeight = expanded ? 480 : estimatedHeight;
   const label = title || (resolvedLang === "tr" ? "Güvenlik Bloğu" : "Security Widget");
 
   const copyHtml = () => {

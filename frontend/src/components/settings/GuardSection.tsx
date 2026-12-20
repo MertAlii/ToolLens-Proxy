@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { Bell } from "lucide-react";
 import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
 import { getTipCopy } from "../../lib/tipCopy";
@@ -8,7 +10,8 @@ import { SettingRow, ToggleSwitch } from "../ui/Primitives";
 
 export function GuardSection() {
   const { settings, updateSettings, resolvedLang, t } = useApp();
-  const { setGuardStatus } = useDataCache();
+  const { setGuardStatus, sendTestNotification } = useDataCache();
+  const [testingNotif, setTestingNotif] = useState(false);
   const tr = resolvedLang === "tr";
   const currentDlpMode: DlpMode = settings.dlp_mode === "redact" ? "redact" : "block";
 
@@ -95,6 +98,44 @@ export function GuardSection() {
           />
         </div>
       </div>
+
+      <SettingRow
+        title={tr ? "Bildirim Sesi" : "Notification Sound"}
+        description={
+          tr
+            ? "Masaüstü uyarısı veya saldırı engellemesi geldiğinde sesli bildirim çalar."
+            : "Plays a subtle chime when desktop alerts or proxy blocks arrive."
+        }
+        control={
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={testingNotif}
+              onClick={async () => {
+                setTestingNotif(true);
+                try {
+                  if (typeof Notification !== "undefined" && Notification.permission === "default") {
+                    await Notification.requestPermission().catch(() => {});
+                  }
+                  await sendTestNotification();
+                } finally {
+                  setTestingNotif(false);
+                }
+              }}
+              className="btn-secondary !h-7 !px-2.5 text-[11.5px]"
+              data-testid="settings-test-notification-btn"
+            >
+              <Bell className="w-3 h-3" />
+              <span>{tr ? "Test" : "Test"}</span>
+            </button>
+            <ToggleSwitch
+              checked={settings.notification_sound !== false}
+              onChange={(notification_sound) => void updateSettings({ notification_sound })}
+              label={tr ? "Bildirim Sesi" : "Notification Sound"}
+            />
+          </div>
+        }
+      />
 
       <SettingRow
         title={t("settings.trayMode")}

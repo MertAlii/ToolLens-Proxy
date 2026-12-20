@@ -1,16 +1,15 @@
 import { useState } from "react";
-import { Check, Download, ExternalLink, Loader2, RefreshCw, ShieldAlert } from "lucide-react";
-import { api } from "../../lib/api";
+import { Check, Download, ExternalLink, RefreshCw, ShieldAlert } from "lucide-react";
 import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
 import { getTipCopy } from "../../lib/tipCopy";
-import type { AiPolicy, AiTestResult, LangOption, ProxyPolicy, ThemeOption } from "../../lib/types";
+import type { AiPolicy, LangOption, ProxyPolicy, ThemeOption } from "../../lib/types";
+import { AiProviderPicker, type ProviderMeta } from "../ai/AiProviderPicker";
 import { LegalDocsModal, type LegalTab } from "../legal/LegalDocsModal";
 import { FlagIcon, SUPPORTED_LANGUAGES } from "../ui/FlagIcons";
 import { InfoTip } from "../ui/InfoTip";
 import { MacSelect } from "../ui/MacSelect";
 import { MacSegmented } from "../ui/MacSegmented";
-import { ProviderLogo } from "../ui/ProviderLogos";
 import { StatusDot, ToggleSwitch } from "../ui/Primitives";
 import { ThemePickerCards } from "../ui/ThemePickerCards";
 
@@ -25,6 +24,9 @@ export interface OnboardingDraft {
   autoUpdateCheck: boolean;
   autoScanSkills: boolean;
   aiProvider: string;
+  aiModel: string;
+  aiBaseUrl: string;
+  aiApiKey: string;
   aiPolicy: AiPolicy;
 }
 
@@ -49,7 +51,7 @@ export function StepWelcomeTerms({
       <div className="flex items-center gap-4">
         <img src="/toollens-logo.png" alt="ToolLens" className="w-14 h-14 rounded-2xl object-cover border border-[var(--border)]" />
         <div>
-          <span className="pill-neutral font-mono text-[11px]">ToolLens v3.1</span>
+          <span className="pill-neutral font-mono text-[11px]">ToolLens v3.2.1</span>
           <h1 className="mt-1.5 text-[22px] font-semibold tracking-tight text-[var(--fg)]">
             {t("onboard.welcomeTitle")}
           </h1>
@@ -272,53 +274,23 @@ export function StepAiSetup({
   onChange: (patch: Partial<OnboardingDraft>) => void;
 }) {
   const { resolvedLang, t } = useApp();
-  const { aiProviders, refreshAiProviders } = useDataCache();
-  const [testing, setTesting] = useState(false);
-  const [testRes, setTestRes] = useState<AiTestResult | null>(null);
+  const { refreshAiProviders } = useDataCache();
   const tr = resolvedLang === "tr";
-
-  const handleTest = async () => {
-    if (testing) return;
-    setTesting(true);
-    setTestRes(null);
-    const targetProvider =
-      draft.aiProvider === "auto"
-        ? (aiProviders.find((p) => p.available)?.name ?? aiProviders[0]?.name ?? "ollama")
-        : draft.aiProvider;
-    try {
-      const res = await api.aiTest({ provider: targetProvider });
-      setTestRes(res);
-    } catch (err) {
-      setTestRes({
-        ok: false,
-        provider: targetProvider,
-        latency_ms: 0,
-        message: err instanceof Error ? err.message : String(err),
-      });
-    } finally {
-      setTesting(false);
-    }
-  };
-
-  const providerOptions = [
-    { value: "auto", label: tr ? "Otomatik (mevcut en iyi)" : "Auto (best available)", icon: <ProviderLogo name="antigravity" size={14} /> },
-    ...aiProviders.map((p) => ({
-      value: p.name,
-      label: p.label || p.name,
-      icon: (
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-1.5 h-1.5 rounded-full" style={{ background: p.available ? "#22c55e" : "#ef4444" }} />
-          <ProviderLogo name={p.name} size={14} />
-        </span>
-      ),
-    })),
-  ];
 
   const policyOptions: Array<{ value: AiPolicy; label: string }> = [
     { value: "balanced", label: tr ? "Dengeli (taramalar serbest, değişiklikler onaylı)" : "Balanced (scans run, edits ask)" },
     { value: "read_only", label: tr ? "Salt okunur (yalnızca inceleme)" : "Read-only (inspect only)" },
     { value: "autonomous", label: tr ? "Tam otomatik (ajan araçları serbest)" : "Autonomous (run tools directly)" },
   ];
+
+  const handleSelectProvider = (meta: ProviderMeta) => {
+    onChange({
+      aiProvider: meta.id,
+      aiModel: meta.defaultModel,
+      aiBaseUrl: meta.defaultUrl,
+      aiApiKey: meta.id === draft.aiProvider ? draft.aiApiKey : "",
+    });
+  };
 
   return (
     <div className="space-y-4">
@@ -327,55 +299,24 @@ export function StepAiSetup({
           <h2 className="text-[18px] font-semibold text-[var(--fg)]">{t("onboard.aiStepTitle")}</h2>
           <p className="mt-1 text-[12.5px] text-[var(--muted)]">{t("onboard.aiStepSub")}</p>
         </div>
-        <button type="button" onClick={() => void refreshAiProviders()} className="btn-secondary !h-8 !px-3 text-[12px]">
+        <button type="button" onClick={() => void refreshAiProviders()} className="btn-secondary !h-8 !px-3 text-[12px] shrink-0">
           <RefreshCw className="w-3.5 h-3.5" />
           <span>{t("scan.bento.refresh")}</span>
         </button>
       </div>
 
-      <div className="list-group overflow-hidden">
-        <div className="setting-row flex-wrap gap-2">
-          <div>
-            <div className="text-[13px] font-medium text-[var(--fg)]">{tr ? "AI Sağlayıcı" : "AI Provider"}</div>
-            <div className="text-[11.5px] text-[var(--muted)]">
-              {testRes ? (
-                <span style={{ color: testRes.ok ? "#22c55e" : "#ef4444" }}>
-                  {testRes.ok
-                    ? `✓ ${Math.round(testRes.latency_ms)}ms · ${testRes.provider}`
-                    : tr && /api key is required/i.test(testRes.message)
-                      ? "API anahtarı gerekli."
-                      : testRes.message}
-                </span>
-              ) : tr ? (
-                "Bağlantıyı hemen test edebilir veya Ayarlar > Copilot'tan değiştirebilirsiniz."
-              ) : (
-                "Test connection now or change later in Settings > Copilot."
-              )}
-            </div>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <MacSelect
-              value={draft.aiProvider}
-              ariaLabel="AI Provider"
-              onChange={(aiProvider) => {
-                setTestRes(null);
-                onChange({ aiProvider });
-              }}
-              options={providerOptions}
-            />
-            <button
-              type="button"
-              disabled={testing}
-              onClick={() => void handleTest()}
-              className="btn-secondary !h-8 !px-2.5 text-[12px]"
-              data-testid="onboarding-ai-test-btn"
-            >
-              {testing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              <span>{t("ai.test")}</span>
-            </button>
-          </div>
-        </div>
+      <AiProviderPicker
+        selectedProvider={draft.aiProvider}
+        model={draft.aiModel}
+        baseUrl={draft.aiBaseUrl}
+        apiKey={draft.aiApiKey}
+        onSelectProvider={handleSelectProvider}
+        onChangeModel={(aiModel) => onChange({ aiModel })}
+        onChangeBaseUrl={(aiBaseUrl) => onChange({ aiBaseUrl })}
+        onChangeApiKey={(aiApiKey) => onChange({ aiApiKey })}
+      />
 
+      <div className="list-group overflow-hidden">
         <div className="setting-row flex-wrap gap-2">
           <div>
             <div className="text-[13px] font-medium text-[var(--fg)]">{t("settings.aiPolicy")}</div>

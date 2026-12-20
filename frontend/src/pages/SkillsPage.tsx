@@ -4,6 +4,7 @@ import { FolderSearch, Puzzle, RefreshCw, Search } from "lucide-react";
 import { api } from "../lib/api";
 import { useApp } from "../lib/theme";
 import { useDataCache } from "../lib/dataCache";
+import type { SkillAiMode } from "../lib/skillsStream";
 import { pickLocalPath } from "../lib/windowBridge";
 import type { SkillArtifactItem } from "../lib/types";
 import { GlassSurface } from "../components/reactbits/GlassSurface";
@@ -14,10 +15,10 @@ import { ClientIcon, MacSquircleIcon, ToggleSwitch } from "../components/ui/Prim
 import {
   mergeSkillItems,
   SkillsCustomPathBar,
-  SkillsScanProgressBanner,
   SkillsSummaryBar,
   SkillsUnscannedCard,
 } from "../components/skills/SkillsSummaryBar";
+import { SkillsProgressCard } from "../components/skills/SkillsProgressCard";
 import { SkillsTable } from "../components/skills/SkillsTable";
 
 type RiskFilter = "all" | "risky" | "safe";
@@ -32,12 +33,15 @@ function isCriticalItem(item: SkillArtifactItem): boolean {
 }
 
 function isSafeItem(item: SkillArtifactItem): boolean {
-  return item.verdict === "safe" && item.findings.length === 0;
+  return item.verdict === "safe" && (Boolean(item.ai_reviewed) || item.findings.length === 0);
 }
 
 export function SkillsPage() {
   const { resolvedLang, settings, updateSettings, openAiWithContext, t } = useApp();
-  const { skillsData, setSkillsData, skillsBusy, refreshSkills } = useDataCache();
+  const { skillsData, setSkillsData, skillsBusy, skillsProgress, refreshSkills, cancelSkillsScan, aiProviders } = useDataCache();
+  const hasAi = aiProviders.some((p) => p.available);
+  const [aiMode, setAiMode] = useState<SkillAiMode>("all");
+  const effectiveAiMode: SkillAiMode = hasAi ? aiMode : "off";
   const [searchParams] = useSearchParams();
   const tr = resolvedLang === "tr";
 
@@ -57,23 +61,11 @@ export function SkillsPage() {
   // Load ONLY cached results on mount — never auto-scan when cache is empty & auto_scan_skills is off
   useEffect(() => {
     let active = true;
-    if (skillsData) {
-      setCacheChecked(true);
-      return;
-    }
-    api
-      .getCachedSkills()
-      .then((cached) => {
-        if (!active) return;
-        setSkillsData(cached);
-        setCacheChecked(true);
-      })
-      .catch(() => {
-        if (active) setCacheChecked(true);
-      });
-    return () => {
-      active = false;
-    };
+    if (skillsData) { setCacheChecked(true); return; }
+    api.getCachedSkills()
+      .then((cached) => { if (active) { setSkillsData(cached); setCacheChecked(true); } })
+      .catch(() => { if (active) setCacheChecked(true); });
+    return () => { active = false; };
   }, [skillsData, setSkillsData]);
 
   useEffect(() => {
@@ -261,19 +253,15 @@ export function SkillsPage() {
             </span>
             <InfoTip
               title={tr ? "Otomatik izleme" : "Auto-watch new skills & plugins"}
-              bullets={
-                tr
-                  ? [
-                      "Açıkken yeni bir eklenti veya skill eklendiğinde ToolLens yalnız yeni/değişen dosyaları otomatik tarar.",
-                      "Kapalıyken yalnızca 'Şimdi Tara' dediğinizde tarama yapılır.",
-                      "Değişmeyen güvenli dosyalar önbellekten anında gösterilir.",
-                    ]
-                  : [
-                      "When on, ToolLens watches for new or modified plugins and skills and scans only changed files.",
-                      "When off, scans only run when you click Scan Now.",
-                      "Unchanged safe items load immediately from cache.",
-                    ]
-              }
+              bullets={tr ? [
+                "Açıkken yeni veya değişen eklenti ve skill dosyalarını otomatik tarar.",
+                "Kapalıyken yalnızca 'Şimdi Tara' dediğinizde tarama yapılır.",
+                "Değişmeyen güvenli dosyalar önbellekten anında gösterilir.",
+              ] : [
+                "When on, watches for new or modified plugins and skills and scans only changes.",
+                "When off, scans only run when you click Scan Now.",
+                "Unchanged safe items load immediately from cache.",
+              ]}
             />
             <ToggleSwitch
               checked={Boolean(settings.auto_scan_skills)}
@@ -292,20 +280,20 @@ export function SkillsPage() {
             {t("skills.scanPath")}
           </button>
 
-          <button
-            type="button"
-            onClick={() => void refreshSkills(isScanned)}
-            disabled={skillsBusy}
-            className="btn-primary"
-            data-testid="skills-rescan-btn"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${skillsBusy ? "animate-spin" : ""}`} />
-            {skillsBusy
-              ? tr ? "Taranıyor…" : "Scanning…"
-              : isScanned
-                ? t("skills.rescan")
-                : tr ? "Şimdi Tara" : "Scan Now"}
-          </button>
+              <MacSegmented<SkillAiMode>
+                value={effectiveAiMode}
+                onChange={setAiMode}
+                ariaLabel={tr ? "Tarama modu" : "Scan mode"}
+                options={[
+                  { value: "all", label: tr ? "Tam AI" : "Full AI" },
+                  { value: "flagged", label: tr ? "Şüpheliler" : "Flagged" },
+                  { value: "off", label: tr ? "Statik" : "Static" },
+                ]}
+              />
+              <button type="button" onClick={() => void refreshSkills(isScanned, effectiveAiMode)} disabled={skillsBusy} className="btn-primary" data-testid="skills-rescan-btn">
+                <RefreshCw className={`w-3.5 h-3.5 ${skillsBusy ? "animate-spin" : ""}`} />
+                {skillsBusy ? (tr ? "Taranıyor…" : "Scanning…") : isScanned ? t("skills.rescan") : (tr ? "Şimdi Tara" : "Scan Now")}
+              </button>
         </div>
       </header>
 
@@ -335,10 +323,10 @@ export function SkillsPage() {
         </div>
       )}
 
-      {skillsBusy && <SkillsScanProgressBanner />}
+      {skillsBusy && <SkillsProgressCard progress={skillsProgress} onCancel={cancelSkillsScan} />}
 
       {cacheChecked && !isScanned && !skillsBusy ? (
-        <SkillsUnscannedCard onStartScan={() => void refreshSkills(false)} />
+        <SkillsUnscannedCard onStartScan={() => void refreshSkills(false, effectiveAiMode)} />
       ) : isScanned ? (
         <>
           <SkillsSummaryBar

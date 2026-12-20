@@ -16,8 +16,11 @@ interface DiscoveredMcpRow {
   serverName: string;
   target: string;
   displayTarget: string;
+  transport: "stdio" | "remote";
+  isSelfMcp: boolean;
   wrapped: boolean;
-  wrappable: boolean;
+  needsRepair: boolean;
+  wrappableStdio: boolean;
 }
 
 const APP_LABEL: Record<string, string> = {
@@ -75,8 +78,11 @@ export function LocalClientsCard({
           serverName: s.server_name,
           target,
           displayTarget: cmd || s.url || s.config_path || s.server_name,
+          transport: s.transport ?? (s.command ? "stdio" : "remote"),
+          isSelfMcp: Boolean(s.is_self_mcp),
           wrapped: Boolean(s.wrapped),
-          wrappable: s.wrappable ?? Boolean(s.command),
+          needsRepair: Boolean(s.needs_repair),
+          wrappableStdio: s.wrappable_stdio ?? (Boolean(s.command) && !s.is_self_mcp),
         };
       });
     }
@@ -98,15 +104,19 @@ export function LocalClientsCard({
           serverName: sName,
           target,
           displayTarget: cmd || s.url || target,
+          transport: s.transport ?? (s.command ? "stdio" : "remote"),
+          isSelfMcp: Boolean(s.is_self_mcp),
           wrapped: Boolean(s.wrapped ?? c.wrapped),
-          wrappable: s.wrappable ?? Boolean(s.command),
+          needsRepair: Boolean(s.needs_repair),
+          wrappableStdio: s.wrappable_stdio ?? (Boolean(s.command) && !s.is_self_mcp),
         });
       }
     }
     return out;
   }, [guardServers, clients]);
 
-  const hasUnprotected = rows.some((r) => !r.wrapped && r.wrappable);
+  const hasNeedsRepair = rows.some((r) => r.needsRepair);
+  const hasUnprotected = rows.some((r) => r.wrappableStdio && (!r.wrapped || r.needsRepair));
 
   const handleWrap = async (clientId: string) => {
     setWrappingId(clientId);
@@ -186,7 +196,13 @@ export function LocalClientsCard({
                 data-testid="wrap-all-clients-btn"
               >
                 <ShieldCheck className="w-3.5 h-3.5" />
-                <span>{t("overview.wrapAll")}</span>
+                <span>
+                  {hasNeedsRepair
+                    ? (tr ? "Yolları Onar & Koru" : "Repair & Protect")
+                    : hasUnprotected
+                      ? t("overview.wrapAll")
+                      : (tr ? "Tümü Korumalı" : "All Protected")}
+                </span>
               </button>
             )}
             <button type="button" onClick={() => navigate("/guard")} className="btn-ghost !h-7 !px-2 text-[12px]">
@@ -249,10 +265,20 @@ export function LocalClientsCard({
 
               <div className="flex items-center gap-1.5 shrink-0">
                 <StatusPill
-                  tone={row.wrapped ? "safe" : "caution"}
-                  label={row.wrapped ? t("scan.wrappedBadge") : t("scan.unprotected")}
+                  tone={row.needsRepair ? "caution" : row.isSelfMcp ? "neutral" : row.wrapped ? "safe" : row.transport === "remote" ? "neutral" : "caution"}
+                  label={
+                    row.needsRepair
+                      ? (tr ? "Yol Onarımı Gerekli" : "Repair Needed")
+                      : row.isSelfMcp
+                        ? "ToolLens MCP"
+                        : row.wrapped
+                          ? t("scan.wrappedBadge")
+                          : row.transport === "remote"
+                            ? (tr ? "Uzak HTTP" : "Remote HTTP")
+                            : t("scan.unprotected")
+                  }
                 />
-                {!row.wrapped && row.wrappable && (
+                {row.wrappableStdio && (!row.wrapped || row.needsRepair) && (
                   <button
                     type="button"
                     disabled={wrappingId === row.clientId}
@@ -260,7 +286,7 @@ export function LocalClientsCard({
                     className="btn-secondary !h-7 !px-2.5 text-[11.5px]"
                   >
                     <Shield className="w-3 h-3" />
-                    <span>{t("overview.protect")}</span>
+                    <span>{row.needsRepair ? (tr ? "Onar" : "Repair") : t("overview.protect")}</span>
                   </button>
                 )}
                 {row.target && (

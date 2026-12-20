@@ -1,5 +1,6 @@
 import type {
   AblationReport,
+  AiModelsResponse,
   AiProviderInfo,
   AiTestResult,
   BackendLogEntry,
@@ -346,6 +347,15 @@ export const api = {
     api_key?: string;
   }) =>
     requestJson<AiTestResult>("/api/ai/test", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  aiListModels: (payload: {
+    provider: string;
+    base_url?: string;
+    api_key?: string;
+  }) =>
+    requestJson<AiModelsResponse>("/api/ai/models", {
       method: "POST",
       body: JSON.stringify(payload),
     }),

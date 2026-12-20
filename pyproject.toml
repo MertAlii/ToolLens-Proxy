@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "toollens"
-version = "3.2.0"
+version = "3.2.1"
 description = "Local-first MCP security scanner, AST analyzer, skill auditor, and runtime proxy"
 readme = "README.md"
 license = { text = "MIT" }
@@ -65,7 +65,7 @@ toollens = "toollens.cli:main"
 Homepage = "https://mertalii.github.io/ToolLens-Proxy/"
 Repository = "https://github.com/MertAlii/ToolLens-Proxy"
 Issues = "https://github.com/MertAlii/ToolLens-Proxy/issues"
-Changelog = "https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/releases/v3.2.0.md"
+Changelog = "https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/releases/v3.2.1.md"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/toollens"]

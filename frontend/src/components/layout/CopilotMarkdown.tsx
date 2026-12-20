@@ -9,10 +9,10 @@ type Segment =
   | { kind: "widget_streaming"; title: string };
 
 const WIDGET_RE =
-  /```(?:toollens-widget|html-widget)([^\r\n]*)\r?\n([\s\S]*?)```|<widget([^>]*)>([\s\S]*?)<\/widget>/gi;
+  /```\s*(?:toollens-widget|html-widget|widget)([^\r\n]*)\r?\n([\s\S]*?)```|```\s*html[^\r\n]*\r?\n(\s*<div\s+class=["'][^"']*\btlw\b[\s\S]*?)```|<widget([^>]*)>([\s\S]*?)<\/widget>/gi;
 
 const PARTIAL_WIDGET_RE =
-  /(?:```(?:toollens-widget|html-widget)([^\r\n]*)\r?\n[\s\S]*$|<widget([^>]*)>[\s\S]*$)/i;
+  /(?:```\s*(?:toollens-widget|html-widget|widget)([^\r\n]*)\r?\n[\s\S]*$|```\s*html[^\r\n]*\r?\n\s*<div\s+class=["'][^"']*\btlw\b[\s\S]*$|<widget([^>]*)>[\s\S]*$)/i;
 
 function extractTitleAttr(attrs: string): string {
   const m = attrs.match(/title\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
@@ -30,8 +30,8 @@ function splitSegments(raw: string, streaming?: boolean): Segment[] {
     if (match.index > cursor) {
       segments.push({ kind: "markdown", text: raw.slice(cursor, match.index) });
     }
-    const attrs = (match[1] ?? match[3] ?? "").trim();
-    const html = (match[2] ?? match[4] ?? "").trim();
+    const attrs = (match[1] ?? match[4] ?? "").trim();
+    const html = (match[2] ?? match[3] ?? match[5] ?? "").trim();
     segments.push({ kind: "widget", title: extractTitleAttr(attrs), html });
     cursor = match.index + match[0].length;
   }

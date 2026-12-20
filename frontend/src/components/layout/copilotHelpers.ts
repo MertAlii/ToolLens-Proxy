@@ -31,8 +31,8 @@ export function getFollowUpPrompts(pathname: string, lang: ResolvedLang): string
   const tr = lang === "tr";
   if (pathname.startsWith("/guard")) {
     return tr
-      ? ["Son engellenen -32099 / -32098 olayını özetle", "Hangi yerel istemciler henüz korumalı değil?"]
-      : ["Summarize the latest blocked -32099 / -32098 event", "Which local clients are still unprotected?"];
+      ? ["Canlı koruma durumunu ve risk özetini kart olarak göster", "Son engellenen -32099 / -32098 olayını özetle"]
+      : ["Show live guard status and risk summary as a widget", "Summarize the latest blocked -32099 / -32098 event"];
   }
   if (pathname.startsWith("/skills")) {
     return tr

@@ -53,11 +53,23 @@ export function normalizeSkillResponse(raw: RawSkillApiResponse): SkillDiscoverR
         artifact_kind: it.artifact_kind || it.kind || "skill",
         name: it.name || p.split(/[\\/]/).filter(Boolean).slice(-2).join("/") || p,
         path: p,
+        static_verdict: (it.static_verdict as Verdict) || verdict,
         verdict,
         risk_level: it.risk_level || (verdict === "safe" ? "safe" : verdict),
         cached: Boolean(it.cached),
         scanned_at: it.scanned_at || raw.scanned_at,
         findings,
+        ai_reviewed: Boolean(it.ai_reviewed),
+        ai_provider: it.ai_provider ?? null,
+        ai_verdict: (it.ai_verdict as Verdict | null) ?? null,
+        ai_false_positive: Boolean(it.ai_false_positive),
+        ai_confidence: typeof it.ai_confidence === "number" ? it.ai_confidence : null,
+        ai_subtitle_tr: it.ai_subtitle_tr ?? null,
+        ai_subtitle_en: it.ai_subtitle_en ?? null,
+        ai_why_tr: it.ai_why_tr ?? null,
+        ai_why_en: it.ai_why_en ?? null,
+        ai_action_tr: it.ai_action_tr ?? null,
+        ai_action_en: it.ai_action_en ?? null,
       });
     }
   } else {

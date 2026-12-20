@@ -6,8 +6,12 @@ export interface LocalMcpEntry {
   args?: string[];
   url?: string | null;
   config_path?: string | null;
+  transport?: "stdio" | "remote";
+  is_self_mcp?: boolean;
   wrapped: boolean;
+  needs_repair?: boolean;
   wrappable?: boolean;
+  wrappable_stdio?: boolean;
 }
 
 export interface WrapAllResult {
@@ -199,6 +203,15 @@ export interface AiTestResult {
   latency_ms: number;
   message: string;
   models?: string[];
+}
+
+export interface AiModelsResponse {
+  ok: boolean;
+  provider: string;
+  models: string[];
+  source: "live" | "fallback" | "cli" | string;
+  default_model?: string;
+  error?: string;
 }
 
 export interface ToolCallItem {

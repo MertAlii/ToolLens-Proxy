@@ -30,6 +30,9 @@ export function OnboardingScreen() {
     autoUpdateCheck: settings.auto_update_check ?? true,
     autoScanSkills: Boolean(settings.auto_scan_skills),
     aiProvider: settings.ai_provider || "auto",
+    aiModel: settings.ai_model || "",
+    aiBaseUrl: settings.ai_base_url || "",
+    aiApiKey: "",
     aiPolicy: settings.ai_policy || "balanced",
   });
 
@@ -63,6 +66,9 @@ export function OnboardingScreen() {
         auto_update_check: draft.autoUpdateCheck,
         auto_scan_skills: draft.autoScanSkills,
         ai_provider: resolvedProvider,
+        ai_model: draft.aiModel || "",
+        ai_base_url: draft.aiBaseUrl || "",
+        ...(draft.aiApiKey.trim() ? { ai_api_key: draft.aiApiKey.trim() } : {}),
         ai_policy: draft.aiPolicy,
       });
       try {
@@ -83,7 +89,7 @@ export function OnboardingScreen() {
 
       <div className="flex-1 overflow-y-auto mac-scroll flex items-center justify-center p-4 sm:p-8">
         <div
-          className="w-full max-w-[600px] gleap-block p-6 sm:p-8 space-y-6"
+          className="w-full max-w-[720px] gleap-block p-6 sm:p-8 space-y-6"
           data-testid="splash-setup-card"
         >
           <div className="flex items-center justify-between gap-3">

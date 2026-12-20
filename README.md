@@ -2,17 +2,17 @@
 
 <img src="site/assets/toollens-logo.png" alt="ToolLens Logo" width="84" />
 
-# ToolLens v3.1.1
+# ToolLens v3.2.1
 
 **Local-First MCP & Agent Skill Security Scanner, YARA/AST Analyzer & Real-Time Runtime Guard Proxy**
 
-[English](README.md) · [Türkçe](README.tr.md) · [Architecture](docs/architecture.md) · [OWASP Matrix](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Thesis Pack](docs/thesis-pack.md) · [v3.1.1 Release Notes](docs/releases/v3.1.1.md)
+[English](README.md) · [Türkçe](README.tr.md) · [Architecture](docs/architecture.md) · [OWASP Matrix](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Thesis Pack](docs/thesis-pack.md) · [v3.2.1 Release Notes](docs/releases/v3.2.1.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB.svg)](pyproject.toml)
-[![Release v3.1.1](https://img.shields.io/badge/Release-v3.1.1-111827.svg)](docs/releases/v3.1.1.md)
+[![Release v3.2.1](https://img.shields.io/badge/Release-v3.2.1-111827.svg)](docs/releases/v3.2.1.md)
 [![OWASP MCP Top 10:2025](https://img.shields.io/badge/OWASP-MCP%20Top%2010%3A2025-0d44e8.svg)](docs/owasp-mcp-matrix.md)
-[![84-Case Benchmark](https://img.shields.io/badge/84--Case%20Benchmark-100%25%20Precision%20%7C%200%25%20FPR-10b981.svg)](docs/benchmark-methodology.md)
+[![100-Case Benchmark](https://img.shields.io/badge/100--Case%20Benchmark-92.1%25%20MCP%20Precision%20%7C%20100%25%20Skill-10b981.svg)](docs/benchmark-methodology.md)
 
 </div>
 
@@ -20,7 +20,7 @@
 
 ToolLens audits Model Context Protocol (MCP) servers, AI agent skills, `.zip` bundles, plugins, and live JSON-RPC traffic **100% locally**—catching tool poisoning, rug-pull schema mutations, memory poisoning, command injection, and secret exfiltration before they reach your model.
 
-> **Academic Attribution:** Developed as a graduation thesis project at **Sivas Cumhuriyet University** (*Sivas Cumhuriyet Üniversitesi bitirme projesi olarak geliştirilmiştir*). See [docs/thesis-pack.md](docs/thesis-pack.md) for the full thesis summary and ready-to-paste LaTeX tables.
+> **Academic Attribution:** Developed as a graduation thesis project at **Sivas Cumhuriyet University** (*Sivas Cumhuriyet Üniversitesi bitirme projesi olarak geliştirilmiştir*). See [docs/thesis-pack.md](docs/thesis-pack.md) for the full thesis summary, honest failure analysis, and ready-to-paste LaTeX tables.
 
 ---
 
@@ -28,7 +28,7 @@ ToolLens audits Model Context Protocol (MCP) servers, AI agent skills, `.zip` bu
 
 ### Cross-Platform Installers (Zero Python Required)
 
-Download [`ToolLens-Setup-3.1.1-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/download/v3.1.1/ToolLens-Setup-3.1.1-x64.exe) (Windows), `.dmg` (macOS), or `.AppImage` (Linux) from GitHub Releases and verify its digest against `SHA256SUMS.txt`. The desktop package bundles the standalone app (Light and Pure Pitch-Black AMOLED themes), local FastAPI backend, and global `toollens` CLI on `PATH`.
+Download the latest [`ToolLens-Setup-3.2.1-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/latest) (Windows), `.dmg` (macOS), or `.AppImage` (Linux) from GitHub Releases and verify its digest against `SHA256SUMS.txt`. The desktop package bundles the standalone app (Light and Pure Pitch-Black AMOLED themes), local FastAPI backend, and global `toollens` CLI on `PATH`.
 
 ### Python CLI & Web Workbench (`uv` / `pip`)
 
@@ -50,15 +50,18 @@ toollens scan ./my-mcp-server --rules ./custom-rules.yaml --yara ./custom.yar
 # Optional randomized-nonce LLM Meta-Adjudicator via local Ollama or configured provider
 toollens scan ./my-mcp-server --llm-judge
 
-# Wrap local AI clients (including remote HTTP/SSE MCP servers)
+# Wrap local AI clients (auto-repairs broken/relative proxy paths with backup)
 toollens wrap --client cursor --include-remote --apply
 
-# Run ToolLens as an MCP Server so coding agents can invoke scans directly
-toollens mcp
+# Manage ToolLens in MCP Server Mode for coding agents (status | install | uninstall)
+toollens mcp status
+toollens mcp install --client cursor
 
-# Run the 64-case MCP benchmark or 20-case labeled Skill benchmark
+# Run the real MCP benchmark, Skill benchmark, 4-stage ablation, and proxy latency micro-benchmark
 toollens bench --real --latex
 toollens bench --skills --json
+toollens bench --ablation --latex
+toollens bench --latency --latex
 
 # Launch the cross-platform local Web UI
 toollens ui
@@ -66,9 +69,19 @@ toollens ui
 
 ---
 
+## Key Capabilities (v3.2.1)
+
+- **Honest Live Guard & Protocol Defenses:** Real-time `stdio` and Streamable HTTP/SSE MITM proxy with absolute path resolution and automatic wrapper repair, self-MCP guard (`is_toollens_mcp_self`), `sampling/createMessage` (`MCP06-SAMPLING-ABUSE`) and `elicitation/create` (`MCP01-ELICITATION-PHISHING`) guards, declarative `~/.toollens/toollens-policy.yaml`, `pin_tofu` + matched `tools/list` `allow` telemetry, and an interactive `60s / 24h` chart separating **Real Traffic** from **Simulation Tests**.
+- **AI Semantic Skill Reviewer & Context-Aware AST:** Persistent per-file cache and live SSE progress (`POST /api/skills/discover/stream`) with `Full AI | Suspicious | Static` modes, plain TR/EN explanations, duplicate finding grouping, and context-aware `MCP01-BULK-ENV-EXFIL` filtering that ignores benign subprocess environment inheritance.
+- **10-Provider Copilot, Groq & Live Model Auto-Fetch:** Side-by-side 5×2 card grid in Onboarding and Settings featuring Antigravity CLI, Claude Code, Codex CLI, Gemini CLI, Ollama, OpenAI, Anthropic, Gemini API, **Groq**, and Custom OpenAI-compatible endpoints—complete with inline API keys, live `POST /api/ai/models` discovery, updated 2026 default models, 16 tools (including read-only secret-blocked `inspect_file_snippet`, `get_guard_status`, `get_proxy_events`, `list_pins`, `get_benchmark_summary`, `wrap_all_clients`, `set_guard_policy`), and resilient sandboxed `toollens-widget` cards.
+- **Unified Notifications & Audio Chime:** Persistent `NotificationHub` + live SSE stream, registered Windows 11 AppUserModelID (`dev.toollens.desktop`) desktop toasts with `<audio>` XML, subtle Web Audio chime with **Settings → Guard & Proxy → Notification Sound** toggle + Test button, and full bilingual Tauri tray SSE monitoring.
+- **ToolLens as an MCP Server (`toollens mcp`):** Exposes 4 read-only tools (`scan_skill`, `scan_mcp`, `check_local_mcps`, `get_guard_status`) with 1-click install/uninstall across 7 AI clients from the CLI or **`/guard` → AI MCP**.
+
+---
+
 ## Architecture
 
-ToolLens combines static analysis, zero-dependency YARA rules, supply-chain CVE checks, zip-slip-safe bundle inspection, active probing, an isolated Docker honeypot, and an inline JSON-RPC MITM proxy behind one canonical normalization and Noisy-OR scoring pipeline:
+ToolLens combines static analysis, zero-dependency YARA rules, AI semantic skill review, supply-chain CVE checks, zip-slip-safe bundle inspection, active probing, an isolated Docker honeypot, and an inline JSON-RPC MITM proxy behind one canonical normalization and Noisy-OR scoring pipeline:
 
 ```mermaid
 flowchart LR
@@ -77,7 +90,7 @@ flowchart LR
     end
 
     subgraph Runtime["Runtime MITM Proxy (stdio & Streamable HTTP/SSE)"]
-        P["Framing & Guardrails\nTOFU SHA-256 Pinning (-32099)\nInjection / DLP / PII Redaction (-32098)\nLive Lethal Trifecta & HITL Queue"]
+        P["Framing, Policy YAML & Guards\nTOFU SHA-256 Pinning (-32099)\nInjection / DLP / PII Redaction (-32098)\nsampling & elicitation Guards\nLive Lethal Trifecta & HITL Queue"]
     end
 
     subgraph Servers["Upstream MCP Servers"]
@@ -86,7 +99,7 @@ flowchart LR
 
     subgraph Analysis["Static, Dynamic & Sandbox Analysis"]
         A1["Tree-sitter AST (Py / TS / JS / Go)\n+ YAML (--rules) & YARA (--yara)"]
-        A2["OSV.dev CVE SCA + .zip Bundles\n+ SkillSpector Rules & Hooks"]
+        A2["OSV.dev CVE SCA + .zip Bundles\n+ SkillSpector & AI Skill Reviewer"]
         A3["Live MCP Prober (2025-03-26)\n+ Nonce-Hardened LLM Adjudicator"]
         A4["Rootless Docker Honeypot\n+ MCP Server Mode (toollens mcp)"]
     end
@@ -97,7 +110,7 @@ flowchart LR
     A2 --> R
     A3 --> R
     A4 --> R
-    P -->|"Live SSE Events"| R
+    P -->|"SSE Events & NotificationHub"| R
 ```
 
 See [docs/architecture.md](docs/architecture.md) for the full 4-layer defense model, runtime sequence diagrams, and scoring equations.
@@ -108,42 +121,36 @@ See [docs/architecture.md](docs/architecture.md) for the full 4-layer defense mo
 
 | Threat ID / Rule Family | Threat Category | Static & Supply-Chain Detection | Live / Runtime Proxy Defense |
 |---|---|---|---|
-| **MCP01:2025** | Token Mismanagement & Secret Exposure | Bulk `os.environ`/`process.env`, `~/.ssh`, `~/.aws`, `.env` reads, hardcoded secrets | DLP secret scanning & optional PII/token redaction (`-32098`) |
-| **MCP02:2025** | Privilege Escalation via Scope Creep | Path traversal sinks, `MCP-LP-OVERPRIVILEGE`, Lethal Trifecta graph | `enforce`/`strict`/`hitl` interactive approval queue on `tools/call` |
+| **MCP01:2025** | Token Mismanagement & Secret Exposure | Context-aware `MCP01-BULK-ENV-EXFIL`, `~/.ssh`, `~/.aws`, `.env` reads, `MCP01-ELICITATION-PHISHING` | DLP secret scanning, optional PII/token redaction & `elicitation/create` blocking (`-32098`) |
+| **MCP02:2025** | Privilege Escalation via Scope Creep | Path traversal sinks, `MCP-LP-OVERPRIVILEGE`, Lethal Trifecta graph | Declarative `toollens-policy.yaml` (`MCP02-POLICY-DENY`) & `enforce`/`strict`/`hitl` queue |
 | **MCP03:2025** | Tool Poisoning & Context Manipulation | Hidden instructions, ANSI/zero-width/BiDi/Unicode Tag canonicalization, `MCP-TP-MISMATCH` | Real-time `tools/list` & `tools/call` payload inspection (`-32098`) |
-| **MCP04:2025** | Software Supply Chain & Integrity | Unpinned `npx`/`uvx` runners, `curl\|sh` hooks, OSV.dev CVE dependency checks | Cross-process locked SHA-256 TOFU contract pinning (`-32099`) |
+| **MCP04:2025** | Software Supply Chain & Integrity | Unpinned `npx`/`uvx` runners, `curl\|sh` hooks, OSV.dev CVE dependency checks | Cross-process locked SHA-256 TOFU contract pinning (`-32099`) & `pin_tofu` telemetry |
 | **MCP05:2025** | Command Injection & Execution | Tree-sitter AST taint for `subprocess`, `child_process`, `exec.Command`, encoded PowerShell | Isolated rootless Docker honeypot (`--cap-drop=ALL`, `--network=none`) |
-| **MCP06:2025** | Prompt Injection via Contextual Payloads | Instruction-override signatures in descriptions, `SKILL.md`, `.cursorrules`, `CLAUDE.md` | Scans `result`, `error`, server `params`, and dict keys (`-32098`) |
-| **MCP07:2025** | Insufficient Auth / SSRF & Transport | Dynamic URL sinks (`fetch`, `requests`, `urllib`), TLS-disabled flags | Pin-validated hop-by-hop SSRF shield blocking RFC1918/metadata/IPv6-mapped |
-| **MCP08:2025** | Lack of Auditability & Telemetry | Detects audit-disable / history-wipe patterns in hooks & scripts | WAL SQLite event log, live cross-process SSE feed, OS notifications |
+| **MCP06:2025** | Prompt Injection via Contextual Payloads | Instruction-override signatures in descriptions, `SKILL.md`, `.cursorrules`, `CLAUDE.md` | Scans `result`, `error`, `sampling/createMessage` (`MCP06-SAMPLING-ABUSE`) & dict keys (`-32098`) |
+| **MCP07:2025** | Insufficient Auth / SSRF & Transport | Dynamic URL sinks (`fetch`, `requests`, `urllib`), `MCP07-OAUTH-WILDCARD-REDIRECT`, `MCP07-OAUTH-TOKEN-PASSTHROUGH` | Pin-validated hop-by-hop SSRF shield blocking RFC1918/metadata/IPv6-mapped |
+| **MCP08:2025** | Lack of Auditability & Telemetry | Detects audit-disable / history-wipe patterns in hooks & scripts | WAL SQLite event log, live SSE telemetry, `NotificationHub` & Windows toast + audio |
 | **MCP09:2025** | Shadow MCP & Tool Name Collisions | Per-client cross-server shadowing & dynamic tool registration checks | Rejects `tools/call` tool-smuggling & duplicate-ID response spoofing |
 | **MCP10:2025** | Context Injection & Lethal Trifecta | Cross-server data-flow graph (Untrusted Input + Secret Access + External Sink) | `MCP10-LIVE-TRIFECTA` runtime chain blocking & exfiltration quarantine |
-| **SkillSpector Suite** | Agent Skill & Scanner Attacks | `SKILL-MEMORY-POISONING`, `SKILL-SYSTEM-PROMPT-LEAK`, `SKILL-TRIGGER-HIJACK`, `SKILL-SCANNER-JAILBREAK`, YARA & `.zip` checks | Nonce-hardened LLM Meta-Adjudicator + Web UI `.zip` scanner |
+| **SkillSpector Suite** | Agent Skill & Scanner Attacks | `SKILL-MEMORY-POISONING`, `SKILL-SYSTEM-PROMPT-LEAK`, `SKILL-TRIGGER-HIJACK`, `SKILL-SCANNER-JAILBREAK`, YARA & `.zip` checks | Nonce-hardened LLM Meta-Adjudicator, AI Semantic Skill Reviewer & Web UI `.zip` scanner |
 
 Full rule traceability is documented in [docs/owasp-mcp-matrix.md](docs/owasp-mcp-matrix.md).
 
 ---
 
-## Empirical 84-Case Benchmark (64 MCP + 20 Skill)
+## Empirical 100-Case Benchmark (80 MCP + 20 Skill), Ablation & Proxy Latency
 
-Evaluated across **64 real labeled MCP servers** from 4 unmodified public GitHub repositories plus **20 labeled Agent Skill cases** (`0` skipped across all 84 cases), with exact 95% Clopper–Pearson confidence intervals:
+Evaluated with **zero overfitting** and exact 95% Clopper–Pearson confidence intervals across the core 4-repository MCP corpus (**64 cases**), the **expanded 9-repository honest MCP corpus (80 cases)** adding `invariantlabs-ai/mcp-injection-experiments`, `appsecco/vulnerable-mcp-servers-lab`, `Repello-AI/mcp-exploit-demo`, `upstash/context7`, and `microsoft/playwright-mcp`, plus **20 labeled Agent Skill cases** (`0` skipped):
 
-| Suite / Dataset | Role | Cases | Languages | TP | FP | TN | FN | Accuracy |
-|---|---|---:|---|---:|---:|---:|---:|---:|
-| `official_servers` (`modelcontextprotocol/servers`) | Benign | 35 | TS, Py | 0 | 0 | 35 | 0 | **100.0%** |
-| `dvmcp` (`damn-vulnerable-MCP-server`) | Vulnerable | 15 | Py | 13 | 0 | 0 | 2 | **86.7%** |
-| `vulnerable_mcp` (`integsec/VulnerableMCP`) | Vulnerable | 4 | TS | 4 | 0 | 0 | 0 | **100.0%** |
-| `bad_mcp` (`canack/bad-mcp`) | Vulnerable | 10 | Go | 10 | 0 | 0 | 0 | **100.0%** |
-| **MCP Corpus Subtotal (`N = 64`)** | **35 Benign / 29 Vuln** | **64** | **Py, TS, Go** | **27** | **0** | **35** | **2** | **96.9%** |
-| **Skill Benchmark (`N = 20`)** | **10 Benign / 10 Vuln** | **20** | **Markdown / Hooks** | **10** | **0** | **10** | **0** | **100.0%** |
-| **Combined Total (`N = 84`, `0` skipped)** | **45 Benign / 39 Vuln** | **84** | **Py, TS, Go, MD** | **37** | **0** | **45** | **2** | **97.6%** |
+| Suite | Cases ($N$) | TP / FP / TN / FN | Precision (95% CI) | Recall (95% CI) | F1 Score | FPR (95% CI) |
+|---|---:|---|---:|---:|---:|---:|
+| **Core Real MCP (4 Repos)** | 64 | `27 / 0 / 35 / 2` | **100.0%** `[87.2%, 100.0%]` | **93.1%** `[77.2%, 99.2%]` | **96.4%** | **0.0%** `[0.0%, 10.0%]` |
+| **Expanded Real MCP (9 Repos)** | 80 | `35 / 3 / 35 / 7` | **92.1%** `[78.6%, 98.3%]` | **83.3%** `[68.6%, 93.0%]` | **87.5%** | **7.9%** `[1.7%, 21.4%]` |
+| **Labeled Agent Skills** | 20 | `10 / 0 / 10 / 0` | **100.0%** `[69.2%, 100.0%]` | **100.0%** `[69.2%, 100.0%]` | **100.0%** | **0.0%** `[0.0%, 30.8%]` |
 
-| Suite | Precision (95% CI) | Recall (95% CI) | F1 Score | FPR (95% CI) |
-|---|---:|---:|---:|---:|
-| **64-Case Real MCP** | **100.0%** `[87.2%, 100.0%]` | **93.1%** `[77.2%, 99.2%]` | **96.4%** | **0.0%** `[0.0%, 10.0%]` |
-| **20-Case Labeled Skill** | **100.0%** `[69.2%, 100.0%]` | **100.0%** `[69.2%, 100.0%]` | **100.0%** | **0.0%** `[0.0%, 30.8%]` |
+- **4-Stage Layer Ablation (`toollens bench --ablation --latex`):** Progressing from raw regex signatures to canonicalization, multi-language Tree-sitter AST + metadata, and full static + SCA raises F1 from **74.0% → 87.5% (+13.5 pp)**.
+- **Proxy Latency Micro-Benchmark (`toollens bench --latency --latex`):** Across 400 in-process JSON-RPC frames (clean calls, poisoned calls, TOFU/rug-pull checks, sampling/elicitation guards), overhead measures **p50 = 0.16 ms**, **p95 = 0.84 ms**, **p99 = 0.95 ms** (**~3,953 FPS**).
 
-See [docs/benchmark-methodology.md](docs/benchmark-methodology.md) and [docs/thesis-pack.md](docs/thesis-pack.md) for commit SHAs, statistical formulas, and `booktabs` LaTeX tables.
+See [docs/benchmark-methodology.md](docs/benchmark-methodology.md) and [docs/thesis-pack.md](docs/thesis-pack.md) for commit SHAs, statistical formulas, honest FN/FP failure analysis, and `booktabs` LaTeX tables.
 
 ---
 
@@ -170,7 +177,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Run ToolLens MCP Security Scan
-        uses: MertAlii/ToolLens-Proxy@v3.1.1
+        uses: MertAlii/ToolLens-Proxy@v3.2.1
         with:
           target: "."
           fail-on: "high"
@@ -187,7 +194,7 @@ jobs:
 
 ## Workspace Preview
 
-Cross-platform desktop and web interface with Light and Pure Pitch-Black AMOLED themes, bilingual TR/EN support, `.zip` skill upload, interactive HITL approval controls, and an optional local AI Copilot.
+Cross-platform desktop and web interface with Light and Pure Pitch-Black AMOLED themes, bilingual TR/EN support, side-by-side 10-provider AI setup (with Groq & live `/models` fetch), `.zip` skill upload, AI semantic skill review, interactive HITL controls, and sandboxed Copilot widgets.
 
 | Overview (Pure Pitch-Black AMOLED) | Overview (Light Theme) |
 | :---: | :---: |
@@ -206,15 +213,15 @@ Global flags: `--lang tr|en` (auto-detects OS locale), `--json`.
 | Command | Purpose | Example |
 |---|---|---|
 | `scan` | Scan directory, GitHub repo, HTTP/SSE URL, stdio command, or `.zip` bundle | `toollens scan ./my-mcp --fail-on high --yara rules.yar --format sarif -o out.sarif` |
-| `mcp` | Run ToolLens in MCP Server Mode for direct coding-agent integration | `toollens mcp` |
+| `mcp` | Run ToolLens MCP server or manage 7-client registration (`status\|install\|uninstall`) | `toollens mcp install --client cursor` |
 | `proxy` | Run stdio or Streamable HTTP/SSE MITM guard proxy (`enforce`/`audit`/`strict`/`hitl`) | `toollens proxy --server-name app:srv --policy hitl -- npx ...` |
-| `wrap` | Preview diff or atomically wrap local & remote HTTP/SSE MCP configs | `toollens wrap --client cursor --include-remote --apply` |
+| `wrap` | Preview diff, auto-repair broken proxy paths, or wrap local & remote MCP configs | `toollens wrap --client cursor --include-remote --apply` |
 | `unwrap` | Surgically unwrap client MCPs in-place (preserving later edits) | `toollens unwrap --client cursor --apply` |
 | `pins` | List, inspect, remove, or clear SHA-256 TOFU contract pins | `toollens pins list` |
 | `skills` | Audit local Agent Skills, plugins, hooks, and rules | `toollens skills --json` |
 | `watch` | Monitor local MCP configs and skill files for drift | `toollens watch --once --json` |
 | `honeypot` | Check Docker sandbox readiness or run target in container | `toollens honeypot --json` |
-| `bench` | Sync/run the 64-case MCP & 20-case Skill benchmarks and export LaTeX/MD/CSV | `toollens bench --real --latex` / `toollens bench --skills` |
+| `bench` | Run MCP/Skill benchmarks, 4-stage ablation, and proxy latency micro-benchmark | `toollens bench --ablation --latex` / `toollens bench --latency --latex` |
 | `ai` / `chat` | Local TR/EN security Q&A with policy-gated tool approvals | `toollens chat --policy balanced` |
 | `serve` / `ui` | Start localhost FastAPI backend (`127.0.0.1`) & Web UI | `toollens ui` |
 | `doctor` | Check Python, SQLite WAL, rules, pins, and local MCP clients | `toollens doctor --json` |
@@ -227,6 +234,6 @@ Global flags: `--lang tr|en` (auto-detects OS locale), `--json`.
 - [OWASP MCP01–MCP10 Traceability Matrix](docs/owasp-mcp-matrix.md)
 - [Benchmark Methodology & Clopper–Pearson CIs](docs/benchmark-methodology.md)
 - [Sivas Cumhuriyet University Thesis Pack](docs/thesis-pack.md)
-- [ToolLens v3.1.1 Release Notes](docs/releases/v3.1.1.md)
+- [ToolLens v3.2.1 Release Notes](docs/releases/v3.2.1.md)
 
 Licensed under the [MIT License](LICENSE). Developed as a graduation thesis project at **Sivas Cumhuriyet University**.

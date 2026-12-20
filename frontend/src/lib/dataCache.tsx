@@ -1,5 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api, getIpcToken } from "./api";
+import { type SkillAiMode, type SkillScanProgress } from "./skillsStream";
+import { makeInitialSkillsProgress, runSkillsStreamWithFallback } from "./skillsCacheRunner";
+import { playNotificationSound } from "./sound";
+import { useApp } from "./theme";
 import { sendNativeNotification } from "./windowBridge";
 import type { ChatMessage } from "../components/layout/CopilotMessages";
 import type {
@@ -45,8 +49,10 @@ interface DataCacheValue {
   skillsData: SkillDiscoverResponse | null;
   setSkillsData: React.Dispatch<React.SetStateAction<SkillDiscoverResponse | null>>;
   skillsBusy: boolean;
+  skillsProgress: SkillScanProgress | null;
   loadCachedSkills: () => Promise<void>;
-  refreshSkills: (force?: boolean) => Promise<void>;
+  refreshSkills: (force?: boolean, aiMode?: SkillAiMode) => Promise<void>;
+  cancelSkillsScan: () => void;
 
   benchmarkStatus: BenchmarkStatusResponse | null;
   setBenchmarkStatus: React.Dispatch<React.SetStateAction<BenchmarkStatusResponse | null>>;
@@ -82,6 +88,9 @@ interface DataCacheValue {
 const DataCacheContext = createContext<DataCacheValue | null>(null);
 
 export function DataCacheProvider({ children }: { children: React.ReactNode }) {
+  const { settings } = useApp();
+  const notifSoundRef = useRef(settings.notification_sound !== false);
+  useEffect(() => { notifSoundRef.current = settings.notification_sound !== false; }, [settings.notification_sound]);
   const [scans, setScans] = useState<ScanHistoryItem[]>([]);
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
@@ -96,6 +105,8 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
 
   const [skillsData, setSkillsData] = useState<SkillDiscoverResponse | null>(null);
   const [skillsBusy, setSkillsBusy] = useState(false);
+  const [skillsProgress, setSkillsProgress] = useState<SkillScanProgress | null>(null);
+  const skillsAbortRef = useRef<AbortController | null>(null);
   const [benchmarkStatus, setBenchmarkStatus] = useState<BenchmarkStatusResponse | null>(null);
   const [aiProviders, setAiProviders] = useState<AiProviderInfo[]>([]);
 
@@ -110,26 +121,14 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
   const [notificationToasts, setNotificationToasts] = useState<NotificationItem[]>([]);
   const seenNotifIdsRef = useRef<Set<string>>(new Set());
 
-  useEffect(() => {
-    logsPausedRef.current = logsPaused;
-  }, [logsPaused]);
+  useEffect(() => { logsPausedRef.current = logsPaused; }, [logsPaused]);
 
   const refreshScans = useCallback(async () => {
-    try {
-      const list = await api.listScans();
-      setScans(list);
-    } catch {
-      // keep cache
-    }
+    try { setScans(await api.listScans()); } catch { /* keep cache */ }
   }, []);
 
   const refreshProjects = useCallback(async () => {
-    try {
-      const list = await api.getProjects();
-      setProjects(list);
-    } catch {
-      // keep cache
-    }
+    try { setProjects(await api.getProjects()); } catch { /* keep cache */ }
   }, []);
 
   const refreshGuard = useCallback(async () => {
@@ -161,23 +160,50 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const loadCachedSkills = useCallback(async () => {
-    try {
-      const res = await api.getCachedSkills();
-      setSkillsData(res);
-    } catch {
-      // keep cache
-    }
+    try { setSkillsData(await api.getCachedSkills()); } catch { /* keep cache */ }
   }, []);
 
-  const refreshSkills = useCallback(async (force = false) => {
+  const cancelSkillsScan = useCallback(() => {
+    skillsAbortRef.current?.abort();
+    skillsAbortRef.current = null;
+    setSkillsBusy(false);
+    setSkillsProgress(null);
+  }, []);
+
+  const refreshSkills = useCallback(async (force = false, aiMode: SkillAiMode = "all") => {
+    skillsAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    skillsAbortRef.current = ctrl;
     setSkillsBusy(true);
+    setSkillsProgress(makeInitialSkillsProgress());
     try {
-      const res = await api.discoverSkills({ refresh: force, force });
-      setSkillsData(res);
-    } catch {
-      // keep existing cache
+      const res = await runSkillsStreamWithFallback(
+        { force, aiMode },
+        ctrl.signal,
+        (ev) => {
+          if (!ctrl.signal.aborted) setSkillsProgress(ev);
+        },
+        (updated) => {
+          if (ctrl.signal.aborted) return;
+          setSkillsData((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  items: prev.items.map((it) =>
+                    it.path.toLowerCase() === updated.path.toLowerCase() ? updated : it,
+                  ),
+                }
+              : prev,
+          );
+        },
+      );
+      if (res && !ctrl.signal.aborted) setSkillsData(res);
     } finally {
-      setSkillsBusy(false);
+      if (skillsAbortRef.current === ctrl) {
+        skillsAbortRef.current = null;
+        setSkillsBusy(false);
+        setSkillsProgress(null);
+      }
     }
   }, []);
 
@@ -328,7 +354,14 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
     setNotifications((prev) => [item, ...prev.filter((x) => x.id !== item.id)].slice(0, 100));
     setNotificationToasts((prev) => [item, ...prev.filter((x) => x.id !== item.id)].slice(0, 4));
     const isTr = (document.documentElement.lang || "tr").toLowerCase().startsWith("tr");
-    void sendNativeNotification(isTr ? item.title_tr : item.title_en, isTr ? item.body_tr : item.body_en);
+    const nTitle = isTr ? item.title_tr : item.title_en;
+    const nBody = isTr ? item.body_tr : item.body_en;
+    if (notifSoundRef.current) playNotificationSound(item.severity);
+    void sendNativeNotification(nTitle, nBody).then((sent) => {
+      if (!sent && typeof Notification !== "undefined" && Notification.permission === "granted") {
+        try { new Notification(nTitle, { body: nBody }); } catch { /* ignore */ }
+      }
+    });
     window.setTimeout(() => {
       setNotificationToasts((prev) => prev.filter((t) => t.id !== item.id));
     }, 5200);
@@ -386,7 +419,7 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
       projects, setProjects, refreshProjects, activeProjectId, setActiveProjectId,
       guardStatus, setGuardStatus, guardClients, guardServers, guardPins, setGuardPins,
       guardEvents, setGuardEvents, trifecta, shadowing, sseConnected, refreshGuard,
-      skillsData, setSkillsData, skillsBusy, loadCachedSkills, refreshSkills,
+      skillsData, setSkillsData, skillsBusy, skillsProgress, loadCachedSkills, refreshSkills, cancelSkillsScan,
       benchmarkStatus, setBenchmarkStatus, refreshBenchmark,
       aiProviders, refreshAiProviders,
       logs, logsPaused, setLogsPaused, clearLogs,
@@ -398,7 +431,7 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
     [
       scans, refreshScans, projects, refreshProjects, activeProjectId,
       guardStatus, guardClients, guardServers, guardPins, guardEvents, trifecta, shadowing, sseConnected, refreshGuard,
-      skillsData, skillsBusy, loadCachedSkills, refreshSkills, benchmarkStatus, refreshBenchmark,
+      skillsData, skillsBusy, skillsProgress, loadCachedSkills, refreshSkills, cancelSkillsScan, benchmarkStatus, refreshBenchmark,
       aiProviders, refreshAiProviders, logs, logsPaused, clearLogs, terminalOpen,
       copilotMessages, copilotStreaming, copilotSessionId,
       notifications, unreadNotifications, notificationToasts, dismissToast,
