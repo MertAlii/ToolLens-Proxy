@@ -15,6 +15,7 @@ import {
   Text,
 } from "@astryxdesign/core";
 import { useApp } from "../../lib/theme";
+import { APP_VERSION_TAG } from "../../lib/version";
 import { useDataCache } from "../../lib/dataCache";
 import { getTipCopy, type TipTopic } from "../../lib/tipCopy";
 import type { AiPolicy, LangOption, ProxyPolicy, ThemeOption } from "../../lib/types";
@@ -57,7 +58,7 @@ export function StepWelcomeTerms({ draft, onChange }: { draft: OnboardingDraft; 
         <img src="/toollens-logo.png" alt="ToolLens" className="w-16 h-16 rounded-2xl object-cover border border-[var(--border)] shrink-0" />
         <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="neutral" label="ToolLens v3.3.2" />
+            <Badge variant="neutral" label={`ToolLens ${APP_VERSION_TAG}`} />
             <Badge variant="info" label={tr ? "Yerel Güvenlik" : "Local-First"} />
           </div>
           <Heading level={1} className="m-0">{t("onboard.welcomeTitle")}</Heading>

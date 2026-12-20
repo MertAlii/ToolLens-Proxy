@@ -81,6 +81,18 @@ toollens ui
 
 ---
 
+## CLI ve Masaüstü Arayüzü
+
+| Codex Tarzı Etkileşimli CLI (`toollens` / `toollens tui`) | CLI Tarama ve Bulgular Tablosu (`toollens scan`) |
+| :---: | :---: |
+| <img src="docs/assets/cli-tui-codex.png" alt="ToolLens nokta matrisli etkileşimli CLI TUI" width="460" /> | <img src="docs/assets/cli-scan-output.png" alt="ToolLens CLI başlık ve tarama bulguları çıktısı" width="460" /> |
+
+| Masaüstü Genel Bakış (AMOLED Koyu) | Uygulama İçi Terminal Sayfası (`/terminal`) |
+| :---: | :---: |
+| <img src="docs/assets/app-overview-amoled.png" alt="ToolLens v3.3.4 AMOLED koyu tema genel bakış" width="460" /> | <img src="docs/assets/app-terminal-amoled.png" alt="ToolLens v3.3.4 nokta matrisli uygulama içi terminal sayfası" width="460" /> |
+
+---
+
 ## Mimari
 
 ToolLens; statik analiz, bağımsız YARA kuralları, AI anlamsal skill incelemesi, tedarik zinciri CVE kontrolü, zip-slip güvenli paket incelemesi, canlı yoklama, izole Docker honeypot ve satır içi JSON-RPC MITM proxy'sini tek kanonik normalizasyon ve Noisy-OR skorlama boru hattında birleştirir:

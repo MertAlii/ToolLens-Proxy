@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, ShieldCheck, Sparkles } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { Badge, Button, Divider, Heading, Step, Stepper, Text } from "@astryxdesign/core";
 import { useApp } from "../../lib/theme";
+import { APP_VERSION_TAG } from "../../lib/version";
 import { useDataCache } from "../../lib/dataCache";
 import { WindowChrome } from "../layout/WindowChrome";
 import {
@@ -176,7 +177,7 @@ export function OnboardingScreen() {
                   <Heading level={4} accessibilityLevel={2} className="m-0">
                     ToolLens
                   </Heading>
-                  <Badge variant="neutral" label="v3.3.2" />
+                  <Badge variant="neutral" label={APP_VERSION_TAG} />
                 </div>
                 <Text type="supporting" color="secondary" display="block" className="truncate">
                   {tr ? "Yerel MCP Güvenlik Konsolu" : "Local MCP Security Console"}
@@ -236,7 +237,7 @@ export function OnboardingScreen() {
                   <Text type="label" color="primary" className="truncate">
                     ToolLens
                   </Text>
-                  <Badge variant="neutral" label="v3.3.2" />
+                  <Badge variant="neutral" label={APP_VERSION_TAG} />
                 </div>
                 <Text type="supporting" color="secondary" hasTabularNumbers>
                   {t("common.stepOf")} {step + 1} / {totalSteps}

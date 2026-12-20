@@ -5,8 +5,9 @@ import { api } from "../../lib/api";
 import { useApp } from "../../lib/theme";
 import type { UpdateStatus } from "../../lib/types";
 import { StatusPill, type StatusTone } from "../ui/Primitives";
+import { APP_VERSION } from "../../lib/version";
 
-const FALLBACK_VERSION = "3.3.2";
+const FALLBACK_VERSION = APP_VERSION;
 const DEFAULT_RELEASES_URL = "https://github.com/MertAlii/ToolLens-Proxy/releases/latest";
 
 function isRateLimitError(msg?: string): boolean {

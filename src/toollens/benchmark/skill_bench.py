@@ -417,7 +417,7 @@ def run_skill_benchmark() -> SkillBenchmarkReport:
                 "duration_ms": round(elapsed_ms, 2),
                 "rule_ids": rule_ids,
                 "expected_rules": list(case.expected_rules),
-                "commit_sha": "builtin-v3.3.1",
+                "commit_sha": "builtin-v3.3.4",
                 "description_en": case.description_en,
                 "description_tr": case.description_tr,
                 "source_url": "",

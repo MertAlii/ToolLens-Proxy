@@ -23,6 +23,7 @@ import {
 import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
 import { NotificationCenter } from "./NotificationCenter";
+import { APP_VERSION_TAG } from "../../lib/version";
 import {
   isDesktopApp,
   winClose,
@@ -86,7 +87,9 @@ export function WindowChrome({
       ? t("nav.skills")
       : location.pathname.startsWith("/benchmark")
         ? t("nav.benchmark")
-        : t("nav.scanShort");
+        : location.pathname.startsWith("/terminal")
+          ? t("nav.terminal")
+          : t("nav.scanShort");
 
   const dockerLabel = docker?.available ? "Docker" : tr ? "Docker Yok" : "No Docker";
   const dockerTooltip = docker?.available
@@ -207,7 +210,7 @@ export function WindowChrome({
               </Text>
             </button>
             <span className="hidden min-[460px]:inline-flex shrink-0">
-              <Badge variant="neutral" label="v3.3.2" />
+              <Badge variant="neutral" label={APP_VERSION_TAG} />
             </span>
             {!minimal && (
               <span className="hidden md:inline-flex items-center gap-2 min-w-0">

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Bot, Cpu, Palette, Search, Settings2, Shield } from "lucide-react";
 import { Dialog, DialogHeader, Divider, Text, TextInput } from "@astryxdesign/core";
 import { useApp } from "../../lib/theme";
+import { APP_VERSION_TAG } from "../../lib/version";
 import { useDataCache } from "../../lib/dataCache";
 import { MacSquircleIcon, type SquircleTone } from "../ui/Primitives";
 import { GeneralSection } from "../settings/GeneralSection";
@@ -201,7 +202,7 @@ export function SettingsModal() {
           <div className="hidden sm:block space-y-2 px-1">
             <Divider />
             <Text type="supporting" color="secondary" display="block" className="px-1">
-              ToolLens v3.3.2
+              ToolLens {APP_VERSION_TAG}
             </Text>
           </div>
         </aside>

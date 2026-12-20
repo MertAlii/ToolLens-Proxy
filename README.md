@@ -81,6 +81,18 @@ toollens ui
 
 ---
 
+## CLI & Desktop Interface
+
+| Interactive Codex-Style CLI (`toollens` / `toollens tui`) | CLI Scan & Findings Table (`toollens scan`) |
+| :---: | :---: |
+| <img src="docs/assets/cli-tui-codex.png" alt="ToolLens interactive dot-matrix CLI TUI" width="460" /> | <img src="docs/assets/cli-scan-output.png" alt="ToolLens CLI banner and scan findings output" width="460" /> |
+
+| Desktop Overview (AMOLED Dark) | In-App Terminal Workspace (`/terminal`) |
+| :---: | :---: |
+| <img src="docs/assets/app-overview-amoled.png" alt="ToolLens v3.3.4 desktop overview in AMOLED dark mode" width="460" /> | <img src="docs/assets/app-terminal-amoled.png" alt="ToolLens v3.3.4 in-app terminal workspace with dot-matrix logo" width="460" /> |
+
+---
+
 ## Architecture
 
 ToolLens combines static analysis, zero-dependency YARA rules, AI semantic skill review, supply-chain CVE checks, zip-slip-safe bundle inspection, active probing, an isolated Docker honeypot, and an inline JSON-RPC MITM proxy behind one canonical normalization and Noisy-OR scoring pipeline:

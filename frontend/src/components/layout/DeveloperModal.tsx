@@ -6,6 +6,7 @@ import { useDataCache } from "../../lib/dataCache";
 import { playNotificationSound } from "../../lib/sound";
 import { useApp } from "../../lib/theme";
 import type { LiveTestResponse } from "../../lib/types";
+import { APP_VERSION_TAG } from "../../lib/version";
 
 export function DeveloperModal({
   open,
@@ -273,7 +274,7 @@ export function DeveloperModal({
           style={{ background: "var(--color-background-card)" }}
         >
           <Text size="2xs" color="secondary">
-            ToolLens v3.3.1
+            ToolLens {APP_VERSION_TAG}
           </Text>
           <Button variant="ghost" size="sm" label={tr ? "Kapat" : "Close"} onClick={onClose} />
         </div>
