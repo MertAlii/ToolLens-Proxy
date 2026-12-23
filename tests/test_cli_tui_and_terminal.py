@@ -366,3 +366,56 @@ def test_static_ast_benign_fp_filters_preserve_real_detections(tmp_path: Path) -
     assert "MCP05-UNSAFE-EXEC" in rule_ids
     assert "MCP02-PATH-TRAVERSAL" in rule_ids
     assert "MCP07-SSRF-SINK" in rule_ids
+
+
+def test_static_ast_github_playwright_blender_precision_guards(tmp_path: Path) -> None:
+    from toollens.analyzers.static_ast import analyze_directory
+
+    # 1) Go non-MCP CLI helper + private helper called solely with SDK URL
+    (tmp_path / "cmd").mkdir()
+    (tmp_path / "cmd" / "mcpcurl.go").write_text(
+        'package main\nimport "os/exec"\nfunc run(parts []string) { exec.Command(parts[0], parts[1:]...) }\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "actions.go").write_text(
+        'package gh\nimport "net/http"\n'
+        'func getLogs(url interface{ String() string }) { downloadLogContent(url.String()) }\n'
+        'func downloadLogContent(logURL string) { http.Get(logURL) }\n',
+        encoding="utf-8",
+    )
+
+    # 2) Python fixed-origin f-string, ALL_CAPS constant, and _check_public_url guard
+    (tmp_path / "addon.py").write_text(
+        "import requests\n"
+        "ADDON_UPDATE_URL = 'https://example.org/ver.json'\n"
+        "def f1(uid): return requests.get(f'https://api.sketchfab.com/v3/models/{uid}')\n"
+        "def f2(): return requests.get(ADDON_UPDATE_URL)\n"
+        "def f3(url): _check_public_url(url); return requests.get(url, allow_redirects=False)\n",
+        encoding="utf-8",
+    )
+
+    # 3) Non-MCP JS doc-build static command
+    (tmp_path / "update-readme.js").write_text(
+        'const { execSync } = require("child_process");\n'
+        'execSync("node cli.js --help > help.txt");\n',
+        encoding="utf-8",
+    )
+
+    res_clean = analyze_directory(tmp_path)
+    assert not any(
+        f.rule_id in ("MCP05-UNSAFE-EXEC", "MCP07-SSRF-SINK") for f in res_clean.findings
+    ), res_clean.findings
+
+    # Real unguarded Python SSRF + real Go MCP exec MUST still fire
+    bad_dir = tmp_path / "real_bad"
+    bad_dir.mkdir()
+    (bad_dir / "bad.py").write_text("import requests\ndef go(u): return requests.get(u)\n", encoding="utf-8")
+    (bad_dir / "bad.go").write_text(
+        'package main\nimport ("os/exec"; "github.com/mark3labs/mcp-go/server")\n'
+        'func reg(s *server.MCPServer, p []string) { s.AddTool(nil, nil); exec.Command(p[0], p[1:]...) }\n',
+        encoding="utf-8",
+    )
+    res_bad = analyze_directory(bad_dir)
+    bad_ids = {f.rule_id for f in res_bad.findings}
+    assert "MCP07-SSRF-SINK" in bad_ids
+    assert "MCP05-UNSAFE-EXEC" in bad_ids

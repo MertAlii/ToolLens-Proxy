@@ -14,13 +14,28 @@ import { BenchmarkPage } from "./pages/BenchmarkPage";
 import { TerminalPage } from "./pages/TerminalPage";
 
 function AppContent() {
-  const { showSplash, settings, resolvedReducedMotion, resolvedTheme } = useApp();
-  const needsOnboarding = showSplash || !settings.onboarding_completed || !settings.terms_accepted;
+  const { showSplash, settings, settingsLoaded, resolvedReducedMotion, resolvedTheme } = useApp();
+  const awaitingSettings = !settingsLoaded && !showSplash;
+  const needsOnboarding =
+    showSplash || (settingsLoaded && (!settings.onboarding_completed || !settings.terms_accepted));
 
   return (
     <Theme theme={neutralTheme} mode={resolvedTheme}>
       <MotionConfig reducedMotion={resolvedReducedMotion ? "always" : "user"}>
-        {needsOnboarding ? (
+        {awaitingSettings ? (
+          <div
+            className="h-screen w-screen flex flex-col items-center justify-center gap-3 select-none"
+            style={{ background: "var(--color-background-body)", color: "var(--color-text-secondary)" }}
+            data-testid="app-settings-loading"
+          >
+            <img
+              src="/toollens-logo.png"
+              alt="ToolLens"
+              className="w-10 h-10 rounded-[10px] opacity-90 animate-pulse"
+              draggable={false}
+            />
+          </div>
+        ) : needsOnboarding ? (
           <OnboardingScreen />
         ) : (
           <AppShell>

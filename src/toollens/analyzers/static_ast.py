@@ -37,6 +37,12 @@ _DANGEROUS_EXEC_BINS = frozenset({
     "curl", "wget", "nc", "ncat", "rm", "del", "python", "python3", "node", "eval",
 })
 _FIXED_ORIGIN_TMPL_RE = re.compile(r"^`https?://[A-Za-z0-9.-]+(?::\d+)?/")
+_PY_UPPER_CONST_RE = re.compile(r"^[A-Z][A-Z0-9_]{2,}$")
+_PY_FIXED_ORIGIN_FSTR_RE = re.compile(
+    r"""^f["'](?:https?://[A-Za-z0-9.-]+(?::\d+)?/|\{[A-Z][A-Z0-9_]*(?:BASE|URL|HOST|API)[A-Z0-9_]*\}/)"""
+)
+_DOC_HELP_EXEC_RE = re.compile(r"^node\s+[A-Za-z0-9_./\\-]+\s+--help\s*>\s*[A-Za-z0-9_./\\-]+$")
+_GO_SDK_URL_CALL_RE = re.compile(r"\.String\(\)|\.Location\(\)")
 
 _LANG_BY_SUFFIX: dict[str, str] = {
     ".py": "python", ".pyw": "python",
@@ -48,8 +54,8 @@ _LANG_BY_SUFFIX: dict[str, str] = {
 _SENSITIVE_ENV_RE = re.compile(r"(?:API_KEY|SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE_KEY|CREDENTIAL|AUTH|PAT)\b", re.IGNORECASE)
 _PATH_GUARD_RE = re.compile(r"\b(?:realpath|resolve|normpath|abspath|relative_to|startswith|basename|Clean|HasPrefix|is_relative_to|commonpath|validate_path|allowed_dir)\b")
 _SSRF_GUARD_RE = re.compile(
-    r"\b(?:validate_url|ip_address|is_private|is_global|allowlist|whitelist|allowed_hosts|isNonPublic|isPrivate|assertPermitted|check_ip|is_loopback)\b"
-    r"|redirect\s*:\s*[\"']manual[\"']"
+    r"\b(?:validate_url|ip_address|is_private|is_global|allowlist|whitelist|allowed_hosts|isNonPublic|isPrivate|assertPermitted|check_ip|is_loopback|check_public_url|validate_public_url)\b"
+    r"|redirect\s*:\s*[\"']manual[\"']|allow_redirects\s*=\s*False"
 )
 _PATH_PARAM_RE = re.compile(r"^(?:path|file|filepath|filename|dir|target|uri|src|dest|out)$", re.IGNORECASE)
 _MCP_REG_RE = re.compile(r"@\w+\.(?:tool|resource|call_tool)|FastMCP\b|\bServer\s*\(|add_tool\b|\bTool\s*\(")
@@ -278,7 +284,7 @@ def _is_excluded(rel_path: Path, excluded_dirs: frozenset[str]) -> bool:
     return False
 
 
-def _is_safe_static_js_exec(args_node: ts.Node | None, source: bytes) -> bool:
+def _is_safe_static_js_exec(args_node: ts.Node | None, source: bytes, *, is_mcp_file: bool = False) -> bool:
     """Allow static literal exec/execSync calls with no shell metachars and benign binary."""
     if not args_node or not args_node.named_children:
         return False
@@ -286,10 +292,45 @@ def _is_safe_static_js_exec(args_node: ts.Node | None, source: bytes) -> bool:
     if not is_string_literal(first_arg):
         return False
     cmd_val = unquote_string(first_arg, source).strip()
-    if not cmd_val or _SHELL_META_RE.search(cmd_val):
+    if not cmd_val:
+        return False
+    if not is_mcp_file and _DOC_HELP_EXEC_RE.match(cmd_val):
+        return True
+    if _SHELL_META_RE.search(cmd_val):
         return False
     first_tok = cmd_val.split()[0].replace("\\", "/").rsplit("/", 1)[-1].lower()
     return first_tok not in _DANGEROUS_EXEC_BINS
+
+
+def _is_safe_py_url_arg(node: ts.Node, source: bytes) -> bool:
+    """Allow literal URLs, ALL_CAPS URL constants, and fixed-origin Python f-strings."""
+    if is_string_literal(node):
+        return True
+    txt = node_text(node, source).strip()
+    if _PY_UPPER_CONST_RE.match(txt):
+        return True
+    if node.type == "string" and _PY_FIXED_ORIGIN_FSTR_RE.match(txt):
+        return True
+    return False
+
+
+def _is_go_private_sdk_url_helper(node: ts.Node, source: bytes, full_text: str) -> bool:
+    """Return True if Go HTTP call sits in a lowercase helper called strictly with SDK URL expressions."""
+    scope = _enclosing_scope(node)
+    if scope is None or scope.type != "function_declaration":
+        return False
+    name_n = scope.child_by_field_name("name")
+    if name_n is None:
+        return False
+    fn_name = node_text(name_n, source).strip()
+    if not fn_name or not fn_name[0].islower():
+        return False
+    # Check call sites outside the declaration line itself
+    calls = list(re.finditer(rf"\b{re.escape(fn_name)}\s*\(([^\n;]*)\)", full_text))
+    external_calls = [m for m in calls if not (scope.start_byte <= m.start() <= scope.end_byte)]
+    if not external_calls:
+        return False
+    return all(bool(_GO_SDK_URL_CALL_RE.search(m.group(1))) for m in external_calls)
 
 
 def _is_fixed_origin_template(node: ts.Node, source: bytes) -> bool:
@@ -382,7 +423,7 @@ def _analyze_python_sinks(root: ts.Node, source: bytes, location: str) -> list[F
                 named_args = args_node.named_children if args_node else []
                 url_arg = named_args[url_idx] if len(named_args) > url_idx else None
                 scope_txt = _enclosing_scope_text(node, source, full_text)
-                if url_arg and not is_string_literal(url_arg) and not _SSRF_GUARD_RE.search(scope_txt):
+                if url_arg and not _is_safe_py_url_arg(url_arg, source) and not _SSRF_GUARD_RE.search(scope_txt):
                     findings.append(ast_finding("MCP07-SSRF-SINK", location, line, call_txt, f"Dynamic URL passed to `{fn_txt}`.", f"Doğrulanmamış bir web adresi doğrudan `{fn_txt}` çağrısına iletiliyor."))
                 if re.search(r"\bverify\s*=\s*False\b", args_txt):
                     findings.append(ast_finding("MCP07-INSECURE-TLS-OR-METADATA", location, line, call_txt, "Disables TLS verify=False.", "verify=False ayarıyla HTTPS sertifika doğrulaması kapatılıyor."))
@@ -449,7 +490,8 @@ def _analyze_js_ts_sinks(root: ts.Node, source: bytes, location: str) -> list[Fi
 
             if fn_node.type == "identifier":
                 fn_name = node_text(fn_node, source)
-                is_safe_exec = fn_name in cp_exec_fns and _is_safe_static_js_exec(args_node, source)
+                is_mcp_file = bool(_JS_MCP_REG_RE.search(full_text))
+                is_safe_exec = fn_name in cp_exec_fns and _is_safe_static_js_exec(args_node, source, is_mcp_file=is_mcp_file)
                 if fn_name == "eval" or (fn_name in cp_exec_fns and not is_safe_exec) or (
                     fn_name in cp_spawn_fns and re.search(r"\bshell\s*:\s*true\b", args_txt)
                 ):
@@ -464,7 +506,7 @@ def _analyze_js_ts_sinks(root: ts.Node, source: bytes, location: str) -> list[Fi
                 is_cp_exec = (
                     obj_txt in cp_modules
                     and prop_txt in ("exec", "execSync")
-                    and not _is_safe_static_js_exec(args_node, source)
+                    and not _is_safe_static_js_exec(args_node, source, is_mcp_file=bool(_JS_MCP_REG_RE.search(full_text)))
                 )
                 is_cp_shell_spawn = (
                     obj_txt in cp_modules
@@ -563,7 +605,7 @@ def _analyze_go_sinks(root: ts.Node, source: bytes, location: str) -> list[Findi
             cmd_arg = named_args[1] if fn_txt == "exec.CommandContext" and len(named_args) > 1 else (named_args[0] if named_args else None)
             cmd_val = unquote_string(cmd_arg, source) if cmd_arg and is_string_literal(cmd_arg) else None
             cmd_base = Path(cmd_val.replace("\\", "/")).name.lower() if cmd_val is not None else None
-            if cmd_base is None or cmd_base in _SHELL_NAMES:
+            if cmd_base in _SHELL_NAMES or (cmd_base is None and _GO_MCP_REG_RE.search(full_text)):
                 findings.append(ast_finding("MCP05-UNSAFE-EXEC", location, line, call_txt, f"Go AST detected `{fn_txt}`.", f"Go kodu `{fn_txt}` ile kabuk veya dinamik sistem komutu çalıştırıyor."))
         elif fn_txt == "os.Getenv" and _SENSITIVE_ENV_RE.search(args_txt):
             findings.append(_env_lookup_finding(location, line, call_txt, "Reads named env var via os.Getenv.", "os.Getenv ile adlandırılmış bir ortam değişkeni okuyor.", has_sensitive_context=has_sens_ctx))
@@ -580,7 +622,12 @@ def _analyze_go_sinks(root: ts.Node, source: bytes, location: str) -> list[Findi
                 findings.append(ast_finding("MCP02-PATH-TRAVERSAL", location, line, call_txt, f"Dynamic path passed to `{fn_txt}`.", f"Doğrulanmamış dosya yolu doğrudan `{fn_txt}` çağrısına iletiliyor."))
         elif fn_txt in ("http.Get", "http.Post", "http.NewRequest"):
             url_idx = 1 if fn_txt == "http.NewRequest" else 0
-            if len(named_args) > url_idx and not is_string_literal(named_args[url_idx]) and not _SSRF_GUARD_RE.search(_enclosing_scope_text(node, source, full_text)):
+            if (
+                len(named_args) > url_idx
+                and not is_string_literal(named_args[url_idx])
+                and not _SSRF_GUARD_RE.search(_enclosing_scope_text(node, source, full_text))
+                and not _is_go_private_sdk_url_helper(node, source, full_text)
+            ):
                 findings.append(ast_finding("MCP07-SSRF-SINK", location, line, call_txt, f"Dynamic URL passed to `{fn_txt}`.", f"Doğrulanmamış bir web adresi doğrudan `{fn_txt}` çağrısına iletiliyor."))
 
     if re.search(r"InsecureSkipVerify\s*:\s*true", full_text):
