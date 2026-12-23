@@ -277,6 +277,65 @@ def proxy(
     if live_test:
         _run_live_test(ctx, json_flag)
         return
+    if not http_bridge and not http_upstream and command and len(command) == 1 and command[0].lower() == "status":
+        from toollens.core.store import ToolLensStore
+        from toollens.proxy._config_io import is_already_wrapped, is_toollens_mcp_self, needs_wrapper_repair
+        from toollens.proxy.client_config import discover_all_client_mcps
+        from toollens.web.notifications import is_synthetic_proxy_event
+        from toollens.web.state import load_web_settings
+
+        settings = load_web_settings()
+        pins = PinStore().list_pins()
+        disc = discover_all_client_mcps()
+        wrapped_cnt = sum(1 for c in disc.configs if is_already_wrapped(c.command, c.args))
+        wrappable_cnt = sum(
+            1 for c in disc.configs if bool(c.command) and not is_toollens_mcp_self(c.command, c.args)
+        )
+        repair_cnt = sum(1 for c in disc.configs if needs_wrapper_repair(c.command, c.args))
+        with ToolLensStore() as store:
+            all_events = store.list_proxy_events(limit=200, include_synthetic=True)
+        real_events = [e for e in all_events if not is_synthetic_proxy_event(e)]
+        synthetic_cnt = len(all_events) - len(real_events)
+        real_blocked = sum(1 for e in real_events if e.action == "block")
+        real_allowed = sum(1 for e in real_events if e.action in ("allow", "pin_tofu"))
+        payload = {
+            "policy": settings.proxy_policy,
+            "dlp_mode": settings.dlp_mode,
+            "pins_count": len(pins),
+            "wrapped_servers_count": wrapped_cnt,
+            "wrappable_servers_count": wrappable_cnt,
+            "repair_needed_count": repair_cnt,
+            "total_servers_count": len(disc.configs),
+            "real_events_count": len(real_events),
+            "real_allowed_count": real_allowed,
+            "real_blocked_count": real_blocked,
+            "synthetic_count": synthetic_cnt,
+            "recent_events": [
+                {
+                    "timestamp": e.timestamp.isoformat(),
+                    "action": e.action,
+                    "server_name": e.server_name,
+                    "method": e.method,
+                    "reason": e.reason,
+                }
+                for e in real_events[:10]
+            ],
+        }
+        if _is_json(ctx, json_flag):
+            _emit(json.dumps(payload, indent=2, ensure_ascii=False))
+        else:
+            _console.print(
+                f"[bold]ToolLens Guard Proxy[/bold] | policy={payload['policy']} | dlp={payload['dlp_mode']} | "
+                f"wrapped={wrapped_cnt}/{wrappable_cnt} (total={len(disc.configs)}) | pins={len(pins)}"
+            )
+            _console.print(
+                f"Events: real={len(real_events)} (allow={real_allowed}, block={real_blocked}) | "
+                f"synthetic={synthetic_cnt} | repair_needed={repair_cnt}"
+            )
+            if payload["recent_events"]:
+                for ev in payload["recent_events"][:5]:
+                    _console.print(f"  - [{ev['action']}] {ev['server_name']} {ev['method']} {ev['reason'] or ''}".rstrip())
+        return
     eff_dlp = dlp_mode if dlp_mode is not None else ("auto" if policy == "auto" else "block")
     if http_bridge:
         from toollens.proxy.stdio_http_bridge import run_stdio_http_bridge

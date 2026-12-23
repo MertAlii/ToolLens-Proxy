@@ -368,6 +368,10 @@ export function GuardPage() {
         onWindowChange={setWindowRange}
         buckets={telemetry?.buckets ?? []}
         realTotal={realTotal}
+        realAllowed={realAllowed}
+        realBlocked={realBlocked}
+        protectedCount={protectedServers}
+        totalServerCount={wrappableTotal || totalServers}
         servers={activeServers}
       />
 

@@ -107,6 +107,37 @@ async def test_terminal_meta_and_run_endpoints(tmp_path: Path) -> None:
         )
         assert r_bad_cwd.status_code == 400
 
+        r_proxy_status = await client.post(
+            "/api/system/terminal/run",
+            json={"command": "proxy status"},
+        )
+        assert r_proxy_status.status_code == 200
+        ps_body = r_proxy_status.json()
+        assert ps_body["ok"] is True
+        assert ps_body["exit_code"] == 0
+        assert "policy=" in ps_body["stdout"].lower()
+
+        r_proxy_blocked = await client.post(
+            "/api/system/terminal/run",
+            json={"command": "proxy -- cmd.exe"},
+        )
+        assert r_proxy_blocked.status_code == 400
+
+
+def test_cli_proxy_status_json_and_text() -> None:
+    import json as _json
+
+    runner = CliRunner()
+    res_text = runner.invoke(app, ["proxy", "status"])
+    assert res_text.exit_code == 0, res_text.output
+    assert "ToolLens Guard Proxy" in res_text.stdout
+    assert "policy=" in res_text.stdout
+
+    res_json = runner.invoke(app, ["proxy", "status", "--json"])
+    assert res_json.exit_code == 0, res_json.output
+    data = _json.loads(res_json.stdout)
+    assert {"policy", "dlp_mode", "pins_count", "wrapped_servers_count", "real_events_count"}.issubset(data.keys())
+
 
 def test_render_dot_logo_frame_braille_and_ascii_dimensions() -> None:
     width, height = 38, 16

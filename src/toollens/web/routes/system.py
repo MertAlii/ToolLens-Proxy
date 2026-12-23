@@ -48,6 +48,7 @@ TERMINAL_ALLOWED_SUBCOMMANDS = frozenset(
         "scan",
         "skills",
         "pins",
+        "proxy",
         "bench",
         "wrap",
         "unwrap",
@@ -63,6 +64,7 @@ TERMINAL_ALLOWED_SUBCOMMANDS = frozenset(
 _TERMINAL_FORBIDDEN_FLAGS = frozenset({"--apply", "--out", "--output", "--force", "--rules", "-o", "-f"})
 _TERMINAL_FORBIDDEN_PINS_ACTIONS = frozenset({"clear", "remove", "delete", "reset"})
 _TERMINAL_ALLOWED_MCP_ACTIONS = frozenset({"status", "install", "uninstall", "--help", "-h"})
+_TERMINAL_ALLOWED_PROXY_ACTIONS = frozenset({"status", "--live-test", "--help", "-h"})
 _OFFICIAL_RELEASE_PREFIX = "https://github.com/MertAlii/ToolLens-Proxy/releases/download/"
 _EXPORT_ALLOWED_EXTS = frozenset({".json", ".sarif", ".html", ".md", ".csv", ".tex", ".txt"})
 _EXPORT_MAX_BYTES = 10 * 1024 * 1024  # 10 MiB
@@ -129,6 +131,15 @@ _TERMINAL_COMMANDS_META: tuple[dict[str, Any], ...] = (
         "category": "guard",
         "desc_tr": "Proxy sarmalamasını kaldırmadan önce kuru çalıştırma farkı gösterir.",
         "desc_en": "Show dry-run diff before unwrapping ToolLens proxy entries.",
+        "runnable_immediately": True,
+    },
+    {
+        "cmd": "toollens proxy status",
+        "label_tr": "Proxy Durumu",
+        "label_en": "Proxy Status",
+        "category": "guard",
+        "desc_tr": "Aktif koruma politikası, DLP modu, pinler ve son olay özetini gösterir.",
+        "desc_en": "Show active guard policy, DLP mode, pins, and recent event summary.",
         "runnable_immediately": True,
     },
     {
@@ -493,6 +504,12 @@ def parse_terminal_command(raw: str) -> list[str]:
             raise HTTPException(
                 status_code=400,
                 detail="Interactive stdio MCP mode is not allowed in web terminal; use 'toollens mcp status'.",
+            )
+    if sub == "proxy":
+        if len(tokens) < 2 or tokens[1].lower() not in _TERMINAL_ALLOWED_PROXY_ACTIONS or "--" in tokens[1:]:
+            raise HTTPException(
+                status_code=400,
+                detail="Executable stdio proxy mode is not allowed in web terminal; use 'toollens proxy status' or 'toollens proxy --live-test'.",
             )
     if sub == "scan":
         positionals = [tok for tok in tokens[1:] if not tok.startswith("-")]

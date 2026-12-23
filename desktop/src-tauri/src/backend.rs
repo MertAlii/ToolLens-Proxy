@@ -149,11 +149,13 @@ pub struct BackendHandle {
     pub port: u16,
     pub token: String,
     pub mode: String,
+    launch_spec: Mutex<LaunchSpec>,
     child: Mutex<Option<Child>>,
     #[cfg(target_os = "windows")]
     job: Mutex<Option<win_job::JobGuard>>,
 }
 
+#[derive(Clone)]
 struct LaunchSpec {
     program: PathBuf,
     args: Vec<String>,
@@ -192,7 +194,16 @@ impl BackendHandle {
             let mut attempt_errors = Vec::new();
             for spec in candidates {
                 match spawn_candidate(&spec, &token) {
-                    Ok(child) => {
+                    Ok(mut child) => {
+                        std::thread::sleep(Duration::from_millis(120));
+                        if let Ok(Some(status)) = child.try_wait() {
+                            attempt_errors.push(format!(
+                                "{}: exited immediately with status {status}",
+                                spec.label
+                            ));
+                            continue;
+                        }
+
                         #[cfg(target_os = "windows")]
                         let job = {
                             let guard = win_job::JobGuard::new_kill_on_close();
@@ -206,6 +217,7 @@ impl BackendHandle {
                             port,
                             token,
                             mode: spec.label.to_string(),
+                            launch_spec: Mutex::new(spec),
                             child: Mutex::new(Some(child)),
                             #[cfg(target_os = "windows")]
                             job,
@@ -292,6 +304,46 @@ impl BackendHandle {
                 let _ = child.wait();
             }
         }
+    }
+
+    /// Check whether the managed backend child process has exited unexpectedly.
+    pub fn is_child_dead(&self) -> bool {
+        self.poll_child_exit().is_some()
+    }
+
+    /// Re-launch the managed backend process on the same port and IPC token.
+    pub fn respawn(&self) -> Result<(), String> {
+        let spec = self
+            .launch_spec
+            .lock()
+            .map_err(|_| "Failed to lock backend launch spec".to_string())?
+            .clone();
+
+        self.shutdown();
+
+        let mut child = spawn_candidate(&spec, &self.token)?;
+        std::thread::sleep(Duration::from_millis(120));
+        if let Ok(Some(status)) = child.try_wait() {
+            return Err(format!(
+                "ToolLens backend ({}) exited immediately on respawn with status {status}",
+                spec.label
+            ));
+        }
+
+        #[cfg(target_os = "windows")]
+        if let Ok(mut job_guard) = self.job.lock() {
+            let guard = win_job::JobGuard::new_kill_on_close();
+            if let Some(ref j) = guard {
+                let _ = j.assign_process(child.as_raw_handle());
+            }
+            *job_guard = guard;
+        }
+
+        if let Ok(mut child_guard) = self.child.lock() {
+            *child_guard = Some(child);
+        }
+
+        Ok(())
     }
 
     fn poll_child_exit(&self) -> Option<String> {

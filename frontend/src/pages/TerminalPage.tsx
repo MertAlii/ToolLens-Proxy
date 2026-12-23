@@ -48,6 +48,9 @@ const shortenPath = (raw: string) => {
   return parts.length <= 3 ? raw : `…/${parts.slice(-2).join("/")}`;
 };
 
+const stripToollensPrefix = (raw: string) =>
+  raw.trim().replace(/^toollens(?:\.exe)?(?:\s+|$)/i, "").trim();
+
 const MONO: React.CSSProperties = { fontFamily: "var(--font-family-code)" };
 const CHIP_STYLE: React.CSSProperties = {
   ...MONO,
@@ -92,10 +95,13 @@ export function TerminalPage() {
     return () => { active = false; };
   }, []);
 
-  const commands = useMemo(
-    () => (meta?.commands?.length ? meta.commands : FALLBACK_COMMANDS),
-    [meta],
-  );
+  const commands = useMemo(() => {
+    const rawList = meta?.commands?.length ? meta.commands : FALLBACK_COMMANDS;
+    return rawList.map((c) => {
+      const cleaned = stripToollensPrefix(c.cmd) || c.cmd;
+      return cleaned === c.cmd ? c : { ...c, cmd: cleaned, label_tr: stripToollensPrefix(c.label_tr) || c.label_tr, label_en: stripToollensPrefix(c.label_en) || c.label_en };
+    });
+  }, [meta]);
   const version = meta?.version || "3.3.4";
   const activeCwd = selectedCwd || meta?.cwd || "";
 
@@ -120,7 +126,7 @@ export function TerminalPage() {
   };
 
   const runCommand = async (raw: string) => {
-    const command = raw.trim();
+    const command = stripToollensPrefix(raw);
     if (!command || running) return;
     setMode("cli");
     setCmdInput("");
@@ -154,7 +160,7 @@ export function TerminalPage() {
   };
 
   const applySuggestion = (item: TerminalCommandMeta) => {
-    setCmdInput(item.cmd);
+    setCmdInput(stripToollensPrefix(item.cmd));
     setPopoverOpen(false);
     inputRef.current?.focus();
   };
@@ -253,15 +259,17 @@ export function TerminalPage() {
       {mode === "cli" ? (
         <section className={SHELL_CLS} style={{ background: "var(--color-background-surface)" }} data-testid="terminal-cli-shell">
           {history.length > 0 && (
-            <div className="px-3.5 py-2 flex items-center justify-between gap-2 border-b border-[var(--border)] shrink-0">
-              <div className="flex items-center gap-1.5 overflow-x-auto mac-scroll min-w-0">
+            <div className="px-3.5 py-2 flex items-center gap-2 border-b border-[var(--border)] shrink-0 min-w-0">
+              <div className="flex flex-1 items-center gap-1.5 overflow-x-auto mac-scroll min-w-0 pr-2">
                 {HERO_CHIPS.map((cmd) => (
                   <button key={cmd} type="button" onClick={() => handleChipClick(cmd)} disabled={running} className="shrink-0 px-2.5 py-1 rounded-[var(--r-sm)] cursor-pointer hover:text-[var(--color-text-primary)] hover:border-[var(--border-strong)] disabled:opacity-50" style={CHIP_STYLE}>
                     {cmd}
                   </button>
                 ))}
               </div>
-              <IconButton variant="ghost" size="sm" icon={<Trash2 size={14} />} label={t("terminal.clearHistory")} tooltip={t("terminal.clearHistory")} onClick={() => setHistory([])} />
+              <div className="shrink-0 pl-2 border-l border-[var(--border)]">
+                <IconButton variant="ghost" size="sm" icon={<Trash2 size={14} />} label={t("terminal.clearHistory")} tooltip={t("terminal.clearHistory")} onClick={() => setHistory([])} />
+              </div>
             </div>
           )}
 

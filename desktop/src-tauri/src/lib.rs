@@ -497,9 +497,62 @@ pub fn run() {
                             startup_handle,
                             base_url,
                             startup_backend.token.clone(),
-                            startup_shutdown,
-                            startup_notify,
+                            Arc::clone(&startup_shutdown),
+                            Arc::clone(&startup_notify),
                         );
+
+                        // Background watchdog: auto-restart backend if it exits unexpectedly.
+                        let wd_backend = Arc::clone(&startup_backend);
+                        let wd_shutdown = Arc::clone(&startup_shutdown);
+                        let wd_notify = Arc::clone(&startup_notify);
+                        let wd_window = window.clone();
+                        tauri::async_runtime::spawn(async move {
+                            let mut consecutive_failures: u32 = 0;
+                            let backoffs = [1u64, 2, 5, 5, 5];
+                            while !wd_shutdown.load(Ordering::Relaxed) {
+                                tokio::select! {
+                                    _ = wd_notify.notified() => break,
+                                    _ = tokio::time::sleep(Duration::from_secs(2)) => {}
+                                }
+                                if wd_shutdown.load(Ordering::Relaxed) {
+                                    break;
+                                }
+                                if !wd_backend.is_child_dead() {
+                                    consecutive_failures = 0;
+                                    continue;
+                                }
+                                if consecutive_failures >= 5 {
+                                    break;
+                                }
+                                let wait_secs = backoffs[consecutive_failures as usize];
+                                tokio::select! {
+                                    _ = wd_notify.notified() => break,
+                                    _ = tokio::time::sleep(Duration::from_secs(wait_secs)) => {}
+                                }
+                                if wd_shutdown.load(Ordering::Relaxed) {
+                                    break;
+                                }
+                                match wd_backend.respawn() {
+                                    Ok(()) => {
+                                        if wd_backend
+                                            .wait_for_health(Duration::from_secs(15))
+                                            .await
+                                            .is_ok()
+                                        {
+                                            consecutive_failures = 0;
+                                            let _ = wd_window.eval(
+                                                "window.dispatchEvent(new CustomEvent('toollens:backend-restarted'));",
+                                            );
+                                        } else {
+                                            consecutive_failures += 1;
+                                        }
+                                    }
+                                    Err(_) => {
+                                        consecutive_failures += 1;
+                                    }
+                                }
+                            }
+                        });
                     }
                     Err(err) => {
                         let escaped = serde_json::to_string(&err)

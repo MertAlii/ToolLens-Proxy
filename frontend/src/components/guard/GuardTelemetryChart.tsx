@@ -9,12 +9,20 @@ export function GuardTelemetryChart({
   onWindowChange,
   buckets,
   realTotal,
+  realAllowed = 0,
+  realBlocked = 0,
+  protectedCount = 0,
+  totalServerCount = 0,
   servers = [],
 }: {
   windowRange: "60s" | "24h";
   onWindowChange: (next: "60s" | "24h") => void;
   buckets: GuardTelemetryBucket[];
   realTotal: number;
+  realAllowed?: number;
+  realBlocked?: number;
+  protectedCount?: number;
+  totalServerCount?: number;
   servers?: GuardActiveServer[];
 }) {
   const { resolvedLang } = useApp();
@@ -48,14 +56,19 @@ export function GuardTelemetryChart({
       hitl += h;
       if (s > peak) peak = s;
     }
-    const total = Math.max(realTotal, allow + block + hitl);
-    const allowRate = total > 0 ? Math.round((allow / total) * 100) : 100;
-    return { total, allow, block, hitl, peak, maxScale: Math.max(1, peak), allowRate };
-  }, [normalized, realTotal]);
+    const windowTotal = allow + block + hitl;
+    const effTotal = windowTotal > 0 ? windowTotal : realTotal;
+    const effAllow = windowTotal > 0 ? allow : realAllowed;
+    const effBlock = windowTotal > 0 ? block : realBlocked;
+    const allowRate = effTotal > 0 ? Math.round((effAllow / effTotal) * 100) : 100;
+    return { total: effTotal, allow: effAllow, block: effBlock, hitl, peak, maxScale: Math.max(1, peak), allowRate };
+  }, [normalized, realTotal, realAllowed, realBlocked]);
 
   const hasData = stats.total > 0 || normalized.some((b) => (b.allowed || 0) + (b.blocked || 0) + (b.hitl || 0) > 0);
   const hovered = hoverIdx !== null ? normalized[hoverIdx] : null;
   const wrappedServersCount = servers.filter((s) => s.wrapped || s.pinned).length;
+  const displayProtected = servers.length > 0 ? wrappedServersCount : protectedCount;
+  const displayServerTotal = servers.length > 0 ? servers.length : totalServerCount;
 
   const W = 640;
   const H = 200;
@@ -134,7 +147,7 @@ export function GuardTelemetryChart({
             { label: tr ? "İzin Oranı" : "Allow Rate", value: `${stats.allowRate}%`, color: "var(--safe)" },
             { label: tr ? "Engellenen" : "Blocked", value: String(stats.block), color: stats.block > 0 ? "var(--critical)" : "var(--ink-strong)" },
             { label: tr ? "Tepe / Dilim" : "Peak / Bucket", value: String(stats.peak), color: "var(--ink-strong)" },
-            { label: tr ? "Aktif Sunucu" : "Active Servers", value: `${wrappedServersCount}/${servers.length}`, color: "var(--ink-strong)" },
+            { label: tr ? "Aktif Sunucu" : "Active Servers", value: `${displayProtected}/${displayServerTotal}`, color: "var(--ink-strong)" },
           ].map((kpi) => (
             <div
               key={kpi.label}

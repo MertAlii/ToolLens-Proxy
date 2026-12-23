@@ -1098,6 +1098,12 @@ def _build_html(
   </div>
   <figcaption><strong>Şekil 7.</strong> Uygulama içi Terminal sayfası: (a) altıgen nokta-matris ToolLens simgesi ve hızlı komut yongaları, (b) <code>toollens doctor</code> tanılama tablosu.</figcaption>
 </figure>
+<p>
+  Masaüstü ve CLI arayüzlerine ek olarak projenin çift dilli (Türkçe ve İngilizce) tanıtım ve
+  dokümantasyon sitesi GitHub Pages üzerinden yayınlanmaktadır [17]. Site; kurulum adımlarını,
+  güvenlik katmanlarını, OWASP kural kapsamını ve istemci entegrasyonlarını doğrudan tarayıcıda
+  sunar.
+</p>
 
 <h2 id="sec-8-6">8.6 Benchmark ve Copilot canlı blok görünümü</h2>
 <p>
@@ -1131,12 +1137,12 @@ def _build_html(
     <tr>
       <td>Arka uç birim ve entegrasyon testleri</td>
       <td><code>pytest tests/</code> (geçici <code>TOOLLENS_HOME</code> yalıtımı)</td>
-      <td>170 test toplandı; tarama doğrulaması, Mini-IDE yol güvenliği, terminal/TUI, proxy ve mağaza testleri geçti.</td>
+      <td>171 test geçti (<code>0</code> hata); tarama doğrulaması, Mini-IDE yol güvenliği, terminal/TUI, <code>proxy status</code> ve mağaza testleri geçti.</td>
     </tr>
     <tr>
       <td>Terminal, TUI ve API regresyonu</td>
       <td><code>test_cli_tui_and_terminal.py</code>, <code>test_web_api.py</code></td>
-      <td>22 test geçti; <code>cp1254</code> Türkçe konsol güvenliği ve 3 tekrarlı kararlılık kontrolü (3/3) geçti.</td>
+      <td>23 test geçti; <code>proxy status</code>, <code>cp1254</code> Türkçe konsol güvenliği ve 3 tekrarlı kararlılık kontrolü (3/3) geçti.</td>
     </tr>
     <tr>
       <td>Ön yüz derleme ve tip kontrolü</td>
@@ -1356,6 +1362,7 @@ def _build_html(
 <p class="ref-item">[14] SQLite Consortium. Write-Ahead Logging (WAL). <span class="ref-url">https://www.sqlite.org/wal.html</span></p>
 <p class="ref-item">[15] Sivas Cumhuriyet Üniversitesi. Kurumsal kimlik ve üniversite logosu. <span class="ref-url">https://erasmus.cumhuriyet.edu.tr/visual-identity/</span></p>
 <p class="ref-item">[16] Şarkışla Uygulamalı Bilimler Yüksekokulu. Resmî web sitesi ve yüksekokul logosu. <span class="ref-url">https://sarkislayo.cumhuriyet.edu.tr/</span></p>
+<p class="ref-item">[17] Alkan, M. A. (2026). ToolLens çift dilli (TR/EN) tanıtım ve dokümantasyon web sitesi. <span class="ref-url">https://mertalii.github.io/ToolLens-Proxy/</span></p>
 
 <h2>Şekillerin ve testlerin kaynağı</h2>
 <p>
@@ -1439,8 +1446,8 @@ def _verify_pdf_content(pdf_path: Path, toc_pages: dict[str, int]) -> int:
     if hits:
         print(f"[WARN] Humanizer watch words found: {hits}")
 
-    # Verify all citations [1]..[16] appear at least twice (inline + bibliography).
-    for i in range(1, 17):
+    # Verify all citations [1]..[17] appear at least twice (inline + bibliography).
+    for i in range(1, 18):
         cnt = norm_text.count(f"[{i}]")
         if cnt < 2:
             raise RuntimeError(f"Citation [{i}] only appears {cnt}x (expected inline + bibliography)")

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Terminal } from "lucide-react";
 
 const PROVIDER_ASSET_MAP: Record<string, { src: string; mono?: boolean }> = {
@@ -43,10 +44,32 @@ export function normalizeBrandKey(raw: string): string {
 }
 
 export function ProviderLogo({ name, size = 16 }: { name: string; size?: number }) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const brand = normalizeBrandKey(name);
   const entry = PROVIDER_ASSET_MAP[brand];
 
-  if (!entry) {
+  if (!entry || failedSrc === entry.src) {
+    const label = (name || "").trim();
+    if (label && entry) {
+      const mono = label.slice(0, 2).toUpperCase();
+      return (
+        <span
+          aria-hidden="true"
+          className="inline-flex items-center justify-center rounded-full shrink-0 select-none font-semibold"
+          style={{
+            width: size,
+            height: size,
+            fontSize: Math.max(8, Math.round(size * 0.48)),
+            lineHeight: 1,
+            background: "var(--surface)",
+            border: "1px solid var(--border)",
+            color: "var(--color-text-secondary)",
+          }}
+        >
+          {mono}
+        </span>
+      );
+    }
     return (
       <Terminal
         style={{ width: size, height: size, color: "var(--muted)" }}
@@ -68,6 +91,7 @@ export function ProviderLogo({ name, size = 16 }: { name: string; size?: number 
         filter: entry.mono ? "var(--mono-icon-filter, none)" : undefined,
       }}
       draggable={false}
+      onError={() => setFailedSrc(entry.src)}
     />
   );
 }
