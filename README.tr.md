@@ -6,7 +6,7 @@
 
 **Yerel Öncelikli MCP ve Ajan Eklentisi Güvenlik Tarayıcısı, YARA/AST Analizörü ve Gerçek Zamanlı Koruma Proxy'si**
 
-[English](README.md) · [Türkçe](README.tr.md) · [Mimari](docs/architecture.md) · [OWASP Matrisi](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Tez Paketi](docs/thesis-pack.md) · [Final Tez PDF](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf) · [v3.4.0 Sürüm Notları](docs/releases/v3.4.0.md)
+[English](README.md) · [Türkçe](README.tr.md) · [Web Sitesi](https://mertalii.github.io/ToolLens-Proxy/) · [Mimari](docs/architecture.md) · [OWASP Matrisi](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Tez Paketi](docs/thesis-pack.md) · [Final Tez PDF](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf) · [v3.4.0 Sürüm Notları](docs/releases/v3.4.0.md)
 
 [![Lisans: MIT](https://img.shields.io/badge/Lisans-MIT-blue.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB.svg)](pyproject.toml)
@@ -20,7 +20,7 @@
 
 ToolLens, Model Context Protocol (MCP) sunucularını, yapay zeka ajan eklentilerini (skills, `.zip` paketleri, plugins, hooks) ve canlı JSON-RPC trafiğini **%100 yerelde** denetler. Araç zehirlenmesi, rug-pull sözleşme değişimleri, bellek zehirlenmesi, komut enjeksiyonu ve anahtar sızıntılarını modele ulaşmadan durdurur.
 
-> **Akademik Bilgi:** ToolLens, **Sivas Cumhuriyet Üniversitesi** bitirme projesi olarak geliştirilmiştir. Tam rapor, dürüst hata analizi ve hazır LaTeX tabloları için [Final Bitirme Projesi PDF](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf) ve [docs/thesis-pack.md](docs/thesis-pack.md) belgelerine bakın.
+> **Akademik Bilgi:** ToolLens, **Sivas Cumhuriyet Üniversitesi — Şarkışla Uygulamalı Bilimler Yüksekokulu** bitirme projesi olarak geliştirilmiştir. Tam rapor, dürüst hata analizi ve hazır LaTeX tabloları için [Final Bitirme Projesi PDF (21 sayfa)](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf), [5 Dakikalık Sunum Rehberi PDF (7 sayfa)](docs/ToolLens-5dk-Sunum-Konusmasi.pdf) ve [docs/thesis-pack.md](docs/thesis-pack.md) belgelerine bakın.
 
 ---
 
@@ -72,24 +72,32 @@ toollens ui
 
 ## Öne Çıkan Özellikler (v3.4.0)
 
-- **Codex Tarzı Nokta Matrisli Etkileşimli CLI (`toollens` / `toollens tui`):** Etkileşimli bir terminalde `toollens` (veya `toollens tui`) çalıştırmak; ~14 FPS dönen 3B Unicode Braille nokta matrisli logo, bloklamayan canlı girdi, Tab otomatik tamamlama, Yukarı/Aşağı geçmiş, eğik çizgi komutları (`/scan`, `/doctor`, `/skills`, `/guard`, `/pins`, `/bench`, `/mcp`, `/honeypot`) ve satır içi AI Markdown yanıtları sunar; TTY olmayan / CI ortamlarında ise anında çıkıp betik güvenliğini korur.
-- **Birinci Sınıf Terminal Çalışma Alanı Sayfası (`/terminal`):** Alt çekmeceden kenar çubuğundaki bağımsız sayfaya taşındı; DPR uyumlu dönen nokta matrisli canvas logosu, tıklanabilir hızlı komut çipleri, `GET /api/system/terminal/meta` kaynaklı canlı `Tab` tamamlama, çalışma dizini (`cwd`) seçici, biçimlendirilmiş çıktı kartları ve **Canlı Kayıtlar (Live Logs)** sekmesi (filtre, arama, duraklat/devam, kopyala, temizle) içerir.
-- **Dondurulmuş Sidecar Terminal Düzeltmesi ve Final Tez PDF Raporu:** PyInstaller dondurulmuş sidecar'da oluşan `-m toollens.cli` çağrı hatası düzeltildi (`_resolve_terminal_argv`, `sys.frozen` durumunda doğrudan yürütür ve `cwd`'yi kurulum/`System32` dizinlerinden güvenli şekilde uzaklaştırır), `store.py` içinde deterministik `rowid DESC` sıralaması eklendi ve 12 sayfalık final bitirme raporu [`docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf`](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf) konumunda yayımlandı.
-- **Astryx Arayüz, Aura Açılış ve Salt Okunur Mini-IDE:** Figtree tipografili Açık ve Saf AMOLED Siyah (`#000000`) temalar, GPU animasyonlu Aura masaüstü açılış ekranı (`window.location.replace` geçmiş düzeltmesi), nötr keskin `Projelerim` kartları ve gizli dosya engelleme, GitHub çalışma alanı önbelleği, satır içi bulgu vurguları ve `Copilot'a Sor` içeren güvenli **Proje Detay + Mini-IDE** (`/api/projects/{id}`, `/files`, `/file`).
-- **Gelişmiş Canlı Koruma ve Protokol Savunmaları:** Otomatik wrapper onarımı yapan gerçek zamanlı `stdio` ve Streamable HTTP/SSE MITM proxy, self-MCP koruması (`is_toollens_mcp_self`), `sampling/createMessage` ve `elicitation/create` korumaları, bildirimsel `~/.toollens/toollens-policy.yaml`, `pin_tofu` telemetrisi, doğru `wrappable_servers_count` hesabı, temiz `Tüm Yerel MCP'ler Korunuyor` rozeti ve yenilenen `GuardTelemetryChart` (KPI şeridi, Y ekseni, alan + yığın çubuklar, sunucu bazlı etkinlik şeridi).
-- **Yüksek Hızlı AI Motoru, Skills Dışa Aktarım ve 10 Sağlayıcılı Copilot:** `Hızlı` / `Derin` modları, `Düşük` / `Orta` / `Yüksek` efor ayarları, `24000` karakterlik CLI istem sınırı, 5'li toplu inceleme ile kırpılma önbellek temizliği, `JSON`/`CSV`/`MD`/`HTML` Skills dışa aktarımı (`SkillsExportBar`), **Groq** ve canlı `POST /api/ai/models` keşfi içeren 5×2 sağlayıcı gridi ve sıkı `sandbox="allow-scripts"` iframe'lerde (`connect-src 'none'`) canlı HTML widget'ları.
+- **İlkesel Çok Dilli AST + YARA + SCA Motoru:** Tree-sitter AST veri akışı analizi (Python, TypeScript, JavaScript, Go), OWASP MCP01–MCP10 YAML kuralları, bağımsız YARA imzaları ve OSV.dev CVE kontrollerini **sıfır marka beyaz listesi** ile birleştirir; 207 vakalık gerçek MCP benchmark'ında **Kesinlik `%74.1`**, **Duyarlılık `%80.0`**, **F1 `%76.9`**, **FPR `%8.9`** ve **Doğruluk `%88.4`** değerlerine ulaşır (başlangıç `%47.8` FPR'den düşüş).
+- **Gerçek Zamanlı MITM Koruma Proxy'si (`stdio` ve Streamable HTTP/SSE):** Süreçler arası kilitli SHA-256 TOFU sözleşme sabitleme (`-32099`), enjeksiyon/DLP/PII maskeleme (`-32098`), `sampling/createMessage` ve `elicitation/create` korumaları, bildirimsel `~/.toollens/toollens-policy.yaml`, çalışma alanı kapsamlı 7 istemci `wrap`/`unwrap`, canlı telemetri grafiği ve takvimli trafik geçmişi sunar.
+- **Ajan Skill, Eklenti, Hook ve `.zip` Güvenlik Denetimi:** Yerel becerileri, kuralları, hook'ları ve zip-slip güvenli `.zip` paketlerini SkillSpector kuralları, AI anlamsal skill incelemesi (`Hızlı` / `Derin` modları, efor ayarları), artımlı SHA-256 önbelleği ve `JSON`/`CSV`/`MD`/`HTML` dışa aktarım desteğiyle denetler.
+- **Codex Tarzı Nokta Matrisli CLI (`toollens` / `toollens tui`) ve `/terminal` Sayfası:** Etkileşimli TTY'lerde ~14 FPS dönen 3B Unicode Braille nokta matrisli CLI açar (Tab otomatik tamamlama, eğik çizgi komutları, geçmiş ve satır içi AI Markdown yanıtları) ve bunu **Canlı Kayıtlar (Live Logs)** sekmesi, hızlı komut çipleri ve çalışma dizini seçici içeren bağımsız `/terminal` masaüstü sayfasında yansıtır.
+- **Masaüstü Çalışma Alanı, 54 Projelik Katalog ve Salt Okunur Mini-IDE:** Figtree tipografili Açık ve Saf AMOLED Siyah (`#000000`) temalar, çevrimdışı GitHub anlık görüntülü aranabilir/filtrelenebilir 54 projelik katalog, gizli dosya engelli ve bulgu vurgulu salt okunur Mini-IDE, **Groq** ve canlı `POST /api/ai/models` keşfi içeren 10 sağlayıcılı Copilot (korumalı HTML widget'larıyla) ve kapsamlı TR/EN yasal belgeler içerir.
+- **Tekrarlanabilir Benchmark, Belge Senkronizasyon CI Koruması ve Akademik Çıktılar:** Sürüm ve kanonik metrikleri manifestolarla belgeler arasında eşit tutan `scripts/check_doc_sync.py` + `tests/test_doc_sync.py` denetçisini, **21 sayfalık** final tez PDF'ini, **7 sayfalık** 5 dakikalık sunum PDF'ini ve Jüri Teknik Savunma Kartını birlikte sunar.
 
 ---
 
-## CLI ve Masaüstü Arayüzü
+## Arayüz Galerisi
 
 | Codex Tarzı Etkileşimli CLI (`toollens` / `toollens tui`) | CLI Tarama ve Bulgular Tablosu (`toollens scan`) |
 | :---: | :---: |
 | <img src="docs/assets/cli-tui-codex.png" alt="ToolLens nokta matrisli etkileşimli CLI TUI" width="460" /> | <img src="docs/assets/cli-scan-output.png" alt="ToolLens CLI başlık ve tarama bulguları çıktısı" width="460" /> |
 
-| Masaüstü Genel Bakış (AMOLED Koyu) | Uygulama İçi Terminal Sayfası (`/terminal`) |
+| Genel Bakış ve 54 Projelik Katalog (AMOLED Koyu) | Salt Okunur Proje Detayı ve Mini-IDE (AMOLED Koyu) |
 | :---: | :---: |
-| <img src="docs/assets/app-overview-amoled.png" alt="ToolLens v3.4.0 AMOLED koyu tema genel bakış" width="460" /> | <img src="docs/assets/app-terminal-amoled.png" alt="ToolLens v3.4.0 nokta matrisli uygulama içi terminal sayfası" width="460" /> |
+| <img src="docs/assets/overview-v34-amoled.png" alt="ToolLens v3.4.0 AMOLED koyu tema genel bakış ve proje kataloğu" width="460" /> | <img src="docs/assets/mini-ide-v34-amoled.png" alt="ToolLens v3.4.0 AMOLED koyu tema salt okunur Mini-IDE" width="460" /> |
+
+| Canlı Koruma ve Telemetri Grafiği (AMOLED Koyu) | Eklentiler, Skills ve Hooks Denetimi (AMOLED Koyu) |
+| :---: | :---: |
+| <img src="docs/assets/guard-v34-amoled.png" alt="ToolLens v3.4.0 AMOLED koyu tema canlı koruma ve telemetri grafiği" width="460" /> | <img src="docs/assets/skills-v34-amoled.png" alt="ToolLens v3.4.0 AMOLED koyu tema eklenti ve skill denetimi" width="460" /> |
+
+| 207 Vakalık Gerçek Benchmark (AMOLED Koyu) | Uygulama İçi Terminal Sayfası (`/terminal`) |
+| :---: | :---: |
+| <img src="docs/assets/benchmark-v34-amoled.png" alt="ToolLens v3.4.0 AMOLED koyu tema gerçek MCP benchmark görünümü" width="460" /> | <img src="docs/assets/app-terminal-amoled.png" alt="ToolLens v3.4.0 nokta matrisli uygulama içi terminal sayfası" width="460" /> |
 
 ---
 
@@ -213,20 +221,6 @@ jobs:
 
 ---
 
-## Çalışma Alanı Görünümü
-
-Açık ve Saf AMOLED Siyah temalı, Türkçe/İngilizce destekli, yan yana 10 sağlayıcılı AI kurulumu (Groq ve canlı `/models` çekimiyle), `.zip` skill yükleme, AI anlamsal skill incelemesi, etkileşimli HITL denetimleri ve korumalı Copilot widget'ları sunan çapraz platform masaüstü ve web arayüzü:
-
-| Genel Bakış (Saf AMOLED Siyah) | Genel Bakış (Açık Tema) |
-| :---: | :---: |
-| ![ToolLens Genel Bakış Koyu](docs/assets/overview-v22-amoled.png) | ![ToolLens Genel Bakış Açık](docs/assets/overview-v21-light.png) |
-
-| Eklentiler & Skills Denetimi | Gerçek Dünya Benchmark |
-| :---: | :---: |
-| ![ToolLens Eklentiler](docs/assets/skills-v22-amoled.png) | ![ToolLens Benchmark](docs/assets/benchmark-v21-amoled.png) |
-
----
-
 ## CLI Başvuru Tablosu
 
 Genel seçenekler: `--lang tr|en` (işletim sistemi dilini otomatik algılar), `--json`.
@@ -255,8 +249,11 @@ Genel seçenekler: `--lang tr|en` (işletim sistemi dilini otomatik algılar), `
 - [Mimari ve 4 Katmanlı Savunma Modeli](docs/architecture.md)
 - [OWASP MCP01–MCP10 İzlenebilirlik Matrisi](docs/owasp-mcp-matrix.md)
 - [Benchmark Metodolojisi ve Clopper–Pearson Güven Aralıkları](docs/benchmark-methodology.md)
+- [61 Depo MCP Değerlendirme Raporu (TR)](docs/MCP-61-Degerlendirme-Raporu.md)
 - [Sivas Cumhuriyet Üniversitesi Tez Paketi](docs/thesis-pack.md)
-- [Final Bitirme Projesi PDF Raporu (TR)](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf)
+- [Sunum ve Jüri Savunma Rehberi (TR)](docs/Sunum-ve-Juri-Savunma-Rehberi.md)
+- [Final Bitirme Projesi PDF Raporu — 21 sayfa (TR)](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf)
+- [5 Dakikalık Sunum Konuşması PDF — 7 sayfa (TR)](docs/ToolLens-5dk-Sunum-Konusmasi.pdf)
 - [ToolLens v3.4.0 Sürüm Notları](docs/releases/v3.4.0.md)
 
-[MIT Lisansı](LICENSE) ile lisanslanmıştır. **Sivas Cumhuriyet Üniversitesi** bitirme projesi olarak geliştirilmiştir.
+[MIT Lisansı](LICENSE) ile lisanslanmıştır. **Sivas Cumhuriyet Üniversitesi — Şarkışla Uygulamalı Bilimler Yüksekokulu** bitirme projesi olarak geliştirilmiştir.

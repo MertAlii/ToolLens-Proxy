@@ -6,7 +6,7 @@
 
 **Local-First MCP & Agent Skill Security Scanner, YARA/AST Analyzer & Real-Time Runtime Guard Proxy**
 
-[English](README.md) · [Türkçe](README.tr.md) · [Architecture](docs/architecture.md) · [OWASP Matrix](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Thesis Pack](docs/thesis-pack.md) · [Final Thesis PDF](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf) · [v3.4.0 Release Notes](docs/releases/v3.4.0.md)
+[English](README.md) · [Türkçe](README.tr.md) · [Website](https://mertalii.github.io/ToolLens-Proxy/) · [Architecture](docs/architecture.md) · [OWASP Matrix](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Thesis Pack](docs/thesis-pack.md) · [Final Thesis PDF](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf) · [v3.4.0 Release Notes](docs/releases/v3.4.0.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB.svg)](pyproject.toml)
@@ -20,7 +20,7 @@
 
 ToolLens audits Model Context Protocol (MCP) servers, AI agent skills, `.zip` bundles, plugins, and live JSON-RPC traffic **100% locally**—catching tool poisoning, rug-pull schema mutations, memory poisoning, command injection, and secret exfiltration before they reach your model.
 
-> **Academic Attribution:** Developed as a graduation thesis project at **Sivas Cumhuriyet University** (*Sivas Cumhuriyet Üniversitesi bitirme projesi olarak geliştirilmiştir*). See the [Final Graduation Thesis PDF](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf) and [docs/thesis-pack.md](docs/thesis-pack.md) for the full report, honest failure analysis, and ready-to-paste LaTeX tables.
+> **Academic Attribution:** Developed as a graduation thesis project at **Sivas Cumhuriyet University — Şarkışla School of Applied Sciences** (*Sivas Cumhuriyet Üniversitesi — Şarkışla Uygulamalı Bilimler Yüksekokulu*). See the [Final Graduation Thesis PDF (21 pages)](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf), the [5-Minute Presentation Guide PDF (7 pages)](docs/ToolLens-5dk-Sunum-Konusmasi.pdf), and [docs/thesis-pack.md](docs/thesis-pack.md) for the full report, honest failure analysis, and ready-to-paste LaTeX tables.
 
 ---
 
@@ -72,24 +72,32 @@ toollens ui
 
 ## Key Capabilities (v3.4.0)
 
-- **Codex-Style Dot-Matrix Interactive CLI (`toollens` / `toollens tui`):** Launching `toollens` in an interactive TTY (or `toollens tui`) opens a minimal ~14 FPS rotating 3D Unicode Braille dot-matrix logo with live non-blocking input, Tab ghost autocomplete, Up/Down history, slash-command dispatch (`/scan`, `/doctor`, `/skills`, `/guard`, `/pins`, `/bench`, `/mcp`, `/honeypot`), and inline AI Markdown replies—while keeping non-TTY/CI execution immediate and script-safe.
-- **First-Class Terminal Workspace Page (`/terminal`):** Promoted from the bottom drawer to a dedicated Sidebar page with a DPR-aware rotating dot-matrix canvas logo, clickable quick-run command chips, live `GET /api/system/terminal/meta` autocomplete with `Tab` completion, working directory (`cwd`) picker, styled output cards, and a **Live Logs** tab (filter, search, pause/resume, copy, clear).
-- **Frozen Sidecar Terminal Fix & Thesis Report:** Fixed the PyInstaller frozen sidecar `-m toollens.cli` invocation error (`_resolve_terminal_argv` dispatches directly when `sys.frozen` is true and defaults `cwd` safely away from install/`System32` dirs), added deterministic `rowid DESC` tie-breaking in `store.py`, and published the final 12-page graduation thesis report at [`docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf`](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf).
-- **Astryx UI, Aura Splash & Read-Only Mini-IDE:** Crisp Light and Pure Pitch-Black AMOLED (`#000000`) themes with Figtree typography, GPU-animated Aura desktop splash (`window.location.replace` session fix), neutral sharper `Projelerim` cards, and a jailed read-only **Project Detail + Mini-IDE** (`/api/projects/{id}`, `/files`, `/file`) featuring secret-file blocking, GitHub workspace cache snapshots, finding-line highlights, and `Copilot'a Sor`.
-- **Upgraded Live Guard & Protocol Defenses:** Real-time `stdio` and Streamable HTTP/SSE MITM proxy with automatic wrapper repair, self-MCP guard (`is_toollens_mcp_self`), `sampling/createMessage` and `elicitation/create` guards, declarative `~/.toollens/toollens-policy.yaml`, `pin_tofu` telemetry, accurate `wrappable_servers_count` reporting, clean `All Local MCPs Protected` badge, and a redesigned `GuardTelemetryChart` (KPI strip, Y-axis, area + stacked bars, per-server activity strip).
-- **High-Speed AI Engine, Skills Export & 10-Provider Copilot:** `Fast` / `Deep` speed modes, `Low` / `Medium` / `High` effort controls, `24000`-char CLI prompt cap, chunk-5 batching with truncation-artifact cache invalidation, `JSON`/`CSV`/`MD`/`HTML` Skills exports (`SkillsExportBar`), 5×2 provider grid with **Groq** and live `POST /api/ai/models` discovery, and animated HTML widgets inside strict `sandbox="allow-scripts"` iframes (`connect-src 'none'`).
+- **Principled Multi-Language AST + YARA + SCA Engine:** Combines Tree-sitter AST taint analysis (Python, TypeScript, JavaScript, Go), OWASP MCP01–MCP10 YAML rules, zero-dependency YARA signatures, and OSV.dev CVE checks with **zero brand whitelisting**—achieving **Precision `74.1%`**, **Recall `80.0%`**, **F1 `76.9%`**, **FPR `8.9%`**, and **Accuracy `88.4%`** on the 207-case real MCP benchmark (down from `47.8%` FPR baseline).
+- **Real-Time MITM Guard Proxy (`stdio` & Streamable HTTP/SSE):** Intercepts live JSON-RPC traffic with cross-process locked SHA-256 TOFU contract pinning (`-32099`), injection/DLP/PII redaction (`-32098`), `sampling/createMessage` and `elicitation/create` guards, declarative `~/.toollens/toollens-policy.yaml`, workspace-scoped 7-client `wrap`/`unwrap`, live telemetry chart, and calendar traffic history.
+- **Agent Skills, Plugins, Hooks & `.zip` Security Audit:** Audits local skills, rules, hooks, and zip-slip-safe `.zip` bundles using SkillSpector rules, AI semantic skill review (`Fast` / `Deep` speed modes, effort controls), incremental SHA-256 caching, and `JSON`/`CSV`/`MD`/`HTML` export.
+- **Codex-Style Dot-Matrix CLI (`toollens` / `toollens tui`) & `/terminal` Page:** Launches a ~14 FPS rotating 3D Unicode Braille dot-matrix CLI in interactive TTYs (with Tab autocomplete, slash commands, history, and inline AI Markdown replies) and mirrors it inside a dedicated `/terminal` desktop page with a **Live Logs** tab, quick-run chips, and working-directory selector.
+- **Desktop Workbench, 54-Project Catalog & Jailed Read-Only Mini-IDE:** Light and Pure Pitch-Black AMOLED (`#000000`) themes with Figtree typography, searchable/filterable 54-project catalog with offline GitHub snapshots, jailed read-only Mini-IDE (secret-file blocking + finding highlights), 10-provider Copilot (including **Groq** and live `POST /api/ai/models` discovery) with sandboxed HTML widgets, and comprehensive long-form TR/EN legal docs.
+- **Reproducible Benchmarks, Doc-Sync CI Guard & Academic Artifacts:** Ships `scripts/check_doc_sync.py` + `tests/test_doc_sync.py` to keep versions and canonical metrics aligned across manifests and docs, alongside the **21-page** final thesis PDF, **7-page** 5-minute presentation PDF, and Jury Technical Defense Card.
 
 ---
 
-## CLI & Desktop Interface
+## Interface Gallery
 
 | Interactive Codex-Style CLI (`toollens` / `toollens tui`) | CLI Scan & Findings Table (`toollens scan`) |
 | :---: | :---: |
 | <img src="docs/assets/cli-tui-codex.png" alt="ToolLens interactive dot-matrix CLI TUI" width="460" /> | <img src="docs/assets/cli-scan-output.png" alt="ToolLens CLI banner and scan findings output" width="460" /> |
 
-| Desktop Overview (AMOLED Dark) | In-App Terminal Workspace (`/terminal`) |
+| Overview & 54-Project Catalog (AMOLED Dark) | Read-Only Project Detail & Mini-IDE (AMOLED Dark) |
 | :---: | :---: |
-| <img src="docs/assets/app-overview-amoled.png" alt="ToolLens v3.4.0 desktop overview in AMOLED dark mode" width="460" /> | <img src="docs/assets/app-terminal-amoled.png" alt="ToolLens v3.4.0 in-app terminal workspace with dot-matrix logo" width="460" /> |
+| <img src="docs/assets/overview-v34-amoled.png" alt="ToolLens v3.4.0 desktop overview and project catalog in AMOLED dark mode" width="460" /> | <img src="docs/assets/mini-ide-v34-amoled.png" alt="ToolLens v3.4.0 jailed read-only Mini-IDE in AMOLED dark mode" width="460" /> |
+
+| Live Guard & Telemetry Chart (AMOLED Dark) | Plugins, Skills & Hooks Audit (AMOLED Dark) |
+| :---: | :---: |
+| <img src="docs/assets/guard-v34-amoled.png" alt="ToolLens v3.4.0 live guard and telemetry chart in AMOLED dark mode" width="460" /> | <img src="docs/assets/skills-v34-amoled.png" alt="ToolLens v3.4.0 plugins and skills audit in AMOLED dark mode" width="460" /> |
+
+| 207-Case Real Benchmark (AMOLED Dark) | In-App Terminal Workspace (`/terminal`) |
+| :---: | :---: |
+| <img src="docs/assets/benchmark-v34-amoled.png" alt="ToolLens v3.4.0 real MCP benchmark view in AMOLED dark mode" width="460" /> | <img src="docs/assets/app-terminal-amoled.png" alt="ToolLens v3.4.0 in-app terminal workspace with dot-matrix logo" width="460" /> |
 
 ---
 
@@ -213,20 +221,6 @@ jobs:
 
 ---
 
-## Workspace Preview
-
-Cross-platform desktop and web interface with Light and Pure Pitch-Black AMOLED themes, bilingual TR/EN support, side-by-side 10-provider AI setup (with Groq & live `/models` fetch), `.zip` skill upload, AI semantic skill review, interactive HITL controls, and sandboxed Copilot widgets.
-
-| Overview (Pure Pitch-Black AMOLED) | Overview (Light Theme) |
-| :---: | :---: |
-| ![ToolLens Overview Dark](docs/assets/overview-v22-amoled.png) | ![ToolLens Overview Light](docs/assets/overview-v21-light.png) |
-
-| Plugins & Skills Audit | Real-World Benchmark |
-| :---: | :---: |
-| ![ToolLens Skills Audit](docs/assets/skills-v22-amoled.png) | ![ToolLens Benchmark](docs/assets/benchmark-v21-amoled.png) |
-
----
-
 ## CLI Reference
 
 Global flags: `--lang tr|en` (auto-detects OS locale), `--json`.
@@ -255,8 +249,11 @@ Global flags: `--lang tr|en` (auto-detects OS locale), `--json`.
 - [Architecture & 4-Layer Defense Model](docs/architecture.md)
 - [OWASP MCP01–MCP10 Traceability Matrix](docs/owasp-mcp-matrix.md)
 - [Benchmark Methodology & Clopper–Pearson CIs](docs/benchmark-methodology.md)
+- [61-Repo MCP Evaluation Report (TR)](docs/MCP-61-Degerlendirme-Raporu.md)
 - [Sivas Cumhuriyet University Thesis Pack](docs/thesis-pack.md)
-- [Final Graduation Thesis PDF (TR)](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf)
+- [Presentation & Jury Defense Guide (TR)](docs/Sunum-ve-Juri-Savunma-Rehberi.md)
+- [Final Graduation Thesis PDF — 21 pages (TR)](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf)
+- [5-Minute Presentation Guide PDF — 7 pages (TR)](docs/ToolLens-5dk-Sunum-Konusmasi.pdf)
 - [ToolLens v3.4.0 Release Notes](docs/releases/v3.4.0.md)
 
-Licensed under the [MIT License](LICENSE). Developed as a graduation thesis project at **Sivas Cumhuriyet University**.
+Licensed under the [MIT License](LICENSE). Developed as a graduation thesis project at **Sivas Cumhuriyet University — Şarkışla School of Applied Sciences**.
