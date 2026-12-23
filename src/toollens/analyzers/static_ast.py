@@ -25,7 +25,18 @@ from toollens.core.scoring import deduplicate_findings
 DEFAULT_EXCLUDED_DIRS: frozenset[str] = frozenset({
     "tests", "__tests__", "test", "fixtures", "node_modules", ".venv",
     "venv", ".git", "dist", "build", "__pycache__", ".pytest_cache", ".mypy_cache",
+    "e2e", "testdata", "mocks", "__mocks__", "examples", "example", "samples",
 })
+
+_TEST_FILENAME_JS_RE = re.compile(r"\.(?:test|spec)\.[cm]?[jt]sx?$", re.IGNORECASE)
+_JS_MCP_REG_RE = re.compile(r"\b(?:registerTool|setRequestHandler|McpServer|FastMCP|addTool|server\.tool)\b|@modelcontextprotocol/sdk")
+_GO_MCP_REG_RE = re.compile(r"\b(?:AddTool|NewTool|RegisterTool|mcp\.New|server\.NewMCPServer)\b|mcp-go|modelcontextprotocol")
+_SHELL_META_RE = re.compile(r"[;|&$`><\r\n]")
+_DANGEROUS_EXEC_BINS = frozenset({
+    "sh", "bash", "zsh", "dash", "cmd", "cmd.exe", "powershell", "pwsh",
+    "curl", "wget", "nc", "ncat", "rm", "del", "python", "python3", "node", "eval",
+})
+_FIXED_ORIGIN_TMPL_RE = re.compile(r"^`https?://[A-Za-z0-9.-]+(?::\d+)?/")
 
 _LANG_BY_SUFFIX: dict[str, str] = {
     ".py": "python", ".pyw": "python",
@@ -254,7 +265,38 @@ def _js_arg_is_user_controlled(node: ts.Node, arg_txt: str, source: bytes) -> bo
 
 
 def _is_excluded(rel_path: Path, excluded_dirs: frozenset[str]) -> bool:
-    return any(part in excluded_dirs for part in rel_path.parts[:-1])
+    if any(part in excluded_dirs for part in rel_path.parts[:-1]):
+        return True
+    name = rel_path.name
+    low = name.lower()
+    if low.endswith("_test.go"):
+        return True
+    if low.endswith(".py") and (low.startswith("test_") or low.endswith("_test.py")):
+        return True
+    if _TEST_FILENAME_JS_RE.search(name):
+        return True
+    return False
+
+
+def _is_safe_static_js_exec(args_node: ts.Node | None, source: bytes) -> bool:
+    """Allow static literal exec/execSync calls with no shell metachars and benign binary."""
+    if not args_node or not args_node.named_children:
+        return False
+    first_arg = args_node.named_children[0]
+    if not is_string_literal(first_arg):
+        return False
+    cmd_val = unquote_string(first_arg, source).strip()
+    if not cmd_val or _SHELL_META_RE.search(cmd_val):
+        return False
+    first_tok = cmd_val.split()[0].replace("\\", "/").rsplit("/", 1)[-1].lower()
+    return first_tok not in _DANGEROUS_EXEC_BINS
+
+
+def _is_fixed_origin_template(node: ts.Node, source: bytes) -> bool:
+    """Return True if a JS template literal hardcodes protocol + full host before the first '/'."""
+    if node.type != "template_string":
+        return False
+    return bool(_FIXED_ORIGIN_TMPL_RE.match(node_text(node, source)))
 
 
 def _collect_js_cp_bindings(root: ts.Node, source: bytes) -> tuple[set[str], set[str], set[str]]:
@@ -407,7 +449,8 @@ def _analyze_js_ts_sinks(root: ts.Node, source: bytes, location: str) -> list[Fi
 
             if fn_node.type == "identifier":
                 fn_name = node_text(fn_node, source)
-                if fn_name == "eval" or fn_name in cp_exec_fns or (
+                is_safe_exec = fn_name in cp_exec_fns and _is_safe_static_js_exec(args_node, source)
+                if fn_name == "eval" or (fn_name in cp_exec_fns and not is_safe_exec) or (
                     fn_name in cp_spawn_fns and re.search(r"\bshell\s*:\s*true\b", args_txt)
                 ):
                     findings.append(ast_finding("MCP05-UNSAFE-EXEC", location, line, call_txt, f"JS/TS AST detected `{fn_name}`.", f"JavaScript/TypeScript kodu `{fn_name}` ile doğrudan kod veya komut çalıştırıyor."))
@@ -418,7 +461,11 @@ def _analyze_js_ts_sinks(root: ts.Node, source: bytes, location: str) -> list[Fi
                 obj_txt, prop_txt = node_text(obj, source), node_text(prop, source)
 
                 # RegExp.exec() / .test() are NOT child_process calls -> 0 FP.
-                is_cp_exec = obj_txt in cp_modules and prop_txt in ("exec", "execSync")
+                is_cp_exec = (
+                    obj_txt in cp_modules
+                    and prop_txt in ("exec", "execSync")
+                    and not _is_safe_static_js_exec(args_node, source)
+                )
                 is_cp_shell_spawn = (
                     obj_txt in cp_modules
                     and prop_txt in ("spawn", "spawnSync")
@@ -436,8 +483,10 @@ def _analyze_js_ts_sinks(root: ts.Node, source: bytes, location: str) -> list[Fi
                     first_arg = args_node.named_children[0] if args_node and args_node.named_children else None
                     scope_txt = _enclosing_scope_text(node, source, full_text)
                     arg_txt = node_text(first_arg, source) if first_arg else ""
+                    has_mcp_ctx = bool(_JS_MCP_REG_RE.search(full_text)) or _js_arg_is_user_controlled(node, arg_txt, source)
                     if (
-                        first_arg
+                        has_mcp_ctx
+                        and first_arg
                         and not is_string_literal(first_arg)
                         and not _PATH_GUARD_RE.search(scope_txt)
                         and (not _PATH_GUARD_RE.search(full_text) or _js_arg_is_user_controlled(node, arg_txt, source))
@@ -448,7 +497,12 @@ def _analyze_js_ts_sinks(root: ts.Node, source: bytes, location: str) -> list[Fi
             if fn_full in ("fetch", "axios", "axios.get", "axios.post", "http.get", "https.get"):
                 first_arg = args_node.named_children[0] if args_node and args_node.named_children else None
                 scope_txt = _enclosing_scope_text(node, source, full_text)
-                if first_arg and not is_string_literal(first_arg) and not _SSRF_GUARD_RE.search(scope_txt):
+                if (
+                    first_arg
+                    and not is_string_literal(first_arg)
+                    and not _is_fixed_origin_template(first_arg, source)
+                    and not _SSRF_GUARD_RE.search(scope_txt)
+                ):
                     findings.append(ast_finding("MCP07-SSRF-SINK", location, line, call_txt, f"Dynamic URL passed to `{fn_full}`.", f"Doğrulanmamış bir web adresi doğrudan `{fn_full}` çağrısına iletiliyor."))
             if fn_full == "cors" and re.search(r"origin\s*:\s*(?:[\"']\*[\"']|true)", args_txt) and re.search(
                 r"credentials\s*:\s*true", args_txt
@@ -517,7 +571,12 @@ def _analyze_go_sinks(root: ts.Node, source: bytes, location: str) -> list[Findi
             if not _is_benign_go_env_inherit(node, source):
                 findings.append(ast_finding("MCP01-BULK-ENV-EXFIL", location, line, call_txt, "Enumerates environment via os.Environ().", "os.Environ() ile tüm ortam değişkenlerini topluca okuyor."))
         elif fn_txt in ("os.ReadFile", "os.Open", "os.WriteFile", "ioutil.ReadFile"):
-            if named_args and not is_string_literal(named_args[0]) and not _PATH_GUARD_RE.search(_enclosing_scope_text(node, source, full_text)):
+            if (
+                _GO_MCP_REG_RE.search(full_text)
+                and named_args
+                and not is_string_literal(named_args[0])
+                and not _PATH_GUARD_RE.search(_enclosing_scope_text(node, source, full_text))
+            ):
                 findings.append(ast_finding("MCP02-PATH-TRAVERSAL", location, line, call_txt, f"Dynamic path passed to `{fn_txt}`.", f"Doğrulanmamış dosya yolu doğrudan `{fn_txt}` çağrısına iletiliyor."))
         elif fn_txt in ("http.Get", "http.Post", "http.NewRequest"):
             url_idx = 1 if fn_txt == "http.NewRequest" else 0

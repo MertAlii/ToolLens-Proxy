@@ -442,12 +442,36 @@ async def upsert_project(req: ProjectUpsertRequest) -> dict[str, Any]:
 
 _FAMOUS_MCP_PRESETS: tuple[dict[str, str], ...] = (
     {
+        "id": "official_filesystem",
+        "name": "Official Filesystem MCP",
+        "bench_id": "official_servers/src/filesystem",
+        "repo_url": "https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem",
+        "desc_tr": "Model Context Protocol resmi güvenli dosya sistemi sunucusu",
+        "desc_en": "Official Model Context Protocol filesystem server",
+    },
+    {
+        "id": "official_git",
+        "name": "Official Git MCP",
+        "bench_id": "official_servers/src/git",
+        "repo_url": "https://github.com/modelcontextprotocol/servers/tree/main/src/git",
+        "desc_tr": "Model Context Protocol resmi Git depo analiz sunucusu",
+        "desc_en": "Official Model Context Protocol Git repository server",
+    },
+    {
         "id": "playwright_mcp",
         "name": "Playwright MCP",
         "bench_id": "playwright_mcp",
         "repo_url": "https://github.com/microsoft/playwright-mcp",
         "desc_tr": "Microsoft resmi tarayıcı otomasyon MCP sunucusu",
         "desc_en": "Microsoft official browser automation MCP server",
+    },
+    {
+        "id": "notion_mcp",
+        "name": "Notion MCP",
+        "bench_id": "notion_mcp",
+        "repo_url": "https://github.com/makenotion/notion-mcp-server",
+        "desc_tr": "Notion resmi çalışma alanı ve doküman MCP sunucusu",
+        "desc_en": "Official Notion workspace and docs MCP server",
     },
     {
         "id": "github_mcp",
@@ -462,24 +486,8 @@ _FAMOUS_MCP_PRESETS: tuple[dict[str, str], ...] = (
         "name": "Blender MCP",
         "bench_id": "blender_mcp",
         "repo_url": "https://github.com/ahujasid/mcp-for-blender",
-        "desc_tr": "Blender 3B sahne kontrolü için popüler MCP sunucusu",
-        "desc_en": "Popular MCP server for 3D scene control in Blender",
-    },
-    {
-        "id": "context7",
-        "name": "Context7 MCP",
-        "bench_id": "context7",
-        "repo_url": "https://github.com/upstash/context7",
-        "desc_tr": "Upstash güncel kütüphane dokümantasyon MCP sunucusu",
-        "desc_en": "Upstash live library documentation MCP server",
-    },
-    {
-        "id": "supabase_mcp",
-        "name": "Supabase MCP",
-        "bench_id": "supabase_mcp",
-        "repo_url": "https://github.com/supabase-community/supabase-mcp",
-        "desc_tr": "Supabase veritabanı ve Postgres yönetim MCP sunucusu",
-        "desc_en": "Supabase database and Postgres management MCP server",
+        "desc_tr": "Blender 3B sahne kontrolü (yüksek yetkili Python exec içerir)",
+        "desc_en": "Blender 3D scene control (includes high-privilege Python exec)",
     },
     {
         "id": "dvmcp",

@@ -313,3 +313,56 @@ async def test_guard_telemetry_calendar_and_famous_projects(tmp_path: Path) -> N
         assert {"id", "name", "repo_url", "target", "kind", "local_cached", "already_added"}.issubset(
             fam["presets"][0].keys()
         )
+
+
+def test_static_ast_benign_fp_filters_preserve_real_detections(tmp_path: Path) -> None:
+    from toollens.analyzers.static_ast import analyze_directory
+
+    # 1) Test/example/e2e files excluded during directory scans
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "token_test.go").write_text('package pkg\nvar k = "gho_xxxxxxxxxxxxxxxxxxxx"\n', encoding="utf-8")
+    (tmp_path / "pkg" / "helper.test.ts").write_text('import { execSync } from "child_process"; execSync(userCmd);\n', encoding="utf-8")
+    (tmp_path / "pkg" / "test_sample.py").write_text("import os\nos.system(user_cmd)\n", encoding="utf-8")
+    (tmp_path / "e2e").mkdir()
+    (tmp_path / "e2e" / "run.py").write_text("eval(x)\n", encoding="utf-8")
+    (tmp_path / "examples").mkdir()
+    (tmp_path / "examples" / "demo.ts").write_text("fetch(userUrl);\n", encoding="utf-8")
+
+    # 2) Safe static execSync vs unsafe dynamic/shell execSync
+    (tmp_path / "roll.js").write_text(
+        'const { execSync } = require("child_process");\n'
+        'const fs = require("fs");\n'
+        'execSync("npm install", { cwd: __dirname });\n'
+        'fs.readFileSync(src, "utf-8");\n',
+        encoding="utf-8",
+    )
+    res_clean = analyze_directory(tmp_path)
+    assert res_clean.files_scanned == 1
+    assert not any(f.rule_id in ("MCP05-UNSAFE-EXEC", "MCP02-PATH-TRAVERSAL") for f in res_clean.findings)
+
+    # 3) Fixed-origin template URL should NOT trigger SSRF, dynamic URL SHOULD
+    (tmp_path / "api_client.ts").write_text(
+        "export async function ok(id: string) { return fetch(`https://api.github.com/repos/${id}`); }\n",
+        encoding="utf-8",
+    )
+    res_tmpl = analyze_directory(tmp_path)
+    assert not any(f.rule_id == "MCP07-SSRF-SINK" for f in res_tmpl.findings)
+
+    # 4) Real vulnerabilities MUST still be caught
+    (tmp_path / "vuln_server.ts").write_text(
+        'import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";\n'
+        'import { execSync } from "child_process";\n'
+        'import fs from "fs";\n'
+        'export function run(args: any) {\n'
+        '  execSync(`ls ${args.dir}`);\n'
+        '  execSync("bash -c " + args.cmd);\n'
+        '  fs.readFileSync(args.path, "utf-8");\n'
+        '  return fetch(args.url);\n'
+        '}\n',
+        encoding="utf-8",
+    )
+    res_vuln = analyze_directory(tmp_path)
+    rule_ids = {f.rule_id for f in res_vuln.findings}
+    assert "MCP05-UNSAFE-EXEC" in rule_ids
+    assert "MCP02-PATH-TRAVERSAL" in rule_ids
+    assert "MCP07-SSRF-SINK" in rule_ids
