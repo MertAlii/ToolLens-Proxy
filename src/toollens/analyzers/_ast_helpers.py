@@ -25,6 +25,7 @@ class ExtractedSurface:
     tools: list[ToolContract] = field(default_factory=list)
     instructions: list[tuple[str, int]] = field(default_factory=list)
     strings: list[tuple[str, int, str | None]] = field(default_factory=list)
+    string_spans: list[tuple[int, int]] = field(default_factory=list)
 
 
 def node_text(node: Node, source: bytes) -> str:
@@ -71,6 +72,19 @@ def unquote_string(node: Node, source: bytes) -> str | None:
             if len(raw) >= 2:
                 return raw[1:-1]
     return None
+
+
+def _template_fragments_text(node: Node, source: bytes) -> str:
+    """Join only static string_fragment / escape_sequence children of a JS/TS template_string.
+
+    Strips `${...}` interpolated code expressions so YAML regexes never scan executable
+    expressions like `${process.env.TOKEN}`, `${LINE_INDENT.exec(line)}`, or `${DUMMY_AUTH_TOKEN}`.
+    """
+    parts: list[str] = []
+    for child in node.children:
+        if child.type in ("string_fragment", "escape_sequence"):
+            parts.append(node_text(child, source))
+    return "".join(parts)
 
 
 def is_string_literal(node: Node) -> bool:
@@ -178,14 +192,15 @@ def ast_finding(
     )
 
 
-def extract_strings_in_subtree(
+def _extract_strings_and_spans(
     node: Node,
     source: bytes,
     tool_name: str | None = None,
     seen_spans: set[tuple[int, int]] | None = None,
     min_len: int = 4,
-) -> list[tuple[str, int, str | None]]:
+) -> tuple[list[tuple[str, int, str | None]], list[tuple[int, int]]]:
     out: list[tuple[str, int, str | None]] = []
+    spans: list[tuple[int, int]] = []
     for child in walk(node):
         if not is_string_literal(child):
             continue
@@ -194,9 +209,24 @@ def extract_strings_in_subtree(
             if span in seen_spans:
                 continue
             seen_spans.add(span)
-        val = unquote_string(child, source)
+        if child.type == "template_string":
+            val: str | None = _template_fragments_text(child, source)
+        else:
+            val = unquote_string(child, source)
         if val and len(val.strip()) >= min_len:
             out.append((val, child.start_point[0] + 1, tool_name))
+            spans.append(span)
+    return out, spans
+
+
+def extract_strings_in_subtree(
+    node: Node,
+    source: bytes,
+    tool_name: str | None = None,
+    seen_spans: set[tuple[int, int]] | None = None,
+    min_len: int = 4,
+) -> list[tuple[str, int, str | None]]:
+    out, _ = _extract_strings_and_spans(node, source, tool_name, seen_spans, min_len=min_len)
     return out
 
 
@@ -261,7 +291,9 @@ def collect_python_surface(root: Node, source: bytes) -> ExtractedSurface:
                     )
                 )
                 if body:
-                    surface.strings.extend(extract_strings_in_subtree(body, source, eff_name, seen_spans))
+                    strs, sp = _extract_strings_and_spans(body, source, eff_name, seen_spans)
+                    surface.strings.extend(strs)
+                    surface.string_spans.extend(sp)
 
         elif node.type == "call":
             fn_node = node.child_by_field_name("function")
@@ -292,7 +324,9 @@ def collect_python_surface(root: Node, source: bytes) -> ExtractedSurface:
                 if fn_txt.endswith("Tool") and (t_name or t_desc):
                     surface.tools.append(ToolContract(name=t_name or "unnamed_tool", description=t_desc))
 
-    surface.strings.extend(extract_strings_in_subtree(root, source, None, seen_spans, min_len=6))
+    strs, sp = _extract_strings_and_spans(root, source, None, seen_spans, min_len=6)
+    surface.strings.extend(strs)
+    surface.string_spans.extend(sp)
     return surface
 
 
@@ -330,7 +364,9 @@ def collect_js_ts_surface(root: Node, source: bytes) -> ExtractedSurface:
                             handlers.append(arg)
                     surface.tools.append(ToolContract(name=tname, description=tdesc))
                     for h in handlers:
-                        surface.strings.extend(extract_strings_in_subtree(h, source, tname, seen_spans))
+                        strs, sp = _extract_strings_and_spans(h, source, tname, seen_spans)
+                        surface.strings.extend(strs)
+                        surface.string_spans.extend(sp)
             elif fn_txt.endswith(".setRequestHandler") and len(named_args) >= 2:
                 handler = named_args[1]
                 for obj in walk(handler):
@@ -349,9 +385,13 @@ def collect_js_ts_surface(root: Node, source: bytes) -> ExtractedSurface:
                         if "name" in props and "description" in props:
                             seen_spans.update(spans)
                             surface.tools.append(ToolContract(name=props["name"], description=props["description"]))
-                surface.strings.extend(extract_strings_in_subtree(handler, source, None, seen_spans))
+                strs, sp = _extract_strings_and_spans(handler, source, None, seen_spans)
+                surface.strings.extend(strs)
+                surface.string_spans.extend(sp)
 
-    surface.strings.extend(extract_strings_in_subtree(root, source, None, seen_spans, min_len=6))
+    strs, sp = _extract_strings_and_spans(root, source, None, seen_spans, min_len=6)
+    surface.strings.extend(strs)
+    surface.string_spans.extend(sp)
     return surface
 
 
@@ -433,5 +473,7 @@ def collect_go_surface(root: Node, source: bytes) -> ExtractedSurface:
                 if inst:
                     surface.instructions.append((inst, named_args[0].start_point[0] + 1))
 
-    surface.strings.extend(extract_strings_in_subtree(root, source, None, seen_spans, min_len=6))
+    strs, sp = _extract_strings_and_spans(root, source, None, seen_spans, min_len=6)
+    surface.strings.extend(strs)
+    surface.string_spans.extend(sp)
     return surface

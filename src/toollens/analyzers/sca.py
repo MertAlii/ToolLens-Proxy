@@ -84,7 +84,43 @@ def _unpinned_finding(title: str, title_tr: str, desc: str, desc_tr: str, locati
     )
 
 
-def _scan_package_json(path: Path, loc: str) -> tuple[list[Finding], int, list[tuple[str, str, str]]]:
+def _collect_workspace_package_names(root_pkg_json: Path) -> frozenset[str]:
+    """Collect local npm/yarn monorepo workspace package names declared in package.json."""
+    names: set[str] = set()
+    try:
+        data = json.loads(read_text_utf8_sig(root_pkg_json))
+    except Exception:
+        return frozenset()
+    if not isinstance(data, dict):
+        return frozenset()
+    ws = data.get("workspaces")
+    patterns: list[str] = []
+    if isinstance(ws, list):
+        patterns = [str(p).strip() for p in ws if isinstance(p, str)]
+    elif isinstance(ws, dict) and isinstance(ws.get("packages"), list):
+        patterns = [str(p).strip() for p in ws["packages"] if isinstance(p, str)]
+    base = root_pkg_json.parent
+    for pat in patterns:
+        if not pat or pat.startswith("!"):
+            continue
+        for match_dir in base.glob(pat):
+            if not match_dir.is_dir():
+                continue
+            pkg_file = match_dir / "package.json"
+            if not pkg_file.is_file():
+                continue
+            try:
+                pkg_data = json.loads(read_text_utf8_sig(pkg_file))
+            except Exception:
+                continue
+            if isinstance(pkg_data, dict) and isinstance(pkg_data.get("name"), str) and pkg_data["name"].strip():
+                names.add(pkg_data["name"].strip())
+    return frozenset(names)
+
+
+def _scan_package_json(
+    path: Path, loc: str, workspace_pkgs: frozenset[str] = frozenset()
+) -> tuple[list[Finding], int, list[tuple[str, str, str]]]:
     findings: list[Finding] = []
     deps_checked = 0
     pkgs: list[tuple[str, str, str]] = []
@@ -129,6 +165,8 @@ def _scan_package_json(path: Path, loc: str) -> tuple[list[Finding], int, list[t
                 if m := _EXACT_SEMVER_RE.match(s_clean):
                     pkgs.append(("npm", str(pkg), m.group(1)))
                 if _UNPINNED_SPEC_RE.match(s_clean):
+                    if s_clean == "*" and str(pkg) in workspace_pkgs:
+                        continue
                     findings.append(_unpinned_finding(
                         "Unpinned or Insecure Package Dependency", "Sabitlenmemiş veya Güvensiz Paket Bağımlılığı",
                         f"Dependency '{pkg}' uses unpinned or insecure specifier '{spec}'.",
@@ -348,6 +386,8 @@ def _scan_mcp_json(path: Path, loc: str) -> list[Finding]:
         if isinstance(env_map, dict):
             for k, v in env_map.items():
                 if isinstance(v, str):
+                    if v.strip() == f"${{{k}}}":
+                        continue
                     findings.extend(scan_text_with_rules(f"{k}={v}", location=f"{loc}#mcpServers.{srv_name}.env.{k}"))
     return findings
 
@@ -367,6 +407,19 @@ def scan_sca(
 
     pkgs: list[tuple[str, str, str]] = []
     candidates = [target] if target.is_file() else sorted(target.rglob("*"))
+    workspace_pkgs: set[str] = set()
+    if target.is_dir():
+        for item in candidates:
+            if not item.is_file() or item.name.lower() != "package.json":
+                continue
+            rel = item.relative_to(target)
+            if any(part in DEFAULT_EXCLUDED_DIRS for part in rel.parts[:-1]):
+                continue
+            workspace_pkgs.update(_collect_workspace_package_names(item))
+    elif target.name.lower() == "package.json":
+        workspace_pkgs.update(_collect_workspace_package_names(target))
+    ws_frozen = frozenset(workspace_pkgs)
+
     for item in candidates:
         if not item.is_file():
             continue
@@ -381,7 +434,13 @@ def scan_sca(
         name = item.name.lower()
         parser = None
         if name == "package.json":
-            parser = _scan_package_json
+            result.files_scanned += 1
+            result.scanned_paths.append(str(item.resolve()))
+            f, c, p = _scan_package_json(item, loc, workspace_pkgs=ws_frozen)
+            result.findings.extend(f)
+            result.dependencies_checked += c
+            pkgs.extend(p)
+            continue
         elif name == "package-lock.json":
             parser = _scan_package_lock
         elif name == "pyproject.toml":

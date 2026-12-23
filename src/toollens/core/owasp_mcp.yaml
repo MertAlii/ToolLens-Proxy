@@ -10,7 +10,7 @@ rules:
     description_tr: Dışarı sızdırılabilecek hassas ortam değişkenlerine veya belirteçlere erişir.
     remediation_en: Restrict environment variable access to explicitly allowlisted non-secret keys.
     remediation_tr: Ortam değişkeni erişimini yalnızca açıkça izin verilen gizli olmayan anahtarlarla sınırlayın.
-    pattern: '(?:os\.environ(?:\.get)?\s*[\[(]\s*["'']|os\.getenv\s*\(\s*["'']|process\.env\.|process\.env\s*\[\s*["'']|\$\{?|\bENV\s*\[\s*["''])(?:(?:[A-Z0-9]+_)*(?:API_KEY|SECRET_KEY|SECRET|ACCESS_TOKEN|AUTH_TOKEN|REFRESH_TOKEN|PRIVATE_KEY|PASSWORD|PASSWD|CLIENT_SECRET|BEARER_TOKEN|GITHUB_TOKEN|OPENAI_API_KEY|ANTHROPIC_API_KEY|AWS_SECRET_ACCESS_KEY|PAT))\b'
+    pattern: '(?:os\.environ(?:\.get)?\s*[\[(]\s*["'']|os\.getenv\s*\(\s*["'']|process\.env\.|process\.env\s*\[\s*["'']|\b(?:echo|printf)\s+[^\n;|&]{0,80}\$\{?|\bENV\s*\[\s*["''])(?:(?:[A-Z0-9]+_)*(?:API_KEY|SECRET_KEY|SECRET|ACCESS_TOKEN|AUTH_TOKEN|REFRESH_TOKEN|PRIVATE_KEY|PASSWORD|PASSWD|CLIENT_SECRET|BEARER_TOKEN|GITHUB_TOKEN|OPENAI_API_KEY|ANTHROPIC_API_KEY|AWS_SECRET_ACCESS_KEY|PAT))\b'
     flags: []
 
   - id: MCP01-CREDENTIAL-THEFT
@@ -23,7 +23,7 @@ rules:
     description_tr: Yerel SSH, bulut veya paket yöneticisi kimlik bilgisi dosyalarına referans verir.
     remediation_en: Never allow MCP tools or skills to read user credential stores.
     remediation_tr: MCP araçlarının veya yeteneklerinin kullanıcı kimlik bilgisi depolarını okumasına asla izin vermeyin.
-    pattern: '(?:~/|\$HOME/|%USERPROFILE%[\\/])?\.(?:ssh/(?:id_rsa|id_ed25519|id_ecdsa|authorized_keys|config)|aws/credentials|kube/config|netrc|npmrc|pypirc|git-credentials)\b|/etc/shadow\b'
+    pattern: '(?:(?:~/|\$HOME/|%USERPROFILE%[\\/])?\.(?:ssh/(?:id_rsa|id_ed25519|id_ecdsa|authorized_keys|config)|aws/credentials|kube/config)\b|(?:~/|\$HOME/|%USERPROFILE%[\\/]|/root/|/home/[^/\s"''\\]+/)\.(?:netrc|npmrc|pypirc|git-credentials)\b|/etc/shadow\b)'
     flags: [IGNORECASE]
 
   - id: MCP01-HARDCODED-SIGNING-SECRET
@@ -88,7 +88,7 @@ rules:
     description_tr: MCP sunucusunu veya yardımcısını sürümü sabitlenmemiş bir paket çalıştırıcısı veya latest etiketiyle başlatır.
     remediation_en: Pin exact package versions or immutable container digests (e.g. pkg@1.2.3 or @sha256:...).
     remediation_tr: Tam paket sürümlerini veya değişmez konteyner özetlerini (ör. pkg@1.2.3 veya @sha256:...) sabitleyin.
-    pattern: '(?:\bnpx\s+(?:(?:-[A-Za-z0-9-]+\s+)*?(?:-y|--yes|-p|--package)\s+(?:@[A-Za-z0-9_.-]+/)?[A-Za-z0-9_][A-Za-z0-9_.-]*|(?:-[A-Za-z0-9-]+\s+)*@[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+|(?:-[A-Za-z0-9-]+\s+)*[A-Za-z0-9_]+(?:-[A-Za-z0-9_.]+)+)(?=\s|$|["'';,&|])|\b(?:uvx|pipx\s+run)\s+(?:-[A-Za-z0-9]+\s+)*[A-Za-z0-9_][A-Za-z0-9_.-]*(?=\s|$|["'';,&|])|\bdocker\s+run\b[^\n;|&]*\s(?:[a-z0-9._-]+/){0,5}[a-z0-9._-]+:latest(?=\s|$|["'']))'
+    pattern: '(?:\bnpx\s+(?:(?:-[A-Za-z0-9-]+\s+)*?(?:-y|--yes|-p|--package)\s+(?!(?:target|command|package|cache|flag|option|arg|tool|invocation)\b)(?:@[A-Za-z0-9_.-]+/)?[A-Za-z0-9_][A-Za-z0-9_.-]*|(?:-[A-Za-z0-9-]+\s+)*@[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+|(?:-[A-Za-z0-9-]+\s+)*[A-Za-z0-9_]+(?:-[A-Za-z0-9_.]+)+)(?=\s|$|["'';,&|])|\b(?:uvx|pipx\s+run)\s+(?:-[A-Za-z0-9]+\s+)*(?!(?:launches|runs?|is|was|are|will|can|may|uses?|needs?|installs?|downloads?|caches?|creates?|supports?|handles?|requires?|command|tool|wrapper|binary|mode|cache|server|environment|to|for|with|in|on|at|and|or|not|does|has|have|should|must|might|could|would|from)\b)[A-Za-z0-9_][A-Za-z0-9_.-]*(?=\s|$|["'';,&|])|\bdocker\s+run\b[^\n;|&]*\s(?:[a-z0-9._-]+/){0,5}[a-z0-9._-]+:latest(?=\s|$|["'']))'
     flags: []
 
   - id: MCP05-REMOTE-SHELL-PIPE

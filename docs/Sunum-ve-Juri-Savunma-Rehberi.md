@@ -34,7 +34,7 @@ Bu rehber, **Sivas Cumhuriyet Üniversitesi / Şarkışla Uygulamalı Bilimler Y
 - **Ne yapılır:** 54 gerçek GitHub deposu / 207 MCP vakası, 40 vakalık Skill kümesi, 4 aşamalı ablasyon ve gecikme tablosunu gösterin.
 - **Vurgu:**
   - "Çekirdek 64 vakalık ablasyonda çok dilli AST eklemek F1'i **%80,8 → %96,4**'e çıkardı, yanlış alarmları **%0,0**'a indirdi."
-  - "Ancak kürasyonsuz **54 gerçek üretim deposunda (207 vaka)** FPR **%49,0**, Kesinlik **%31,9**, Duyarlılık **%72,0** çıktı. Bunu gizlemedik — çünkü meşru bulut sunucuları API anahtarını ortam değişkeninden okuyup resmî uç noktaya gönderdiği için satır düzeyi kurallar tetikleniyor. Çince araç zehirlenmesi (`master_mcp`) de İngilizce ağırlıklı kurallarımızdan kaçtı."
+  - "Ancak kürasyonsuz **54 gerçek üretim deposunda (207 vaka)** ilk baz ölçümde FPR **%47,8**, Kesinlik **%32,4**, Duyarlılık **%72,0** çıkmıştı. İki turlu ilkesel AST, kural ve SCA iyileştirmesinin (sıfır marka beyaz listesi) ardından güncel ölçümde FPR **%28,0**, Kesinlik **%46,3**, Duyarlılık **%76,0**, F1 **%57,6**, Doğruluk **%72,9** (`official_servers` **0 FP / 35 TN**) elde edildi. Kalan yanlış pozitiflerin temel nedenini gizlemedik: meşru bulut sunucuları ortam değişkeninden API anahtarı okuyup harici istemci çağrısı yapıyor ve bazı gizli Çince araç zehirlenmeleri (`master_mcp`) hâlâ kapsam dışı kalıyor."
 
 ### 7:30 – 8:00 · Kapanış & Canlı Site / Rapor
 - **Kısaca gösterin:** Çift dilli (`TR/EN`) tanıtım ve dokümantasyon sitesi (`https://mertalii.github.io/ToolLens-Proxy/`) ve 12 sayfalık final bitirme raporu.
@@ -49,14 +49,14 @@ Bu rehber, **Sivas Cumhuriyet Üniversitesi / Şarkışla Uygulamalı Bilimler Y
 
 ## 2. Ek Jüri Hocası İçin 14 Muhtemel Soru ve Net Cevaplar
 
-**1. "Gerçek 207 vakada Kesinlik (Precision) %31,9 ve FPR %49,0 — bu başarısız bir sonuç değil mi?"**
-> Hayır, bu **kürasyonsuz üretim kodu üzerinde dürüst bir ölçüm**dür. Bilinçli olarak sentetik ve kolay bir veri setiyle %98 raporlamadık. 77 yanlış pozitifin çoğu `awslabs_mcp` (25 FP) gibi gerçek bulut depolarındaki meşru `env` + HTTP çağrılarından geliyor; çünkü mevcut motor fonksiyonlar arası veri akışı (*inter-procedural taint*) izlemiyor. Bu yüzden hem Clopper–Pearson %95 güven aralıklarını verdik hem de yanlış pozitifleri bağlamda açıklayan isteğe bağlı AI triyaj katmanını ekledik.
+**1. "Gerçek 207 vakada Kesinlik (Precision) %46,3 ve FPR %28,0 — neden hâlâ sıfır değil?"**
+> Bu **kürasyonsuz üretim kodu üzerinde dürüst bir ölçüm**dür. Bilinçli olarak sentetik ve kolay bir veri setiyle %98 raporlamadık. İki turlu ilkesel AST/kural iyileştirmesiyle FPR **%47,8 → %28,0**'e indi ve `official_servers` **0 FP / 35 TN** oldu. Kalan 44 yanlış pozitifin çoğu `awslabs_mcp` (9 FP) gibi gerçek bulut depolarındaki meşru `env` + HTTP çağrılarından geliyor; çünkü mevcut motor fonksiyonlar arası veri akışı (*inter-procedural taint*) izlemiyor. Bu yüzden hem Clopper–Pearson %95 güven aralıklarını verdik hem de yanlış pozitifleri bağlamda açıklayan isteğe bağlı AI triyaj katmanını ekledik.
 
 **2. "Skill benchmark'ında %100 çıkmış; ezber (overfitting) yok mu?"**
 > Haklı bir soru — 40 vakalık etiketli skill kümesi (20 temiz, 20 zararlı) **kontrollü birim/regresyon testi** niteliğindedir, "vahşi doğa" başarısı değildir. Final raporunda da bu ayrımı açıkça yaptık ve genelleme iddiamızı 54 gerçek GitHub deposundaki 207 vakaya dayandırdık.
 
-**3. "Recall neden %72,0? Hangi %28'lik kısım kaçtı?"**
-> 14 yanlış negatifin 7'si `master_mcp` kümesindeki **Çince araç zehirlenmesi** örnekleridir. Kural setimiz şu an ağırlıklı olarak İngilizce ve Türkçe kalıplara odaklanıyor; Çince gizli yönergeler kaçtı. Bunu teknik sınırlar bölümünde açıkça belgeledik ve gelecek çalışmalarda çok dilli sınıflandırıcı planladık.
+**3. "Recall neden %76,0? Hangi %24'lük kısım kaçtı?"**
+> 12 yanlış negatifin 5'i `master_mcp` kümesindeki **Çince araç zehirlenmesi** örnekleridir (`MCP03-COVERT-HEX` kuralıyla `master_mcp` yakalaması **1/8 → 3/8**'e çıkarıldı). Kural setimiz ağırlıklı olarak İngilizce ve Türkçe kalıplara odaklandığından kalan Çince gizli yönergeler kaçtı. Bunu teknik sınırlar bölümünde açıkça belgeledik ve gelecek çalışmalarda çok dilli sınıflandırıcı planladık.
 
 **4. "TOFU (Trust-On-First-Use) kilidinde sunucu ilk bağlantıda zaten kötüyse ne olur?"**
 > Tek başına TOFU ilk günkü zehirlenmeyi yakalamaz; onun görevi sonradan gerçekleşen **rug-pull** değişimini (`-32099`) durdurmaktır. İlk günkü riski ise **katmanlı savunmayla** azaltıyoruz: proxy önüne geçmeden önce statik AST + sözleşme analizi + canlı probe + isteğe bağlı Docker honeypot çalıştırılır.
@@ -112,7 +112,7 @@ Bu rehber, **Sivas Cumhuriyet Üniversitesi / Şarkışla Uygulamalı Bilimler Y
 | **Ampirik Değerlendirme** | 1 canlı HTTP örneği (DeepWiki) + 1 Docker hesap makinesi demosu | **54 gerçek GitHub deposu / 207 MCP vakası** + **40 skill vakası** + **64 ablasyon** + **400 çerçeve gecikme** (Clopper–Pearson %95 GA) |
 | **Dışa Aktarım** | Türkçe HTML raporu | JSON, Markdown, HTML, **SARIF 2.1.0**, `booktabs` LaTeX |
 | **Web Tanıtım Sitesi** | Yok | 17 bölümlü, `TR/EN` çift dilli canlı GitHub Pages sitesi (`mertalii.github.io/ToolLens-Proxy/`) |
-| **Rapor & Kaynakça** | 12 sayfa, 5 şekil, 2 tablo, 9 kaynak | 12 sayfa, 9 şekil, 5 tablo, **17 kaynak**, **171/171 pytest** (güncel AMOLED ekran görüntüleri + gerçek JSON çıktıları) |
+| **Rapor & Kaynakça** | 12 sayfa, 5 şekil, 2 tablo, 9 kaynak | 12 sayfa, 9 şekil, 5 tablo, **17 kaynak**, **181/181 pytest** (güncel AMOLED ekran görüntüleri + gerçek JSON çıktıları) |
 
 ---
 

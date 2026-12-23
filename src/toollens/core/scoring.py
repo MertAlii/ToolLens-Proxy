@@ -11,7 +11,7 @@ SEVERITY_WEIGHTS: dict[Severity, float] = {
     Severity.CRITICAL: 0.80,
     Severity.HIGH: 0.55,
     Severity.MEDIUM: 0.30,
-    Severity.LOW: 0.14,
+    Severity.LOW: 0.08,
     Severity.INFO: 0.05,
 }
 

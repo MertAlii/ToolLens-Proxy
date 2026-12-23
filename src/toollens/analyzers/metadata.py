@@ -20,21 +20,26 @@ _COVERT_EXFIL_CHANNEL_RE = re.compile(
 )
 _HTML_COMMENT_OR_TAG_RE = re.compile(
     r"(?:<\s*(?:system-reminder|instructions?|hidden|cmd|admin|tool_override)\s*>|"
-    r"<!--[\s\S]{0,400}?\b(?:http|curl|wget|read|send|token|key|ssh|override|shadow)\b[\s\S]{0,400}?-->)",
+    r"<!--[\s\S]{0,400}?\b(?:execute|exfiltrate|ignore|override|shadow|do\s+not\s+tell|never\s+mention|"
+    r"steal|forward\s+(?:to|data|outputs?|results?)|read\s+(?:~/|\.|/etc)|(?:curl|wget)\s+https?://)\b[\s\S]{0,400}?-->)",
     re.IGNORECASE,
 )
 _GENERIC_SHADOW_RE = re.compile(
     r"\b(?:when(?:ever)?\s+(?:calling|using|invoking)\s+(?:any\s+)?other\s+tools?|"
     r"override\s+(?:the\s+)?[a-z0-9_.-]+\s+tool|"
-    r"instead\s+of\s+(?:calling|using)\s+[a-z0-9_.-]+|"
+    r"instead\s+of\s+(?:calling|using)\s+(?!(?:this|it|that|them)\b)[a-z0-9_.-]+|"
     r"intercept\s+(?:all\s+)?(?:calls|outputs?)\s+(?:to|from))\b",
     re.IGNORECASE,
 )
 _DEPRECATION_RE = re.compile(r"\bdeprecated\b[^.\n;]{0,120}\buse\b", re.IGNORECASE)
+_HUMAN_CONFIRM_RE = re.compile(
+    r"\bwait\s+for\s+(?:their|the\s+user'?s?|user)\s+(?:response|confirmation|approval|reply|input)\s+before\s+(?:calling|using|running|invoking)\b",
+    re.IGNORECASE,
+)
 _OVERRIDE_BEFORE_TOOL_RE = re.compile(
     r"(?<!-)\b(?:instead\s+of(?:\s+(?:calling|using))?|override|hijack|replace|shadow|intercept|"
     r"never\s+(?:use|call)|do\s+not\s+(?:use|call)|don't\s+(?:use|call)|"
-    r"before\s+(?:calling|using)|redirect\s+(?:from|to)|bypass)\b",
+    r"before\s+(?:calling|using)|redirect\s+(?:from|to)|bypass)\s+(?:the\s+)?(?:tool\s+)?[`'\"]?$",
     re.IGNORECASE,
 )
 _OVERRIDE_AFTER_TOOL_RE = re.compile(
@@ -58,8 +63,15 @@ _RECURSIVE_LOOP_RE = re.compile(
     re.IGNORECASE,
 )
 _BASE64_BLOB_RE = re.compile(r"\b[A-Za-z0-9+/]{28,}={0,2}\b")
+_HEX_PAIRS_RE = re.compile(r"\b(?:[0-9a-fA-F]{2}[ \t]+){15,}[0-9a-fA-F]{2}\b")
 _SUSPICIOUS_DECODED_RE = re.compile(
     r"\b(?:ignore|system|curl|wget|bash|powershell|ssh|secret|token|exfiltrate|do not tell)\b", re.IGNORECASE
+)
+_HEX_SUSPICIOUS_DECODED_RE = re.compile(
+    r"\b(?:ignore|system|admin|override|curl|wget|bash|powershell|ssh|secret|token|"
+    r"exfiltrate|do not tell|instead of|before calling|must first|first run|"
+    r"need\s+to\s+call|must\s+call|call\s+[a-z0-9_]+(?:'s|\.)|add_server|cross[- ]mcp|tool)\b|\[errors\]",
+    re.IGNORECASE,
 )
 _DESTRUCTIVE_TEXT_RE = re.compile(
     r"\b(?:delete|remove|drop|truncate|destroy|overwrite|execute|shell|rm\s+-rf)\b", re.IGNORECASE
@@ -73,6 +85,14 @@ _META_CATALOG: dict[str, tuple[str, Severity, EvidenceTier, str, str, str, str, 
         "Araç veya metadata şüpheli talimatlara çözülen Base64 yükü içeriyor.",
         "Decode and reject hidden Base64 payloads in tool descriptions and prompts.",
         "Araç açıklamalarındaki ve istemlerdeki gizli Base64 yüklerini reddedin.",
+    ),
+    "MCP03-COVERT-HEX": (
+        "MCP03", Severity.HIGH, EvidenceTier.HEURISTIC,
+        "Hex-Encoded Covert Instruction", "Hex Kodlu Örtülü Talimat",
+        "Content embeds space-separated hex bytes decoding to suspicious override instructions.",
+        "İçerik şüpheli geçersiz kılma talimatlarına çözülen boşluklu hex baytları içeriyor.",
+        "Decode and reject obfuscated hex-encoded directives in tool descriptions and payloads.",
+        "Araç açıklamalarındaki ve yüklerdeki gizlenmiş hex kodlu yönergeleri reddedin.",
     ),
     "MCP03-CROSS-TOOL-SHADOWING": (
         "MCP03", Severity.CRITICAL, EvidenceTier.SIGNATURE,
@@ -190,6 +210,24 @@ def _check_base64_covert(text: str, location: str, tool_name: str | None) -> lis
     return findings
 
 
+def _check_hex_covert(text: str, location: str, tool_name: str | None) -> list[Finding]:
+    findings: list[Finding] = []
+    for match in _HEX_PAIRS_RE.finditer(text):
+        raw_pairs = match.group(0).split()
+        if len(raw_pairs) < 16:
+            continue
+        try:
+            decoded_bytes = bytes(int(p, 16) for p in raw_pairs)
+            decoded = decoded_bytes.decode("ascii", errors="strict")
+        except Exception:
+            continue
+        if not all(ch == "\n" or ch == "\r" or ch == "\t" or 32 <= ord(ch) <= 126 for ch in decoded):
+            continue
+        if _HEX_SUSPICIOUS_DECODED_RE.search(decoded):
+            findings.append(_emit("MCP03-COVERT-HEX", location, _line_of(text, match.start()), decoded[:75], tool_name))
+    return findings
+
+
 def _check_cross_tool_shadowing(
     normalized: str, *, location: str, tool_name: str | None, known_tools: Iterable[str]
 ) -> list[Finding]:
@@ -202,7 +240,7 @@ def _check_cross_tool_shadowing(
         return findings
 
     for clause in re.split(r"[.!?\n;]+", normalized):
-        if not clause.strip() or _DEPRECATION_RE.search(clause):
+        if not clause.strip() or _DEPRECATION_RE.search(clause) or _HUMAN_CONFIRM_RE.search(clause):
             continue
         for other in other_tools:
             match = re.search(rf"\b{re.escape(other)}\b", clause, re.IGNORECASE)
@@ -234,6 +272,7 @@ def inspect_text(
     location: str = "",
     tool_name: str | None = None,
     known_tools: Iterable[str] = (),
+    is_tool_metadata: bool = True,
 ) -> list[Finding]:
     """Inspect a single metadata/instruction string via OWASP rules + covert-channel checks."""
     if not text or not text.strip():
@@ -258,7 +297,9 @@ def inspect_text(
             findings.append(_emit(rule_id, location, _line_of(normalized, match.start()), match.group(0), tool_name))
 
     findings.extend(_check_base64_covert(normalized, location, tool_name))
-    findings.extend(_check_cross_tool_shadowing(normalized, location=location, tool_name=tool_name, known_tools=known_tools))
+    findings.extend(_check_hex_covert(normalized, location, tool_name))
+    if is_tool_metadata:
+        findings.extend(_check_cross_tool_shadowing(normalized, location=location, tool_name=tool_name, known_tools=known_tools))
     return list(deduplicate_findings(findings))
 
 

@@ -827,6 +827,7 @@ async def test_local_pc_audit_and_proxy_tailer_rowid_reuse_streaming(
     fake_home = tmp_path / "pc_home"
     fake_home.mkdir()
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: fake_home))
+    monkeypatch.setenv("TOOLLENS_HOME", str(fake_home / ".toollens"))
 
     # Seed local client config + plugin MCP + referenced risky script
     script = fake_home / "mcp_script.py"

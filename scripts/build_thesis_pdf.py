@@ -121,6 +121,7 @@ def load_real_metrics() -> dict[str, Any]:
     fp_rules: Counter[str] = Counter()
     master_fn = 0
     master_tp = 0
+    master_rules: set[str] = set()
     total_ms = 0.0
     for c in res["cases"]:
         total_ms += float(c.get("duration_ms") or 0.0)
@@ -132,6 +133,7 @@ def load_real_metrics() -> dict[str, Any]:
                 master_fn += 1
             elif c.get("outcome") == "TP":
                 master_tp += 1
+                master_rules.update(c.get("rule_ids") or [])
 
     # Run live 40-case skill benchmark via repo venv (keeps script runnable on Python315).
     venv_py = REPO_ROOT / ".venv" / "Scripts" / "python.exe"
@@ -155,7 +157,7 @@ def load_real_metrics() -> dict[str, Any]:
         "latency_400": lat,
         "skill_40": skill_metrics,
         "fp_rules_top": fp_rules.most_common(6),
-        "master_mcp": {"tp": master_tp, "fn": master_fn, "total": master_tp + master_fn},
+        "master_mcp": {"tp": master_tp, "fn": master_fn, "total": master_tp + master_fn, "rules": sorted(master_rules)},
         "total_duration_s": total_ms / 1000.0,
         "datasets_count": len(res.get("by_dataset") or {}),
     }
@@ -301,6 +303,10 @@ def _build_html(
 ) -> str:
     m207 = metrics["mcp_207"]["metrics"]
     by_lang = metrics["mcp_207"]["by_language"]
+    by_ds = metrics["mcp_207"].get("by_dataset") or {}
+    aws_fp = int((by_ds.get("awslabs_mcp") or {}).get("fp") or 0)
+    arch_fp = int((by_ds.get("servers_archived") or {}).get("fp") or 0)
+    master_rules_inline = ", ".join(f"<code>{r}</code>" for r in (metrics["master_mcp"].get("rules") or [])) or "<code>MCP07-SSRF-SINK</code>"
     abl_rows = metrics["ablation_64"]["rows"]
     lat_all = metrics["latency_400"]["overall"]
     lat_cats = metrics["latency_400"]["categories"]
@@ -1137,7 +1143,7 @@ def _build_html(
     <tr>
       <td>Arka uç birim ve entegrasyon testleri</td>
       <td><code>pytest tests/</code> (geçici <code>TOOLLENS_HOME</code> yalıtımı)</td>
-      <td>171 test geçti (<code>0</code> hata); tarama doğrulaması, Mini-IDE yol güvenliği, terminal/TUI, <code>proxy status</code> ve mağaza testleri geçti.</td>
+      <td>181 test geçti (<code>0</code> hata); tarama doğrulaması, Mini-IDE yol güvenliği, terminal/TUI, <code>proxy status</code>, FP/recall regresyon ve mağaza testleri geçti.</td>
     </tr>
     <tr>
       <td>Terminal, TUI ve API regresyonu</td>
@@ -1205,15 +1211,15 @@ def _build_html(
   Duyarlılık {_pct_tr(m207['recall'])} {_ci_tr(m207['recall_ci'])},
   FPR {_pct_tr(m207['fpr'])} {_ci_tr(m207['fpr_ci'])},
   Doğruluk {_pct_tr(m207['accuracy'])} {_ci_tr(m207['accuracy_ci'])}.
-  <strong>Hata analizi:</strong> 77 yanlış pozitifin (FP) büyük bölümü üretim amaçlı gerçek MCP
+  <strong>Hata analizi:</strong> {m207['fp']} yanlış pozitifin (FP) büyük bölümü üretim amaçlı gerçek MCP
   sunucularındaki meşru ortam değişkeni erişimi, HTTP istemci çağrıları ve paket çalıştırıcı
   yapılandırmalarından doğmuştur. En sık tetiklenen FP kuralları şunlardır: {fp_list_inline}.
-  Özellikle <code>awslabs_mcp</code> (25 FP) ve <code>servers_archived</code> (7 FP) kümeleri bu
+  Özellikle <code>awslabs_mcp</code> ({aws_fp} FP) ve <code>servers_archived</code> ({arch_fp} FP) kümeleri bu
   yığılmayı gösterir. İsteğe bağlı yapay zekâ anlamsal triyajı bu yüzden statik kuralların yanında
   konumlandırılmıştır; ham statik alarmı proje bağlamında açıklamak için kullanılır. Yanlış
   negatiflerde (FN = {m207['fn']}) ise en belirgin sınır Çince araç zehirlenmesi örnekleridir:
   <code>master_mcp</code> kümesindeki {master['total']} vakanın {master['fn']} tanesi İngilizce
-  ağırlıklı statik kurallardan kaçmış, yalnızca {master['tp']} vaka <code>MCP07-SSRF-SINK</code>
+  ağırlıklı statik kurallardan kaçmış, {master['tp']} vaka {master_rules_inline}
   üzerinden yakalanabilmiştir.
 </div>
 

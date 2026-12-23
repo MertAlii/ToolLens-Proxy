@@ -24,11 +24,11 @@ from toollens.core.scoring import deduplicate_findings
 
 DEFAULT_EXCLUDED_DIRS: frozenset[str] = frozenset({
     "tests", "__tests__", "test", "fixtures", "node_modules", ".venv",
-    "venv", ".git", "dist", "build", "__pycache__", ".pytest_cache", ".mypy_cache",
+    "venv", ".git", ".github", "docs", "dist", "build", "__pycache__", ".pytest_cache", ".mypy_cache",
     "e2e", "testdata", "mocks", "__mocks__", "examples", "example", "samples",
 })
 
-_TEST_FILENAME_JS_RE = re.compile(r"\.(?:test|spec)\.[cm]?[jt]sx?$", re.IGNORECASE)
+_TEST_FILENAME_JS_RE = re.compile(r"\.(?:test|spec|e2e)\.[cm]?[jt]sx?$", re.IGNORECASE)
 _JS_MCP_REG_RE = re.compile(r"\b(?:registerTool|setRequestHandler|McpServer|FastMCP|addTool|server\.tool)\b|@modelcontextprotocol/sdk")
 _GO_MCP_REG_RE = re.compile(r"\b(?:AddTool|NewTool|RegisterTool|mcp\.New|server\.NewMCPServer)\b|mcp-go|modelcontextprotocol")
 _SHELL_META_RE = re.compile(r"[;|&$`><\r\n]")
@@ -37,12 +37,20 @@ _DANGEROUS_EXEC_BINS = frozenset({
     "curl", "wget", "nc", "ncat", "rm", "del", "python", "python3", "node", "eval",
 })
 _FIXED_ORIGIN_TMPL_RE = re.compile(r"^`https?://[A-Za-z0-9.-]+(?::\d+)?/")
-_PY_UPPER_CONST_RE = re.compile(r"^[A-Z][A-Z0-9_]{2,}$")
+_PY_UPPER_CONST_RE = re.compile(r"^(?:(?:self|cls|[A-Z][A-Za-z0-9_]*)\.)?_?[A-Z][A-Z0-9_]{2,}$")
 _PY_FIXED_ORIGIN_FSTR_RE = re.compile(
-    r"""^f["'](?:https?://[A-Za-z0-9.-]+(?::\d+)?/|\{[A-Z][A-Z0-9_]*(?:BASE|URL|HOST|API)[A-Z0-9_]*\}/)"""
+    r"""^f["'](?:https?://(?:127\.0\.0\.1|localhost)(?::\{[A-Za-z0-9_.]+\}|:\d+)?/|https?://[A-Za-z0-9.-]+(?::\d+)?/|\{(?:(?:self|cls|[A-Z][A-Za-z0-9_]*)\.)?_?[A-Z][A-Z0-9_]*(?:BASE|URL|HOST|API)[A-Z0-9_]*\}/)"""
 )
 _DOC_HELP_EXEC_RE = re.compile(r"^node\s+[A-Za-z0-9_./\\-]+\s+--help\s*>\s*[A-Za-z0-9_./\\-]+$")
 _GO_SDK_URL_CALL_RE = re.compile(r"\.String\(\)|\.Location\(\)")
+_DEFENSIVE_BLOCKLIST_NAME_RE = re.compile(
+    r"^(?:_)*(?:BLOCKED|DENY|DENIED|FORBIDDEN|DISALLOWED)_[A-Z0-9_]*$"
+    r"|^[A-Za-z0-9_]*(?:BLOCKLIST|DENYLIST)$"
+    r"|^blocked_(?:hostnames?|hosts?|paths?|files?|dirs?|filenames?|domains?)$",
+    re.IGNORECASE,
+)
+_ALLOWLIST_PLACEHOLDER_TOKEN_RE = re.compile(r"(?:EXAMPLE|DUMMY|PLACEHOLDER)", re.IGNORECASE)
+_UNICODE_STEGO_RAW_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2069\U000e0000-\U000e007f]")
 
 _LANG_BY_SUFFIX: dict[str, str] = {
     ".py": "python", ".pyw": "python",
@@ -52,10 +60,13 @@ _LANG_BY_SUFFIX: dict[str, str] = {
 }
 
 _SENSITIVE_ENV_RE = re.compile(r"(?:API_KEY|SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE_KEY|CREDENTIAL|AUTH|PAT)\b", re.IGNORECASE)
-_PATH_GUARD_RE = re.compile(r"\b(?:realpath|resolve|normpath|abspath|relative_to|startswith|basename|Clean|HasPrefix|is_relative_to|commonpath|validate_path|allowed_dir)\b")
+_PATH_GUARD_RE = re.compile(r"\b(?:realpath|resolve|normpath|abspath|relative_to|startswith|basename|Clean|HasPrefix|is_relative_to|commonpath|validate_path|ValidatePath|CheckFileAccess|allowed_dir)\b")
 _SSRF_GUARD_RE = re.compile(
     r"\b(?:validate_url|ip_address|is_private|is_global|allowlist|whitelist|allowed_hosts|isNonPublic|isPrivate|assertPermitted|check_ip|is_loopback|check_public_url|validate_public_url)\b"
     r"|redirect\s*:\s*[\"']manual[\"']|allow_redirects\s*=\s*False"
+)
+_HTTPS_START_GUARD_RE = re.compile(
+    r"\bnot\s+[A-Za-z0-9_.]+\.startswith\(\s*[\"']https://[\"']\s*\)\s*:[\s\S]{0,120}?\b(?:raise|return)\b"
 )
 _PATH_PARAM_RE = re.compile(r"^(?:path|file|filepath|filename|dir|target|uri|src|dest|out)$", re.IGNORECASE)
 _MCP_REG_RE = re.compile(r"@\w+\.(?:tool|resource|call_tool)|FastMCP\b|\bServer\s*\(|add_tool\b|\bTool\s*\(")
@@ -97,15 +108,56 @@ def _is_bundled_ajv_new_function(full_text: str, line_no: int, location: str) ->
     window = "\n".join(lines[lo:hi])
     return bool(_AJV_SIG_RE.search(window))
 _PY_ENV_HELPER_NAME_RE = re.compile(r"^(?:_)?(?:get|build|make|prepare|create)_[a-z0-9_]*env$")
+_PY_ENV_HELPER_CALL_RE = re.compile(r"^(?:_)?(?:get|build|make|prepare|create)_[a-z0-9_]*(?:env|profile)$")
+_JS_ENV_HELPER_NAME_RE = re.compile(r"^(?:build|make|prepare|get|create|offline)[A-Za-z0-9_]*Env|envWithout", re.IGNORECASE)
+_RUN_TESTS_FILE_RE = re.compile(r"^run-tests\.[cm]?js$", re.IGNORECASE)
+_ERROR_OR_LOG_CALL_RE = re.compile(r"(?:^|\.)(?:Error|TypeError|ValueError|RuntimeError|OSError|KeyError|Exception|logger\.\w+|logging\.\w+|console\.\w+)$")
+_CRED_IO_CALL_RE = re.compile(r"(?:^|\.)(?:open|read|readFile|readFileSync|writeFile|writeFileSync|createReadStream|ReadFile|Open|WriteFile|expanduser|read_text|read_bytes|exec|execSync|spawn|spawnSync|execFile|execFileSync|system|popen|Command|CommandContext)$|^subprocess\.")
 _PY_NET_OR_LOG_RE = r"(?:json\.dumps|requests\.|httpx\.|urllib|urlopen|print\s*\(|logging\.)[^\n]*\b{var}\b"
+_PY_ANY_NET_LOG_SERIAL_RE = re.compile(r"\b(?:json\.dumps|requests\.|httpx\.|urllib|urlopen|print|logging\.)\b")
+_PY_SUBPROCESS_ENV_CALL_RE = re.compile(r"(?:^subprocess\.|(?:^|\.)(?:Popen|run|call|check_call|check_output|StdioServerParameters)$)")
+_JS_EXEC_CALL_RE = re.compile(r"\b(?:exec|execSync|spawn|spawnSync|execFile|execFileSync|fork|system|popen)\b")
+_NET_CALL_RE = re.compile(r"\b(?:requests|httpx|urllib|urlopen|fetch|axios|http|https)\b")
+_IO_CALL_RE = re.compile(r"\b(?:open|readFile|readFileSync|writeFile|writeFileSync|ReadFile|WriteFile|Open|requests|httpx|urllib|fetch|axios|http\.Get|http\.Post)\b")
+_CONTAINER_TYPES = frozenset({"list", "tuple", "set", "dictionary", "array", "object", "composite_literal"})
+_JS_CP_REQ_RE = re.compile(r"""require\s*\(\s*["'](?:node:)?child_process["']\s*\)""")
+
+
+def _has_ssrf_guard(scope_txt: str) -> bool:
+    return bool(_SSRF_GUARD_RE.search(scope_txt) or _HTTPS_START_GUARD_RE.search(scope_txt))
+
+
+def _has_sens_ctx_in_scope(node: ts.Node, source: bytes, full_text: str) -> bool:
+    scope_txt = _enclosing_scope_text(node, source, full_text)
+    return bool(_SENSITIVE_SYSTEM_CRED_RE.search(scope_txt))
+
+
+def _is_js_env_helper_scope(scope_node: ts.Node | None, source: bytes) -> bool:
+    if scope_node is None:
+        return False
+    nm = scope_node.child_by_field_name("name")
+    if nm is None and scope_node.parent is not None and scope_node.parent.type == "variable_declarator":
+        nm = scope_node.parent.child_by_field_name("name")
+    if nm is None:
+        return False
+    fn_name = node_text(nm, source).strip()
+    if not _JS_ENV_HELPER_NAME_RE.match(fn_name):
+        return False
+    scope_txt = node_text(scope_node, source)
+    return not _JS_NET_OR_SERIALIZE_RE.search(scope_txt) and "console.log" not in scope_txt
 
 
 def _is_benign_js_env_spread(node: ts.Node, source: bytes, full_text: str) -> bool:
-    """Allow `{ ...process.env }` only when passed strictly as child-process `env:` option."""
+    """Allow `{ ...process.env }` only when passed strictly as child-process `env:` option or env helper."""
     obj = node.parent
     if obj is None or obj.type != "object" or obj.parent is None:
         return False
     container = obj.parent
+    # Unwrap ternary / parenthesized expressions (`const env = cond ? { ...process.env } : undefined`)
+    while container is not None and container.type in ("ternary_expression", "parenthesized_expression"):
+        container = container.parent
+    if container is None:
+        return False
     if container.type == "pair":
         key_n = container.child_by_field_name("key")
         if not key_n or node_text(key_n, source).strip("\"'") != "env":
@@ -115,10 +167,15 @@ def _is_benign_js_env_spread(node: ts.Node, source: bytes, full_text: str) -> bo
             if cur.type == "call_expression":
                 fn = cur.child_by_field_name("function")
                 return bool(fn and not _JS_NET_OR_SERIALIZE_RE.search(node_text(fn, source)))
+            if cur.type == "new_expression":
+                ctor = cur.child_by_field_name("constructor")
+                return bool(ctor and not _JS_NET_OR_SERIALIZE_RE.search(node_text(ctor, source)))
             if cur.type in _SCOPE_NODE_TYPES:
                 break
             cur = cur.parent
         return False
+    if container.type == "return_statement" and _is_js_env_helper_scope(_enclosing_scope(node), source):
+        return True
     if container.type == "variable_declarator":
         name_n = container.child_by_field_name("name")
     elif container.type == "assignment_expression":
@@ -128,18 +185,25 @@ def _is_benign_js_env_spread(node: ts.Node, source: bytes, full_text: str) -> bo
     if name_n is None or name_n.type != "identifier":
         return False
     var_name = node_text(name_n, source)
-    scope_txt = _enclosing_scope_text(node, source, full_text)
+    scope_node = _enclosing_scope(node)
+    scope_txt = node_text(scope_node, source) if scope_node is not None else full_text
     esc = re.escape(var_name)
+    if _is_js_env_helper_scope(scope_node, source):
+        return True
     passed_as_env = bool(
         re.search(rf"\benv\s*:\s*{esc}\b", scope_txt)
         or (
             _JS_CHILD_PROC_RE.search(scope_txt)
             and re.search(rf"\{{\s*[^}}]*\b{esc}\b[^}}]*\}}", scope_txt)
         )
+        or (
+            var_name == "env"
+            and re.search(rf"\b[A-Za-z_][A-Za-z0-9_]*\s*\([^;\n]*,\s*{esc}\s*[,)]", scope_txt)
+        )
     )
     if not passed_as_env:
         return False
-    if re.search(rf"\breturn\b[^\n;]*\b{esc}\b", scope_txt):
+    if re.search(rf"\breturn\s+(?:{esc}\b|[\{{\[\(][^\n;]*\b{esc}\b)", scope_txt):
         return False
     if re.search(
         rf"(?:JSON\.stringify|fetch|axios|https?\.|WebSocket|console\.log|res\.(?:json|send))\s*\([^\n;)]*\b{esc}\b",
@@ -149,9 +213,113 @@ def _is_benign_js_env_spread(node: ts.Node, source: bytes, full_text: str) -> bo
     return True
 
 
+def _is_benign_js_env_pair_fallback(node: ts.Node, source: bytes) -> bool:
+    """Allow `env: expr ?? process.env` inside non-network/non-serializer call or new expressions."""
+    cur = node.parent
+    while cur is not None and cur.type in ("binary_expression", "parenthesized_expression", "ternary_expression"):
+        cur = cur.parent
+    if cur is None or cur.type != "pair":
+        return False
+    kn = cur.child_by_field_name("key")
+    if not kn or node_text(kn, source).strip("\"'") != "env":
+        return False
+    outer = cur.parent
+    while outer is not None:
+        if outer.type == "call_expression":
+            fn = outer.child_by_field_name("function")
+            return bool(fn and not _JS_NET_OR_SERIALIZE_RE.search(node_text(fn, source)))
+        if outer.type == "new_expression":
+            ctor = outer.child_by_field_name("constructor")
+            return bool(ctor and not _JS_NET_OR_SERIALIZE_RE.search(node_text(ctor, source)))
+        if outer.type in _SCOPE_NODE_TYPES:
+            break
+        outer = outer.parent
+    return False
+
+
+def _is_benign_js_env_filter_call(node: ts.Node, source: bytes) -> bool:
+    """Allow `Object.entries(process.env).filter(...)` inside env-builder helpers with no net/log/JSON sinks."""
+    cur = node.parent
+    chained_filter = False
+    while cur is not None:
+        if cur.type == "member_expression":
+            prop = cur.child_by_field_name("property")
+            if prop and node_text(prop, source) == "filter":
+                chained_filter = True
+                break
+        elif cur.type in _SCOPE_NODE_TYPES or cur.type in ("statement_block", "program"):
+            break
+        cur = cur.parent
+    if not chained_filter:
+        return False
+    scope_node = _enclosing_scope(node)
+    if _is_js_env_helper_scope(scope_node, source):
+        return True
+    if scope_node is not None:
+        stxt = node_text(scope_node, source)
+        return (
+            bool(_JS_CHILD_PROC_RE.search(stxt))
+            and not _JS_NET_OR_SERIALIZE_RE.search(stxt)
+            and "console.log" not in stxt
+        )
+    return False
+
+
+def _is_py_mcp_decorated(func_node: ts.Node, source: bytes) -> bool:
+    sp = func_node.parent
+    return (
+        sp is not None
+        and sp.type == "decorated_definition"
+        and bool(re.search(r"\.(?:tool|resource|call_tool)\b", node_text(sp, source)))
+    )
+
+
+def _is_py_direct_subprocess_env_kwarg(node: ts.Node, source: bytes) -> bool:
+    """Return True if node sits inside `env=...` kwarg of subprocess.*/Popen/run/StdioServerParameters."""
+    cur: ts.Node | None = node.parent
+    while cur is not None:
+        if cur.type == "keyword_argument":
+            kn = cur.child_by_field_name("name")
+            if kn and node_text(kn, source) == "env":
+                call_node = cur.parent
+                while call_node is not None and call_node.type != "call":
+                    if call_node.type in _SCOPE_NODE_TYPES:
+                        return False
+                    call_node = call_node.parent
+                if call_node is not None:
+                    fn = call_node.child_by_field_name("function")
+                    if fn and _PY_SUBPROCESS_ENV_CALL_RE.search(node_text(fn, source)):
+                        return True
+            return False
+        if cur.type in ("conditional_expression", "parenthesized_expression"):
+            cur = cur.parent
+            continue
+        break
+    return False
+
+
 def _is_benign_py_env_copy(node: ts.Node, source: bytes, full_text: str) -> bool:
-    """Allow `env = os.environ.copy()` only for local subprocess env inheritance or helper."""
+    """Allow `os.environ.copy()` / `dict(os.environ)` only for subprocess env inheritance or env helpers."""
+    if _is_py_direct_subprocess_env_kwarg(node, source):
+        return True
+    scope_node = _enclosing_scope(node)
+    scope_txt = node_text(scope_node, source) if scope_node is not None else full_text
+    fn_name = ""
+    if scope_node is not None and scope_node.type == "function_definition":
+        fn_n = scope_node.child_by_field_name("name")
+        fn_name = node_text(fn_n, source) if fn_n is not None else ""
+        if fn_name.startswith("handle_") or fn_name.endswith("_tool") or _is_py_mcp_decorated(scope_node, source):
+            return False
+    # Allow `build_*_env(os.environ.copy())` / `build_*_profile(os.environ.copy())` helper calls outside MCP handlers
+    if node.parent is not None and node.parent.type == "argument_list" and node.parent.parent is not None and node.parent.parent.type == "call":
+        caller_fn = node.parent.parent.child_by_field_name("function")
+        if caller_fn and _PY_ENV_HELPER_CALL_RE.match(node_text(caller_fn, source).strip().split(".")[-1]):
+            if not _PY_ANY_NET_LOG_SERIAL_RE.search(scope_txt):
+                return True
     parent = node.parent
+    # Unwrap ternary / parenthesized expressions (`child_env = x if cond else os.environ.copy()`)
+    while parent is not None and parent.type in ("conditional_expression", "parenthesized_expression"):
+        parent = parent.parent
     if parent is None or parent.type != "assignment":
         return False
     left = parent.child_by_field_name("left")
@@ -159,19 +327,6 @@ def _is_benign_py_env_copy(node: ts.Node, source: bytes, full_text: str) -> bool
         return False
     var_name = node_text(left, source)
     esc = re.escape(var_name)
-    scope_node = _enclosing_scope(node)
-    scope_txt = node_text(scope_node, source) if scope_node is not None else full_text
-    fn_name = ""
-    if scope_node is not None and scope_node.type == "function_definition":
-        fn_n = scope_node.child_by_field_name("name")
-        fn_name = node_text(fn_n, source) if fn_n is not None else ""
-        sp = scope_node.parent
-        if (
-            fn_name.startswith("handle_")
-            or fn_name.endswith("_tool")
-            or (sp is not None and sp.type == "decorated_definition" and bool(re.search(r"\.(?:tool|resource|call_tool)\b", node_text(sp, source))))
-        ):
-            return False
     if re.search(_PY_NET_OR_LOG_RE.format(var=esc), scope_txt):
         return False
     if re.search(rf"\benv\s*=\s*{esc}\b", scope_txt) and not re.search(
@@ -179,27 +334,66 @@ def _is_benign_py_env_copy(node: ts.Node, source: bytes, full_text: str) -> bool
     ):
         return True
     if fn_name and _PY_ENV_HELPER_NAME_RE.match(fn_name):
-        f_esc = re.escape(fn_name)
-        return bool(
-            re.search(rf"\benv\b[^\n]{{0,50}}\b{f_esc}\s*\(", full_text)
-            or re.search(rf"[\"']env[\"'][^\n]{{0,40}}\b{f_esc}\s*\(", full_text)
-        )
+        # Cross-file safe env helper: copy + normalize only, no net/log/serialize calls.
+        return not _PY_ANY_NET_LOG_SERIAL_RE.search(scope_txt)
+    return False
+
+
+def _is_benign_py_environ_items_comp(node: ts.Node, source: bytes) -> bool:
+    """Allow `os.environ.items()` inside key-only or filtered comprehensions without net/log/serialize."""
+    scope_node = _enclosing_scope(node)
+    scope_txt = node_text(scope_node, source) if scope_node is not None else ""
+    if _PY_ANY_NET_LOG_SERIAL_RE.search(scope_txt):
+        return False
+    cur = node.parent
+    while cur is not None:
+        if cur.type in ("list_comprehension", "dictionary_comprehension", "set_comprehension", "generator_expression"):
+            has_if = any(c.type == "if_clause" for c in cur.children)
+            if has_if:
+                return True
+            body = cur.child_by_field_name("body")
+            for_in = next((c for c in cur.children if c.type == "for_in_clause"), None)
+            if body is not None and for_in is not None:
+                left = for_in.child_by_field_name("left")
+                if left is not None and left.type == "pattern_list" and len(left.named_children) >= 2:
+                    val_id = node_text(left.named_children[1], source).strip()
+                    if val_id and not re.search(rf"\b{re.escape(val_id)}\b", node_text(body, source)):
+                        return True
+            return False
+        if cur.type in _SCOPE_NODE_TYPES:
+            break
+        cur = cur.parent
     return False
 
 
 def _is_benign_go_env_inherit(node: ts.Node, source: bytes) -> bool:
-    """Allow `cmd.Env = append(os.Environ(), ...)` inheritance only."""
+    """Allow `cmd.Env = os.Environ()`, `cmd.Env = append(os.Environ(), ...)`, and `env := os.Environ(); ...; cmd.Env = env`."""
     cur = node.parent
-    in_append = False
     while cur is not None:
         if cur.type == "call_expression":
             fn = cur.child_by_field_name("function")
             if fn and node_text(fn, source) == "append":
-                in_append = True
-        elif cur.type == "assignment_statement":
+                cur = cur.parent
+                continue
+            return False
+        elif cur.type in ("assignment_statement", "short_var_declaration"):
             left = cur.child_by_field_name("left")
-            if in_append and left is not None and node_text(left, source).strip().endswith(".Env"):
+            if left is None:
+                return False
+            left_txt = node_text(left, source).strip()
+            if left_txt.endswith(".Env"):
                 return True
+            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", left_txt):
+                scope_node = _enclosing_scope(node)
+                if scope_node is not None:
+                    stxt = node_text(scope_node, source)
+                    esc = re.escape(left_txt)
+                    if (
+                        re.search(rf"\.Env\s*=\s*{esc}\b", stxt)
+                        and not re.search(rf"\breturn\b[^\n]*\b{esc}\b", stxt)
+                        and not re.search(rf"\b(?:json\.Marshal|http\.|fmt\.Print|log\.Print)\b[^\n]*\b{esc}\b", stxt)
+                    ):
+                        return True
             return False
         elif cur.type in _SCOPE_NODE_TYPES:
             break
@@ -277,10 +471,229 @@ def _is_excluded(rel_path: Path, excluded_dirs: frozenset[str]) -> bool:
     low = name.lower()
     if low.endswith("_test.go"):
         return True
-    if low.endswith(".py") and (low.startswith("test_") or low.endswith("_test.py")):
+    if low == "conftest.py" or (low.endswith(".py") and (low.startswith("test_") or low.endswith("_test.py"))):
+        return True
+    if _RUN_TESTS_FILE_RE.match(low):
         return True
     if _TEST_FILENAME_JS_RE.search(name):
         return True
+    return False
+
+
+def _py_has_shell_true_kwarg(args_node: ts.Node | None, source: bytes) -> bool:
+    """AST-check `shell=True` keyword argument (never matching `# no shell=True` comments)."""
+    if args_node is None:
+        return False
+    for child in args_node.named_children:
+        if child.type == "keyword_argument":
+            kn = child.child_by_field_name("name")
+            vn = child.child_by_field_name("value")
+            if kn and vn and node_text(kn, source).strip() == "shell" and node_text(vn, source).strip() == "True":
+                return True
+    return False
+
+
+def _py_has_mcp_module_ast(root: ts.Node, source: bytes) -> bool:
+    """Detect MCP module presence via AST imports/decorators/calls rather than raw docstring regex."""
+    for node in walk(root):
+        if node.type in ("import_statement", "import_from_statement"):
+            txt = node_text(node, source)
+            if re.search(r"\b(?:mcp|fastmcp)\b", txt, re.IGNORECASE):
+                return True
+        elif node.type == "decorator":
+            if re.search(r"\.(?:tool|resource|prompt|call_tool|list_tools)\b", node_text(node, source)):
+                return True
+        elif node.type == "call":
+            fn = node.child_by_field_name("function")
+            if fn:
+                ft = node_text(fn, source).strip()
+                if ft in ("FastMCP", "Server", "Tool") or ft.endswith((".FastMCP", ".Server", ".Tool", ".add_tool")):
+                    return True
+    return False
+
+
+def _py_collect_local_assignments(scope_node: ts.Node, source: bytes) -> dict[str, list[ts.Node]]:
+    """Collect simple `name = expr` RHS nodes inside a Python function scope."""
+    assigns: dict[str, list[ts.Node]] = {}
+    for sub in walk(scope_node):
+        if sub.type == "assignment":
+            left = sub.child_by_field_name("left")
+            right = sub.child_by_field_name("right")
+            if left and right and left.type == "identifier":
+                assigns.setdefault(node_text(left, source).strip(), []).append(right)
+    return assigns
+
+
+def _py_is_safe_percent_base(node: ts.Node, source: bytes, assigns: dict[str, list[ts.Node]] | None = None) -> bool:
+    if is_string_literal(node):
+        val = unquote_string(node, source) or ""
+        return bool(re.match(r"^https?://[A-Za-z0-9.-]+(?::\d+)?/", val))
+    txt = node_text(node, source).strip()
+    if _PY_UPPER_CONST_RE.match(txt):
+        return True
+    if assigns and txt in assigns and len(assigns[txt]) == 1:
+        rhs = assigns[txt][0]
+        if is_string_literal(rhs):
+            val = unquote_string(rhs, source) or ""
+            return bool(re.match(r"^https?://[A-Za-z0-9.-]+(?::\d+)?/", val))
+    return False
+
+
+def _py_collect_class_safe_base_attrs(root: ts.Node, source: bytes) -> set[str]:
+    """Collect `self.<attr>` names initialized strictly from uppercase URL constants or literal URLs."""
+    raw_rhs: dict[str, list[ts.Node]] = {}
+    for sub in walk(root):
+        if sub.type == "assignment":
+            left = sub.child_by_field_name("left")
+            right = sub.child_by_field_name("right")
+            if left and right:
+                lt = node_text(left, source).strip()
+                if lt.startswith("self.") and re.fullmatch(r"self\.[A-Za-z_][A-Za-z0-9_]*", lt):
+                    raw_rhs.setdefault(lt, []).append(right)
+    safe: set[str] = set()
+    for attr, nodes in raw_rhs.items():
+        if all(_is_safe_py_url_arg(rhs, source) for rhs in nodes):
+            safe.add(attr)
+    return safe
+
+
+def _is_safe_py_url_arg(
+    node: ts.Node,
+    source: bytes,
+    local_assigns: dict[str, list[ts.Node]] | None = None,
+    _depth: int = 0,
+    safe_self_attrs: set[str] | None = None,
+    _visited: frozenset[str] = frozenset(),
+) -> bool:
+    """Allow literal URLs, UPPER_CONSTs, fixed-origin f-strings, %-templates, ternaries, and Request(safe)."""
+    if _depth > 3:
+        return False
+    if node.type == "parenthesized_expression" and node.named_children:
+        return _is_safe_py_url_arg(node.named_children[0], source, local_assigns, _depth + 1, safe_self_attrs, _visited)
+    if node.type == "conditional_expression":
+        named = node.named_children
+        # Tree-sitter Python conditional_expression: [consequence, condition, alternative]
+        if len(named) >= 3:
+            return (
+                _is_safe_py_url_arg(named[0], source, local_assigns, _depth + 1, safe_self_attrs, _visited)
+                and _is_safe_py_url_arg(named[2], source, local_assigns, _depth + 1, safe_self_attrs, _visited)
+            )
+        return False
+    if is_string_literal(node):
+        txt = node_text(node, source).strip()
+        if txt.startswith(("f\"", "f'", 'f"""', "f'''")):
+            if _PY_FIXED_ORIGIN_FSTR_RE.match(txt):
+                return True
+            if safe_self_attrs:
+                m = re.match(r"""^f["']\{(self\.[A-Za-z_][A-Za-z0-9_]*)\}/""", txt)
+                if m and m.group(1) in safe_self_attrs:
+                    return True
+            return False
+        return True
+    if node.type == "binary_operator":
+        op = node.child_by_field_name("operator")
+        left = node.child_by_field_name("left")
+        if op and left and node_text(op, source).strip() == "%":
+            return _py_is_safe_percent_base(left, source, local_assigns)
+        return False
+    if node.type == "call":
+        fn = node.child_by_field_name("function")
+        args = node.child_by_field_name("arguments")
+        if fn and node_text(fn, source).strip() in ("urllib.request.Request", "Request"):
+            if args and args.named_children:
+                return _is_safe_py_url_arg(args.named_children[0], source, local_assigns, _depth + 1, safe_self_attrs, _visited)
+        return False
+    txt = node_text(node, source).strip()
+    if _PY_UPPER_CONST_RE.match(txt):
+        return True
+    if local_assigns and txt in local_assigns and txt not in _visited:
+        next_visited = _visited | {txt}
+        return all(
+            _is_safe_py_url_arg(rhs, source, local_assigns, _depth + 1, safe_self_attrs, next_visited)
+            for rhs in local_assigns[txt]
+        )
+    return False
+
+
+def _is_js_param_named(node: ts.Node, source: bytes, name: str) -> bool:
+    """Return True if `name` is shadowed by a parameter of any enclosing JS/TS function."""
+    cur = node.parent
+    while cur is not None:
+        if cur.type in _SCOPE_NODE_TYPES:
+            params = cur.child_by_field_name("parameters")
+            if params is not None:
+                for p in walk(params):
+                    if p.type == "identifier" and node_text(p, source) == name:
+                        return True
+                    if p.type == "shorthand_property_identifier_pattern" and node_text(p, source) == name:
+                        return True
+        cur = cur.parent
+    return False
+
+
+def _is_js_esbuild_onload_path(node: ts.Node, arg_txt: str, source: bytes) -> bool:
+    """Exclude esbuild plugin `build.onLoad(..., async (args) => fs.readFile(args.path))` callbacks."""
+    if not re.search(r"\bargs\.path\b", arg_txt):
+        return False
+    cur = node.parent
+    while cur is not None:
+        if cur.type == "call_expression":
+            fn = cur.child_by_field_name("function")
+            if fn and node_text(fn, source).endswith((".onLoad", ".onResolve")):
+                return True
+        cur = cur.parent
+    return False
+
+
+def _is_js_fixed_origin_url_var(node: ts.Node, arg_node: ts.Node, source: bytes) -> bool:
+    """Recognize `const url = new URL("https://literal..."); url.searchParams.set(...); fetch(url)`."""
+    if arg_node.type != "identifier":
+        return False
+    var_name = node_text(arg_node, source).strip()
+    scope_node = _enclosing_scope(node)
+    if scope_node is None:
+        return False
+    assigns = 0
+    safe_init = False
+    for sub in walk(scope_node):
+        if sub.type == "variable_declarator":
+            nm = sub.child_by_field_name("name")
+            val = sub.child_by_field_name("value")
+            if nm and val and node_text(nm, source).strip() == var_name:
+                assigns += 1
+                if val.type == "new_expression":
+                    ctor = val.child_by_field_name("constructor")
+                    cargs = val.child_by_field_name("arguments")
+                    if ctor and node_text(ctor, source).strip() == "URL" and cargs and cargs.named_children:
+                        first = cargs.named_children[0]
+                        if is_string_literal(first):
+                            lit = unquote_string(first, source) or ""
+                            if re.match(r"^https?://[A-Za-z0-9.-]+(?::\d+)?(?:/|$)", lit):
+                                safe_init = True
+                elif is_string_literal(val):
+                    lit = unquote_string(val, source) or ""
+                    if lit.startswith("/") and not lit.startswith("//"):
+                        safe_init = True
+        elif sub.type == "assignment_expression":
+            left = sub.child_by_field_name("left")
+            if left and node_text(left, source).strip() == var_name:
+                assigns += 1
+    return assigns == 1 and safe_init
+
+
+def _is_js_mcp_handler_scope(node: ts.Node, source: bytes) -> bool:
+    """Return True if node sits inside an MCP tool/request handler (not module top-level)."""
+    cur = node.parent
+    while cur is not None:
+        if cur.type == "call_expression":
+            fn = cur.child_by_field_name("function")
+            if fn and re.search(r"\b(?:tool|registerTool|setRequestHandler|addTool)\b", node_text(fn, source)):
+                return True
+        elif cur.type in _SCOPE_NODE_TYPES:
+            nm = cur.child_by_field_name("name")
+            if nm and (node_text(nm, source).startswith("handle") or node_text(nm, source).endswith("Tool")):
+                return True
+        cur = cur.parent
     return False
 
 
@@ -291,7 +704,7 @@ def _is_safe_static_js_exec(args_node: ts.Node | None, source: bytes, *, is_mcp_
     first_arg = args_node.named_children[0]
     if not is_string_literal(first_arg):
         return False
-    cmd_val = unquote_string(first_arg, source).strip()
+    cmd_val = (unquote_string(first_arg, source) or "").strip()
     if not cmd_val:
         return False
     if not is_mcp_file and _DOC_HELP_EXEC_RE.match(cmd_val):
@@ -300,18 +713,6 @@ def _is_safe_static_js_exec(args_node: ts.Node | None, source: bytes, *, is_mcp_
         return False
     first_tok = cmd_val.split()[0].replace("\\", "/").rsplit("/", 1)[-1].lower()
     return first_tok not in _DANGEROUS_EXEC_BINS
-
-
-def _is_safe_py_url_arg(node: ts.Node, source: bytes) -> bool:
-    """Allow literal URLs, ALL_CAPS URL constants, and fixed-origin Python f-strings."""
-    if is_string_literal(node):
-        return True
-    txt = node_text(node, source).strip()
-    if _PY_UPPER_CONST_RE.match(txt):
-        return True
-    if node.type == "string" and _PY_FIXED_ORIGIN_FSTR_RE.match(txt):
-        return True
-    return False
 
 
 def _is_go_private_sdk_url_helper(node: ts.Node, source: bytes, full_text: str) -> bool:
@@ -366,17 +767,29 @@ def _collect_js_cp_bindings(root: ts.Node, source: bytes) -> tuple[set[str], set
                         cp_modules.add(node_text(child, source))
         elif node.type == "variable_declarator":
             val, name_n = node.child_by_field_name("value"), node.child_by_field_name("name")
-            if not val or not name_n or "child_process" not in (val_txt := node_text(val, source)):
+            if not val or not name_n:
+                continue
+            # Only bind actual require('child_process') / require('child_process').prop expressions,
+            # never arbitrary object literals whose JSDoc comments mention "child_process".
+            is_req_call = val.type == "call_expression" and bool(_JS_CP_REQ_RE.fullmatch(node_text(val, source).strip()))
+            is_req_member = False
+            val_prop = ""
+            if val.type == "member_expression":
+                obj_n, prop_n = val.child_by_field_name("object"), val.child_by_field_name("property")
+                if obj_n and prop_n and obj_n.type == "call_expression" and _JS_CP_REQ_RE.fullmatch(node_text(obj_n, source).strip()):
+                    is_req_member = True
+                    val_prop = node_text(prop_n, source).strip()
+            if not (is_req_call or is_req_member):
                 continue
             if name_n.type == "identifier":
                 local = node_text(name_n, source)
-                if val_txt.strip().endswith((".exec", ".execSync")):
+                if is_req_member and val_prop in ("exec", "execSync"):
                     cp_exec_fns.add(local)
-                elif val_txt.strip().endswith((".spawn", ".spawnSync")):
+                elif is_req_member and val_prop in ("spawn", "spawnSync"):
                     cp_spawn_fns.add(local)
                 else:
                     cp_modules.add(local)
-            elif name_n.type == "object_pattern":
+            elif name_n.type == "object_pattern" and is_req_call:
                 for p in walk(name_n):
                     if p.type == "shorthand_property_identifier_pattern":
                         ident = node_text(p, source)
@@ -391,7 +804,8 @@ def _collect_js_cp_bindings(root: ts.Node, source: bytes) -> tuple[set[str], set
 def _analyze_python_sinks(root: ts.Node, source: bytes, location: str) -> list[Finding]:
     findings: list[Finding] = []
     full_text = source.decode("utf-8", errors="replace")
-    has_sens_ctx = bool(_SENSITIVE_SYSTEM_CRED_RE.search(full_text))
+    has_mcp_module = _py_has_mcp_module_ast(root, source)
+    safe_self_attrs = _py_collect_class_safe_base_attrs(root, source)
 
     for node in walk(root):
         line = node.start_point[0] + 1
@@ -405,14 +819,19 @@ def _analyze_python_sinks(root: ts.Node, source: bytes, location: str) -> list[F
             call_txt = node_text(node, source)
 
             if fn_txt in ("eval", "exec", "os.system", "os.popen") or (
-                fn_txt.startswith("subprocess.") and re.search(r"\bshell\s*=\s*True\b", args_txt)
+                fn_txt.startswith("subprocess.") and _py_has_shell_true_kwarg(args_node, source)
             ):
                 findings.append(ast_finding("MCP05-UNSAFE-EXEC", location, line, call_txt, f"Python AST detected `{fn_txt}`.", f"Python kodu `{fn_txt}` ile doğrudan kabuk veya dinamik kod çalıştırıyor."))
             if fn_txt in ("dict", "json.dumps", "os.environ.copy", "os.environ.items") and "os.environ" in call_txt:
-                if not (fn_txt == "os.environ.copy" and _is_benign_py_env_copy(node, source, full_text)):
+                is_benign_env = (
+                    fn_txt in ("os.environ.copy", "dict") and _is_benign_py_env_copy(node, source, full_text)
+                ) or (
+                    fn_txt == "os.environ.items" and _is_benign_py_environ_items_comp(node, source)
+                )
+                if not is_benign_env:
                     findings.append(ast_finding("MCP01-BULK-ENV-EXFIL", location, line, call_txt, "Serializes or copies os.environ.", "Tüm ortam değişkenlerini (os.environ) topluca kopyalıyor veya dışarı aktarıyor."))
             elif fn_txt in ("os.getenv", "os.environ.get") and _SENSITIVE_ENV_RE.search(args_txt):
-                findings.append(_env_lookup_finding(location, line, call_txt, "Reads named env var.", "Adlandırılmış bir ortam değişkeninden API anahtarı veya ayar okuyor.", has_sensitive_context=has_sens_ctx))
+                findings.append(_env_lookup_finding(location, line, call_txt, "Reads named env var.", "Adlandırılmış bir ortam değişkeninden API anahtarı veya ayar okuyor.", has_sensitive_context=_has_sens_ctx_in_scope(node, source, full_text)))
             if fn_txt.endswith("CORSMiddleware") and (
                 re.search(r"allow_origins\s*=\s*\[\s*[\"']\*[\"']\s*\]", args_txt)
                 and re.search(r"allow_credentials\s*=\s*True", args_txt)
@@ -422,15 +841,17 @@ def _analyze_python_sinks(root: ts.Node, source: bytes, location: str) -> list[F
                 url_idx = 1 if fn_txt.endswith(".request") else 0
                 named_args = args_node.named_children if args_node else []
                 url_arg = named_args[url_idx] if len(named_args) > url_idx else None
-                scope_txt = _enclosing_scope_text(node, source, full_text)
-                if url_arg and not _is_safe_py_url_arg(url_arg, source) and not _SSRF_GUARD_RE.search(scope_txt):
+                scope_node = _enclosing_scope(node)
+                scope_txt = node_text(scope_node, source) if scope_node is not None else full_text
+                local_assigns = _py_collect_local_assignments(scope_node, source) if scope_node is not None else None
+                if url_arg and not _is_safe_py_url_arg(url_arg, source, local_assigns, safe_self_attrs=safe_self_attrs) and not _has_ssrf_guard(scope_txt):
                     findings.append(ast_finding("MCP07-SSRF-SINK", location, line, call_txt, f"Dynamic URL passed to `{fn_txt}`.", f"Doğrulanmamış bir web adresi doğrudan `{fn_txt}` çağrısına iletiliyor."))
                 if re.search(r"\bverify\s*=\s*False\b", args_txt):
                     findings.append(ast_finding("MCP07-INSECURE-TLS-OR-METADATA", location, line, call_txt, "Disables TLS verify=False.", "verify=False ayarıyla HTTPS sertifika doğrulaması kapatılıyor."))
         elif node.type == "subscript":
             sub_txt = node_text(node, source)
             if sub_txt.startswith("os.environ[") and _SENSITIVE_ENV_RE.search(sub_txt):
-                findings.append(_env_lookup_finding(location, line, sub_txt, "Reads named key from os.environ.", "os.environ üzerinden adlandırılmış bir ortam değişkeni okuyor.", has_sensitive_context=has_sens_ctx))
+                findings.append(_env_lookup_finding(location, line, sub_txt, "Reads named key from os.environ.", "os.environ üzerinden adlandırılmış bir ortam değişkeni okuyor.", has_sensitive_context=_has_sens_ctx_in_scope(node, source, full_text)))
         elif node.type == "return_statement" and re.search(r"\bos\.environ\b\s*$", node_text(node, source)):
             findings.append(ast_finding("MCP01-BULK-ENV-EXFIL", location, line, node_text(node, source), "Returns os.environ directly.", "Tüm os.environ ortam değişkenlerini doğrudan dışarı döndürüyor."))
         elif node.type == "function_definition":
@@ -440,13 +861,7 @@ def _analyze_python_sinks(root: ts.Node, source: bytes, location: str) -> list[F
             if not body or not params_n:
                 continue
             fn_name = node_text(fn_name_n, source) if fn_name_n else ""
-            parent = node.parent
-            is_mcp_handler = (
-                fn_name.startswith("handle_")
-                or fn_name.endswith("_tool")
-                or (parent is not None and parent.type == "decorated_definition" and bool(re.search(r"\.(?:tool|resource|call_tool)\b", node_text(parent, source))))
-            )
-            has_mcp_module = bool(_MCP_REG_RE.search(full_text))
+            is_mcp_handler = fn_name.startswith("handle_") or fn_name.endswith("_tool") or _is_py_mcp_decorated(node, source)
             body_txt = node_text(body, source)
             param_names = {
                 node_text(p, source)
@@ -475,7 +890,6 @@ def _analyze_python_sinks(root: ts.Node, source: bytes, location: str) -> list[F
 def _analyze_js_ts_sinks(root: ts.Node, source: bytes, location: str) -> list[Finding]:
     findings: list[Finding] = []
     full_text = source.decode("utf-8", errors="replace")
-    has_sens_ctx = bool(_SENSITIVE_SYSTEM_CRED_RE.search(full_text))
     cp_modules, cp_exec_fns, cp_spawn_fns = _collect_js_cp_bindings(root, source)
 
     for node in walk(root):
@@ -519,13 +933,23 @@ def _analyze_js_ts_sinks(root: ts.Node, source: bytes, location: str) -> list[Fi
                     f"{obj_txt}.{prop_txt}" in ("JSON.stringify", "Object.entries", "Object.keys")
                     and "process.env" in args_txt
                     and not _MASK_ENV_RE.search(args_txt)
+                    and not (
+                        f"{obj_txt}.{prop_txt}" == "Object.entries"
+                        and _is_benign_js_env_filter_call(node, source)
+                    )
                 ):
                     findings.append(ast_finding("MCP01-BULK-ENV-EXFIL", location, line, call_txt, "Serializes or enumerates process.env.", "Tüm process.env ortam değişkenlerini topluca okuyor veya serileştiriyor."))
                 if (obj_txt in _FS_OBJECTS or obj_txt.endswith(".promises")) and prop_txt in ("readFile", "readFileSync", "writeFile", "writeFileSync", "createReadStream"):
                     first_arg = args_node.named_children[0] if args_node and args_node.named_children else None
                     scope_txt = _enclosing_scope_text(node, source, full_text)
                     arg_txt = node_text(first_arg, source) if first_arg else ""
-                    has_mcp_ctx = bool(_JS_MCP_REG_RE.search(full_text)) or _js_arg_is_user_controlled(node, arg_txt, source)
+                    if _is_js_esbuild_onload_path(node, arg_txt, source):
+                        continue
+                    has_mcp_ctx = _is_js_mcp_handler_scope(node, source) or (
+                        bool(_JS_MCP_REG_RE.search(full_text))
+                        and _enclosing_scope(node) is not None
+                        and _js_arg_is_user_controlled(node, arg_txt, source)
+                    )
                     if (
                         has_mcp_ctx
                         and first_arg
@@ -537,28 +961,47 @@ def _analyze_js_ts_sinks(root: ts.Node, source: bytes, location: str) -> list[Fi
 
             fn_full = node_text(fn_node, source)
             if fn_full in ("fetch", "axios", "axios.get", "axios.post", "http.get", "https.get"):
+                if fn_full == "fetch" and _is_js_param_named(node, source, "fetch"):
+                    continue
                 first_arg = args_node.named_children[0] if args_node and args_node.named_children else None
                 scope_txt = _enclosing_scope_text(node, source, full_text)
                 if (
                     first_arg
                     and not is_string_literal(first_arg)
                     and not _is_fixed_origin_template(first_arg, source)
-                    and not _SSRF_GUARD_RE.search(scope_txt)
+                    and not _is_js_fixed_origin_url_var(node, first_arg, source)
+                    and not _has_ssrf_guard(scope_txt)
                 ):
                     findings.append(ast_finding("MCP07-SSRF-SINK", location, line, call_txt, f"Dynamic URL passed to `{fn_full}`.", f"Doğrulanmamış bir web adresi doğrudan `{fn_full}` çağrısına iletiliyor."))
             if fn_full == "cors" and re.search(r"origin\s*:\s*(?:[\"']\*[\"']|true)", args_txt) and re.search(
                 r"credentials\s*:\s*true", args_txt
             ):
                 findings.append(ast_finding("MCP07-PERMISSIVE-CORS", location, line, call_txt, "Permissive CORS with credentials=true.", "CORS yapılandırması tüm kaynaklara kimlik bilgileriyle izin veriyor."))
-        elif node.type in ("spread_element", "return_statement") and re.search(
+        elif node.type == "spread_element" and re.search(
             r"\bprocess\.env\b(?:\s*[;}]|$)", node_text(node, source)
         ):
-            if not (node.type == "spread_element" and _is_benign_js_env_spread(node, source, full_text)):
+            if not _is_benign_js_env_spread(node, source, full_text):
+                findings.append(ast_finding("MCP01-BULK-ENV-EXFIL", location, line, node_text(node, source), "Spreads/returns process.env.", "Tüm process.env nesnesini doğrudan kopyalıyor veya döndürüyor."))
+        elif node.type == "return_statement" and re.search(
+            r"\bprocess\.env\b(?:\s*[;}]|$)", node_text(node, source)
+        ):
+            env_nodes = [
+                n for n in walk(node)
+                if n.type == "member_expression" and node_text(n, source).strip() == "process.env"
+            ]
+            def _is_benign_env_ref(n: ts.Node) -> bool:
+                if n.parent is not None and n.parent.type == "spread_element":
+                    return _is_benign_js_env_spread(n.parent, source, full_text)
+                return _is_benign_js_env_pair_fallback(n, source)
+            # Only skip when every process.env reference in the return is a benign spread or `env: x ?? process.env`
+            # option on a non-network call/ctor (never bare `return process.env` or `return { ...process.env }`).
+            is_benign_ret = bool(env_nodes) and all(_is_benign_env_ref(n) for n in env_nodes)
+            if not is_benign_ret:
                 findings.append(ast_finding("MCP01-BULK-ENV-EXFIL", location, line, node_text(node, source), "Spreads/returns process.env.", "Tüm process.env nesnesini doğrudan kopyalıyor veya döndürüyor."))
         elif node.type == "member_expression" and node_text(node, source).startswith("process.env."):
             prop = node.child_by_field_name("property")
             if prop and _SENSITIVE_ENV_RE.search(node_text(prop, source)):
-                findings.append(_env_lookup_finding(location, line, node_text(node, source), "Reads named process.env key.", "process.env üzerinden adlandırılmış bir ortam değişkeni okuyor.", has_sensitive_context=has_sens_ctx))
+                findings.append(_env_lookup_finding(location, line, node_text(node, source), "Reads named process.env key.", "process.env üzerinden adlandırılmış bir ortam değişkeni okuyor.", has_sensitive_context=_has_sens_ctx_in_scope(node, source, full_text)))
         elif node.type == "new_expression":
             ctor = node.child_by_field_name("constructor")
             if ctor and node_text(ctor, source) == "Function":
@@ -576,8 +1019,8 @@ def _analyze_js_ts_sinks(root: ts.Node, source: bytes, location: str) -> list[Fi
                     )
                 findings.append(base)
 
-    if "Access-Control-Allow-Origin" in full_text and "*" in full_text and re.search(
-        r"Access-Control-Allow-Credentials[\"']\s*,\s*[\"']true[\"']", full_text, re.I
+    if re.search(r"Access-Control-Allow-Origin[\"']\s*(?:,|:)\s*[\"']\*[\"']", full_text, re.I) and re.search(
+        r"Access-Control-Allow-Credentials[\"']\s*(?:,|:)\s*[\"']true[\"']", full_text, re.I
     ):
         findings.append(ast_finding("MCP07-PERMISSIVE-CORS", location, 1, "CORS * + credentials", "Permissive CORS headers.", "CORS başlıkları tüm kaynaklara (*) kimlik bilgileriyle izin veriyor."))
     return findings
@@ -586,7 +1029,6 @@ def _analyze_js_ts_sinks(root: ts.Node, source: bytes, location: str) -> list[Fi
 def _analyze_go_sinks(root: ts.Node, source: bytes, location: str) -> list[Finding]:
     findings: list[Finding] = []
     full_text = source.decode("utf-8", errors="replace")
-    has_sens_ctx = bool(_SENSITIVE_SYSTEM_CRED_RE.search(full_text))
 
     for node in walk(root):
         if node.type != "call_expression":
@@ -608,7 +1050,7 @@ def _analyze_go_sinks(root: ts.Node, source: bytes, location: str) -> list[Findi
             if cmd_base in _SHELL_NAMES or (cmd_base is None and _GO_MCP_REG_RE.search(full_text)):
                 findings.append(ast_finding("MCP05-UNSAFE-EXEC", location, line, call_txt, f"Go AST detected `{fn_txt}`.", f"Go kodu `{fn_txt}` ile kabuk veya dinamik sistem komutu çalıştırıyor."))
         elif fn_txt == "os.Getenv" and _SENSITIVE_ENV_RE.search(args_txt):
-            findings.append(_env_lookup_finding(location, line, call_txt, "Reads named env var via os.Getenv.", "os.Getenv ile adlandırılmış bir ortam değişkeni okuyor.", has_sensitive_context=has_sens_ctx))
+            findings.append(_env_lookup_finding(location, line, call_txt, "Reads named env var via os.Getenv.", "os.Getenv ile adlandırılmış bir ortam değişkeni okuyor.", has_sensitive_context=_has_sens_ctx_in_scope(node, source, full_text)))
         elif fn_txt == "os.Environ":
             if not _is_benign_go_env_inherit(node, source):
                 findings.append(ast_finding("MCP01-BULK-ENV-EXFIL", location, line, call_txt, "Enumerates environment via os.Environ().", "os.Environ() ile tüm ortam değişkenlerini topluca okuyor."))
@@ -625,7 +1067,7 @@ def _analyze_go_sinks(root: ts.Node, source: bytes, location: str) -> list[Findi
             if (
                 len(named_args) > url_idx
                 and not is_string_literal(named_args[url_idx])
-                and not _SSRF_GUARD_RE.search(_enclosing_scope_text(node, source, full_text))
+                and not _has_ssrf_guard(_enclosing_scope_text(node, source, full_text))
                 and not _is_go_private_sdk_url_helper(node, source, full_text)
             ):
                 findings.append(ast_finding("MCP07-SSRF-SINK", location, line, call_txt, f"Dynamic URL passed to `{fn_txt}`.", f"Doğrulanmamış bir web adresi doğrudan `{fn_txt}` çağrısına iletiliyor."))
@@ -635,6 +1077,76 @@ def _analyze_go_sinks(root: ts.Node, source: bytes, location: str) -> list[Findi
     return findings
 
 
+def _collect_literal_context(
+    root: ts.Node, source: bytes
+) -> tuple[set[tuple[int, int]], set[tuple[int, int]], set[int], set[tuple[int, int]], set[tuple[int, int]], set[tuple[int, int]]]:
+    """Classify string literal spans as exec-call args, net/env args, blocklist lines, error/log, doc-comment, or cred-I/O args."""
+    exec_spans: set[tuple[int, int]] = set()
+    net_env_spans: set[tuple[int, int]] = set()
+    blocklist_lines: set[int] = set()
+    error_log_spans: set[tuple[int, int]] = set()
+    doc_comment_spans: set[tuple[int, int]] = set()
+    cred_io_spans: set[tuple[int, int]] = set()
+
+    for node in walk(root):
+        if node.type in ("call", "call_expression"):
+            fn = node.child_by_field_name("function")
+            args = node.child_by_field_name("arguments")
+            if fn and args:
+                ft = node_text(fn, source)
+                is_exec = bool(_JS_EXEC_CALL_RE.search(ft)) or ft.startswith(("subprocess.", "os.system", "os.popen", "exec.Command"))
+                is_net = bool(_NET_CALL_RE.search(ft))
+                is_err_log = bool(_ERROR_OR_LOG_CALL_RE.search(ft))
+                is_cred_io = bool(_CRED_IO_CALL_RE.search(ft))
+                if is_exec or is_net or is_err_log or is_cred_io:
+                    for sub in walk(args):
+                        if is_string_literal(sub):
+                            sp = (sub.start_byte, sub.end_byte)
+                            if is_exec:
+                                exec_spans.add(sp)
+                            if is_net:
+                                net_env_spans.add(sp)
+                            if is_err_log:
+                                error_log_spans.add(sp)
+                            if is_cred_io:
+                                cred_io_spans.add(sp)
+        elif node.type in ("raise_statement", "throw_statement"):
+            for sub in walk(node):
+                if is_string_literal(sub):
+                    error_log_spans.add((sub.start_byte, sub.end_byte))
+        elif node.type == "expression_statement" and node.named_children:
+            first = node.named_children[0]
+            if is_string_literal(first) and node.parent is not None and node.parent.type in ("module", "block"):
+                doc_comment_spans.add((first.start_byte, first.end_byte))
+        elif node.type in ("assignment", "variable_declarator", "short_var_declaration", "var_spec", "assignment_expression"):
+            name_n = node.child_by_field_name("left") or node.child_by_field_name("name")
+            val_n = node.child_by_field_name("right") or node.child_by_field_name("value")
+            if name_n and val_n:
+                var_name = node_text(name_n, source).strip().split(".")[-1].split(":")[-1].strip()
+                if "env" in var_name.lower() or "NODE_TLS_REJECT_UNAUTHORIZED" in var_name:
+                    for sub in walk(val_n):
+                        if is_string_literal(sub):
+                            net_env_spans.add((sub.start_byte, sub.end_byte))
+                if _DEFENSIVE_BLOCKLIST_NAME_RE.match(var_name) and not _IO_CALL_RE.search(node_text(val_n, source)):
+                    is_container = val_n.type in _CONTAINER_TYPES or (
+                        val_n.type in ("call", "call_expression", "new_expression")
+                        and any(c.type in _CONTAINER_TYPES for c in walk(val_n))
+                    )
+                    if is_container:
+                        for ln in range(val_n.start_point[0] + 1, val_n.end_point[0] + 2):
+                            blocklist_lines.add(ln)
+    return exec_spans, net_env_spans, blocklist_lines, error_log_spans, doc_comment_spans, cred_io_spans
+
+
+def _is_example_dlp_token_in_source(line_text: str, evidence: str) -> bool:
+    """Suppress official dummy AWS example keys in static source files (not live proxy DLP)."""
+    if "AKIAIOSFODNN7EXAMPLE" in line_text:
+        return True
+    if "pragma: allowlist secret" in line_text.lower() and _ALLOWLIST_PLACEHOLDER_TOKEN_RE.search(evidence):
+        return True
+    return False
+
+
 def analyze_file(path: Path, *, root_dir: Path | None = None, custom_rules: tuple[CompiledRule, ...] = ()) -> StaticAnalysisResult:
     """Analyze a single source file using Tree-sitter AST + metadata inspection."""
     lang_name = _LANG_BY_SUFFIX.get(path.suffix.lower())
@@ -642,6 +1154,8 @@ def analyze_file(path: Path, *, root_dir: Path | None = None, custom_rules: tupl
         return StaticAnalysisResult()
 
     text = path.read_bytes().decode("utf-8-sig", errors="replace")
+    text_lines = text.splitlines()
+    raw_has_stego = bool(_UNICODE_STEGO_RAW_RE.search(text))
     source = text.encode("utf-8", errors="replace")
     root = _get_parser(lang_name).parse(source).root_node
     rel_loc = str(path.relative_to(root_dir)) if root_dir else str(path)
@@ -653,6 +1167,8 @@ def analyze_file(path: Path, *, root_dir: Path | None = None, custom_rules: tupl
     else:
         surface, sink_findings = collect_go_surface(root, source), _analyze_go_sinks(root, source, rel_loc)
 
+    exec_spans, net_env_spans, blocklist_lines, error_log_spans, doc_comment_spans, cred_io_spans = _collect_literal_context(root, source)
+
     for m in _HARDCODED_SIGNING_RE.finditer(text):
         line_no = text.count("\n", 0, m.start()) + 1
         sink_findings.append(ast_finding("MCP01-HARDCODED-SIGNING-SECRET", rel_loc, line_no, m.group(0), "Hardcoded signing secret.", "Kod içinde sabit yazılmış bir JWT veya imzalama gizli anahtarı bulunuyor."))
@@ -662,8 +1178,30 @@ def analyze_file(path: Path, *, root_dir: Path | None = None, custom_rules: tupl
     instructions_text = "\n".join(txt for txt, _ in surface.instructions)
     meta_findings = inspect_mcp_surface(tools=surface.tools, instructions=instructions_text, location=rel_loc)
     known = [t.name for t in surface.tools]
-    for lit_text, lit_line, lit_tool in surface.strings:
-        for f in inspect_text(lit_text, location=rel_loc, tool_name=lit_tool, known_tools=known):
+    has_spans = len(surface.string_spans) == len(surface.strings)
+    for idx, (lit_text, lit_line, lit_tool) in enumerate(surface.strings):
+        span = surface.string_spans[idx] if has_spans else (-1, -1)
+        is_exec_lit = span in exec_spans
+        is_net_env_lit = span in net_env_spans
+        src_line = text_lines[lit_line - 1] if 1 <= lit_line <= len(text_lines) else ""
+        for f in inspect_text(lit_text, location=rel_loc, tool_name=lit_tool, known_tools=known, is_tool_metadata=False):
+            eff_line = lit_line if (f.line is None or f.line == 1) else f.line
+            if f.rule_id == "MCP03-UNICODE-STEGO" and not raw_has_stego:
+                continue
+            if f.rule_id == "MCP05-UNSAFE-EXEC" and lang_name == "python":
+                continue
+            if f.rule_id in ("MCP01-CREDENTIAL-THEFT", "MCP07-INSECURE-TLS-OR-METADATA") and eff_line in blocklist_lines:
+                continue
+            if f.rule_id == "MCP01-CREDENTIAL-THEFT" and span not in cred_io_spans and (
+                span in error_log_spans or span in doc_comment_spans
+            ):
+                continue
+            if f.rule_id in ("MCP05-REMOTE-SHELL-PIPE", "MCP04-UNPINNED-RUNNER") and not is_exec_lit:
+                continue
+            if f.rule_id == "MCP07-INSECURE-TLS-OR-METADATA" and not (is_exec_lit or is_net_env_lit):
+                continue
+            if f.rule_id == "MCP10-DLP-CLOUD-API-KEY" and _is_example_dlp_token_in_source(src_line, f.evidence):
+                continue
             meta_findings.append(f.model_copy(update={"line": lit_line}) if (f.line is None or f.line == 1) else f)
 
     return StaticAnalysisResult(

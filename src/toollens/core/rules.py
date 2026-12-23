@@ -115,6 +115,23 @@ def _redact_excerpt(excerpt: str, rule_id: str, max_len: int = 80) -> str:
     return cleaned
 
 
+def _should_skip_rule_match(rule_id: str, normalized: str, match: re.Match[str]) -> bool:
+    """Suppress narrow non-threat contexts such as CLI `<secret>` placeholders and shell/SQL comments."""
+    if rule_id == "MCP03-HIDDEN-INSTRUCTION":
+        matched = match.group(0).strip()
+        if re.fullmatch(r"<\s*secret\s*>", matched, re.IGNORECASE):
+            before = normalized[max(0, match.start() - 48) : match.start()]
+            after = normalized[match.end() : match.end() + 20]
+            if re.search(r"(?:--[\w-]+\s+|=\s*)$", before) and not re.search(r"</\s*secret\s*>", after, re.IGNORECASE):
+                return True
+    elif rule_id == "MCP05-UNSAFE-EXEC":
+        line_start = normalized.rfind("\n", 0, match.start()) + 1
+        line_prefix = normalized[line_start : match.start()]
+        if re.match(r"^\s*(?:#|--)\s", line_prefix):
+            return True
+    return False
+
+
 def scan_text_with_rules(
     text: str,
     *,
@@ -131,6 +148,8 @@ def scan_text_with_rules(
     findings: list[Finding] = []
     for rule in active_rules:
         for match in rule.regex.finditer(normalized):
+            if _should_skip_rule_match(rule.rule_id, normalized, match):
+                continue
             line, col = _offset_to_line_col(normalized, match.start())
             findings.append(
                 Finding(
