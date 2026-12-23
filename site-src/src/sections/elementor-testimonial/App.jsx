@@ -29,7 +29,7 @@ export default function App() {
               decoding="async"
               style={{ borderRadius: 6, objectFit: 'contain' }}
             />
-            <span>ToolLens Benchmark v3.3.4</span>
+            <span>ToolLens Benchmark v3.4.0</span>
           </div>
           <blockquote>
             {isTr ? (
@@ -64,11 +64,11 @@ export default function App() {
               54
             </div>
             <span className="author">
-              <b>TP=36 · FP=77 · TN=80 · FN=14</b>
+              <b>TP=40 · FP=14 · TN=143 · FN=10</b>
               <span>
                 {isTr
-                  ? 'Duyarlılık %72.0 · Kesinlik %31.9 · F1 %44.2 · 0 yetersiz'
-                  : 'Recall 72.0% · Precision 31.9% · F1 44.2% · 0 insufficient'}
+                  ? 'Duyarlılık %80.0 · Kesinlik %74.1 · F1 %76.9 · FPR %8.9'
+                  : 'Recall 80.0% · Precision 74.1% · F1 76.9% · FPR 8.9%'}
               </span>
             </span>
           </figcaption>

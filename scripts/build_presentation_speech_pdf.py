@@ -79,7 +79,7 @@ SECTIONS: list[dict[str, Any]] = [
         "speech": [
             "Sunumun asıl kalbi Canlı Koruma ekranı. Yedi farklı yapay zekâ istemcisindeki MCP yapılandırmasını yedek alarak tek tıkla ToolLens proxy'sinin arkasına alabiliyoruz. Politika modları da burada: denetle, zorla, sıkı ve insan onayı isteyen HITL modu.",
             "Şimdi Canlı Test'e basıyorum. Bu izole test gerçek bir saldırı zincirini taklit ediyor. Önce araç sözleşmesi değiştiğinde TOFU SHA-256 kilidi -32099 koduyla rug-pull'ı durduruyor. Ardından gizli prompt enjeksiyonu ve DLP yani gizli veri sızıntısı -32098 ile engelleniyor. Proxy ayrıca sampling ve elicitation çağrılarını izliyor, birden fazla sunucunun aynı oturumda veri kaçırmaya çalıştığı Trifecta zincirini yakalıyor.",
-            "Hız tarafında 400 JSON-RPC çerçevesinde ortanca gecikme 0,159 milisaniye, yani saniyede yaklaşık 3949 çerçeve. Arka uç beklenmedik şekilde kapanırsa masaüstü watchdog'u onu aynı port ve token ile iki saniyede bir kontrol edip yeniden başlatıyor.",
+            "Hız tarafında 400 JSON-RPC çerçevesinde ortanca gecikme 0,1848 milisaniye, yani saniyede yaklaşık 2855 çerçeve. Arka uç beklenmedik şekilde kapanırsa masaüstü watchdog'u onu aynı port ve token ile iki saniyede bir kontrol edip yeniden başlatıyor.",
         ],
     },
     {
@@ -111,8 +111,8 @@ SECTIONS: list[dict[str, Any]] = [
         "title": "Ampirik Benchmark ve AI Copilot",
         "cue": "Önce Benchmark tablolarına, sonra sağdaki Copilot çekmecesine işaret et.",
         "speech": [
-            "İddialarımızı gerçek verilerle ölçtük. 64 vakalık çekirdek ablasyonda çok dilli AST eklemek F1 skorunu yüzde 80,8'den 96,4'e çıkardı ve yanlış alarmları sıfırladı. 40 vakalık kontrollü skill testinde de yüzde 100 sonuç aldık.",
-            "Ama asıl sınav 54 gerçek GitHub deposundaki 207 MCP vakasıydı. Burada duyarlılık yüzde 72, kesinlik yüzde 31,9, yanlış pozitif oranı yüzde 49 çıktı. Bunu saklamadık: awslabs gibi gerçek bulut depoları kendi API anahtarını ortam değişkeninden okuyup resmî adrese gönderdiği için satır düzeyi kurallar tetikleniyor. Çince araç zehirlenmesi içeren master_mcp örnekleri de İngilizce odaklı kurallardan kaçtı.",
+            "İddialarımızı gerçek verilerle ölçtük. 54 gerçek GitHub deposundaki 207 MCP vakasında başlangıçta yanlış pozitif oranı yüzde 47,8, kesinlik yüzde 32,4'tü. Sıfır marka beyaz listesiyle yaptığımız v3.4.0 iyileştirmesinde duyarlılık yüzde 80'e, kesinlik yüzde 74,1'e, F1 yüzde 76,9'a, doğruluk yüzde 88,4'e çıktı; yanlış pozitif oranı yüzde 8,9'a indi. 40 vakalık kontrollü skill testimiz ise birim regresyon suite'i olarak çalışıyor.",
+            "Kalan 14 yanlış pozitifin hepsi gerçek yetenek veya hijyen uyarıları: ssh/aws anahtar yolları, exec kullanımı ve sabitlenmemiş npx/uvx çalıştırıcıları. Kalan 10 yanlış negatif ise çalışma zamanı ve çok dilli sınırlarımızdır. Ayrıca 207 vakalık ablasyonda çok dilli AST eklemek F1'i yüzde 41,8'den yüzde 80'e taşıdı.",
             "Sağdaki Copilot çekmecesi tam burada işe yarıyor: nonce sınırıyla korunmuş bağlamda ham kanıtı sade dille açıklıyor ve özel görsel bloklar üretiyor. Ama engelleme kararını asla yapay zekâya bırakmıyoruz; son karar her zaman deterministik motorda ve kullanıcıda.",
         ],
     },
@@ -124,7 +124,7 @@ SECTIONS: list[dict[str, Any]] = [
         "cue": "Ayarlar penceresini kısaca hatırlat ve son cümleyle jüriye dön.",
         "speech": [
             "Ayarlar ekranından tema, dil, otomatik güncelleme, Docker ve koruma politikaları tek yerden yönetiliyor. Ayrıca projenin Türkçe ve İngilizce tanıtım sitesini GitHub Pages üzerinde yayınladık.",
-            "Özetle 171 otomatik testin tamamı geçti; tüm ölçümler ve rapor betikle tekrar üretilebilir durumda. Ara dönemdeki tarayıcı prototipinden, bugün tahtada çalışan, canlı saldırı engelleyen yerel bir MCP güvenlik aracına ulaştık. Dinlediğiniz için teşekkür ederim, sorularınızı alabilirim.",
+            "Özetle 183'ten fazla otomatik testin tamamı geçti; tüm ölçümler ve belge senkronu otomatik betiklerle doğrulanıyor. Ara dönemdeki tarayıcı prototipinden, bugün tahtada çalışan, canlı saldırı engelleyen yerel bir MCP güvenlik aracına ulaştık. Dinlediğiniz için teşekkür ederim, sorularınızı alabilirim.",
         ],
     },
 ]
@@ -675,8 +675,8 @@ def _build_html(
     <div class="hero-meta">
       <span><strong>Sunan:</strong> Mert Ali Alkan (2023481034)</span>
       <span><strong>Danışman:</strong> Adem Karakaş</span>
-      <span><strong>Sürüm:</strong> ToolLens v3.3.4</span>
-      <span><strong>Tarih:</strong> Aralık 2026</span>
+      <span><strong>Sürüm:</strong> ToolLens v3.4.0</span>
+      <span><strong>Tarih:</strong> 23 Aralık 2026</span>
     </div>
   </div>
 
@@ -690,11 +690,11 @@ def _build_html(
       <div class="sl">Konuşma metni (~{est_m}:{est_s:02d} okuma)</div>
     </div>
     <div class="stat-tile">
-      <div class="sv">171 / 171</div>
+      <div class="sv">183+</div>
       <div class="sl">Geçen otomatik test</div>
     </div>
     <div class="stat-tile">
-      <div class="sv">0,159 ms</div>
+      <div class="sv">0,185 ms</div>
       <div class="sl">Ortanca proxy gecikmesi (p50)</div>
     </div>
   </div>
@@ -734,8 +734,8 @@ def _build_html(
     </div>
     <div class="rule-card">
       <strong>3. Kusursuz deme</strong>
-      54 depodaki <code>Precision %31,9</code> ve Çince <code>master_mcp</code> eksiğini kendin
-      söyle. Dürüst hata analizi, jüri sorularının yarısını başlamadan bitirir.
+      Kalan <code>14 FP</code> (SSH/AWS anahtarı, <code>exec</code>, <code>npx/uvx</code>) ve <code>10 FN</code>
+      sınırını kendin söyle. Dürüst hata analizi, jüri sorularının yarısını başlamadan bitirir.
     </div>
   </div>
 
@@ -748,7 +748,7 @@ def _build_html(
   </div>
 
   <div class="page-foot">
-    <span>ToolLens v3.3.4 · 5 Dakikalık Tahta Sunum Konuşması</span>
+    <span>ToolLens v3.4.0 · 5 Dakikalık Tahta Sunum Konuşması</span>
     <span>Sayfa 1 / 7</span>
   </div>
 </div>
@@ -823,11 +823,11 @@ def _build_html(
       <span>Enjeksiyon ve DLP bloğu</span>
     </div>
     <div class="metric-box accent-blue">
-      <strong>0,159 ms</strong>
+      <strong>0,1848 ms</strong>
       <span>Ortanca gecikme (p50)</span>
     </div>
     <div class="metric-box accent-green">
-      <strong>3948,7 / sn</strong>
+      <strong>2.854,7 / sn</strong>
       <span>Ölçülen çerçeve akışı</span>
     </div>
   </div>
@@ -915,12 +915,12 @@ def _build_html(
   <h3 class="subhead" style="margin-top: 2px;">Ek Jüri Hocası Sorarsa — 6 Kısa ve Net Cevap</h3>
   <div class="qa-grid">
     <div class="qa-card">
-      <p class="qa-q">1. "Precision %31,9 ve FPR %49 düşük değil mi?"</p>
-      <p class="qa-a">Sentetik testte değil, kürasyonsuz 54 gerçek üretim deposunda ölçtük. 77 yanlış alarmın çoğu <code>awslabs_mcp</code> (25 FP) gibi meşru bulut kodunun env + HTTP kullanmasından geliyor; çünkü fonksiyonlar arası taint izlemiyoruz. Dürüstçe raporladık ve AI triyaj katmanıyla destekledik.</p>
+      <p class="qa-q">1. "Precision %74,1 ve FPR %8,9 — kalan 14 FP ne?"</p>
+      <p class="qa-a">Sıfır marka beyaz listesiyle 54 gerçek üretim deposunda ölçtük. FPR <code>%47,8 → %28,0 → %8,9</code>'a indi; SSRF FP sayısı <strong>0</strong>. Kalan 14 uyarı gerçek yüksek yetkili/hijyen tercihleri: <code>dbhub_mcp</code> SSH anahtarı, <code>blender_mcp</code> <code>exec</code>, 5 <code>mcp.json</code> sabitlenmemiş çalıştırıcı.</p>
     </div>
     <div class="qa-card">
       <p class="qa-q">2. "Skill testinde %100 çıkmış, ezber yok mu?"</p>
-      <p class="qa-a">Evet, 40 vakalık skill kümesi kontrollü birim/regresyon testi niteliğinde. Genelleme iddiamızı bu sete değil, 54 gerçek GitHub deposundaki 207 vakaya ve 64 vakalık ablasyon çalışmasına dayandırıyoruz.</p>
+      <p class="qa-a">Evet, 40 vakalık skill kümesi kontrollü birim/regresyon testi niteliğinde. Genelleme iddiamızı bu sete değil, 54 gerçek GitHub deposundaki <strong>207 vakaya</strong> ve 207 vakalık ablasyon çalışmasına dayandırıyoruz.</p>
     </div>
     <div class="qa-card">
       <p class="qa-q">3. "TOFU'da sunucu ilk gün zaten zehirliyse?"</p>
@@ -949,13 +949,13 @@ def _build_html(
     </ul>
   </div>
 
-  <h3 class="subhead">Vize (02.11.2026) → Final (v3.3.4+) Tek Bakışta Fark</h3>
+  <h3 class="subhead">Vize (02.11.2026) → Final (v3.4.0) Tek Bakışta Fark</h3>
   <table class="evo-tbl">
     <thead>
       <tr>
         <th style="width: 130px;">Boyut</th>
         <th>Ara Dönem (Bitirme-I)</th>
-        <th>Final (v3.3.4+)</th>
+        <th>Final (v3.4.0)</th>
       </tr>
     </thead>
     <tbody>
@@ -982,25 +982,25 @@ def _build_html(
       <tr>
         <td><strong>Ölçüm</strong></td>
         <td>1 HTTP örneği + 1 Docker demosu</td>
-        <td>54 repo/207 vaka + 40 skill + 64 ablasyon + 400 çerçeve (Clopper–Pearson %95 GA)</td>
+        <td>54 repo / 207 vaka (<code>P %74,1 · R %80,0 · F1 %76,9 · FPR %8,9</code>) + 40 skill + 207 ablasyon + 400 çerçeve</td>
       </tr>
       <tr>
         <td><strong>Doğrulama</strong></td>
         <td>Sınırlı birim test</td>
-        <td><strong>171/171 pytest</strong>, 0 hata <code>tsc/vite build</code>, 12 sf Final PDF (17 kaynak)</td>
+        <td><strong>183+ pytest</strong>, <code>check_doc_sync.py</code> otomatik kilit, 0 hata <code>vite build</code>, 12 sf Final PDF</td>
       </tr>
     </tbody>
   </table>
 
   <div class="footer-note">
     <strong>Sahiplenilecek 3 dürüst sınır:</strong>
-    (1) Fonksiyonlar arası taint analizi eksik (yüksek FPR'ın sebebi) ·
-    (2) Çok dilli / Çince araç zehirlenmesi kural eksiği (<code>master_mcp</code>) ·
+    (1) Kalan 14 yüksek yetkili/hijyen FP (SSH/AWS anahtarı, <code>exec</code>, <code>mcp.json</code>) ·
+    (2) Kalan 10 FN (<code>dvmcp</code> IDOR, 4 <code>appsecco_lab</code>, 4 <code>master_mcp</code>) ·
     (3) Uzak HTTP/SSE sunucularda kaynak kod görülemediği için kara kutu sınırı.
   </div>
 
   <div class="page-foot">
-    <span>ToolLens v3.3.4 · Mert Ali Alkan (2023481034) · Başarılar!</span>
+    <span>ToolLens v3.4.0 · Mert Ali Alkan (2023481034) · Başarılar!</span>
     <span>Sayfa 7 / 7</span>
   </div>
 </div>
@@ -1034,7 +1034,7 @@ def build_speech_pdf() -> None:
     logos_dir = SPEECH_SCRATCH / "logos"
     shots_dir = thesis.DEFAULT_SCRATCH / "shots"
 
-    scu_path, subyo_path = thesis.extract_institutional_logos(logos_dir)
+    scu_path, subyo_path = thesis.load_official_hd_logos()
     scu_uri = thesis._file_to_data_uri(scu_path)
     subyo_uri = thesis._file_to_data_uri(subyo_path)
     tl_uri = thesis._file_to_data_uri(thesis.TOOLLENS_LOGO)

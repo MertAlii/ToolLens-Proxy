@@ -30,7 +30,7 @@ export interface LegalDocument {
   sections: LegalSection[];
 }
 
-export const LEGAL_VERSION = "v3.3.4";
+export const LEGAL_VERSION = "v3.4.0";
 export const LEGAL_EFFECTIVE_DATE: Record<LegalLang, string> = {
   tr: "23 Aralık 2026",
   en: "December 23, 2026",
@@ -268,7 +268,7 @@ const PRIVACY_TR: LegalDocument = {
         "10.2. ToolLens, Sivas Cumhuriyet Üniversitesi bünyesinde geliştirilen ve açık kaynak MIT Lisansı altında sunulan bir yazılım projesidir. Gizlilik uygulamaları, güvenlik açıklarının sorumlu biçimde bildirilmesi (responsible disclosure) veya belgeye ilişkin sorularınız için projenin resmi GitHub deposu üzerindeki Issue / Security Advisory kanallarını kullanabilirsiniz.",
         "10.3. Güvenlik açığı bildirimlerinde özel anahtar, kişisel veri veya üçüncü taraflara ait gizli sistem bilgisi paylaşılmaması rica olunur.",
       ],
-      note: "Yürürlük Tarihi: 23 Aralık 2026 · Sürüm: v3.3.4 · Lisans: MIT · Sivas Cumhuriyet Üniversitesi",
+      note: "Yürürlük Tarihi: 23 Aralık 2026 · Sürüm: v3.4.0 · Lisans: MIT · Sivas Cumhuriyet Üniversitesi",
     },
   ],
 };
@@ -472,7 +472,7 @@ const PRIVACY_EN: LegalDocument = {
         "10.2. ToolLens is an open-source project developed at Sivas Cumhuriyet University and distributed under the MIT License. For privacy inquiries, documentation clarifications, or responsible vulnerability disclosure, please use the official GitHub repository's Issues or Security Advisory channels.",
         "10.3. When filing public reports, never include raw API keys, private credentials, or confidential third-party data.",
       ],
-      note: "Effective Date: December 23, 2026 · Version: v3.3.4 · License: MIT · Sivas Cumhuriyet University",
+      note: "Effective Date: December 23, 2026 · Version: v3.4.0 · License: MIT · Sivas Cumhuriyet University",
     },
   ],
 };
@@ -659,7 +659,7 @@ const TERMS_TR: LegalDocument = {
         "10.2. Fesih: Kullanıcı, ToolLens kullanımını sonlandırarak, sarmalanmış istemci yapılandırmalarını geri yükleyerek ve yerel ~/.toollens dizinini kaldırarak Sözleşmeyi dilediği zaman sona erdirebilir. Sözleşme şartlarının ağır ihlali halinde Kullanıcının resmi lisans dışındaki destek veya topluluk kanallarına erişimi sonlandırılabilir.",
         "10.3. Uygulanacak Hukuk ve Yetki: Emredici tüketici veya yerel mevzuat hükümleri saklı kalmak kaydıyla, işbu Sözleşmenin yorumlanmasında ve uyuşmazlıkların çözümünde Türkiye Cumhuriyeti hukuku uygulanır ve yetkili merciler Sivas Mahkemeleri ve İcra Daireleridir. Herhangi bir hükmün geçersiz sayılması, kalan hükümlerin geçerliliğini etkilemez.",
       ],
-      note: "Yürürlük Tarihi: 23 Aralık 2026 · Sürüm: v3.3.4 · Açık Kaynak MIT Lisansı",
+      note: "Yürürlük Tarihi: 23 Aralık 2026 · Sürüm: v3.4.0 · Açık Kaynak MIT Lisansı",
     },
   ],
 };
@@ -846,7 +846,7 @@ const TERMS_EN: LegalDocument = {
         "10.2. Termination: You may stop using ToolLens at any time by restoring any wrapped client configs and deleting ~/.toollens. Material breach of these Terms may result in termination of participation in project-managed community or support channels.",
         "10.3. Governing Law and Venue: Except where mandatory local consumer or statutory protections apply, these Terms are governed by the laws of the Republic of Türkiye, and disputes fall under the jurisdiction of the courts and enforcement offices of Sivas. If any clause is held unenforceable, the remaining provisions remain in full force.",
       ],
-      note: "Effective Date: December 23, 2026 · Version: v3.3.4 · MIT Open-Source License",
+      note: "Effective Date: December 23, 2026 · Version: v3.4.0 · MIT Open-Source License",
     },
   ],
 };
@@ -992,7 +992,7 @@ const AI_TR: LegalDocument = {
         "8.2. Bu beyan, Kullanıcı Sözleşmesi ve Gizlilik Politikasının ayrılmaz bir parçasıdır ve uygulama sürümü güncellendiğinde yeni yürürlük tarihiyle birlikte kullanıcıların erişimine açık tutulur.",
         "8.3. Kullanıcı, kurum içi veya ekip kullanımında diğer kullanıcıların da aynı karar destek sınırlarını ve hassas veri hijyeni kurallarını bilmesini ve uygulamasını sağlamaktan sorumludur.",
       ],
-      note: "Yürürlük Tarihi: 23 Aralık 2026 · Sürüm: v3.3.4 · ToolLens Karar Destek Uyarısı",
+      note: "Yürürlük Tarihi: 23 Aralık 2026 · Sürüm: v3.4.0 · ToolLens Karar Destek Uyarısı",
     },
   ],
 };
@@ -1138,7 +1138,7 @@ const AI_EN: LegalDocument = {
         "8.2. This disclaimer forms an integral part of the Terms of Use and Privacy Policy and remains accessible inside the application whenever updated.",
         "8.3. In team or organizational environments, you are responsible for ensuring that other operators understand these decision-support boundaries and sensitive-data hygiene rules.",
       ],
-      note: "Effective Date: December 23, 2026 · Version: v3.3.4 · ToolLens Decision-Support Notice",
+      note: "Effective Date: December 23, 2026 · Version: v3.4.0 · ToolLens Decision-Support Notice",
     },
   ],
 };

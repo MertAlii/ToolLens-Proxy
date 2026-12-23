@@ -136,7 +136,10 @@ def _scan_package_json(
         for s_name, cmd in scripts.items():
             if not isinstance(cmd, str):
                 continue
-            findings.extend(scan_text_with_rules(cmd, location=f"{loc}#scripts.{s_name}"))
+            script_hits = scan_text_with_rules(cmd, location=f"{loc}#scripts.{s_name}")
+            if s_name not in _LIFECYCLE_KEYS:
+                script_hits = [f for f in script_hits if f.rule_id != "MCP04-UNPINNED-RUNNER"]
+            findings.extend(script_hits)
             if s_name in _LIFECYCLE_KEYS and _SUSPICIOUS_SCRIPT_RE.search(cmd):
                 findings.append(
                     _sca_finding(
@@ -164,7 +167,7 @@ def _scan_package_json(
                 s_clean = spec.strip()
                 if m := _EXACT_SEMVER_RE.match(s_clean):
                     pkgs.append(("npm", str(pkg), m.group(1)))
-                if _UNPINNED_SPEC_RE.match(s_clean):
+                if section != "devDependencies" and _UNPINNED_SPEC_RE.match(s_clean):
                     if s_clean == "*" and str(pkg) in workspace_pkgs:
                         continue
                     findings.append(_unpinned_finding(

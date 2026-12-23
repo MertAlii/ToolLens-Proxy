@@ -358,31 +358,31 @@ function Reports({ t, isTr }) {
         [62, 248, '207 (%100)', 'Gerçek MCP vakası'],
         [190, 255, '112 Py · 73 TS', '13 Go · 9 JS'],
         [312, 245, '50 (%24.2)', 'Pozitif etiketli'],
-        [430, 278, '36 (%72.0)', 'Duyarlılık (TP)'],
-        [553, 304, '14 (%28.0)', 'Kaçırılan (FN)'],
+        [430, 278, '40 (%80.0)', 'Duyarlılık (TP)'],
+        [553, 304, '10 (%20.0)', 'Kaçırılan (FN)'],
         [668, 55, '0 (%0)', 'Yetersiz kanıt'],
-        [668, 242, '80 (TN)', 'Temiz geçti'],
-        [668, 362, '77 (FP)', 'AI ile ayıklandı'],
-        [668, 429, '%31.9 / %44.2', 'Kesinlik / F1'],
+        [668, 242, '143 (TN)', 'Temiz geçti'],
+        [668, 362, '14 (FP)', 'AI ile ayıklandı'],
+        [668, 429, '%74.1 / %76.9', 'Kesinlik / F1'],
         [668, 482, '+40 vaka', 'Skill benchmark'],
       ]
     : [
         [62, 248, '207 (100%)', 'Real MCP cases'],
         [190, 255, '112 Py · 73 TS', '13 Go · 9 JS'],
         [312, 245, '50 (24.2%)', 'Positive labeled'],
-        [430, 278, '36 (72.0%)', 'Recall (TP)'],
-        [553, 304, '14 (28.0%)', 'Missed (FN)'],
+        [430, 278, '40 (80.0%)', 'Recall (TP)'],
+        [553, 304, '10 (20.0%)', 'Missed (FN)'],
         [668, 55, '0 (0%)', 'Insufficient evidence'],
-        [668, 242, '80 (TN)', 'Clean passed'],
-        [668, 362, '77 (FP)', 'Triaged by AI'],
-        [668, 429, '31.9% / 44.2%', 'Precision / F1'],
+        [668, 242, '143 (TN)', 'Clean passed'],
+        [668, 362, '14 (FP)', 'Triaged by AI'],
+        [668, 429, '74.1% / 76.9%', 'Precision / F1'],
         [668, 482, '+40 cases', 'Skill benchmark'],
       ];
   return (
     <div className="reports scene">
       <div className="report-title">
         ◉　{isTr ? 'Gerçek MCP benchmark dağılımı (54 depo)' : 'Real MCP benchmark breakdown (54 repos)'}{' '}
-        <span>v3.3.4 ↗</span>
+        <span>v3.4.0 ↗</span>
       </div>
       <svg viewBox="0 0 850 530" role="img" aria-label="207 real MCP benchmark case breakdown">
         <defs>

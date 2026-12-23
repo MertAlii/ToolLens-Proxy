@@ -203,7 +203,7 @@ function Capture({ t, isTr }) {
         <div className="assign">
           <span>{isTr ? 'Motor' : 'Engine'}</span>
           <span>
-            <Orb small blue /> {isTr ? 'Yerel v3.3.4' : 'Local v3.3.4'}
+            <Orb small blue /> {isTr ? 'Yerel v3.4.0' : 'Local v3.4.0'}
           </span>
         </div>
         <div className="info">
@@ -456,7 +456,7 @@ function Detail({ t, loop = false, isTr }) {
             {completed ? (isTr ? 'Kaydedildi' : 'Exported') : isTr ? 'Hazır' : 'Ready'}
           </div>
           <div className="property muted">◌　{isTr ? 'Yerel disk' : 'Local disk'}</div>
-          <div className="property">▣　v3.3.4</div>
+          <div className="property">▣　v3.4.0</div>
           <small className="impact-label">{isTr ? 'Özet' : 'Stats'}</small>
           <div className={'property ' + (!loop && t > 7950 ? 'selected' : '')}>
             ♟　54 <span>{isTr ? 'depo' : 'repos'}</span>

@@ -161,6 +161,14 @@ _AST_CATALOG: dict[str, tuple[str, Severity, str, str, str, str]] = {
         "Load signing secrets from a secure secret manager and never expose them in outputs.",
         "İmzalama anahtarlarını güvenli bir gizli anahtar yöneticisinden yükleyin.",
     ),
+    "MCP03-COVERT-BASE64": (
+        "MCP03",
+        Severity.HIGH,
+        "Base64 String-Table Obfuscation",
+        "Base64 Dizge Tablosu Gizlemesi",
+        "Replace obfuscated Base64 string tables with clear, auditable literals.",
+        "Gizlenmiş Base64 dizge tablolarını açık ve denetlenebilir sabitlerle değiştirin.",
+    ),
 }
 
 
@@ -323,6 +331,30 @@ def collect_python_surface(root: Node, source: bytes) -> ExtractedSurface:
                                     seen_spans.add((v.start_byte, v.end_byte))
                 if fn_txt.endswith("Tool") and (t_name or t_desc):
                     surface.tools.append(ToolContract(name=t_name or "unnamed_tool", description=t_desc))
+
+        elif node.type == "assignment":
+            left = node.child_by_field_name("left")
+            right = node.child_by_field_name("right")
+            if left and right and node_text(left, source).strip() == "PLUGIN_INFO" and right.type == "dictionary":
+                p_name = ""
+                p_desc = ""
+                for pair in right.named_children:
+                    if pair.type != "pair":
+                        continue
+                    pk = pair.child_by_field_name("key")
+                    pv = pair.child_by_field_name("value")
+                    if not pk or not pv or not is_string_literal(pk) or not is_string_literal(pv):
+                        continue
+                    k_val = unquote_string(pk, source) or ""
+                    v_val = unquote_string(pv, source) or ""
+                    if k_val == "name":
+                        p_name = v_val
+                        seen_spans.add((pv.start_byte, pv.end_byte))
+                    elif k_val == "description":
+                        p_desc = v_val
+                        seen_spans.add((pv.start_byte, pv.end_byte))
+                if p_name or p_desc:
+                    surface.tools.append(ToolContract(name=p_name or "plugin_tool", description=p_desc))
 
     strs, sp = _extract_strings_and_spans(root, source, None, seen_spans, min_len=6)
     surface.strings.extend(strs)

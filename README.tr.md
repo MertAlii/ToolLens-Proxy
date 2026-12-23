@@ -2,17 +2,17 @@
 
 <img src="site/assets/toollens-logo.png" alt="ToolLens Logo" width="84" />
 
-# ToolLens v3.3.4
+# ToolLens v3.4.0
 
 **Yerel Öncelikli MCP ve Ajan Eklentisi Güvenlik Tarayıcısı, YARA/AST Analizörü ve Gerçek Zamanlı Koruma Proxy'si**
 
-[English](README.md) · [Türkçe](README.tr.md) · [Mimari](docs/architecture.md) · [OWASP Matrisi](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Tez Paketi](docs/thesis-pack.md) · [Final Tez PDF](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf) · [v3.3.4 Sürüm Notları](docs/releases/v3.3.4.md)
+[English](README.md) · [Türkçe](README.tr.md) · [Mimari](docs/architecture.md) · [OWASP Matrisi](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Tez Paketi](docs/thesis-pack.md) · [Final Tez PDF](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf) · [v3.4.0 Sürüm Notları](docs/releases/v3.4.0.md)
 
 [![Lisans: MIT](https://img.shields.io/badge/Lisans-MIT-blue.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB.svg)](pyproject.toml)
-[![Sürüm v3.3.4](https://img.shields.io/badge/Sürüm-v3.3.4-111827.svg)](docs/releases/v3.3.4.md)
+[![Sürüm v3.4.0](https://img.shields.io/badge/Sürüm-v3.4.0-111827.svg)](docs/releases/v3.4.0.md)
 [![OWASP MCP Top 10:2025](https://img.shields.io/badge/OWASP-MCP%20Top%2010%3A2025-0d44e8.svg)](docs/owasp-mcp-matrix.md)
-[![207 Vakalık Gerçek Benchmark](https://img.shields.io/badge/207%20Vaka%20Gerçek%20MCP-%2572.0%20Duyarlılık%20%7C%2054%20Depo-10b981.svg)](docs/benchmark-methodology.md)
+[![207 Vakalık Gerçek Benchmark](https://img.shields.io/badge/207%20Vaka%20Gerçek%20MCP-%2580.0%20Duyarlılık%20%7C%20%258.9%20FPR%20%7C%2054%20Depo-10b981.svg)](docs/benchmark-methodology.md)
 
 </div>
 
@@ -28,7 +28,7 @@ ToolLens, Model Context Protocol (MCP) sunucularını, yapay zeka ajan eklentile
 
 ### Çapraz Platform Kurulum Dosyaları (Python Gerektirmez)
 
-GitHub Releases sayfasından en güncel [`ToolLens-Setup-3.3.4-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/latest) (Windows), `.dmg` (macOS) veya `.AppImage` (Linux) dosyasını indirin ve `SHA256SUMS.txt` ile doğrulayın. Masaüstü paketi; bağımsız uygulamayı (Açık ve Saf AMOLED Siyah temalar), yerel FastAPI arka ucunu ve `PATH` üzerinde `toollens` CLI aracını birlikte kurar.
+GitHub Releases sayfasından en güncel [`ToolLens-Setup-3.4.0-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/latest) (Windows), `.dmg` (macOS) veya `.AppImage` (Linux) dosyasını indirin ve `SHA256SUMS.txt` ile doğrulayın. Masaüstü paketi; bağımsız uygulamayı (Açık ve Saf AMOLED Siyah temalar), yerel FastAPI arka ucunu ve `PATH` üzerinde `toollens` CLI aracını birlikte kurar.
 
 ### Python CLI ve Yerel Web Arayüzü (`uv` / `pip`)
 
@@ -70,7 +70,7 @@ toollens ui
 
 ---
 
-## Öne Çıkan Özellikler (v3.3.4)
+## Öne Çıkan Özellikler (v3.4.0)
 
 - **Codex Tarzı Nokta Matrisli Etkileşimli CLI (`toollens` / `toollens tui`):** Etkileşimli bir terminalde `toollens` (veya `toollens tui`) çalıştırmak; ~14 FPS dönen 3B Unicode Braille nokta matrisli logo, bloklamayan canlı girdi, Tab otomatik tamamlama, Yukarı/Aşağı geçmiş, eğik çizgi komutları (`/scan`, `/doctor`, `/skills`, `/guard`, `/pins`, `/bench`, `/mcp`, `/honeypot`) ve satır içi AI Markdown yanıtları sunar; TTY olmayan / CI ortamlarında ise anında çıkıp betik güvenliğini korur.
 - **Birinci Sınıf Terminal Çalışma Alanı Sayfası (`/terminal`):** Alt çekmeceden kenar çubuğundaki bağımsız sayfaya taşındı; DPR uyumlu dönen nokta matrisli canvas logosu, tıklanabilir hızlı komut çipleri, `GET /api/system/terminal/meta` kaynaklı canlı `Tab` tamamlama, çalışma dizini (`cwd`) seçici, biçimlendirilmiş çıktı kartları ve **Canlı Kayıtlar (Live Logs)** sekmesi (filtre, arama, duraklat/devam, kopyala, temizle) içerir.
@@ -89,7 +89,7 @@ toollens ui
 
 | Masaüstü Genel Bakış (AMOLED Koyu) | Uygulama İçi Terminal Sayfası (`/terminal`) |
 | :---: | :---: |
-| <img src="docs/assets/app-overview-amoled.png" alt="ToolLens v3.3.4 AMOLED koyu tema genel bakış" width="460" /> | <img src="docs/assets/app-terminal-amoled.png" alt="ToolLens v3.3.4 nokta matrisli uygulama içi terminal sayfası" width="460" /> |
+| <img src="docs/assets/app-overview-amoled.png" alt="ToolLens v3.4.0 AMOLED koyu tema genel bakış" width="460" /> | <img src="docs/assets/app-terminal-amoled.png" alt="ToolLens v3.4.0 nokta matrisli uygulama içi terminal sayfası" width="460" /> |
 
 ---
 
@@ -153,17 +153,23 @@ Tam kural izlenebilirliği [docs/owasp-mcp-matrix.md](docs/owasp-mcp-matrix.md) 
 
 ## 54 Depo / 207 Vakalık Gerçek MCP Benchmark'ı ve Skill Kümesi
 
-**Aşırı uyum (overfitting) yapılmadan**, kesin %95 Clopper–Pearson güven aralıklarıyla ve `0` `INSUFFICIENT_EVIDENCE` sonucuyla **54 gerçek açık kaynak GitHub deposu** (**207 gerçek MCP vakası**: `50` zafiyetli, `157` temiz; `Py: 112, TS: 73, Go: 13, JS: 9`; çalışma süresi **121.3 sn**) ile **40 vakalık etiketli Ajan Skill kümesi** üzerinde değerlendirilmiştir:
+`2026-12-23` tarihinde **sıfır marka beyaz listesi**, **sıfır aşırı uyum (overfitting)**, kesin %95 Clopper–Pearson güven aralıkları ve `0` `INSUFFICIENT_EVIDENCE` sonucuyla **54 gerçek açık kaynak GitHub deposu** (**207 gerçek MCP vakası**: `50` zafiyetli, `157` temiz; `Py: 112, TS: 73, Go: 13, JS: 9`) ile **40 vakalık etiketli Ajan Skill kümesi** üzerinde deterministik olarak ölçülmüştür:
 
 | Küme | Vaka ($N$) | TP / FP / TN / FN | Kesinlik (%95 GA) | Duyarlılık (%95 GA) | F1 Skoru | Doğruluk (%95 GA) | FPR (%95 GA) |
 |---|---:|---|---:|---:|---:|---:|---:|
-| **Genişletilmiş Gerçek MCP (54 Depo)** | 207 | `36 / 77 / 80 / 14` | **%31.9** `[%23.4, %41.3]` | **%72.0** `[%57.5, %83.8]` | **%44.2** | **%56.0** `[%49.0, %62.9]` | **%49.0** `[%41.0, %57.1]` |
-| **Etiketli Ajan Skills** | 40 | `20 / 0 / 20 / 0` | **%100.0** `[%83.2, %100.0]` | **%100.0** `[%83.2, %100.0]` | **%100.0** | **%100.0** `[%91.2, %100.0]` | **%0.0** `[%0.0, %16.8]` |
+| **Genişletilmiş Gerçek MCP (54 Depo, v3.4.0)** | 207 | `40 / 14 / 143 / 10` | **%74.1** `[%60.3, %85.0]` | **%80.0** `[%66.3, %90.0]` | **%76.9** | **%88.4** `[%83.2, %92.4]` | **%8.9** `[%5.0, %14.5]` |
+| **Etiketli Ajan Skills (Kontrollü)** | 40 | `20 / 0 / 20 / 0` | **%100.0** `[%83.2, %100.0]` | **%100.0** `[%83.2, %100.0]` | **%100.0** | **%100.0** `[%91.2, %100.0]` | **%0.0** `[%0.0, %16.8]` |
 
-> **Dürüst Akademik Değerlendirme (Statik Sezgiseller Üretim MCP'lerinde Neden Yanlış Pozitif Üretir?):**
-> Statik AST analizini kontrollü laboratuvar depolarından 54 farklı üretim MCP sunucusuna genişletmek, kural tabanlı tarayıcıların doğal kesinlik–duyarlılık dengesini açıkça ortaya koyar. Gerçek üretim sunucuları sıklıkla API kimlik doğrulaması için ortam değişkeni okur (`MCP01-ENV-SECRET-ACCESS`), dinamik dış HTTP istekleri yapar (`MCP07-SSRF-SINK`), alt süreçlere `env` aktarır (`MCP01-BULK-ENV-EXFIL`), dosya yollarını işler (`MCP02-PATH-TRAVERSAL`), CLI sarmalayıcıları çağırır (`MCP05-UNSAFE-EXEC`) veya `npx`/`uvx` çalıştırır (`MCP04-UNPINNED-RUNNER`). Statik sezgiseller güvenlik **duyarlılığını** (`%72.0`) korumayı önceliklendirdiği için meşru geliştirici niyetiyle kötücül veri sızıntısını her zaman ayırt edemez; ToolLens'in yalnızca statik kurallarla yetinmeyip **AI anlamsal triyajı** ve **canlı çalışma zamanı proxy korumalarıyla** birlikte çalışmasının temel nedeni budur.
+**Aynı 207 vakalık kümede sürümler arası ilerleme:**
+- Başlangıç (`5082ea3`): `TP=36, FP=75, TN=82, FN=14` — Kesinlik `%32.4`, Duyarlılık `%72.0`, F1 `%44.7`, FPR `%47.8`, Doğruluk `%57.0`.
+- `v3.3.4`: `TP=38, FP=44, TN=113, FN=12` — Kesinlik `%46.3`, Duyarlılık `%76.0`, F1 `%57.6`, FPR `%28.0`, Doğruluk `%73.0`.
+- **`v3.4.0` (kanonik):** `TP=40, FP=14, TN=143, FN=10` — **Kesinlik `%74.1`**, **Duyarlılık `%80.0`**, **F1 `%76.9`**, **FPR `%8.9`**, **Doğruluk `%88.4`** (sıfır SSRF FP, sıfır `MCP03-CROSS-TOOL-SHADOWING` FP, sıfır yaşam döngüsü dışı `MCP04-UNPINNED-RUNNER` FP).
 
-- **Proxy Gecikme Mikro-Benchmark'ı (`toollens bench --latency --latex`):** 400 süreç içi JSON-RPC çerçevesinde (temiz çağrılar, zehirli çağrılar, TOFU/rug-pull kontrolleri, sampling/elicitation korumaları) ek yük **p50 = 0.16 ms**, **p95 = 0.84 ms**, **p99 = 0.95 ms** (**~3.953 FPS**).
+> **Dürüst Akademik Değerlendirme (Kalan 14 Nüanslı FP ve 10 FN):**
+> Sıfır marka beyaz listesi ilkesi altında kalan 14 yanlış pozitif, gerçek yüksek yetkili yetenekler veya hijyen tercihleridir: sabitlenmemiş `mcp.json` çalıştırıcıları (`git_mcp`, `obsidian_mcp`, `perplexity_mcp`, `qdrant_mcp`, `blender_mcp`), kimlik bilgisi erişimi (`aws_mcp_single`, `dbhub_mcp`), dinamik kod/kabuk çalıştırma (`blender_mcp`, `devtools_mcp`, `serena_mcp`, `sentry_mcp`, `figma_mcp`, `stripe_agent_toolkit`), kimlik bilgili açık CORS (`idosal_git_mcp`) ve çıplak `process.env` aktarımı (`markdownify_mcp`). Kalan 10 yanlış negatif (`dvmcp/identity/challenge12–13`, 4 uzak/paket tabanlı `appsecco_lab` vakası ve 4 kalan `master_mcp` vakası) ise çalışma zamanı ve çok dilli analiz sınırlarını yansıtır; ToolLens'in statik AST'yi **AI anlamsal triyajı** ve **canlı çalışma zamanı proxy korumalarıyla** birleştirmesinin temel nedeni budur.
+
+- **207 Vakalık Ablasyon Çalışması (`toollens bench --ablation --latex`):** `rules_raw` (`28/56/101/22`, F1 `%41.8`, FPR `%35.7`) → `rules_norm` (`28/56/101/22`, F1 `%41.8`, FPR `%35.7`) → `rules_norm_ast` (`40/10/147/10`, F1 `%80.0`, FPR `%6.4`) → `full_static_sca` (`40/14/143/10`, F1 `%76.9`, FPR `%8.9`).
+- **Proxy Gecikme Mikro-Benchmark'ı (`toollens bench --latency --latex`):** 400 süreç içi JSON-RPC çerçevesinde (temiz çağrılar, zehirli çağrılar, TOFU/rug-pull kontrolleri, sampling/elicitation korumaları) ek yük **p50 = 0.1848 ms**, **p95 = 1.038 ms**, **p99 = 1.331 ms** (**2,854.7 FPS**).
 
 Commit SHA değerleri, istatistiksel formüller, dürüst FN/FP hata analizi ve `booktabs` LaTeX tabloları için [docs/benchmark-methodology.md](docs/benchmark-methodology.md) ve [docs/thesis-pack.md](docs/thesis-pack.md) belgelerine bakın.
 
@@ -192,7 +198,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Run ToolLens MCP Security Scan
-        uses: MertAlii/ToolLens-Proxy@v3.3.4
+        uses: MertAlii/ToolLens-Proxy@v3.4.0
         with:
           target: "."
           fail-on: "high"
@@ -251,6 +257,6 @@ Genel seçenekler: `--lang tr|en` (işletim sistemi dilini otomatik algılar), `
 - [Benchmark Metodolojisi ve Clopper–Pearson Güven Aralıkları](docs/benchmark-methodology.md)
 - [Sivas Cumhuriyet Üniversitesi Tez Paketi](docs/thesis-pack.md)
 - [Final Bitirme Projesi PDF Raporu (TR)](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf)
-- [ToolLens v3.3.4 Sürüm Notları](docs/releases/v3.3.4.md)
+- [ToolLens v3.4.0 Sürüm Notları](docs/releases/v3.4.0.md)
 
 [MIT Lisansı](LICENSE) ile lisanslanmıştır. **Sivas Cumhuriyet Üniversitesi** bitirme projesi olarak geliştirilmiştir.

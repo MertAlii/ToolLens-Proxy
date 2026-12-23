@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useLang } from '../../i18n/LangContext.jsx';
 
 const DOCS = 'https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/architecture.md';
-const RELEASE = 'https://github.com/MertAlii/ToolLens-Proxy/releases/tag/v3.3.4';
+const RELEASE = 'https://github.com/MertAlii/ToolLens-Proxy/releases/tag/v3.4.0';
 
 function Dashboard({ isTr }) {
   return (
@@ -18,7 +18,7 @@ function Dashboard({ isTr }) {
           <div key={x}>{x}</div>
         ))}
         <footer>
-          ● Enforce<small>{isTr ? 'v3.3.4 yerel' : 'v3.3.4 local'}</small>
+          ● Enforce<small>{isTr ? 'v3.4.0 yerel' : 'v3.4.0 local'}</small>
         </footer>
       </aside>
       <article>
@@ -465,7 +465,7 @@ function Portal({ time, isTr }) {
         <b className={section === 'Rules' ? 'selected' : ''}>{navLabel('Rules')}</b>　{' '}
         <b className={section === 'Releases' ? 'selected' : ''}>{navLabel('Releases')}</b>　{' '}
         <b className={section === 'Overview' ? 'selected' : ''}>{navLabel('Overview')}</b>
-        <em>⌕　v3.3.4　MIT</em>
+        <em>⌕　v3.4.0　MIT</em>
       </nav>
       {section === 'Overview' ? (
         <>
@@ -474,7 +474,7 @@ function Portal({ time, isTr }) {
           </div>
           <div className="docs">
             <aside>
-              <div>▧ CLI v3.3.4　⌄</div>
+              <div>▧ CLI v3.4.0　⌄</div>
               <p>{isTr ? 'Hızlı Başlangıç' : 'Quickstart'}</p>
               <b>Proxy Guard</b>
               <p>toollens proxy wrap --all</p>
@@ -550,11 +550,11 @@ function Portal({ time, isTr }) {
           <h2>{navLabel('Releases')}</h2>
           <p>{isTr ? 'GitHub Releases üzerinde yayınlanan son sürümler.' : 'Latest milestones shipped to GitHub Releases.'}</p>
           <hr />
-          <small>v3.3.4</small>
+          <small>v3.4.0</small>
           <h2>{isTr ? 'Nokta matrisli CLI TUI ve 207 vakalı benchmark' : 'Dot-matrix CLI TUI & 207-case benchmark'}</h2>
           <div className="update-art">
             <div>
-              ▦ v3.3.4
+              ▦ v3.4.0
               <br />
               <svg viewBox="0 0 300 100">
                 <path

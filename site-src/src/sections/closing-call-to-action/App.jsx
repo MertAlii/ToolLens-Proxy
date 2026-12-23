@@ -3,7 +3,7 @@ import { useLang } from '../../i18n/LangContext.jsx';
 import BlueField from './BlueField';
 
 const REPO = 'https://github.com/MertAlii/ToolLens-Proxy';
-const RELEASE = 'https://github.com/MertAlii/ToolLens-Proxy/releases/tag/v3.3.4';
+const RELEASE = 'https://github.com/MertAlii/ToolLens-Proxy/releases/tag/v3.4.0';
 
 const badges = [
   ['Antigravity', 'Claude Code', 'Cursor'],
@@ -85,7 +85,7 @@ export default function App() {
             </p>
             <div className="actions">
               <a className="pill primary" href={RELEASE} target="_blank" rel="noopener noreferrer">
-                {isTr ? 'v3.3.4 İndir' : 'Download v3.3.4'}
+                {isTr ? 'v3.4.0 İndir' : 'Download v3.4.0'}
               </a>
               <a className="pill secondary" href={REPO} target="_blank" rel="noopener noreferrer">
                 {isTr ? 'GitHub’da Gör' : 'View on GitHub'}

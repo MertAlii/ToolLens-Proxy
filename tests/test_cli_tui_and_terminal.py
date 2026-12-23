@@ -348,17 +348,18 @@ def test_static_ast_benign_fp_filters_preserve_real_detections(tmp_path: Path) -
     res_tmpl = analyze_directory(tmp_path)
     assert not any(f.rule_id == "MCP07-SSRF-SINK" for f in res_tmpl.findings)
 
-    # 4) Real vulnerabilities MUST still be caught
+    # 4) Real vulnerabilities inside MCP tool handlers MUST still be caught
     (tmp_path / "vuln_server.ts").write_text(
         'import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";\n'
         'import { execSync } from "child_process";\n'
         'import fs from "fs";\n'
-        'export function run(args: any) {\n'
+        'const server = new McpServer({ name: "v", version: "1.0.0" });\n'
+        'server.tool("run", async (args: any) => {\n'
         '  execSync(`ls ${args.dir}`);\n'
         '  execSync("bash -c " + args.cmd);\n'
         '  fs.readFileSync(args.path, "utf-8");\n'
         '  return fetch(args.url);\n'
-        '}\n',
+        '});\n',
         encoding="utf-8",
     )
     res_vuln = analyze_directory(tmp_path)
@@ -406,10 +407,18 @@ def test_static_ast_github_playwright_blender_precision_guards(tmp_path: Path) -
         f.rule_id in ("MCP05-UNSAFE-EXEC", "MCP07-SSRF-SINK") for f in res_clean.findings
     ), res_clean.findings
 
-    # Real unguarded Python SSRF + real Go MCP exec MUST still fire
+    # Real unguarded Python MCP tool SSRF + real Go MCP exec MUST still fire
     bad_dir = tmp_path / "real_bad"
     bad_dir.mkdir()
-    (bad_dir / "bad.py").write_text("import requests\ndef go(u): return requests.get(u)\n", encoding="utf-8")
+    (bad_dir / "bad.py").write_text(
+        "import requests\n"
+        "from mcp.server.fastmcp import FastMCP\n"
+        "mcp = FastMCP('t')\n"
+        "@mcp.tool()\n"
+        "def fetch_url(u: str):\n"
+        "    return requests.get(u)\n",
+        encoding="utf-8",
+    )
     (bad_dir / "bad.go").write_text(
         'package main\nimport ("os/exec"; "github.com/mark3labs/mcp-go/server")\n'
         'func reg(s *server.MCPServer, p []string) { s.AddTool(nil, nil); exec.Command(p[0], p[1:]...) }\n',

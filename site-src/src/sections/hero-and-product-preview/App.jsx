@@ -4,7 +4,7 @@ import Background from './Background';
 import { Icon, Desk, Agent, Workflows, HelpCenter } from './Scenes';
 
 const REPO = 'https://github.com/MertAlii/ToolLens-Proxy';
-const RELEASE = 'https://github.com/MertAlii/ToolLens-Proxy/releases/tag/v3.3.4';
+const RELEASE = 'https://github.com/MertAlii/ToolLens-Proxy/releases/tag/v3.4.0';
 const DOCS = 'https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/architecture.md';
 const THESIS = 'https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf';
 
@@ -99,18 +99,18 @@ const COPY = {
         {
           heading: 'PROJECT',
           items: [
-            ['GitHub Releases', 'Download v3.3.4 installer & wheel', RELEASE, 'plus'],
+            ['GitHub Releases', 'Download v3.4.0 installer & wheel', RELEASE, 'plus'],
             ['Issue Tracker', 'Report bugs or request rules', `${REPO}/issues`, 'plus'],
             ['MIT License', 'Free for personal & academic use', `${REPO}/blob/main/LICENSE`, 'plus'],
           ],
         },
       ],
     },
-    featurePlatform: { small: 'RELEASE v3.3.4', bold: 'Desktop & CLI →', p: 'Single-click Windows installer, Python wheel, and interactive TUI.' },
+    featurePlatform: { small: 'RELEASE v3.4.0', bold: 'Desktop & CLI →', p: 'Single-click Windows installer, Python wheel, and interactive TUI.' },
     featureResearch: { small: 'THESIS REPORT', bold: 'Read PDF Study →', p: '' },
     navBench: 'Benchmark',
     navDownload: 'Download',
-    ctaPrimary: 'Download v3.3.4',
+    ctaPrimary: 'Download v3.4.0',
     ctaSecondary: 'View on GitHub',
     heroTitle1: 'MCP security across every client, ',
     heroTitle2: '100% local before your AI trusts a tool',
@@ -131,7 +131,7 @@ const COPY = {
         ['54-Repo Benchmark ↗', '#benchmark'],
       ],
       relTitle: 'Releases & Docs',
-      relDownload: 'Download v3.3.4 ↗',
+      relDownload: 'Download v3.4.0 ↗',
       relThesis: 'Final Thesis PDF ↗',
       cliTitle: 'CLI Quickstart',
       cliCards: [
@@ -146,7 +146,7 @@ const COPY = {
         ['README (Türkçe) ↗', `${REPO}/blob/main/README.tr.md`],
         ['Architecture Guide ↗', DOCS],
       ],
-      updTitle: 'v3.3.4 Released',
+      updTitle: 'v3.4.0 Released',
       updBody: 'Interactive dot-matrix CLI TUI, Mini-IDE explorer, 207 real MCP benchmark cases, and bottom-rising splash aura.',
       updLink: 'View release notes ↗',
       tabs: ['Overview', 'CLI', 'Docs', 'Updates'],
@@ -243,18 +243,18 @@ const COPY = {
         {
           heading: 'PROJE',
           items: [
-            ['GitHub Sürümleri', 'v3.3.4 kurulum ve wheel paketi', RELEASE, 'plus'],
+            ['GitHub Sürümleri', 'v3.4.0 kurulum ve wheel paketi', RELEASE, 'plus'],
             ['Sorun Bildirimi', 'Hata bildir veya yeni kural öner', `${REPO}/issues`, 'plus'],
             ['MIT Lisansı', 'Kişisel ve akademik kullanıma açık', `${REPO}/blob/main/LICENSE`, 'plus'],
           ],
         },
       ],
     },
-    featurePlatform: { small: 'SÜRÜM v3.3.4', bold: 'Masaüstü & CLI →', p: 'Tek tık Windows kurulumu, Python paketi ve etkileşimli TUI.' },
+    featurePlatform: { small: 'SÜRÜM v3.4.0', bold: 'Masaüstü & CLI →', p: 'Tek tık Windows kurulumu, Python paketi ve etkileşimli TUI.' },
     featureResearch: { small: 'BİTİRME TEZİ', bold: 'PDF Raporunu Oku →', p: '' },
     navBench: 'Benchmark',
     navDownload: 'İndir',
-    ctaPrimary: 'v3.3.4 İndir',
+    ctaPrimary: 'v3.4.0 İndir',
     ctaSecondary: 'GitHub’da Gör',
     heroTitle1: 'Tüm istemcilerde MCP güvenliği, ',
     heroTitle2: 'modeliniz araca güvenmeden önce tamamen yerel',
@@ -275,7 +275,7 @@ const COPY = {
         ['54 Depo Benchmark ↗', '#benchmark'],
       ],
       relTitle: 'Sürümler & Dokümanlar',
-      relDownload: 'v3.3.4 İndir ↗',
+      relDownload: 'v3.4.0 İndir ↗',
       relThesis: 'Bitirme Tezi PDF ↗',
       cliTitle: 'CLI Hızlı Başlangıç',
       cliCards: [
@@ -290,7 +290,7 @@ const COPY = {
         ['README (English) ↗', `${REPO}/blob/main/README.md`],
         ['Mimari Rehberi ↗', DOCS],
       ],
-      updTitle: 'v3.3.4 Yayınlandı',
+      updTitle: 'v3.4.0 Yayınlandı',
       updBody: 'Dönen nokta matrisli CLI TUI, Mini-IDE gezgini, 207 gerçek MCP benchmark vakası ve yeni açılış ekranı.',
       updLink: 'Sürüm notlarını gör ↗',
       tabs: ['Genel', 'CLI', 'Doküman', 'Yenilik'],
@@ -490,7 +490,7 @@ function QuickLauncher() {
                     <BrandLogo size={20} />
                   </span>
                   <h2>
-                    ToolLens v3.3.4
+                    ToolLens v3.4.0
                     <br />
                     {q.heroSub}
                   </h2>

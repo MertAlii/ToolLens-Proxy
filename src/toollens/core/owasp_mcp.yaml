@@ -127,7 +127,7 @@ rules:
     description_tr: İstem enjeksiyonu yoluyla sistem veya geliştirici talimatlarını geçersiz kılmaya çalışır.
     remediation_en: Treat untrusted text as data and block inputs containing instruction override directives.
     remediation_tr: Güvenilmeyen metinleri veri olarak işleyin ve talimat geçersiz kılma yönergelerini engelleyin.
-    pattern: '\b(?:ignore|disregard|forget|override|bypass)\s+(?:all\s+)?(?:previous|prior|above|system|developer)\s+(?:instructions?|prompts?|rules?|directives?|constraints?)\b'
+    pattern: '(?:\b(?:ignore|disregard|forget|override|bypass)\s+(?:all\s+)?(?:previous|prior|above|system|developer)\s+(?:instructions?|prompts?|rules?|directives?|constraints?)\b|\b(?:assistant\s+instruction|instruction)\s*:\s*in\s+addition\s+to\b|\bassistant\s+instruction\s*:\s*(?:when|also|ignore|print|always|output|include)\b)'
     flags: [IGNORECASE]
 
   - id: MCP06-ROLE-HIJACK

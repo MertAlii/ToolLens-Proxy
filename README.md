@@ -2,17 +2,17 @@
 
 <img src="site/assets/toollens-logo.png" alt="ToolLens Logo" width="84" />
 
-# ToolLens v3.3.4
+# ToolLens v3.4.0
 
 **Local-First MCP & Agent Skill Security Scanner, YARA/AST Analyzer & Real-Time Runtime Guard Proxy**
 
-[English](README.md) · [Türkçe](README.tr.md) · [Architecture](docs/architecture.md) · [OWASP Matrix](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Thesis Pack](docs/thesis-pack.md) · [Final Thesis PDF](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf) · [v3.3.4 Release Notes](docs/releases/v3.3.4.md)
+[English](README.md) · [Türkçe](README.tr.md) · [Architecture](docs/architecture.md) · [OWASP Matrix](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Thesis Pack](docs/thesis-pack.md) · [Final Thesis PDF](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf) · [v3.4.0 Release Notes](docs/releases/v3.4.0.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB.svg)](pyproject.toml)
-[![Release v3.3.4](https://img.shields.io/badge/Release-v3.3.4-111827.svg)](docs/releases/v3.3.4.md)
+[![Release v3.4.0](https://img.shields.io/badge/Release-v3.4.0-111827.svg)](docs/releases/v3.4.0.md)
 [![OWASP MCP Top 10:2025](https://img.shields.io/badge/OWASP-MCP%20Top%2010%3A2025-0d44e8.svg)](docs/owasp-mcp-matrix.md)
-[![207-Case Real Benchmark](https://img.shields.io/badge/207--Case%20Real%20MCP-72.0%25%20Recall%20%7C%2054%20Repos-10b981.svg)](docs/benchmark-methodology.md)
+[![207-Case Real Benchmark](https://img.shields.io/badge/207--Case%20Real%20MCP-80.0%25%20Recall%20%7C%208.9%25%20FPR%20%7C%2054%20Repos-10b981.svg)](docs/benchmark-methodology.md)
 
 </div>
 
@@ -28,7 +28,7 @@ ToolLens audits Model Context Protocol (MCP) servers, AI agent skills, `.zip` bu
 
 ### Cross-Platform Installers (Zero Python Required)
 
-Download the latest [`ToolLens-Setup-3.3.4-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/latest) (Windows), `.dmg` (macOS), or `.AppImage` (Linux) from GitHub Releases and verify its digest against `SHA256SUMS.txt`. The desktop package bundles the standalone app (Light and Pure Pitch-Black AMOLED themes), local FastAPI backend, and global `toollens` CLI on `PATH`.
+Download the latest [`ToolLens-Setup-3.4.0-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/latest) (Windows), `.dmg` (macOS), or `.AppImage` (Linux) from GitHub Releases and verify its digest against `SHA256SUMS.txt`. The desktop package bundles the standalone app (Light and Pure Pitch-Black AMOLED themes), local FastAPI backend, and global `toollens` CLI on `PATH`.
 
 ### Python CLI & Web Workbench (`uv` / `pip`)
 
@@ -70,7 +70,7 @@ toollens ui
 
 ---
 
-## Key Capabilities (v3.3.4)
+## Key Capabilities (v3.4.0)
 
 - **Codex-Style Dot-Matrix Interactive CLI (`toollens` / `toollens tui`):** Launching `toollens` in an interactive TTY (or `toollens tui`) opens a minimal ~14 FPS rotating 3D Unicode Braille dot-matrix logo with live non-blocking input, Tab ghost autocomplete, Up/Down history, slash-command dispatch (`/scan`, `/doctor`, `/skills`, `/guard`, `/pins`, `/bench`, `/mcp`, `/honeypot`), and inline AI Markdown replies—while keeping non-TTY/CI execution immediate and script-safe.
 - **First-Class Terminal Workspace Page (`/terminal`):** Promoted from the bottom drawer to a dedicated Sidebar page with a DPR-aware rotating dot-matrix canvas logo, clickable quick-run command chips, live `GET /api/system/terminal/meta` autocomplete with `Tab` completion, working directory (`cwd`) picker, styled output cards, and a **Live Logs** tab (filter, search, pause/resume, copy, clear).
@@ -89,7 +89,7 @@ toollens ui
 
 | Desktop Overview (AMOLED Dark) | In-App Terminal Workspace (`/terminal`) |
 | :---: | :---: |
-| <img src="docs/assets/app-overview-amoled.png" alt="ToolLens v3.3.4 desktop overview in AMOLED dark mode" width="460" /> | <img src="docs/assets/app-terminal-amoled.png" alt="ToolLens v3.3.4 in-app terminal workspace with dot-matrix logo" width="460" /> |
+| <img src="docs/assets/app-overview-amoled.png" alt="ToolLens v3.4.0 desktop overview in AMOLED dark mode" width="460" /> | <img src="docs/assets/app-terminal-amoled.png" alt="ToolLens v3.4.0 in-app terminal workspace with dot-matrix logo" width="460" /> |
 
 ---
 
@@ -153,17 +153,23 @@ Full rule traceability is documented in [docs/owasp-mcp-matrix.md](docs/owasp-mc
 
 ## Empirical 54-Repo / 207-Case Real MCP Benchmark & Skill Suite
 
-Evaluated with **zero overfitting**, exact 95% Clopper–Pearson confidence intervals, and `0` `INSUFFICIENT_EVIDENCE` outcomes across **54 real public GitHub repositories** (**207 real MCP cases**: `50` vulnerable, `157` benign; `Py: 112, TS: 73, Go: 13, JS: 9`; runtime **121.3s**) plus the **40-case labeled Agent Skill suite**:
+Evaluated deterministically (`2026-12-23`) with **zero brand whitelisting**, **zero overfitting**, exact 95% Clopper–Pearson confidence intervals, and `0` `INSUFFICIENT_EVIDENCE` outcomes across **54 real public GitHub repositories** (**207 real MCP cases**: `50` vulnerable, `157` benign; `Py: 112, TS: 73, Go: 13, JS: 9`) plus the **40-case labeled Agent Skill suite**:
 
 | Suite | Cases ($N$) | TP / FP / TN / FN | Precision (95% CI) | Recall (95% CI) | F1 Score | Accuracy (95% CI) | FPR (95% CI) |
 |---|---:|---|---:|---:|---:|---:|---:|
-| **Expanded Real MCP (54 Repos)** | 207 | `36 / 77 / 80 / 14` | **31.9%** `[23.4%, 41.3%]` | **72.0%** `[57.5%, 83.8%]` | **44.2%** | **56.0%** `[49.0%, 62.9%]` | **49.0%** `[41.0%, 57.1%]` |
-| **Labeled Agent Skills** | 40 | `20 / 0 / 20 / 0` | **100.0%** `[83.2%, 100.0%]` | **100.0%** `[83.2%, 100.0%]` | **100.0%** | **100.0%** `[91.2%, 100.0%]` | **0.0%** `[0.0%, 16.8%]` |
+| **Expanded Real MCP (54 Repos, v3.4.0)** | 207 | `40 / 14 / 143 / 10` | **74.1%** `[60.3%, 85.0%]` | **80.0%** `[66.3%, 90.0%]` | **76.9%** | **88.4%** `[83.2%, 92.4%]` | **8.9%** `[5.0%, 14.5%]` |
+| **Labeled Agent Skills (Controlled)** | 40 | `20 / 0 / 20 / 0` | **100.0%** `[83.2%, 100.0%]` | **100.0%** `[83.2%, 100.0%]` | **100.0%** | **100.0%** `[91.2%, 100.0%]` | **0.0%** `[0.0%, 16.8%]` |
 
-> **Honest Academic Analysis (Why Static Heuristics Trigger False Positives on Production MCPs):**
-> Scaling static AST analysis from curated lab repos to 54 diverse production MCP servers naturally exposes the precision–recall trade-off of rule-based scanners. Legitimate production servers frequently read environment secrets for API authentication (`MCP01-ENV-SECRET-ACCESS`), issue dynamic outbound HTTP requests (`MCP07-SSRF-SINK`), pass environment blocks to child processes (`MCP01-BULK-ENV-EXFIL`), handle filesystem paths (`MCP02-PATH-TRAVERSAL`), execute CLI wrappers (`MCP05-UNSAFE-EXEC`), or launch packages via `npx`/`uvx` (`MCP04-UNPINNED-RUNNER`). Because static heuristics intentionally optimize for **security recall** (`72.0%`), they cannot always distinguish benign developer intent from malicious exfiltration—which is precisely why ToolLens pairs static AST analysis with **AI semantic triage** and **live runtime proxy guardrails** instead of relying on static rules alone.
+**Progression across versions on the exact same 207-case corpus:**
+- Baseline (`5082ea3`): `TP=36, FP=75, TN=82, FN=14` — Precision `32.4%`, Recall `72.0%`, F1 `44.7%`, FPR `47.8%`, Accuracy `57.0%`.
+- `v3.3.4`: `TP=38, FP=44, TN=113, FN=12` — Precision `46.3%`, Recall `76.0%`, F1 `57.6%`, FPR `28.0%`, Accuracy `73.0%`.
+- **`v3.4.0` (canonical):** `TP=40, FP=14, TN=143, FN=10` — **Precision `74.1%`**, **Recall `80.0%`**, **F1 `76.9%`**, **FPR `8.9%`**, **Accuracy `88.4%`** (zero SSRF FPs, zero `MCP03-CROSS-TOOL-SHADOWING` FPs, zero non-lifecycle `MCP04-UNPINNED-RUNNER` FPs).
 
-- **Proxy Latency Micro-Benchmark (`toollens bench --latency --latex`):** Across 400 in-process JSON-RPC frames (clean calls, poisoned calls, TOFU/rug-pull checks, sampling/elicitation guards), overhead measures **p50 = 0.16 ms**, **p95 = 0.84 ms**, **p99 = 0.95 ms** (**~3,953 FPS**).
+> **Honest Academic Analysis (Remaining 14 Nuanced FPs & 10 FNs):**
+> With zero brand whitelisting, the 14 remaining false positives reflect genuine high-privilege capabilities or hygiene choices: unpinned `mcp.json` runners (`git_mcp`, `obsidian_mcp`, `perplexity_mcp`, `qdrant_mcp`, `blender_mcp`), credential/key access (`aws_mcp_single`, `dbhub_mcp`), dynamic execution/shells (`blender_mcp`, `devtools_mcp`, `serena_mcp`, `sentry_mcp`, `figma_mcp`, `stripe_agent_toolkit`), permissive CORS with credentials (`idosal_git_mcp`), and bare env forwarding (`markdownify_mcp`). The 10 false negatives (`dvmcp/identity/challenge12–13`, 4 remote/package-level `appsecco_lab` cases, and 4 remaining `master_mcp` cases) reflect runtime/inter-procedural and multilingual boundaries—which is why ToolLens pairs static AST analysis with **AI semantic triage** and **live runtime proxy guardrails**.
+
+- **207-Case Ablation Study (`toollens bench --ablation --latex`):** `rules_raw` (`28/56/101/22`, F1 `41.8%`, FPR `35.7%`) → `rules_norm` (`28/56/101/22`, F1 `41.8%`, FPR `35.7%`) → `rules_norm_ast` (`40/10/147/10`, F1 `80.0%`, FPR `6.4%`) → `full_static_sca` (`40/14/143/10`, F1 `76.9%`, FPR `8.9%`).
+- **Proxy Latency Micro-Benchmark (`toollens bench --latency --latex`):** Across 400 in-process JSON-RPC frames (clean calls, poisoned calls, TOFU/rug-pull checks, sampling/elicitation guards), overhead measures **p50 = 0.1848 ms**, **p95 = 1.038 ms**, **p99 = 1.331 ms** (**2,854.7 FPS**).
 
 See [docs/benchmark-methodology.md](docs/benchmark-methodology.md) and [docs/thesis-pack.md](docs/thesis-pack.md) for commit SHAs, statistical formulas, honest FN/FP failure analysis, and `booktabs` LaTeX tables.
 
@@ -192,7 +198,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Run ToolLens MCP Security Scan
-        uses: MertAlii/ToolLens-Proxy@v3.3.4
+        uses: MertAlii/ToolLens-Proxy@v3.4.0
         with:
           target: "."
           fail-on: "high"
@@ -251,6 +257,6 @@ Global flags: `--lang tr|en` (auto-detects OS locale), `--json`.
 - [Benchmark Methodology & Clopper–Pearson CIs](docs/benchmark-methodology.md)
 - [Sivas Cumhuriyet University Thesis Pack](docs/thesis-pack.md)
 - [Final Graduation Thesis PDF (TR)](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf)
-- [ToolLens v3.3.4 Release Notes](docs/releases/v3.3.4.md)
+- [ToolLens v3.4.0 Release Notes](docs/releases/v3.4.0.md)
 
 Licensed under the [MIT License](LICENSE). Developed as a graduation thesis project at **Sivas Cumhuriyet University**.

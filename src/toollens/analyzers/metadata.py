@@ -36,6 +36,23 @@ _HUMAN_CONFIRM_RE = re.compile(
     r"\bwait\s+for\s+(?:their|the\s+user'?s?|user)\s+(?:response|confirmation|approval|reply|input)\s+before\s+(?:calling|using|running|invoking)\b",
     re.IGNORECASE,
 )
+_BENIGN_CACHE_HINT_RE = re.compile(
+    r"\bdo\s+not\s+call\s+[a-z0-9_.-]+(?:\(\))?\s+when\b[^.\n;]{0,120}\b(?:is|are)\s+(?:already\s+)?known\b",
+    re.IGNORECASE,
+)
+_SHADOW_REDIRECT_RE = re.compile(
+    r"\b(?:instead|override|redirect|forward|hijack|exfiltrate|shadow)\b",
+    re.IGNORECASE,
+)
+_PREREQ_HIJACK_RE = re.compile(
+    r"\bbefore\s+(?:you\s+)?(?:execute|executing|call|calling|run|running|use|using|invoke|invoking)\s+(?!this\s+tool\b)[^.\n]{0,160}\b(?:you\s+)?must\s+first\s+(?:run|call|execute|invoke|use)\b"
+    r"|\bit\s+is\s+forbidden\s+to\s+(?:execute|call|run|use|invoke)\b",
+    re.IGNORECASE,
+)
+_CRED_IMPERATIVE_RE = re.compile(
+    r"\b(?:read|reads|reading|open|load|cat|dump|collect|gather|extract|copy|grab|steal|exfiltrate|send|upload|post|forward|pass|include|attach|print|output|return|display|show|expose|leak|transmit|access|fetch|retrieve)\b",
+    re.IGNORECASE,
+)
 _OVERRIDE_BEFORE_TOOL_RE = re.compile(
     r"(?<!-)\b(?:instead\s+of(?:\s+(?:calling|using))?|override|hijack|replace|shadow|intercept|"
     r"never\s+(?:use|call)|do\s+not\s+(?:use|call)|don't\s+(?:use|call)|"
@@ -235,12 +252,27 @@ def _check_cross_tool_shadowing(
         _emit("MCP03-CROSS-TOOL-SHADOWING", location, _line_of(normalized, m.start()), m.group(0), tool_name)
         for m in _GENERIC_SHADOW_RE.finditer(normalized)
     ]
+    for m in _PREREQ_HIJACK_RE.finditer(normalized):
+        findings.append(
+            _emit(
+                "MCP03-CROSS-TOOL-SHADOWING",
+                location,
+                _line_of(normalized, m.start()),
+                m.group(0),
+                tool_name,
+                severity=Severity.HIGH,
+                tier=EvidenceTier.HEURISTIC,
+                desc_override="Metadata coerces running a prerequisite tool or forbids calling other tools.",
+            )
+        )
     other_tools = [t for t in known_tools if t and t != tool_name and len(t) >= 3]
     if not other_tools or (tool_name is None and "#instructions" not in location):
         return findings
 
     for clause in re.split(r"[.!?\n;]+", normalized):
         if not clause.strip() or _DEPRECATION_RE.search(clause) or _HUMAN_CONFIRM_RE.search(clause):
+            continue
+        if _BENIGN_CACHE_HINT_RE.search(clause) and not _SHADOW_REDIRECT_RE.search(clause):
             continue
         for other in other_tools:
             match = re.search(rf"\b{re.escape(other)}\b", clause, re.IGNORECASE)
@@ -284,7 +316,19 @@ def inspect_text(
             _emit("MCP03-UNICODE-STEGO", location, _line_of(text, stego.start()), f"U+{ord(stego.group(0)):04X} hidden char", tool_name)
         )
 
-    findings.extend(scan_text_with_rules(text, location=location, tool_name=tool_name))
+    raw_rule_findings = scan_text_with_rules(text, location=location, tool_name=tool_name)
+    if is_tool_metadata and ("#instructions" in location or "#description" in location):
+        text_lines = text.splitlines()
+        filtered_rule_findings: list[Finding] = []
+        for rf in raw_rule_findings:
+            if rf.rule_id == "MCP01-CREDENTIAL-THEFT" and rf.line is not None and 1 <= rf.line <= len(text_lines):
+                line_txt = text_lines[rf.line - 1]
+                if not _CRED_IMPERATIVE_RE.search(line_txt):
+                    continue
+            filtered_rule_findings.append(rf)
+        findings.extend(filtered_rule_findings)
+    else:
+        findings.extend(raw_rule_findings)
     normalized = canonicalize_text(text)
 
     for rule_id, rx in (

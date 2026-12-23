@@ -920,7 +920,7 @@ export function HelpCenter({ time }) {
           <span>Skills</span>
           <b className="hc-nav-active">Terminal</b>
           <span className="hc-nav-right">
-            <Icon name="search" size={14} />　v3.3.4　　MIT <b>CLI</b>
+            <Icon name="search" size={14} />　v3.4.0　　MIT <b>CLI</b>
           </span>
         </header>
         <div className="hc-subnav">

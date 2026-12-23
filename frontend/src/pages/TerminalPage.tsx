@@ -102,7 +102,7 @@ export function TerminalPage() {
       return cleaned === c.cmd ? c : { ...c, cmd: cleaned, label_tr: stripToollensPrefix(c.label_tr) || c.label_tr, label_en: stripToollensPrefix(c.label_en) || c.label_en };
     });
   }, [meta]);
-  const version = meta?.version || "3.3.4";
+  const version = meta?.version || "3.4.0";
   const activeCwd = selectedCwd || meta?.cwd || "";
 
   const suggestions = useMemo(() => {

@@ -105,7 +105,7 @@
       {
         "name": "Python / uv",
         "icon": "./assets/providers/python.svg",
-        "href": "https://github.com/MertAlii/ToolLens-Proxy/releases/tag/v3.3.4"
+        "href": "https://github.com/MertAlii/ToolLens-Proxy/releases/tag/v3.4.0"
       },
       {
         "name": "SQLite WAL",

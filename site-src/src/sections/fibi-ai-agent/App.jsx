@@ -559,7 +559,7 @@ export default function App() {
         [
           '“Copilot tamamen mevcut yerel CLI araçlarınız veya BYOK anahtarlarınızla çalışır — özel kodlarınız hiçbir üçüncü taraf SaaS’tan geçmez.”',
           'Yerel Öncelikli AI',
-          'ToolLens v3.3.4 Mimarisi',
+          'ToolLens v3.4.0 Mimarisi',
         ],
         [
           '“Her dinamik Copilot widget’ı connect-src none kuralıyla yalıtılmış bir iframe içinde çalışır ve dış ağ isteği yapamaz.”',
@@ -576,7 +576,7 @@ export default function App() {
         [
           '“Copilot works completely over your existing local CLIs or BYOK keys — so private source code and findings never pass through a third-party SaaS.”',
           'Local-First AI',
-          'ToolLens v3.3.4 Architecture',
+          'ToolLens v3.4.0 Architecture',
         ],
         [
           '“Every dynamic Copilot widget renders in an isolated iframe with connect-src none, preventing untrusted markup from making network requests.”',

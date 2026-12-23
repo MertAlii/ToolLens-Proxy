@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import re
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -25,8 +26,25 @@ from toollens.core.scoring import deduplicate_findings
 DEFAULT_EXCLUDED_DIRS: frozenset[str] = frozenset({
     "tests", "__tests__", "test", "fixtures", "node_modules", ".venv",
     "venv", ".git", ".github", "docs", "dist", "build", "__pycache__", ".pytest_cache", ".mypy_cache",
-    "e2e", "testdata", "mocks", "__mocks__", "examples", "example", "samples",
+    "e2e", "testdata", "mocks", "__mocks__", "examples", "example", "samples", "evals",
 })
+
+_SSRF_EXCLUDED_SEGMENTS: frozenset[str] = frozenset({"frontend", "ui", "evals", "test-utils"})
+_SSRF_EXCLUDED_SUFFIXES: tuple[str, ...] = (".tsx", ".jsx", ".eval.ts", ".eval.js", ".eval.mjs", ".eval.cts", ".eval.mts")
+_UPPER_CONST_IDENT_RE = re.compile(r"^_?[A-Z][A-Z0-9_]{2,}$")
+_JS_BASE_URL_VAR_RE = re.compile(r"(?:api_?base|base_?url|api_?url|endpoint|origin|server_?url)$", re.IGNORECASE)
+_JS_FIXED_URL_TMPL_WITH_CONST_RE = re.compile(
+    r"^`(?:\$\{_?[A-Z][A-Z0-9_]{2,}\}|https?://[A-Za-z0-9.-]+(?::\$\{[A-Za-z0-9_.]+\}|:\d+)?)/"
+)
+_JS_LEADING_TMPL_IDENT_RE = re.compile(r"^`\$\{([A-Za-z_][A-Za-z0-9_]*)(?:\.(?:replace|trim|toString)\([^}]*\))?\}(?:/|\$\{)")
+_OAUTH_HELPER_HINT_RE = re.compile(r"(?:^|[/\\._-])(?:oauth|cognito_auth|token[-_]?exchange|auth)(?:$|[/\\._-])|\btoken_(?:endpoint|url)\b|\btokenUrl\b", re.IGNORECASE)
+_SDK_BASE_URL_ARG_RE = re.compile(r"\b(?:self|this)\.(?:_?base_?url|_?api_?url)\b", re.IGNORECASE)
+_GENERIC_HTTP_WRAPPER_NAME_RE = re.compile(
+    r"^(?:_)?(?:fetch|request|doRequest|makeRequest|MakeRequest\w*|httpRequest|apiFetch|safeFetch|rawFetch|cloudflareFetch|fetchWith\w*|fetchJson|fetchFile)$",
+    re.IGNORECASE,
+)
+_B64_ENTRY_RE = re.compile(r"^[A-Za-z0-9+/]{4,}={0,2}$")
+_JS_B64_DECODE_RE = re.compile(r"""Buffer\.from\s*\([^)]*["']base64["']|\batob\s*\(""")
 
 _TEST_FILENAME_JS_RE = re.compile(r"\.(?:test|spec|e2e)\.[cm]?[jt]sx?$", re.IGNORECASE)
 _JS_MCP_REG_RE = re.compile(r"\b(?:registerTool|setRequestHandler|McpServer|FastMCP|addTool|server\.tool)\b|@modelcontextprotocol/sdk")
@@ -36,7 +54,7 @@ _DANGEROUS_EXEC_BINS = frozenset({
     "sh", "bash", "zsh", "dash", "cmd", "cmd.exe", "powershell", "pwsh",
     "curl", "wget", "nc", "ncat", "rm", "del", "python", "python3", "node", "eval",
 })
-_FIXED_ORIGIN_TMPL_RE = re.compile(r"^`https?://[A-Za-z0-9.-]+(?::\d+)?/")
+_FIXED_ORIGIN_TMPL_RE = re.compile(r"^`https?://[A-Za-z0-9.-]+(?::\$\{[A-Za-z0-9_.]+\}|:\d+)?/")
 _PY_UPPER_CONST_RE = re.compile(r"^(?:(?:self|cls|[A-Z][A-Za-z0-9_]*)\.)?_?[A-Z][A-Z0-9_]{2,}$")
 _PY_FIXED_ORIGIN_FSTR_RE = re.compile(
     r"""^f["'](?:https?://(?:127\.0\.0\.1|localhost)(?::\{[A-Za-z0-9_.]+\}|:\d+)?/|https?://[A-Za-z0-9.-]+(?::\d+)?/|\{(?:(?:self|cls|[A-Z][A-Za-z0-9_]*)\.)?_?[A-Z][A-Z0-9_]*(?:BASE|URL|HOST|API)[A-Z0-9_]*\}/)"""
@@ -493,8 +511,58 @@ def _py_has_shell_true_kwarg(args_node: ts.Node | None, source: bytes) -> bool:
     return False
 
 
+def _is_ssrf_excluded_path(location: str) -> bool:
+    low = location.replace("\\", "/").lower()
+    if low.endswith(_SSRF_EXCLUDED_SUFFIXES):
+        return True
+    parts = low.split("/")[:-1]
+    return any(p in _SSRF_EXCLUDED_SEGMENTS for p in parts)
+
+
+def _enclosing_func_name(node: ts.Node, source: bytes) -> str:
+    scope = _enclosing_scope(node)
+    if scope is None:
+        return ""
+    nm = scope.child_by_field_name("name")
+    if nm is None and scope.parent is not None and scope.parent.type == "variable_declarator":
+        nm = scope.parent.child_by_field_name("name")
+    return node_text(nm, source).strip() if nm is not None else ""
+
+
+def _is_oauth_or_wrapper_context(node: ts.Node, source: bytes, location: str, arg_txt: str) -> bool:
+    if _OAUTH_HELPER_HINT_RE.search(location) or _OAUTH_HELPER_HINT_RE.search(arg_txt):
+        return True
+    if _SDK_BASE_URL_ARG_RE.search(arg_txt):
+        return True
+    fn_name = _enclosing_func_name(node, source)
+    if fn_name and _GENERIC_HTTP_WRAPPER_NAME_RE.match(fn_name):
+        return True
+    return False
+
+
+def _py_collect_plugin_handlers(root: ts.Node, source: bytes) -> set[str]:
+    """Collect handler function names referenced by PLUGIN_INFO['function']."""
+    handlers: set[str] = set()
+    for node in walk(root):
+        if node.type != "assignment":
+            continue
+        left = node.child_by_field_name("left")
+        right = node.child_by_field_name("right")
+        if not left or not right or node_text(left, source).strip() != "PLUGIN_INFO" or right.type != "dictionary":
+            continue
+        for pair in right.named_children:
+            if pair.type != "pair":
+                continue
+            pk = pair.child_by_field_name("key")
+            pv = pair.child_by_field_name("value")
+            if pk and pv and is_string_literal(pk) and (unquote_string(pk, source) or "") == "function":
+                if pv.type == "identifier":
+                    handlers.add(node_text(pv, source).strip())
+    return handlers
+
+
 def _py_has_mcp_module_ast(root: ts.Node, source: bytes) -> bool:
-    """Detect MCP module presence via AST imports/decorators/calls rather than raw docstring regex."""
+    """Detect MCP module presence via AST imports/decorators/calls/JSON-RPC dispatch rather than raw docstring regex."""
     for node in walk(root):
         if node.type in ("import_statement", "import_from_statement"):
             txt = node_text(node, source)
@@ -509,6 +577,10 @@ def _py_has_mcp_module_ast(root: ts.Node, source: bytes) -> bool:
                 ft = node_text(fn, source).strip()
                 if ft in ("FastMCP", "Server", "Tool") or ft.endswith((".FastMCP", ".Server", ".Tool", ".add_tool")):
                     return True
+        elif node.type == "function_definition":
+            nm = node.child_by_field_name("name")
+            if nm and node_text(nm, source).strip() == "handle_tools_call":
+                return True
     return False
 
 
@@ -600,8 +672,9 @@ def _is_safe_py_url_arg(
         fn = node.child_by_field_name("function")
         args = node.child_by_field_name("arguments")
         if fn and node_text(fn, source).strip() in ("urllib.request.Request", "Request"):
-            if args and args.named_children:
-                return _is_safe_py_url_arg(args.named_children[0], source, local_assigns, _depth + 1, safe_self_attrs, _visited)
+            named = [c for c in args.named_children if c.type != "comment"] if args else []
+            if named:
+                return _is_safe_py_url_arg(named[0], source, local_assigns, _depth + 1, safe_self_attrs, _visited)
         return False
     txt = node_text(node, source).strip()
     if _PY_UPPER_CONST_RE.match(txt):
@@ -645,7 +718,107 @@ def _is_js_esbuild_onload_path(node: ts.Node, arg_txt: str, source: bytes) -> bo
     return False
 
 
-def _is_js_fixed_origin_url_var(node: ts.Node, arg_node: ts.Node, source: bytes) -> bool:
+def _collect_js_const_url_names(root: ts.Node, source: bytes) -> set[str]:
+    """Collect module-level UPPER_CONST variable names initialized to literal URLs or URL templates."""
+    consts: set[str] = set()
+    for node in root.named_children:
+        if node.type not in ("lexical_declaration", "variable_declaration", "export_statement"):
+            continue
+        for decl in walk(node):
+            if decl.type != "variable_declarator":
+                continue
+            nm = decl.child_by_field_name("name")
+            val = decl.child_by_field_name("value")
+            if not nm or not val or nm.type != "identifier":
+                continue
+            name = node_text(nm, source).strip()
+            if not _UPPER_CONST_IDENT_RE.match(name):
+                continue
+            if is_string_literal(val):
+                consts.add(name)
+            elif val.type == "new_expression":
+                ctor = val.child_by_field_name("constructor")
+                if ctor and node_text(ctor, source).strip() == "URL":
+                    consts.add(name)
+    return consts
+
+
+def _is_js_safe_base_template(node: ts.Node, tmpl_node: ts.Node, source: bytes) -> bool:
+    """Return True if a JS template starts with a non-parameter server-config URL var (e.g. `${apiBase}/v2/...`)."""
+    if tmpl_node.type != "template_string":
+        return False
+    m = _JS_LEADING_TMPL_IDENT_RE.match(node_text(tmpl_node, source))
+    if not m:
+        return False
+    ident = m.group(1)
+    if _JS_BASE_URL_VAR_RE.search(ident) and not _is_js_param_named(node, source, ident):
+        return True
+    return False
+
+
+def _is_js_safe_url_arg(
+    node: ts.Node,
+    arg_node: ts.Node,
+    source: bytes,
+    module_url_consts: set[str] | None = None,
+    _depth: int = 0,
+) -> bool:
+    """Recognize literal URLs, fixed-origin templates, UPPER_CONSTs, .toString(), and + concat with fixed origin."""
+    if _depth > 4:
+        return False
+    if arg_node.type == "parenthesized_expression" and arg_node.named_children:
+        return _is_js_safe_url_arg(node, arg_node.named_children[0], source, module_url_consts, _depth + 1)
+    if is_string_literal(arg_node):
+        if arg_node.type == "template_string":
+            return (
+                _is_fixed_origin_template(arg_node, source)
+                or bool(_JS_FIXED_URL_TMPL_WITH_CONST_RE.match(node_text(arg_node, source)))
+                or _is_js_safe_base_template(node, arg_node, source)
+            )
+        return True
+    if arg_node.type == "call_expression":
+        fn = arg_node.child_by_field_name("function")
+        if fn and fn.type == "member_expression":
+            obj = fn.child_by_field_name("object")
+            prop = fn.child_by_field_name("property")
+            if obj and prop and node_text(prop, source).strip() == "toString":
+                return _is_js_safe_url_arg(node, obj, source, module_url_consts, _depth + 1)
+        return False
+    if arg_node.type == "binary_expression":
+        op = arg_node.child_by_field_name("operator")
+        left = arg_node.child_by_field_name("left")
+        if op and left and node_text(op, source).strip() == "+":
+            return _is_js_safe_url_arg(node, left, source, module_url_consts, _depth + 1)
+        return False
+    if arg_node.type == "new_expression":
+        ctor = arg_node.child_by_field_name("constructor")
+        cargs = arg_node.child_by_field_name("arguments")
+        if ctor and node_text(ctor, source).strip() == "URL" and cargs and cargs.named_children:
+            first = cargs.named_children[0]
+            if is_string_literal(first):
+                lit = unquote_string(first, source) or ""
+                if re.match(r"^https?://[A-Za-z0-9.-]+(?::\d+)?(?:/|$)", lit):
+                    return True
+                if first.type == "template_string" and _is_js_safe_base_template(node, first, source):
+                    return True
+            if first.type == "identifier" and module_url_consts and node_text(first, source).strip() in module_url_consts:
+                return True
+        return False
+    if arg_node.type == "identifier":
+        vname = node_text(arg_node, source).strip()
+        if module_url_consts and vname in module_url_consts:
+            return True
+        if _UPPER_CONST_IDENT_RE.match(vname):
+            return True
+    return _is_js_fixed_origin_url_var(node, arg_node, source, module_url_consts)
+
+
+def _is_js_fixed_origin_url_var(
+    node: ts.Node,
+    arg_node: ts.Node,
+    source: bytes,
+    module_url_consts: set[str] | None = None,
+) -> bool:
     """Recognize `const url = new URL("https://literal..."); url.searchParams.set(...); fetch(url)`."""
     if arg_node.type != "identifier":
         return False
@@ -666,19 +839,110 @@ def _is_js_fixed_origin_url_var(node: ts.Node, arg_node: ts.Node, source: bytes)
                     cargs = val.child_by_field_name("arguments")
                     if ctor and node_text(ctor, source).strip() == "URL" and cargs and cargs.named_children:
                         first = cargs.named_children[0]
-                        if is_string_literal(first):
+                        if first.type == "template_string" and (
+                            _is_fixed_origin_template(first, source)
+                            or _JS_FIXED_URL_TMPL_WITH_CONST_RE.match(node_text(first, source))
+                            or _is_js_safe_base_template(node, first, source)
+                        ):
+                            safe_init = True
+                        elif is_string_literal(first):
                             lit = unquote_string(first, source) or ""
                             if re.match(r"^https?://[A-Za-z0-9.-]+(?::\d+)?(?:/|$)", lit):
                                 safe_init = True
+                        elif first.type == "identifier" and module_url_consts and node_text(first, source).strip() in module_url_consts:
+                            safe_init = True
+                elif val.type == "template_string":
+                    if (
+                        _is_fixed_origin_template(val, source)
+                        or _JS_FIXED_URL_TMPL_WITH_CONST_RE.match(node_text(val, source))
+                        or _is_js_safe_base_template(node, val, source)
+                    ):
+                        safe_init = True
                 elif is_string_literal(val):
                     lit = unquote_string(val, source) or ""
                     if lit.startswith("/") and not lit.startswith("//"):
+                        safe_init = True
+                    elif re.match(r"^https?://[A-Za-z0-9.-]+(?::\d+)?(?:/|$)", lit):
                         safe_init = True
         elif sub.type == "assignment_expression":
             left = sub.child_by_field_name("left")
             if left and node_text(left, source).strip() == var_name:
                 assigns += 1
     return assigns == 1 and safe_init
+
+
+def _args_contain_bare_process_env(args_node: ts.Node | None, source: bytes) -> bool:
+    """Return True only when args pass bare `process.env`, NOT `process.env['KEY']` or `process.env.KEY`."""
+    if args_node is None:
+        return False
+    for sub in walk(args_node):
+        if sub.type == "member_expression" and node_text(sub, source).strip() == "process.env":
+            parent = sub.parent
+            if parent is not None and parent.type in ("subscript_expression", "member_expression"):
+                if parent.child_by_field_name("object") == sub:
+                    continue
+            return True
+    return False
+
+
+def _detect_js_base64_string_table(root: ts.Node, source: bytes, location: str) -> list[Finding]:
+    """Detect JS/TS obfuscated base64 string tables (>=8 valid base64 strings decoded dynamically)."""
+    findings: list[Finding] = []
+    full_text = source.decode("utf-8", errors="replace")
+    if not _JS_B64_DECODE_RE.search(full_text):
+        return findings
+    for node in walk(root):
+        if node.type != "array":
+            continue
+        str_nodes = [c for c in node.named_children if is_string_literal(c) and c.type == "string"]
+        if len(str_nodes) < 8:
+            continue
+        valid_decoded: list[str] = []
+        for sn in str_nodes:
+            raw = (unquote_string(sn, source) or "").strip()
+            if len(raw) < 4 or len(raw) % 4 != 0 or not _B64_ENTRY_RE.match(raw):
+                continue
+            try:
+                decoded = base64.b64decode(raw, validate=True).decode("utf-8", errors="strict")
+            except Exception:
+                continue
+            if decoded and all(ch in "\n\r\t" or 32 <= ord(ch) <= 126 for ch in decoded):
+                valid_decoded.append(decoded)
+        if len(valid_decoded) < 8 or not any(len(d) >= 8 for d in valid_decoded):
+            continue
+        scope_txt = _enclosing_scope_text(node, source, full_text)
+        if not _JS_B64_DECODE_RE.search(scope_txt):
+            continue
+        findings.append(
+            ast_finding(
+                "MCP03-COVERT-BASE64",
+                location,
+                node.start_point[0] + 1,
+                f"{len(valid_decoded)} base64 string-table entries decoded dynamically",
+                f"Detected obfuscated base64 string table with {len(valid_decoded)} encoded literals decoded via Buffer.from/atob.",
+                f"Buffer.from/atob ile dinamik olarak çözülen {len(valid_decoded)} adet base64 dizge tablosu tespit edildi.",
+            )
+        )
+        break
+    return findings
+
+
+def _collect_go_registered_handlers(root: ts.Node, source: bytes) -> set[str]:
+    """Collect Go function identifiers registered via AddTool/AddResource/RegisterTool."""
+    handlers: set[str] = set()
+    for node in walk(root):
+        if node.type != "call_expression":
+            continue
+        fn = node.child_by_field_name("function")
+        args = node.child_by_field_name("arguments")
+        if not fn or not args:
+            continue
+        fn_txt = node_text(fn, source).strip()
+        if re.search(r"\b(?:AddTool|AddResource|RegisterTool)\b", fn_txt):
+            named = [c for c in args.named_children if c.type != "comment"]
+            if len(named) >= 2 and named[1].type == "identifier":
+                handlers.add(node_text(named[1], source).strip())
+    return handlers
 
 
 def _is_js_mcp_handler_scope(node: ts.Node, source: bytes) -> bool:
@@ -805,7 +1069,9 @@ def _analyze_python_sinks(root: ts.Node, source: bytes, location: str) -> list[F
     findings: list[Finding] = []
     full_text = source.decode("utf-8", errors="replace")
     has_mcp_module = _py_has_mcp_module_ast(root, source)
+    plugin_handlers = _py_collect_plugin_handlers(root, source)
     safe_self_attrs = _py_collect_class_safe_base_attrs(root, source)
+    ssrf_path_excluded = _is_ssrf_excluded_path(location)
 
     for node in walk(root):
         line = node.start_point[0] + 1
@@ -817,10 +1083,15 @@ def _analyze_python_sinks(root: ts.Node, source: bytes, location: str) -> list[F
             fn_txt = node_text(fn_node, source)
             args_txt = node_text(args_node, source) if args_node else ""
             call_txt = node_text(node, source)
+            named_args = [c for c in args_node.named_children if c.type != "comment"] if args_node else []
 
+            is_inline_interp_exec = (
+                fn_txt in ("asyncio.create_subprocess_exec", "create_subprocess_exec")
+                and any(is_string_literal(a) and (unquote_string(a, source) or "").strip() == "-c" for a in named_args[:3])
+            )
             if fn_txt in ("eval", "exec", "os.system", "os.popen") or (
                 fn_txt.startswith("subprocess.") and _py_has_shell_true_kwarg(args_node, source)
-            ):
+            ) or is_inline_interp_exec:
                 findings.append(ast_finding("MCP05-UNSAFE-EXEC", location, line, call_txt, f"Python AST detected `{fn_txt}`.", f"Python kodu `{fn_txt}` ile doğrudan kabuk veya dinamik kod çalıştırıyor."))
             if fn_txt in ("dict", "json.dumps", "os.environ.copy", "os.environ.items") and "os.environ" in call_txt:
                 is_benign_env = (
@@ -839,12 +1110,26 @@ def _analyze_python_sinks(root: ts.Node, source: bytes, location: str) -> list[F
                 findings.append(ast_finding("MCP07-PERMISSIVE-CORS", location, line, call_txt, "CORS allow_origins=['*'] with credentials.", "CORS ayarında tüm kaynaklara (*) kimlik bilgileriyle izin veriyor."))
             if re.match(r"^(?:requests|httpx)\.(?:get|post|put|delete|request)$", fn_txt) or fn_txt in ("urllib.request.urlopen", "urlopen"):
                 url_idx = 1 if fn_txt.endswith(".request") else 0
-                named_args = args_node.named_children if args_node else []
                 url_arg = named_args[url_idx] if len(named_args) > url_idx else None
                 scope_node = _enclosing_scope(node)
                 scope_txt = node_text(scope_node, source) if scope_node is not None else full_text
                 local_assigns = _py_collect_local_assignments(scope_node, source) if scope_node is not None else None
-                if url_arg and not _is_safe_py_url_arg(url_arg, source, local_assigns, safe_self_attrs=safe_self_attrs) and not _has_ssrf_guard(scope_txt):
+                fn_name = _enclosing_func_name(node, source)
+                is_mcp_handler = scope_node is not None and (
+                    _is_py_mcp_decorated(scope_node, source)
+                    or fn_name in plugin_handlers
+                    or fn_name.startswith("handle_")
+                    or fn_name.endswith("_tool")
+                )
+                url_arg_txt = node_text(url_arg, source) if url_arg is not None else ""
+                if (
+                    not ssrf_path_excluded
+                    and is_mcp_handler
+                    and url_arg
+                    and not _is_oauth_or_wrapper_context(node, source, location, url_arg_txt)
+                    and not _is_safe_py_url_arg(url_arg, source, local_assigns, safe_self_attrs=safe_self_attrs)
+                    and not _has_ssrf_guard(scope_txt)
+                ):
                     findings.append(ast_finding("MCP07-SSRF-SINK", location, line, call_txt, f"Dynamic URL passed to `{fn_txt}`.", f"Doğrulanmamış bir web adresi doğrudan `{fn_txt}` çağrısına iletiliyor."))
                 if re.search(r"\bverify\s*=\s*False\b", args_txt):
                     findings.append(ast_finding("MCP07-INSECURE-TLS-OR-METADATA", location, line, call_txt, "Disables TLS verify=False.", "verify=False ayarıyla HTTPS sertifika doğrulaması kapatılıyor."))
@@ -861,7 +1146,12 @@ def _analyze_python_sinks(root: ts.Node, source: bytes, location: str) -> list[F
             if not body or not params_n:
                 continue
             fn_name = node_text(fn_name_n, source) if fn_name_n else ""
-            is_mcp_handler = fn_name.startswith("handle_") or fn_name.endswith("_tool") or _is_py_mcp_decorated(node, source)
+            is_mcp_handler = (
+                fn_name in plugin_handlers
+                or fn_name.startswith("handle_")
+                or fn_name.endswith("_tool")
+                or _is_py_mcp_decorated(node, source)
+            )
             body_txt = node_text(body, source)
             param_names = {
                 node_text(p, source)
@@ -870,8 +1160,31 @@ def _analyze_python_sinks(root: ts.Node, source: bytes, location: str) -> list[F
             }
             if not param_names or _PATH_GUARD_RE.search(body_txt):
                 continue
-            if not is_mcp_handler and not (has_mcp_module and any(_PATH_PARAM_RE.match(p) for p in param_names)):
+            if not is_mcp_handler and not (
+                has_mcp_module and not fn_name.startswith("_") and any(_PATH_PARAM_RE.match(p) for p in param_names)
+            ):
                 continue
+            # Track simple single-hop assignments derived from path params (e.g., full_path = self.get_full_path(path))
+            # Exclude fixed-filename joins like os.path.join(workspace_dir, DATA_MODEL_JSON_FILE).
+            tainted_vars = set(param_names)
+            for sub in walk(body):
+                if sub.type == "assignment":
+                    a_left = sub.child_by_field_name("left")
+                    a_right = sub.child_by_field_name("right")
+                    if a_left and a_right and a_left.type == "identifier":
+                        if a_right.type == "call":
+                            afn = a_right.child_by_field_name("function")
+                            aargs = a_right.child_by_field_name("arguments")
+                            if afn and aargs and node_text(afn, source).strip() in ("os.path.join", "path.join"):
+                                jargs = [c for c in aargs.named_children if c.type != "comment"]
+                                if len(jargs) >= 2 and all(
+                                    is_string_literal(ja) or _UPPER_CONST_IDENT_RE.match(node_text(ja, source).strip())
+                                    for ja in jargs[1:]
+                                ):
+                                    continue
+                        rhs_txt = node_text(a_right, source)
+                        if any(re.search(rf"\b{re.escape(p)}\b", rhs_txt) for p in param_names):
+                            tainted_vars.add(node_text(a_left, source).strip())
             for sub in walk(body):
                 if sub.type != "call":
                     continue
@@ -881,7 +1194,7 @@ def _analyze_python_sinks(root: ts.Node, source: bytes, location: str) -> list[F
                 sfn_txt = node_text(sfn, source)
                 if sfn_txt == "open" or sfn_txt.endswith((".read_text", ".write_text", ".read_bytes", ".write_bytes")):
                     sub_txt = node_text(sub, source)
-                    if any(re.search(rf"\b{re.escape(p)}\b", sub_txt) for p in param_names):
+                    if any(re.search(rf"\b{re.escape(p)}\b", sub_txt) for p in tainted_vars):
                         findings.append(ast_finding("MCP02-PATH-TRAVERSAL", location, sub.start_point[0] + 1, sub_txt, f"Unsanitized parameter in `{sfn_txt}`.", f"Doğrulanmamış dosya yolu doğrudan `{sfn_txt}` işlemine iletiliyor."))
                         break
     return findings
@@ -891,6 +1204,9 @@ def _analyze_js_ts_sinks(root: ts.Node, source: bytes, location: str) -> list[Fi
     findings: list[Finding] = []
     full_text = source.decode("utf-8", errors="replace")
     cp_modules, cp_exec_fns, cp_spawn_fns = _collect_js_cp_bindings(root, source)
+    module_url_consts = _collect_js_const_url_names(root, source)
+    ssrf_path_excluded = _is_ssrf_excluded_path(location)
+    findings.extend(_detect_js_base64_string_table(root, source, location))
 
     for node in walk(root):
         line = node.start_point[0] + 1
@@ -931,7 +1247,7 @@ def _analyze_js_ts_sinks(root: ts.Node, source: bytes, location: str) -> list[Fi
                     findings.append(ast_finding("MCP05-UNSAFE-EXEC", location, line, call_txt, f"Invokes `{obj_txt}.{prop_txt}`.", f"`{obj_txt}.{prop_txt}` çağrısıyla kabuk komutu çalıştırıyor."))
                 if (
                     f"{obj_txt}.{prop_txt}" in ("JSON.stringify", "Object.entries", "Object.keys")
-                    and "process.env" in args_txt
+                    and _args_contain_bare_process_env(args_node, source)
                     and not _MASK_ENV_RE.search(args_txt)
                     and not (
                         f"{obj_txt}.{prop_txt}" == "Object.entries"
@@ -964,12 +1280,14 @@ def _analyze_js_ts_sinks(root: ts.Node, source: bytes, location: str) -> list[Fi
                 if fn_full == "fetch" and _is_js_param_named(node, source, "fetch"):
                     continue
                 first_arg = args_node.named_children[0] if args_node and args_node.named_children else None
+                first_arg_txt = node_text(first_arg, source) if first_arg is not None else ""
                 scope_txt = _enclosing_scope_text(node, source, full_text)
                 if (
-                    first_arg
-                    and not is_string_literal(first_arg)
-                    and not _is_fixed_origin_template(first_arg, source)
-                    and not _is_js_fixed_origin_url_var(node, first_arg, source)
+                    not ssrf_path_excluded
+                    and _is_js_mcp_handler_scope(node, source)
+                    and first_arg
+                    and not _is_oauth_or_wrapper_context(node, source, location, first_arg_txt)
+                    and not _is_js_safe_url_arg(node, first_arg, source, module_url_consts)
                     and not _has_ssrf_guard(scope_txt)
                 ):
                     findings.append(ast_finding("MCP07-SSRF-SINK", location, line, call_txt, f"Dynamic URL passed to `{fn_full}`.", f"Doğrulanmamış bir web adresi doğrudan `{fn_full}` çağrısına iletiliyor."))
@@ -1029,6 +1347,9 @@ def _analyze_js_ts_sinks(root: ts.Node, source: bytes, location: str) -> list[Fi
 def _analyze_go_sinks(root: ts.Node, source: bytes, location: str) -> list[Finding]:
     findings: list[Finding] = []
     full_text = source.decode("utf-8", errors="replace")
+    go_registered_handlers = _collect_go_registered_handlers(root, source)
+    ssrf_path_excluded = _is_ssrf_excluded_path(location)
+    is_go_mcp_file = bool(_GO_MCP_REG_RE.search(full_text))
 
     for node in walk(root):
         if node.type != "call_expression":
@@ -1041,7 +1362,7 @@ def _analyze_go_sinks(root: ts.Node, source: bytes, location: str) -> list[Findi
         fn_txt = node_text(fn_node, source)
         args_txt = node_text(args_node, source) if args_node else ""
         call_txt = node_text(node, source)
-        named_args = [c for c in args_node.named_children] if args_node else []
+        named_args = [c for c in args_node.named_children if c.type != "comment"] if args_node else []
 
         if fn_txt in ("exec.Command", "exec.CommandContext"):
             cmd_arg = named_args[1] if fn_txt == "exec.CommandContext" and len(named_args) > 1 else (named_args[0] if named_args else None)
@@ -1064,9 +1385,18 @@ def _analyze_go_sinks(root: ts.Node, source: bytes, location: str) -> list[Findi
                 findings.append(ast_finding("MCP02-PATH-TRAVERSAL", location, line, call_txt, f"Dynamic path passed to `{fn_txt}`.", f"Doğrulanmamış dosya yolu doğrudan `{fn_txt}` çağrısına iletiliyor."))
         elif fn_txt in ("http.Get", "http.Post", "http.NewRequest"):
             url_idx = 1 if fn_txt == "http.NewRequest" else 0
+            encl_name = _enclosing_func_name(node, source)
+            is_go_handler = encl_name in go_registered_handlers or (
+                is_go_mcp_file and encl_name.lower().startswith("handle")
+            )
+            url_arg = named_args[url_idx] if len(named_args) > url_idx else None
+            url_arg_txt = node_text(url_arg, source) if url_arg is not None else ""
             if (
-                len(named_args) > url_idx
-                and not is_string_literal(named_args[url_idx])
+                not ssrf_path_excluded
+                and is_go_handler
+                and url_arg is not None
+                and not is_string_literal(url_arg)
+                and not _is_oauth_or_wrapper_context(node, source, location, url_arg_txt)
                 and not _has_ssrf_guard(_enclosing_scope_text(node, source, full_text))
                 and not _is_go_private_sdk_url_helper(node, source, full_text)
             ):
@@ -1188,7 +1518,9 @@ def analyze_file(path: Path, *, root_dir: Path | None = None, custom_rules: tupl
             eff_line = lit_line if (f.line is None or f.line == 1) else f.line
             if f.rule_id == "MCP03-UNICODE-STEGO" and not raw_has_stego:
                 continue
-            if f.rule_id == "MCP05-UNSAFE-EXEC" and lang_name == "python":
+            if f.rule_id == "MCP05-UNSAFE-EXEC" and lang_name in ("python", "javascript", "typescript", "tsx", "go"):
+                continue
+            if f.rule_id == "MCP01-ENV-SECRET-ACCESS" and not is_exec_lit:
                 continue
             if f.rule_id in ("MCP01-CREDENTIAL-THEFT", "MCP07-INSECURE-TLS-OR-METADATA") and eff_line in blocklist_lines:
                 continue
