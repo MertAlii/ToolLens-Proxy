@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Compass, FolderGit2, FolderOpen, MessageSquare, Plus, Radar, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Compass, FolderGit2, FolderOpen, MessageSquare, Plus, Radar, Search, Trash2, X } from "lucide-react";
 import { Badge, Button, Card, Code, EmptyState, Heading, IconButton, Text, TextInput } from "@astryxdesign/core";
 import { api } from "../../lib/api";
 import { useApp } from "../../lib/theme";
@@ -17,6 +17,8 @@ const VERDICT_TONE: Record<string, StatusTone> = {
 };
 
 type ProjectKind = "local_mcp" | "folder" | "github" | "http";
+type VerdictFilter = "all" | "safe" | "caution" | "high_risk" | "critical_risk";
+const INITIAL_VISIBLE_COUNT = 12;
 
 export function ProjectsCard({
   onSelectScan,
@@ -38,7 +40,51 @@ export function ProjectsCard({
   const [kind, setKind] = useState<ProjectKind>("local_mcp");
   const [target, setTarget] = useState("");
   const [busy, setBusy] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [verdictFilter, setVerdictFilter] = useState<VerdictFilter>("all");
+  const [showAll, setShowAll] = useState(false);
   const tr = resolvedLang === "tr";
+
+  const verdictCounts = useMemo(() => {
+    const counts: Record<VerdictFilter, number> = {
+      all: projects.length,
+      safe: 0,
+      caution: 0,
+      high_risk: 0,
+      critical_risk: 0,
+    };
+    for (const p of projects) {
+      const v = p.last_scan?.verdict?.toLowerCase();
+      if (v === "safe" || v === "caution" || v === "high_risk" || v === "critical_risk") {
+        counts[v] += 1;
+      }
+    }
+    return counts;
+  }, [projects]);
+
+  const filteredProjects = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return projects.filter((p) => {
+      if (verdictFilter !== "all" && p.last_scan?.verdict?.toLowerCase() !== verdictFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return p.name.toLowerCase().includes(q) || p.target.toLowerCase().includes(q);
+    });
+  }, [projects, searchQuery, verdictFilter]);
+
+  const isFiltered = Boolean(searchQuery.trim()) || verdictFilter !== "all";
+  const visibleProjects =
+    isFiltered || showAll ? filteredProjects : filteredProjects.slice(0, INITIAL_VISIBLE_COUNT);
+  const canToggleExpand = !isFiltered && filteredProjects.length > INITIAL_VISIBLE_COUNT;
+
+  const filterOptions: Array<{ key: VerdictFilter; label: string; dotColor?: string }> = [
+    { key: "all", label: tr ? "Tümü" : "All" },
+    { key: "safe", label: tr ? "Güvenli" : "Safe", dotColor: "var(--color-success, #22c55e)" },
+    { key: "caution", label: tr ? "Dikkat" : "Caution", dotColor: "var(--color-warning, #f59e0b)" },
+    { key: "high_risk", label: tr ? "Yüksek" : "High", dotColor: "#f97316" },
+    { key: "critical_risk", label: tr ? "Kritik" : "Critical", dotColor: "var(--color-danger, #ef4444)" },
+  ];
 
   const kindOptions: Array<{ value: ProjectKind; label: string }> = [
     { value: "local_mcp", label: tr ? "Yerel MCP" : "Local MCP" },
@@ -297,8 +343,89 @@ export function ProjectsCard({
           />
         </div>
       ) : (
-        <div className="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          {projects.map((p) => {
+        <>
+          <div className="px-4 py-2.5 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2.5">
+            <div className="w-full sm:w-64 min-w-[180px] relative flex items-center">
+              <TextInput
+                label={tr ? "Proje adı veya yol ara" : "Search project name or path"}
+                isLabelHidden
+                size="sm"
+                value={searchQuery}
+                onChange={setSearchQuery}
+                placeholder={tr ? "Proje adı veya yol ara…" : "Search project name or path…"}
+                startIcon={<Search className="w-3.5 h-3.5" />}
+                data-testid="projects-search-input"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={tr ? "Karar filtresi" : "Verdict filter"}>
+              {filterOptions.map((opt) => {
+                const active = verdictFilter === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    data-testid={`projects-filter-${opt.key}`}
+                    onClick={() => setVerdictFilter(opt.key)}
+                    className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[12px] font-medium whitespace-nowrap cursor-pointer border transition-colors duration-150"
+                    style={{
+                      background: active ? "var(--accent, #2563eb)" : "var(--surface)",
+                      borderColor: active ? "var(--accent, #2563eb)" : "var(--border)",
+                      color: active ? "#ffffff" : "var(--ink)",
+                    }}
+                  >
+                    {opt.dotColor && (
+                      <span
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{ background: active ? "#ffffff" : opt.dotColor }}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span>{opt.label}</span>
+                    <span
+                      className="tabular-nums text-[11px]"
+                      style={{ opacity: active ? 0.9 : 0.7 }}
+                    >
+                      {verdictCounts[opt.key]}
+                    </span>
+                  </button>
+                );
+              })}
+              {isFiltered && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setVerdictFilter("all");
+                  }}
+                  className="inline-flex items-center gap-1 h-7 px-2 rounded-full text-[12px] cursor-pointer border border-[var(--border)] bg-transparent"
+                  style={{ color: "var(--muted)" }}
+                  title={tr ? "Filtreyi temizle" : "Clear filter"}
+                >
+                  <X className="w-3 h-3" />
+                  <span>{tr ? "Temizle" : "Clear"}</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {filteredProjects.length === 0 ? (
+            <div className="p-5 flex flex-col items-center justify-center gap-2 text-center">
+              <Text type="supporting" color="secondary">
+                {tr ? "Bu filtreyle eşleşen proje bulunamadı." : "No projects match the current filter."}
+              </Text>
+              <Button
+                variant="secondary"
+                size="sm"
+                label={tr ? "Filtreyi temizle" : "Clear filter"}
+                onClick={() => {
+                  setSearchQuery("");
+                  setVerdictFilter("all");
+                }}
+              />
+            </div>
+          ) : (
+            <div className="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {visibleProjects.map((p) => {
             const verdict = p.last_scan?.verdict?.toLowerCase();
             const isSelected = activeProjectId === p.id;
             const kindLabel = kindLabelMap[p.kind] || p.kind;
@@ -417,7 +544,29 @@ export function ProjectsCard({
               </div>
             );
           })}
-        </div>
+            </div>
+          )}
+
+          {canToggleExpand && (
+            <div className="px-4 py-3 border-t border-[var(--border)] flex justify-center">
+              <Button
+                variant="secondary"
+                size="sm"
+                label={
+                  showAll
+                    ? tr
+                      ? "İlk 12 projeyi göster"
+                      : "Show first 12"
+                    : tr
+                      ? `Tümünü göster (${filteredProjects.length})`
+                      : `Show all (${filteredProjects.length})`
+                }
+                onClick={() => setShowAll((v) => !v)}
+                data-testid="projects-expand-toggle-btn"
+              />
+            </div>
+          )}
+        </>
       )}
     </Card>
   );

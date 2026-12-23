@@ -365,7 +365,7 @@ async def stream_scan(req: ScanCreateRequest, request: Request) -> StreamingResp
 
 
 @router.get("/api/scans")
-async def list_scans(target: str | None = None, limit: int = 50) -> dict[str, Any]:
+async def list_scans(target: str | None = None, limit: int = 100) -> dict[str, Any]:
     """List scan history newest-first with delta computed against prior scan."""
     lang = resolve_lang(config_lang=load_web_settings().lang)
     safe_limit = max(1, min(limit, 200))
