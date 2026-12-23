@@ -101,40 +101,97 @@ function Dashboard({ isTr }) {
 }
 
 function Backdrop() {
-  const ref = useRef();
+  const ref = useRef(null);
   useEffect(() => {
     const c = ref.current;
+    if (!c) return;
     const ctx = c.getContext('2d');
-    c.width = 600;
-    c.height = 320;
-    let id;
+    if (!ctx) return;
+    const W = 150;
+    const H = 80;
+    c.width = W;
+    c.height = H;
+    const im = ctx.createImageData(W, H);
+    const data = im.data;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let rafId = 0;
     let last = 0;
-    function draw(now) {
-      id = requestAnimationFrame(draw);
-      if (now - last < 40) return;
-      last = now;
-      const im = ctx.createImageData(600, 320);
+    let inView = false;
+    let docVisible = !document.hidden;
+
+    const draw = (now) => {
       const t = now * 0.00006;
-      for (let y = 0; y < 320; y++)
-        for (let x = 0; x < 600; x++) {
-          const u = x / 600;
-          const v = y / 320;
-          const bend = u + 0.09 * Math.sin(v * 5 + t) + 0.045 * Math.sin(v * 11 - t * 0.7);
-          const a = Math.exp(-Math.pow((bend - 0.08 - 0.025 * Math.sin(t)) / 0.065, 2));
-          const b =
-            Math.exp(-Math.pow((bend - 0.54 - 0.12 * v - 0.07 * Math.sin(t * 0.7)) / 0.09, 2)) *
-            0.8;
-          const glow = Math.min(1, a + b) * (0.7 + 0.25 * Math.sin(v * 3 + t));
-          const p = (y * 600 + x) * 4;
-          im.data[p] = 25 + glow * 195;
-          im.data[p + 1] = 88 + glow * 150;
-          im.data[p + 2] = 222 + glow * 33;
-          im.data[p + 3] = 255;
+      const sinT = Math.sin(t);
+      const sinT07 = Math.sin(t * 0.7);
+      for (let y = 0; y < H; y++) {
+        const v = y / H;
+        const vWave = 0.09 * Math.sin(v * 5 + t) + 0.045 * Math.sin(v * 11 - t * 0.7);
+        const vFade = 0.7 + 0.25 * Math.sin(v * 3 + t);
+        const aCenter = 0.08 + 0.025 * sinT;
+        const bCenter = 0.54 + 0.12 * v + 0.07 * sinT07;
+        for (let x = 0; x < W; x++) {
+          const bend = x / W + vWave;
+          const da = (bend - aCenter) / 0.065;
+          const db = (bend - bCenter) / 0.09;
+          const a = Math.exp(-da * da);
+          const b = Math.exp(-db * db) * 0.8;
+          const glow = Math.min(1, a + b) * vFade;
+          const p = (y * W + x) * 4;
+          data[p] = 25 + glow * 195;
+          data[p + 1] = 88 + glow * 150;
+          data[p + 2] = 222 + glow * 33;
+          data[p + 3] = 255;
         }
+      }
       ctx.putImageData(im, 0, 0);
-    }
-    id = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(id);
+    };
+
+    const loop = (now) => {
+      rafId = 0;
+      if (!inView || !docVisible) return;
+      if (now - last >= 55) {
+        last = now;
+        draw(now);
+      }
+      if (!reduced) rafId = requestAnimationFrame(loop);
+    };
+
+    const startLoop = () => {
+      if (!inView || !docVisible || reduced || rafId) return;
+      rafId = requestAnimationFrame(loop);
+    };
+    const stopLoop = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    draw(performance.now());
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        inView = entry.isIntersecting;
+        if (inView && docVisible) {
+          draw(performance.now());
+          startLoop();
+        } else {
+          stopLoop();
+        }
+      },
+      { rootMargin: '100px' }
+    );
+    io.observe(c);
+    const onVisibility = () => {
+      docVisible = !document.hidden;
+      if (inView && docVisible) startLoop();
+      else stopLoop();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      stopLoop();
+      io.disconnect();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, []);
   return <canvas ref={ref} className="backdrop" />;
 }
@@ -614,22 +671,69 @@ export default function App() {
         ],
       ];
 
+  const rootRef = useRef(null);
+
   useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
     origin.current = performance.now();
     setTime(0);
-    let id;
-    function tick(now) {
-      let elapsed = now - origin.current;
-      if (elapsed > durations[tab] + 1500 + (manual ? 450 : 0)) {
-        if (!manual) setTab((x) => (x + 1) % 4);
-        origin.current = now;
-        elapsed = 0;
+    let rafId = 0;
+    let lastEmit = 0;
+    let inView = false;
+    let docVisible = !document.hidden;
+
+    const tick = (now) => {
+      rafId = 0;
+      if (!inView || !docVisible) return;
+      if (now - lastEmit >= 60) {
+        lastEmit = now;
+        let elapsed = now - origin.current;
+        if (elapsed > durations[tab] + 1500 + (manual ? 450 : 0)) {
+          if (!manual) setTab((x) => (x + 1) % 4);
+          origin.current = now;
+          elapsed = 0;
+        }
+        setTime(elapsed);
       }
-      setTime(elapsed);
-      id = requestAnimationFrame(tick);
-    }
-    id = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(id);
+      rafId = requestAnimationFrame(tick);
+    };
+
+    const startLoop = () => {
+      if (!inView || !docVisible || rafId) return;
+      rafId = requestAnimationFrame(tick);
+    };
+    const stopLoop = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        inView = entry.isIntersecting;
+        if (inView && docVisible) {
+          origin.current = performance.now();
+          startLoop();
+        } else {
+          stopLoop();
+        }
+      },
+      { rootMargin: '100px' }
+    );
+    io.observe(el);
+    const onVisibility = () => {
+      docVisible = !document.hidden;
+      if (inView && docVisible) startLoop();
+      else stopLoop();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      stopLoop();
+      io.disconnect();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [tab, manual, reset]);
 
   function select(i) {
@@ -644,7 +748,7 @@ export default function App() {
   }
 
   return (
-    <main id="proxy" className="proactive">
+    <main id="proxy" className="proactive" ref={rootRef}>
       <div className="eyebrow">
         <svg className="feature-icon" viewBox="0 0 24 24" fill="currentColor">
           <path d="M12 2 20 6v6c0 5-3.4 8.5-8 10-4.6-1.5-8-5-8-10V6l8-4Z" />

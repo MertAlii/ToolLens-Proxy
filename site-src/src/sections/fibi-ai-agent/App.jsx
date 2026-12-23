@@ -9,13 +9,18 @@ const providers = ['Antigravity', 'Ollama', 'Groq', 'Claude CLI', 'Codex CLI'];
 function Face({ large = false, tiny = false }) {
   const ref = useRef();
   useEffect(() => {
-    if (!large) return;
-    let id;
+    if (!large || !ref.current) return;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) return;
+    let id = 0;
     let target = { x: 0, y: 0 };
     const pos = { x: 0, y: 0 };
     let last = 0;
+    let lastStep = 0;
+    let inView = false;
+    let docVisible = !document.hidden;
     const move = (e) => {
-      if (!ref.current) return;
+      if (!inView || !ref.current) return;
       const b = ref.current.getBoundingClientRect();
       target = {
         x: Math.max(-1, Math.min(1, (e.clientX - b.x - b.width / 2) / 260)),
@@ -25,22 +30,53 @@ function Face({ large = false, tiny = false }) {
     };
     const leave = () => (last = 0);
     const loop = (t) => {
-      const idle = t - last > 2200;
-      pos.x += ((idle ? Math.sin(t * 0.00067) * 0.25 : target.x) - pos.x) * 0.065;
-      pos.y += ((idle ? Math.sin(t * 0.00049) * 0.18 : target.y) - pos.y) * 0.065;
-      if (ref.current) {
-        ref.current.style.setProperty('--ex', `${pos.x * 8}px`);
-        ref.current.style.setProperty('--ey', `${pos.y * 6}px`);
+      id = 0;
+      if (!inView || !docVisible) return;
+      if (t - lastStep >= 45) {
+        lastStep = t;
+        const idle = t - last > 2200;
+        pos.x += ((idle ? Math.sin(t * 0.00067) * 0.25 : target.x) - pos.x) * 0.12;
+        pos.y += ((idle ? Math.sin(t * 0.00049) * 0.18 : target.y) - pos.y) * 0.12;
+        if (ref.current) {
+          ref.current.style.setProperty('--ex', `${pos.x * 8}px`);
+          ref.current.style.setProperty('--ey', `${pos.y * 6}px`);
+        }
       }
       id = requestAnimationFrame(loop);
     };
-    document.addEventListener('pointermove', move);
+    const startLoop = () => {
+      if (!inView || !docVisible || id) return;
+      id = requestAnimationFrame(loop);
+    };
+    const stopLoop = () => {
+      if (id) {
+        cancelAnimationFrame(id);
+        id = 0;
+      }
+    };
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        inView = entry.isIntersecting;
+        if (inView && docVisible) startLoop();
+        else stopLoop();
+      },
+      { rootMargin: '100px' }
+    );
+    io.observe(ref.current);
+    const onVisibility = () => {
+      docVisible = !document.hidden;
+      if (inView && docVisible) startLoop();
+      else stopLoop();
+    };
+    document.addEventListener('pointermove', move, { passive: true });
     document.addEventListener('pointerout', leave);
-    id = requestAnimationFrame(loop);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      cancelAnimationFrame(id);
+      stopLoop();
+      io.disconnect();
       document.removeEventListener('pointermove', move);
       document.removeEventListener('pointerout', leave);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [large]);
   return (
@@ -568,37 +604,61 @@ export default function App() {
 
   useEffect(() => {
     let last = performance.now();
-    let id;
+    let lastEmit = 0;
+    let id = 0;
+    const startLoop = () => {
+      if (!logic.current.visible || document.hidden || id) return;
+      last = performance.now();
+      id = requestAnimationFrame(tick);
+    };
+    const stopLoop = () => {
+      if (id) {
+        cancelAnimationFrame(id);
+        id = 0;
+      }
+    };
     const io = new IntersectionObserver(
       ([e]) => {
         logic.current.visible = e.isIntersecting;
+        if (e.isIntersecting && !document.hidden) startLoop();
+        else stopLoop();
       },
-      { threshold: 0.35 }
+      { threshold: 0.15 }
     );
     if (demo.current) io.observe(demo.current);
     const tick = (t) => {
+      id = 0;
       const l = logic.current;
-      const dt = Math.min(t - last, 100);
-      last = t;
-      l.age += dt;
-      if (l.visible && !l.hover && !document.hidden) {
-        l.elapsed += dt;
-        l.channelClock += dt;
-        const durations = [8500, 10000, 11000, 7500];
-        if (l.elapsed >= durations[l.active]) select((l.active + 1) % 4);
-        else if (l.active === 1 && l.channelClock >= 2000) {
-          l.channelClock = 0;
-          l.channel = (l.channel + 1) % 5;
-          setChannelState(l.channel);
+      if (!l.visible || document.hidden) return;
+      if (t - lastEmit >= 60) {
+        lastEmit = t;
+        const dt = Math.min(t - last, 120);
+        last = t;
+        l.age += dt;
+        if (!l.hover) {
+          l.elapsed += dt;
+          l.channelClock += dt;
+          const durations = [8500, 10000, 11000, 7500];
+          if (l.elapsed >= durations[l.active]) select((l.active + 1) % 4);
+          else if (l.active === 1 && l.channelClock >= 2000) {
+            l.channelClock = 0;
+            l.channel = (l.channel + 1) % 5;
+            setChannelState(l.channel);
+          }
         }
+        setAge(l.age);
       }
-      setAge(l.age);
       id = requestAnimationFrame(tick);
     };
-    id = requestAnimationFrame(tick);
+    const onVisibility = () => {
+      if (logic.current.visible && !document.hidden) startLoop();
+      else stopLoop();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      cancelAnimationFrame(id);
+      stopLoop();
       io.disconnect();
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, []);
 
@@ -681,6 +741,8 @@ export default function App() {
                     <img
                       src="./assets/toollens-logo.png"
                       alt=""
+                      loading="lazy"
+                      decoding="async"
                       style={{ borderRadius: 6, objectFit: 'contain' }}
                     />
                     <span>

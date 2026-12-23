@@ -118,7 +118,7 @@ export function StepLanguageTheme({ draft, onChange }: { draft: OnboardingDraft;
     <div className="space-y-7">
       <div className="space-y-1.5">
         <Heading level={2} className="m-0">{t("splash.langLabel")} &amp; {t("splash.themeLabel")}</Heading>
-        <Text type="body" color="secondary" as="p" className="m-0">{t("splash.setupSubtitle")}</Text>
+        <Text type="body" color="secondary" as="p" className="m-0">{t("onboard.langThemeSub")}</Text>
       </div>
 
       <div className="space-y-3">
@@ -197,9 +197,7 @@ export function StepGuardDefaults({ draft, onChange }: { draft: OnboardingDraft;
             />
           </div>
           <Text type="supporting" color="secondary" as="p" className="m-0">
-            {tr
-              ? "Enforce modu -32099 rug-pull ve -32098 enjeksiyon çağrılarını gerçek zamanlı durdurur."
-              : "Enforce mode blocks -32099 rug-pull and -32098 injection calls in real time."}
+            {t(`onboard.policyDesc.${draft.proxyPolicy}` as const)}
           </Text>
         </div>
       </Card>
@@ -327,6 +325,7 @@ export function StepSummary({ draft }: { draft: OnboardingDraft }) {
     { label: "Docker Honeypot", value: draft.defaultHoneypot ? (tr ? "Varsayılan açık" : "Default on") : (tr ? "İsteğe bağlı" : "On demand") },
     { label: t("scan.research"), value: draft.defaultResearch ? (tr ? "Açık" : "Enabled") : (tr ? "Kapalı" : "Off") },
     { label: t("settings.playwright"), value: draft.playwrightEnabled ? (tr ? "Varsayılan açık" : "Default on") : (tr ? "Kapalı" : "Off") },
+    { label: t("onboard.autoUpdate"), value: draft.autoUpdateCheck ? (tr ? "Açık" : "Enabled") : (tr ? "Kapalı" : "Off") },
     { label: t("onboard.autoScanSkills"), value: draft.autoScanSkills ? (tr ? "Açık" : "On") : (tr ? "Manuel" : "Manual") },
     { label: "Copilot", value: `${providerLabel} · ${policyLabel[draft.aiPolicy]}` },
   ];

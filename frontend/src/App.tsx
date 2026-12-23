@@ -1,7 +1,11 @@
+import { useEffect, useRef, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { MotionConfig } from "motion/react";
 import { Theme } from "@astryxdesign/core/theme";
+import { InternationalizationProvider } from "@astryxdesign/core/i18n";
+import trTRMessages from "@astryxdesign/core/locales/tr-TR.generated.js";
 import { neutralTheme } from "@astryxdesign/theme-neutral/built";
+import { api } from "./lib/api";
 import { AppProvider, useApp } from "./lib/theme";
 import { DataCacheProvider } from "./lib/dataCache";
 import { AppShell } from "./components/layout/AppShell";
@@ -13,45 +17,123 @@ import { SkillsPage } from "./pages/SkillsPage";
 import { BenchmarkPage } from "./pages/BenchmarkPage";
 import { TerminalPage } from "./pages/TerminalPage";
 
+const ASTRYX_MESSAGES = { "tr-TR": trTRMessages };
+
 function AppContent() {
-  const { showSplash, settings, settingsLoaded, resolvedReducedMotion, resolvedTheme } = useApp();
-  const awaitingSettings = !settingsLoaded && !showSplash;
+  const {
+    showSplash,
+    setShowSplash,
+    settings,
+    settingsLoaded,
+    resolvedLang,
+    resolvedReducedMotion,
+    resolvedTheme,
+  } = useApp();
+
+  // Guard against transient startup failures on ephemeral ports where localStorage
+  // is empty and theme.tsx's single getSettings() call falls back to showSplash=true.
+  const checkedOnceRef = useRef(false);
+  const [remoteCheck, setRemoteCheck] = useState<"idle" | "checking" | "done" | "needed">("idle");
+  const isLocallyOnboarded = Boolean(settings.onboarding_completed && settings.terms_accepted);
+  const effectivelyOnboarded = isLocallyOnboarded || remoteCheck === "done";
+
+  useEffect(() => {
+    if (!settingsLoaded || isLocallyOnboarded || checkedOnceRef.current) return;
+    checkedOnceRef.current = true;
+    let active = true;
+    let finished = false;
+    setRemoteCheck("checking");
+
+    const verify = async () => {
+      const delays = [0, 250, 500, 1000];
+      for (let i = 0; i < delays.length; i += 1) {
+        if (!active) return;
+        if (delays[i] > 0) {
+          await new Promise((resolve) => window.setTimeout(resolve, delays[i]));
+          if (!active) return;
+        }
+        try {
+          const remote = await api.getSettings();
+          if (!active) return;
+          if (remote.onboarding_completed && remote.terms_accepted) {
+            try {
+              window.localStorage.setItem("toollens.onboarding_completed", "true");
+              window.localStorage.setItem("toollens.terms_accepted", "true");
+            } catch {
+              // ignore storage errors
+            }
+            finished = true;
+            setRemoteCheck("done");
+            setShowSplash(false);
+            return;
+          }
+          finished = true;
+          setRemoteCheck("needed");
+          return;
+        } catch {
+          // retry on transient backend readiness or token timing errors
+        }
+      }
+      if (active) {
+        finished = true;
+        setRemoteCheck("needed");
+      }
+    };
+
+    void verify();
+    return () => {
+      active = false;
+      if (!finished) {
+        checkedOnceRef.current = false;
+      }
+    };
+  }, [settingsLoaded, isLocallyOnboarded, setShowSplash]);
+
+  const awaitingSettings =
+    (!settingsLoaded && !showSplash) ||
+    (settingsLoaded && !effectivelyOnboarded && (remoteCheck === "idle" || remoteCheck === "checking"));
   const needsOnboarding =
-    showSplash || (settingsLoaded && (!settings.onboarding_completed || !settings.terms_accepted));
+    (effectivelyOnboarded && showSplash) ||
+    (settingsLoaded && !effectivelyOnboarded && remoteCheck === "needed");
 
   return (
-    <Theme theme={neutralTheme} mode={resolvedTheme}>
-      <MotionConfig reducedMotion={resolvedReducedMotion ? "always" : "user"}>
-        {awaitingSettings ? (
-          <div
-            className="h-screen w-screen flex flex-col items-center justify-center gap-3 select-none"
-            style={{ background: "var(--color-background-body)", color: "var(--color-text-secondary)" }}
-            data-testid="app-settings-loading"
-          >
-            <img
-              src="/toollens-logo.png"
-              alt="ToolLens"
-              className="w-10 h-10 rounded-[10px] opacity-90 animate-pulse"
-              draggable={false}
-            />
-          </div>
-        ) : needsOnboarding ? (
-          <OnboardingScreen />
-        ) : (
-          <AppShell>
-            <Routes>
-              <Route path="/" element={<ScanPage />} />
-              <Route path="/guard" element={<GuardPage />} />
-              <Route path="/skills" element={<SkillsPage />} />
-              <Route path="/benchmark" element={<BenchmarkPage />} />
-              <Route path="/terminal" element={<TerminalPage />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </AppShell>
-        )}
-        <SettingsModal />
-      </MotionConfig>
-    </Theme>
+    <InternationalizationProvider
+      locale={resolvedLang === "tr" ? "tr-TR" : "en-US"}
+      messages={ASTRYX_MESSAGES}
+    >
+      <Theme theme={neutralTheme} mode={resolvedTheme}>
+        <MotionConfig reducedMotion={resolvedReducedMotion ? "always" : "user"}>
+          {awaitingSettings ? (
+            <div
+              className="h-screen w-screen flex flex-col items-center justify-center gap-3 select-none"
+              style={{ background: "var(--color-background-body)", color: "var(--color-text-secondary)" }}
+              data-testid="app-settings-loading"
+            >
+              <img
+                src="/toollens-logo.png"
+                alt="ToolLens"
+                className="w-10 h-10 rounded-[10px] opacity-90 animate-pulse"
+                draggable={false}
+              />
+            </div>
+          ) : needsOnboarding ? (
+            <OnboardingScreen />
+          ) : (
+            <AppShell>
+              <Routes>
+                <Route path="/" element={<ScanPage />} />
+                <Route path="/guard" element={<GuardPage />} />
+                <Route path="/skills" element={<SkillsPage />} />
+                <Route path="/benchmark" element={<BenchmarkPage />} />
+                <Route path="/terminal" element={<TerminalPage />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </AppShell>
+          )}
+          <SettingsModal />
+        </MotionConfig>
+      </Theme>
+    </InternationalizationProvider>
   );
 }
 

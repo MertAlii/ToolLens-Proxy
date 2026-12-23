@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ShieldCheck, Sparkles } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { Badge, Button, Divider, Heading, Step, Stepper, Text } from "@astryxdesign/core";
+import { Badge, Banner, Button, Divider, Heading, Step, Stepper, Text } from "@astryxdesign/core";
+import { api } from "../../lib/api";
 import { useApp } from "../../lib/theme";
 import { APP_VERSION_TAG } from "../../lib/version";
 import { BottomHorizonAura } from "../ui/BottomHorizonAura";
@@ -21,6 +22,7 @@ export function OnboardingScreen() {
   const { aiProviders, refreshAiProviders, refreshGuard, refreshProjects } = useDataCache();
   const [step, setStep] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const syncedRef = useRef(false);
   const dirtyRef = useRef<Set<keyof OnboardingDraft>>(new Set());
   const tr = resolvedLang === "tr";
@@ -97,7 +99,7 @@ export function OnboardingScreen() {
     },
     {
       label: tr ? "Güvenlik Varsayılanları" : "Guard Defaults",
-      description: tr ? "Policy, Docker ve Playwright" : "Policy, Docker & Playwright",
+      description: tr ? "İlke, Docker ve Playwright" : "Policy, Docker & Playwright",
     },
     {
       label: tr ? "AI Copilot" : "AI Copilot",
@@ -121,12 +123,13 @@ export function OnboardingScreen() {
   const handleFinish = async () => {
     if (!draft.termsAccepted || saving) return;
     setSaving(true);
+    setSaveError("");
     try {
       const resolvedProvider =
         draft.aiProvider && draft.aiProvider !== "auto"
           ? draft.aiProvider
           : (aiProviders.find((p) => p.available)?.name ?? "");
-      await updateSettings({
+      const payload = {
         terms_accepted: true,
         onboarding_completed: true,
         lang: draft.lang,
@@ -142,7 +145,10 @@ export function OnboardingScreen() {
         ai_base_url: draft.aiBaseUrl || "",
         ...(draft.aiApiKey.trim() ? { ai_api_key: draft.aiApiKey.trim() } : {}),
         ai_policy: draft.aiPolicy,
-      });
+      };
+      // Verify backend persistence explicitly so errors surface instead of silently dropping users back into setup.
+      const persisted = await api.updateSettings(payload);
+      await updateSettings({ ...persisted, onboarding_completed: true, terms_accepted: true });
       try {
         window.localStorage.setItem("toollens_focus_local_mcps", "1");
       } catch {
@@ -150,6 +156,8 @@ export function OnboardingScreen() {
       }
       await Promise.allSettled([refreshGuard(), refreshProjects()]);
       setShowSplash(false);
+    } catch {
+      setSaveError(t("onboard.saveError"));
     } finally {
       setSaving(false);
     }
@@ -199,7 +207,17 @@ export function OnboardingScreen() {
                   step={idx}
                   label={item.label}
                   description={item.description}
-                  isOptional={item.optional}
+                  isOptional={false}
+                  endContent={
+                    item.optional ? (
+                      <span
+                        className="text-[11px] font-normal shrink-0"
+                        style={{ color: "var(--muted)" }}
+                      >
+                        &bull; {t("common.optional")}
+                      </span>
+                    ) : undefined
+                  }
                   isDisabled={idx > 0 && !draft.termsAccepted}
                   status={idx < step ? "success" : idx === step ? "accent" : undefined}
                 />
@@ -276,6 +294,15 @@ export function OnboardingScreen() {
                 {stepMeta[step]?.label}
               </Text>
             </div>
+
+            {saveError && (
+              <Banner
+                status="error"
+                title={t("common.error")}
+                description={saveError}
+                collapsible={false}
+              />
+            )}
 
             {/* Step Body */}
             <div className="flex-1 min-w-0">

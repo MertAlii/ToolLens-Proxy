@@ -71,6 +71,8 @@ export default function App() {
                       width="64"
                       height="64"
                       alt=""
+                      loading="lazy"
+                      decoding="async"
                       style={{ borderRadius: 6, objectFit: 'contain' }}
                     />
                   </i>

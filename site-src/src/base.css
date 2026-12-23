@@ -42,3 +42,23 @@ body {
   position: relative;
   display: block;
 }
+
+.customer-logos-root,
+.one-inbox-across-channels-root,
+.complete-help-desk-root,
+.fibi-ai-agent-root,
+.socialbu-testimonial-root,
+.proactive-support-root,
+.elementor-testimonial-root,
+.customer-insights-root,
+.lovable-testimonial-root,
+.integrations-root,
+.support-at-scale-root,
+.security-and-data-protection-root,
+.customer-stories-root,
+.pricing-root,
+.closing-call-to-action-root,
+.footer-root {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 650px;
+}

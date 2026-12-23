@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
-import { Bot, Scale, ShieldCheck } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Bot, BookOpen, Calendar, Clock, FileText, Scale, ShieldCheck } from "lucide-react";
 import {
+  Badge,
   Banner,
   Button,
   Dialog,
@@ -11,9 +12,15 @@ import {
   TabList,
   Text,
 } from "@astryxdesign/core";
+import {
+  countLegalDocumentWords,
+  estimateReadingMinutes,
+  LEGAL_DOCUMENTS,
+  type LegalTab,
+} from "../../lib/legalDocs";
 import { useApp } from "../../lib/theme";
 
-export type LegalTab = "privacy" | "terms" | "ai";
+export type { LegalTab };
 
 export function LegalDocsModal({
   open,
@@ -24,41 +31,97 @@ export function LegalDocsModal({
   initialTab?: LegalTab;
   onClose: () => void;
 }) {
-  const { resolvedLang, t } = useApp();
+  const { resolvedLang, resolvedReducedMotion, t } = useApp();
   const [tab, setTab] = useState<LegalTab>(initialTab);
+  const [activeSectionId, setActiveSectionId] = useState<string>("");
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const tr = resolvedLang === "tr";
+
+  const doc = LEGAL_DOCUMENTS[resolvedLang][tab];
+  const wordCount = useMemo(() => countLegalDocumentWords(doc), [doc]);
+  const readMinutes = useMemo(() => estimateReadingMinutes(wordCount), [wordCount]);
+  const formattedWords = useMemo(
+    () => new Intl.NumberFormat(tr ? "tr-TR" : "en-US").format(wordCount),
+    [wordCount, tr],
+  );
 
   useEffect(() => {
     if (open) setTab(initialTab);
   }, [open, initialTab]);
 
+  useEffect(() => {
+    setActiveSectionId(doc.sections[0]?.id ?? "");
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTo({ top: 0, behavior: "auto" });
+    }
+  }, [tab, open, doc.sections]);
+
   const handleOpenChange = (isOpen: boolean) => {
     if (!isOpen) onClose();
+  };
+
+  const handleJumpTo = (sectionId: string) => {
+    setActiveSectionId(sectionId);
+    const el = document.getElementById(`legal-${tab}-${sectionId}`);
+    const container = scrollContainerRef.current;
+    if (!el || !container) return;
+    const containerRect = container.getBoundingClientRect();
+    const targetRect = el.getBoundingClientRect();
+    const nextTop = container.scrollTop + (targetRect.top - containerRect.top) - 16;
+    container.scrollTo({
+      top: Math.max(0, nextTop),
+      behavior: resolvedReducedMotion ? "auto" : "smooth",
+    });
+  };
+
+  const handleScroll = () => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const containerTop = container.getBoundingClientRect().top + 48;
+    let current = doc.sections[0]?.id ?? "";
+    for (const sec of doc.sections) {
+      const el = document.getElementById(`legal-${tab}-${sec.id}`);
+      if (!el) continue;
+      if (el.getBoundingClientRect().top <= containerTop) {
+        current = sec.id;
+      } else {
+        break;
+      }
+    }
+    if (current && current !== activeSectionId) {
+      setActiveSectionId(current);
+    }
   };
 
   return (
     <Dialog
       isOpen={open}
       onOpenChange={handleOpenChange}
-      width="min(680px, 94vw)"
-      maxHeight="84dvh"
+      width="min(780px, 94vw)"
+      maxHeight="86dvh"
       padding={0}
       purpose="info"
     >
-      <div className="flex flex-col max-h-[84dvh]" data-testid="legal-docs-modal">
-        <div className="px-5 pt-5 pb-4 shrink-0 border-b border-[var(--border)]">
+      <div
+        className="flex flex-col max-h-[86dvh]"
+        style={{ background: "var(--surface)", color: "var(--fg)" }}
+        data-testid="legal-docs-modal"
+      >
+        {/* Header */}
+        <div className="px-5 sm:px-6 pt-5 pb-4 shrink-0 border-b border-[var(--border)]">
           <DialogHeader
             title={tr ? "Yasal Belgeler & Sorumluluk" : "Legal Documents & Disclaimers"}
             subtitle={
               tr
-                ? "Yerel öncelikli gizlilik, kullanım koşulları ve yapay zekâ kapsamı."
-                : "Local-first privacy policy, terms of use, and AI assistant boundaries."
+                ? "Yerel öncelikli gizlilik, lisans ve kullanım koşulları ile yapay zekâ sorumluluk reddi."
+                : "Local-first privacy policy, open-source license terms, and AI assistant boundaries."
             }
             onOpenChange={handleOpenChange}
           />
         </div>
 
-        <div className="px-5 pt-2">
+        {/* Tab Bar */}
+        <div className="px-5 sm:px-6 pt-2 shrink-0">
           <TabList
             value={tab}
             onChange={(next) => setTab(next as LegalTab)}
@@ -72,132 +135,196 @@ export function LegalDocsModal({
             />
             <Tab
               value="terms"
-              label={tr ? "Kullanım Koşulları" : "Terms of Use"}
+              label={tr ? "Kullanıcı Sözleşmesi & EULA" : "Terms of Use & EULA"}
               icon={<Scale className="w-3.5 h-3.5" />}
             />
             <Tab
               value="ai"
-              label={tr ? "Yapay Zekâ Uyarısı" : "AI Disclaimer"}
+              label={tr ? "Yapay Zekâ ve Güvenlik" : "AI & Security Disclaimer"}
               icon={<Bot className="w-3.5 h-3.5" />}
             />
           </TabList>
         </div>
 
-        <div className="flex-1 overflow-y-auto mac-scroll px-5 py-4 space-y-4">
-          {tab === "privacy" && (
-            <div className="space-y-3">
-              <Heading level={3} className="m-0">
-                {tr ? "ToolLens Gizlilik Politikası" : "ToolLens Privacy Policy"}
-              </Heading>
-              <Banner
-                status="info"
-                title={tr ? "Yerel Öncelikli Mimari" : "Local-First Architecture"}
-                description={
-                  tr
-                    ? "Tarama raporları, canlı proxy günlükleri ve Copilot geçmişi cihazınızdaki ~/.toollens dizininde tutulur."
-                    : "Scan reports, live proxy logs, and Copilot threads stay inside ~/.toollens on your machine."
-                }
-                collapsible={false}
+        {/* Scrollable Document Body */}
+        <div
+          ref={scrollContainerRef}
+          onScroll={handleScroll}
+          className="flex-1 overflow-y-auto mac-scroll px-5 sm:px-6 py-5 space-y-5"
+        >
+          {/* Title & Metadata Line */}
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="neutral" label={doc.version} />
+              <Badge
+                variant="info"
+                label={tr ? `${doc.sections.length} Madde` : `${doc.sections.length} Articles`}
               />
-              <Text type="body" color="secondary" as="p" className="m-0">
-                {tr
-                  ? "Varsayılan olarak bilgisayarınızda çalışan tüm analizler, proje kayıtları ve güvenlik bulguları yalnızca yerel SQLite ve JSON dosyalarında saklanır."
-                  : "By default, all analyses, project metadata, and security findings are stored solely in local SQLite and JSON files on your device."}
-              </Text>
-              <ul className="m-0 pl-5 space-y-2 list-disc text-sm" style={{ color: "var(--muted)" }}>
-                {tr ? (
-                  <>
-                    <li><strong style={{ color: "var(--fg)" }}>Telemetri Yoktur:</strong> Kullanım verisi, kimlik bilgisi veya kaynak kodunuz üçüncü taraf analitik sunucularına gönderilmez.</li>
-                    <li><strong style={{ color: "var(--fg)" }}>İsteğe Bağlı Ağ İstekleri:</strong> Yalnızca sizin başlattığınız GitHub deposu taramaları, doküman araştırması veya güncelleme denetimi sırasında ilgili adrese istek atılır.</li>
-                    <li><strong style={{ color: "var(--fg)" }}>AI Sağlayıcı Seçimi:</strong> Yerel CLI veya Ollama kullandığınızda içerik makinenizden çıkmaz. Uzak API seçtiğinizde yalnızca Copilot iletiniz ve eklediğiniz bağlam o sağlayıcıya iletilir.</li>
-                    <li><strong style={{ color: "var(--fg)" }}>API Anahtarları:</strong> Kaydedilen anahtarlar yerel ayarlarınızda tutulur ve arayüze açık olarak geri döndürülmez.</li>
-                  </>
-                ) : (
-                  <>
-                    <li><strong style={{ color: "var(--fg)" }}>Zero Telemetry:</strong> No usage tracking, crash analytics, or source code leaves your machine automatically.</li>
-                    <li><strong style={{ color: "var(--fg)" }}>Explicit Network Actions:</strong> Remote requests run only when you scan a GitHub repository or HTTP endpoint, enable Docs Research, or check GitHub Releases for updates.</li>
-                    <li><strong style={{ color: "var(--fg)" }}>AI Provider Routing:</strong> Local CLIs and Ollama keep prompts on-device. When you pick a cloud API, only your Copilot message and attached context are sent to that provider.</li>
-                    <li><strong style={{ color: "var(--fg)" }}>Key Protection:</strong> Saved API keys remain in local settings storage and are masked from UI readouts.</li>
-                  </>
-                )}
-              </ul>
             </div>
-          )}
 
-          {tab === "terms" && (
-            <div className="space-y-3">
-              <Heading level={3} className="m-0">
-                {tr ? "Kullanıcı Sözleşmesi ve Sorumluluk Reddi" : "Terms of Use & Security Disclaimer"}
-              </Heading>
-              <Banner
-                status="warning"
-                title={tr ? "İnsan Doğrulaması Gereklidir" : "Human Review Required"}
-                description={
-                  tr
-                    ? "Otomatik analizler %100 güvenlik garantisi vermez; üretim ortamından önce kod ve izinleri gözden geçirin."
-                    : "Automated checks do not guarantee 100% security; always inspect tool code and permissions before production use."
-                }
-                collapsible={false}
-              />
-              <Text type="body" color="secondary" as="p" className="m-0">
-                {tr
-                  ? "ToolLens, MCP sunucuları, skill dosyaları ve yerel istemci yapılandırmaları için otomatik risk puanları ve çalışma zamanı koruma kuralları üretir."
-                  : "ToolLens provides automated static, protocol, and runtime inspection for MCP servers, skills, and local client configurations."}
-              </Text>
-              <ul className="m-0 pl-5 space-y-2 list-disc text-sm" style={{ color: "var(--muted)" }}>
-                {tr ? (
-                  <>
-                    <li><strong style={{ color: "var(--fg)" }}>Kesin Garanti Değildir:</strong> Statik analiz ve canlı kurallar yanlış pozitif veya yanlış negatif sonuçlar üretebilir.</li>
-                    <li><strong style={{ color: "var(--fg)" }}>Kullanıcı Doğrulaması:</strong> Hassas verilere veya üretim sistemlerine erişim vermeden önce MCP araç kodunu, izinlerini ve önerilen yamaları kendiniz doğrulayın.</li>
-                    <li><strong style={{ color: "var(--fg)" }}>Yapılandırma Yedekleri:</strong> Koruma işlemi Antigravity, Claude, Codex veya Cursor yapılandırmalarını düzenlemeden önce zaman damgalı yedek oluşturur; değişikliklerin etkinleşmesi için ilgili istemciyi yeniden başlatmanız gerekir.</li>
-                  </>
-                ) : (
-                  <>
-                    <li><strong style={{ color: "var(--fg)" }}>No Complete Guarantee:</strong> Heuristic, AST, and runtime checks can yield false positives or false negatives and cannot guarantee absolute security alone.</li>
-                    <li><strong style={{ color: "var(--fg)" }}>Independent Verification:</strong> Always review MCP permissions, third-party source code, and suggested fixes before granting access to sensitive files or credentials.</li>
-                    <li><strong style={{ color: "var(--fg)" }}>Config Backups:</strong> Wrapping local MCP clients creates a timestamped backup before modifying client configs; restart the affected AI client for protection to activate.</li>
-                  </>
-                )}
-              </ul>
-            </div>
-          )}
+            <Heading level={2} className="m-0 leading-snug">
+              {doc.title}
+            </Heading>
 
-          {tab === "ai" && (
-            <div className="space-y-3">
-              <Heading level={3} className="m-0">
-                {tr ? "Yapay Zekâ Asistanı Uyarısı" : "AI Assistant Disclaimer"}
-              </Heading>
-              <Banner
-                status="info"
-                title={tr ? "Copilot Yalnızca Karar Destek Aracıdır" : "Copilot Is Decision-Support Only"}
-                description={
-                  tr
-                    ? "Üretilen açıklamalar, yamalar ve risk özetleri hata içerebilir. Uygulamadan önce bulgu kanıtıyla karşılaştırın."
-                    : "Generated explanations, patches, and summaries may be inaccurate. Verify against concrete finding evidence before applying."
-                }
-                collapsible={false}
-              />
-              <ul className="m-0 pl-5 space-y-2 list-disc text-sm" style={{ color: "var(--muted)" }}>
-                {tr ? (
-                  <>
-                    <li><strong style={{ color: "var(--fg)" }}>Kanıt Önceliği:</strong> ToolLens güvenlik puanlarını deterministik statik/dinamik analiz kurallarıyla hesaplar; yapay zekâ yalnızca yorumlama ve özetleme sağlar.</li>
-                    <li><strong style={{ color: "var(--fg)" }}>Hassas Veri Paylaşımı:</strong> Bulut API sağlayıcısı kullanırken API anahtarı, parola veya gizli üretim verilerini sohbet kutusuna yapıştırmayın.</li>
-                    <li><strong style={{ color: "var(--fg)" }}>Onaylı İşlemler:</strong> Varsayılan &quot;Dengeli&quot; ilke, dosya veya yapılandırma değişikliklerinden önce açık kullanıcı onayı ister.</li>
-                  </>
-                ) : (
-                  <>
-                    <li><strong style={{ color: "var(--fg)" }}>Evidence First:</strong> ToolLens computes security scores deterministically via static and runtime engines; the AI assistant only explains, summarizes, and drafts remediation guidance.</li>
-                    <li><strong style={{ color: "var(--fg)" }}>Sensitive Data Hygiene:</strong> Avoid pasting secrets, credentials, or private production data when using cloud API providers.</li>
-                    <li><strong style={{ color: "var(--fg)" }}>Policy Controls:</strong> The default Balanced policy requires explicit approval before Copilot modifies files or client configurations.</li>
-                  </>
-                )}
-              </ul>
+            <Text type="body" color="secondary" as="p" className="m-0 leading-relaxed">
+              {doc.subtitle}
+            </Text>
+
+            <div
+              className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1 text-xs"
+              style={{ color: "var(--muted)" }}
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  {tr ? "Yürürlük Tarihi:" : "Effective Date:"}{" "}
+                  <strong style={{ color: "var(--fg)" }}>{doc.effectiveDate}</strong>
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  {tr ? `${formattedWords} kelime` : `${formattedWords} words`}
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  {tr ? `~${readMinutes} dk okuma` : `~${readMinutes} min read`}
+                </span>
+              </span>
             </div>
-          )}
+          </div>
+
+          {/* Clickable Section-Jump TOC Pills */}
+          <nav
+            aria-label={tr ? "Belge içindekiler" : "Document table of contents"}
+            className="rounded-xl p-3 border border-[var(--border)] space-y-2"
+            style={{ background: "var(--surface-soft)" }}
+          >
+            <div className="flex items-center gap-1.5 text-xs font-medium" style={{ color: "var(--muted)" }}>
+              <BookOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>{tr ? "Bölüme Git" : "Jump to Article"}</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {doc.sections.map((sec) => {
+                const isActive = activeSectionId === sec.id;
+                return (
+                  <button
+                    key={sec.id}
+                    type="button"
+                    onClick={() => handleJumpTo(sec.id)}
+                    className="px-2.5 py-1 rounded-full text-xs border transition-colors cursor-pointer whitespace-nowrap"
+                    style={{
+                      background: isActive ? "var(--fg)" : "var(--surface)",
+                      color: isActive ? "var(--bg)" : "var(--fg)",
+                      borderColor: isActive ? "var(--fg)" : "var(--border)",
+                      fontWeight: isActive ? 600 : 500,
+                    }}
+                  >
+                    {sec.number}: {sec.tocLabel}
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+
+          {/* Status Banner */}
+          <Banner
+            status={doc.bannerStatus}
+            title={doc.bannerTitle}
+            description={doc.bannerDescription}
+            collapsible={false}
+          />
+
+          {/* Executive Summary Card */}
+          <div
+            className="rounded-xl p-4 border border-[var(--border)] space-y-2"
+            style={{ background: "var(--surface-soft)" }}
+          >
+            <Text type="label" color="primary" display="block">
+              {doc.summaryTitle}
+            </Text>
+            <ul className="m-0 pl-5 space-y-1.5 list-disc text-sm leading-relaxed" style={{ color: "var(--muted)" }}>
+              {doc.summaryPoints.map((pt) => (
+                <li key={pt} style={{ color: "var(--fg)" }}>
+                  <span style={{ color: "var(--muted)" }}>{pt}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <Divider />
+
+          {/* Numbered Formal Articles */}
+          <div className="space-y-6 pb-2">
+            {doc.sections.map((sec) => (
+              <article
+                key={sec.id}
+                id={`legal-${tab}-${sec.id}`}
+                className="space-y-2.5 scroll-mt-4 pb-5 border-b border-[var(--border)] last:border-b-0 last:pb-0"
+              >
+                <div className="flex flex-wrap items-baseline gap-2">
+                  <span
+                    className="text-xs font-semibold uppercase tracking-wide px-2 py-0.5 rounded-md border border-[var(--border)] shrink-0"
+                    style={{ background: "var(--surface-soft)", color: "var(--fg)" }}
+                  >
+                    {sec.number}
+                  </span>
+                  <Heading level={4} accessibilityLevel={3} className="m-0 leading-snug">
+                    {sec.title}
+                  </Heading>
+                </div>
+
+                {sec.paragraphs.map((paragraph, idx) => (
+                  <p
+                    key={idx}
+                    className="m-0 text-sm leading-[1.72]"
+                    style={{ color: "var(--muted)" }}
+                  >
+                    {paragraph}
+                  </p>
+                ))}
+
+                {sec.bullets && sec.bullets.length > 0 && (
+                  <ul
+                    className="m-0 pl-5 space-y-2 list-disc text-sm leading-[1.68]"
+                    style={{ color: "var(--muted)" }}
+                  >
+                    {sec.bullets.map((item, idx) => (
+                      <li key={idx}>
+                        {item.label && (
+                          <strong style={{ color: "var(--fg)" }}>{item.label}: </strong>
+                        )}
+                        <span>{item.text}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                {sec.note && (
+                  <div
+                    className="rounded-lg px-3.5 py-2.5 border border-[var(--border)] text-xs leading-relaxed"
+                    style={{
+                      background: "var(--surface-soft)",
+                      color: "var(--fg)",
+                    }}
+                  >
+                    {sec.note}
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
         </div>
 
         <Divider />
-        <div className="px-5 py-3 flex justify-end">
+
+        {/* Footer */}
+        <div className="px-5 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <Text type="supporting" color="secondary">
+            ToolLens {doc.version} · {doc.effectiveDate}
+          </Text>
           <Button variant="primary" size="sm" label={t("common.close")} onClick={onClose} />
         </div>
       </div>

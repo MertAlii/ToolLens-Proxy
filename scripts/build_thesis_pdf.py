@@ -1,19 +1,36 @@
-"""Reproducible generator for ToolLens Final Graduation Thesis PDF Report.
+"""Reproducible academic generator for ToolLens Graduation Capstone Thesis PDF.
 
-Produces a clean A4 Turkish academic PDF matching the midterm report's restrained
-style, extracts institutional logos from the midterm PDF, embeds the 7 fresh
-AMOLED-only screenshots, reads real benchmark JSON metrics directly from disk,
-and resolves exact Table of Contents page numbers via a two-pass Chrome PDF render.
+Produces an A4 Turkish Computer Engineering capstone report (~18-20 pages)
+inspired by peer-reviewed MCP security literature and Turkish university thesis
+conventions:
+  - Institutional cover page (Sivas Cumhuriyet Üniversitesi / Şarkışla UBYO)
+  - Türkçe Özet & English Abstract
+  - Two-pass exact İçindekiler, Şekiller Dizini, Tablolar Dizini, Kısaltmalar
+  - Araştırma Soruları (RQ1-RQ4), Literatür Karşılaştırması, Tehdit Modeli
+  - Formal mathematical Noisy-OR risk model + canonical normalization/SHA-256
+  - System architecture & module inventory read dynamically from source
+  - Live AMOLED UI screenshots (passed via --shots-dir after QA capture)
+  - Real benchmark metrics loaded directly from ~/.toollens/benchmarks,
+    docs/MCP-61-Degerlendirme-Raporu.md, and live ~/.toollens/toollens.db (ro)
+  - Threats to Validity, TP/FP/FN root-cause analysis, KVKK/MIT ethics
+  - 25 verified academic and technical references
+
+Usage:
+  python scripts/build_thesis_pdf.py --check-only
+  python scripts/build_thesis_pdf.py --shots-dir <path-to-fresh-shots>
 """
 
 from __future__ import annotations
 
+import argparse
 import base64
 import hashlib
 import html
 import json
+import math
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 from collections import Counter
@@ -28,6 +45,9 @@ MIDTERM_PDF = Path(r"C:\Users\merta\Downloads\ToolLens-Bitirme-Projesi-I-Raporu-
 CHROME_EXE = Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe")
 TOOLLENS_LOGO = REPO_ROOT / "frontend" / "public" / "toollens-logo.png"
 REAL_BENCH_DIR = Path.home() / ".toollens" / "benchmarks"
+LIVE_DB_PATH = Path.home() / ".toollens" / "toollens.db"
+MCP61_MD_PATH = REPO_ROOT / "docs" / "MCP-61-Degerlendirme-Raporu.md"
+OWASP_YAML_PATH = REPO_ROOT / "src" / "toollens" / "core" / "owasp_mcp.yaml"
 
 OUT_DOCS_PDF = REPO_ROOT / "docs" / "ToolLens-Bitirme-Projesi-Final-Raporu.pdf"
 OUT_DOWNLOADS_PDF = Path(r"C:\Users\merta\Downloads\ToolLens-Bitirme-Projesi-Final-Raporu.pdf")
@@ -50,7 +70,6 @@ HUMANIZER_WATCH = (
     "sadece değil aynı zamanda",
     "temelinde",
     "özünde",
-    "kapsamlı",
     "çığır açıcı",
     "güçlü ekosistem",
     "kusursuz",
@@ -59,6 +78,12 @@ HUMANIZER_WATCH = (
     "hayati önem",
 )
 
+REFERENCE_COUNT = 25
+
+
+# ---------------------------------------------------------------------------
+# Formatting helpers (Turkish decimal comma, safe HTML)
+# ---------------------------------------------------------------------------
 
 def _fmt_tr(val: float, decimals: int = 1) -> str:
     return f"{val:.{decimals}f}".replace(".", ",")
@@ -66,6 +91,10 @@ def _fmt_tr(val: float, decimals: int = 1) -> str:
 
 def _pct_tr(val: float, decimals: int = 1) -> str:
     return f"%{_fmt_tr(val * 100.0, decimals)}"
+
+
+def _pct_num(val: float, decimals: int = 1) -> str:
+    return f"%{_fmt_tr(val, decimals)}"
 
 
 def _ci_tr(ci: list[float] | tuple[float, float]) -> str:
@@ -76,6 +105,14 @@ def _file_to_data_uri(path: Path, mime: str = "image/png") -> str:
     data = path.read_bytes()
     return f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}"
 
+
+def _esc(text: Any) -> str:
+    return html.escape(str(text))
+
+
+# ---------------------------------------------------------------------------
+# Institutional logos extraction
+# ---------------------------------------------------------------------------
 
 def _composite_rgb(img: Image.Image) -> Image.Image:
     if img.mode in ("RGBA", "LA") or ("transparency" in img.info):
@@ -89,53 +126,238 @@ def _composite_rgb(img: Image.Image) -> Image.Image:
 def extract_institutional_logos(out_dir: Path) -> tuple[Path, Path]:
     """Extract SCU and Şarkışla UBYO logos from midterm PDF page 1 onto white PNG."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    reader = PdfReader(str(MIDTERM_PDF))
-    p0 = reader.pages[0]
-
     scu_path = out_dir / "scu_logo.png"
     subyo_path = out_dir / "subyo_logo.png"
+    if not MIDTERM_PDF.is_file():
+        raise FileNotFoundError(f"Midterm PDF not found at {MIDTERM_PDF}")
 
+    reader = PdfReader(str(MIDTERM_PDF))
+    p0 = reader.pages[0]
     images_by_name = {img.name: img.image for img in p0.images}
-    # Verified from midterm PDF page 1:
-    # Im7.jp2 (234x230) = Sivas Cumhuriyet Üniversitesi 1974 emblem
-    # Im9.jp2 (64x64)   = Şarkışla Uygulamalı Bilimler Yüksekokulu emblem
     scu_img = images_by_name.get("Im7.jp2")
     subyo_img = images_by_name.get("Im9.jp2")
     if scu_img is None or subyo_img is None:
-        raise RuntimeError(f"Expected Im7.jp2 & Im9.jp2 in midterm PDF, got: {list(images_by_name)}")
-
+        raise RuntimeError(
+            f"Expected Im7.jp2 & Im9.jp2 in midterm PDF, got: {list(images_by_name)}"
+        )
     _composite_rgb(scu_img).save(scu_path, format="PNG")
-    # Gently upscale small 64x64 emblem with Lanczos so print edge stays smooth.
     subyo_rgb = _composite_rgb(subyo_img).resize((256, 256), Image.Resampling.LANCZOS)
     subyo_rgb.save(subyo_path, format="PNG")
     return scu_path, subyo_path
 
 
+# ---------------------------------------------------------------------------
+# Real data loaders (ZERO fabricated metrics)
+# ---------------------------------------------------------------------------
+
+def _load_live_db_stats() -> dict[str, Any]:
+    """Read real projects and proxy_events counts from ~/.toollens/toollens.db (read-only)."""
+    if not LIVE_DB_PATH.is_file():
+        return {
+            "available": False,
+            "projects_total": 0,
+            "projects_by_kind": {},
+            "scans_total": 0,
+            "proxy_total": 0,
+            "proxy_by_action": {},
+            "proxy_servers": 0,
+            "proxy_server_rows": [],
+        }
+
+    uri = f"file:{LIVE_DB_PATH.resolve().as_posix()}?mode=ro"
+    conn = sqlite3.connect(uri, uri=True)
+    try:
+        cur = conn.cursor()
+        tables = {r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        projects_by_kind: dict[str, int] = {}
+        projects_total = 0
+        if "projects" in tables:
+            for kind, cnt in cur.execute(
+                "SELECT kind, count(*) FROM projects GROUP BY kind ORDER BY count(*) DESC"
+            ):
+                projects_by_kind[str(kind)] = int(cnt)
+                projects_total += int(cnt)
+
+        scans_total = int(cur.execute("SELECT count(*) FROM scans").fetchone()[0]) if "scans" in tables else 0
+
+        proxy_by_action: dict[str, int] = {}
+        proxy_server_rows: list[tuple[str, int, int, int]] = []
+        proxy_total = 0
+        if "proxy_events" in tables:
+            for action, cnt in cur.execute(
+                "SELECT action, count(*) FROM proxy_events GROUP BY action ORDER BY count(*) DESC"
+            ):
+                proxy_by_action[str(action)] = int(cnt)
+                proxy_total += int(cnt)
+            for srv, total_c, allow_c, block_c in cur.execute(
+                "SELECT server_name, count(*), "
+                "sum(case when action='allow' then 1 else 0 end), "
+                "sum(case when action='block' then 1 else 0 end) "
+                "FROM proxy_events GROUP BY server_name ORDER BY count(*) DESC"
+            ):
+                proxy_server_rows.append((str(srv), int(total_c), int(allow_c or 0), int(block_c or 0)))
+
+        return {
+            "available": True,
+            "projects_total": projects_total,
+            "projects_by_kind": projects_by_kind,
+            "scans_total": scans_total,
+            "proxy_total": proxy_total,
+            "proxy_by_action": proxy_by_action,
+            "proxy_servers": len(proxy_server_rows),
+            "proxy_server_rows": proxy_server_rows,
+        }
+    finally:
+        conn.close()
+
+
+def _parse_mcp61_summary() -> dict[str, Any]:
+    """Extract verified Baseline -> Round 1 -> Final figures from docs/MCP-61-Degerlendirme-Raporu.md."""
+    text = MCP61_MD_PATH.read_text(encoding="utf-8")
+
+    def _find_row(label_prefix: str) -> list[str]:
+        for line in text.splitlines():
+            if line.strip().startswith(f"| {label_prefix}"):
+                return [c.strip().replace("*", "") for c in line.strip().strip("|").split("|")]
+        raise RuntimeError(f"Row not found in MCP-61 report: {label_prefix!r}")
+
+    def _parse_tr_pct(s: str) -> float:
+        m = re.search(r"(\d+[.,]\d+)", s)
+        return float(m.group(1).replace(",", ".")) if m else 0.0
+
+    def _parse_int(s: str) -> int:
+        m = re.search(r"(\d+)", s)
+        return int(m.group(1)) if m else 0
+
+    def _parse_sec(s: str) -> float:
+        m = re.search(r"(\d+[.,]\d+)", s)
+        return float(m.group(1).replace(",", ".")) if m else 0.0
+
+    r_conf = _find_row("TP / FP / TN / FN")
+    r_prec = _find_row("Kesinlik (Precision)")
+    r_rec = _find_row("Duyarlılık (Recall)")
+    r_f1 = _find_row("F1 Skoru")
+    r_fpr = _find_row("Yanlış Pozitif Oranı (FPR)")
+    r_acc = _find_row("Doğruluk (Accuracy)")
+
+    r_safe = _find_row("Zararsız `safe`")
+    r_caution = _find_row("Zararsız `caution`")
+    r_high = _find_row("Zararsız `high_risk`")
+    r_crit = _find_row("Zararsız `critical_risk`")
+    r_fp_repo = _find_row("Zararsız FP oranı")
+    r_vuln = _find_row("Zafiyetli tespit")
+    r_empty = _find_row("Boş `.git`")
+    r_time = _find_row("Toplam tarama süresi")
+
+    # Parse vulnerable labs table (3.4)
+    vuln_labs: list[dict[str, str]] = []
+    in_34 = False
+    for line in text.splitlines():
+        if line.strip().startswith("### 3.4."):
+            in_34 = True
+            continue
+        if in_34 and line.strip().startswith("### "):
+            break
+        if in_34 and line.strip().startswith("| `"):
+            cols = [c.strip().replace("*", "").replace("`", "") for c in line.strip().strip("|").split("|")]
+            if len(cols) >= 5:
+                vuln_labs.append({
+                    "name": cols[0],
+                    "base": cols[1],
+                    "final": cols[2],
+                    "findings": cols[3],
+                    "status": cols[4].replace("✅ ", ""),
+                })
+
+    # Parse 61-repo top benign rules table (3.3)
+    benign_rules: list[tuple[str, int, str]] = []
+    in_33 = False
+    for line in text.splitlines():
+        if line.strip().startswith("### 3.3."):
+            in_33 = True
+            continue
+        if in_33 and line.strip().startswith("### "):
+            break
+        if in_33 and re.match(r"^\|\s*\d+\s*\|", line.strip()):
+            cols = [c.strip().replace("`", "") for c in line.strip().strip("|").split("|")]
+            if len(cols) >= 4:
+                benign_rules.append((cols[1], int(cols[2]), cols[3]))
+
+    return {
+        "bench_progression": {
+            "conf": (r_conf[1], r_conf[2], r_conf[3], r_conf[4]),
+            "precision": (_parse_tr_pct(r_prec[1]), _parse_tr_pct(r_prec[2]), _parse_tr_pct(r_prec[3])),
+            "recall": (_parse_tr_pct(r_rec[1]), _parse_tr_pct(r_rec[2]), _parse_tr_pct(r_rec[3])),
+            "f1": (_parse_tr_pct(r_f1[1]), _parse_tr_pct(r_f1[2]), _parse_tr_pct(r_f1[3])),
+            "fpr": (_parse_tr_pct(r_fpr[1]), _parse_tr_pct(r_fpr[2]), _parse_tr_pct(r_fpr[3])),
+            "accuracy": (_parse_tr_pct(r_acc[1]), _parse_tr_pct(r_acc[2]), _parse_tr_pct(r_acc[3])),
+        },
+        "repo61": {
+            "safe": (_parse_int(r_safe[1]), _parse_int(r_safe[2]), _parse_int(r_safe[3])),
+            "caution": (_parse_int(r_caution[1]), _parse_int(r_caution[2]), _parse_int(r_caution[3])),
+            "high_risk": (_parse_int(r_high[1]), _parse_int(r_high[2]), _parse_int(r_high[3])),
+            "critical_risk": (_parse_int(r_crit[1]), _parse_int(r_crit[2]), _parse_int(r_crit[3])),
+            "fp_rate": (r_fp_repo[1], r_fp_repo[2], r_fp_repo[3], r_fp_repo[4]),
+            "vuln": (r_vuln[1], r_vuln[2], r_vuln[3]),
+            "empty": _parse_int(r_empty[1]),
+            "time_s": (_parse_sec(r_time[1]), _parse_sec(r_time[2]), _parse_sec(r_time[3])),
+        },
+        "vuln_labs": vuln_labs,
+        "benign_rules_61": benign_rules,
+    }
+
+
+def _count_repo_inventory() -> dict[str, Any]:
+    """Inspect real source files and YAML rule counts without modifying anything."""
+    src = REPO_ROOT / "src" / "toollens"
+    py_files = len(list(src.rglob("*.py")))
+    web_routes = len([p for p in (src / "web" / "routes").glob("*.py") if p.name != "__init__.py"])
+    fe_pages = len(list((REPO_ROOT / "frontend" / "src" / "pages").glob("*.tsx")))
+    owasp_rules = 0
+    if OWASP_YAML_PATH.is_file():
+        # Parse rule IDs cleanly without importing PyYAML if running on system Python.
+        txt = OWASP_YAML_PATH.read_text(encoding="utf-8")
+        owasp_rules = len(re.findall(r"^\s*-\s+id:\s+MCP\d+", txt, re.M))
+    return {
+        "py_modules": py_files,
+        "web_routes": web_routes,
+        "frontend_pages": fe_pages,
+        "owasp_yaml_rules": owasp_rules,
+    }
+
+
 def load_real_metrics() -> dict[str, Any]:
-    """Load exact measured metrics directly from ~/.toollens/benchmarks and live skill bench."""
+    """Load exact measured metrics directly from disk, live DB, and live skill bench."""
     res = json.loads((REAL_BENCH_DIR / "latest_result.json").read_text(encoding="utf-8"))
     abl = json.loads((REAL_BENCH_DIR / "latest_ablation.json").read_text(encoding="utf-8"))
     lat = json.loads((REAL_BENCH_DIR / "latest_latency.json").read_text(encoding="utf-8"))
 
-    # Compute exact top FP rules & master_mcp slice from the 207 cases.
     fp_rules: Counter[str] = Counter()
-    master_fn = 0
-    master_tp = 0
+    ds_tp: Counter[str] = Counter()
+    ds_fn: Counter[str] = Counter()
+    ds_fp: Counter[str] = Counter()
+    ds_tn: Counter[str] = Counter()
     master_rules: set[str] = set()
     total_ms = 0.0
     for c in res["cases"]:
         total_ms += float(c.get("duration_ms") or 0.0)
-        if c.get("outcome") == "FP":
+        cid = str(c.get("case_id") or "")
+        ds_id = cid.split("/")[0] if "/" in cid else "other"
+        out = c.get("outcome")
+        if out == "FP":
+            ds_fp[ds_id] += 1
             for rid in set(c.get("rule_ids") or []):
                 fp_rules[rid] += 1
-        if str(c.get("case_id") or "").startswith("master_mcp/"):
-            if c.get("outcome") == "FN":
-                master_fn += 1
-            elif c.get("outcome") == "TP":
-                master_tp += 1
+        elif out == "FN":
+            ds_fn[ds_id] += 1
+        elif out == "TP":
+            ds_tp[ds_id] += 1
+            if ds_id == "master_mcp":
                 master_rules.update(c.get("rule_ids") or [])
+        elif out == "TN":
+            ds_tn[ds_id] += 1
 
-    # Run live 40-case skill benchmark via repo venv (keeps script runnable on Python315).
+    # Run live 40-case skill benchmark via repo venv.
     venv_py = REPO_ROOT / ".venv" / "Scripts" / "python.exe"
     py_exe = str(venv_py) if venv_py.is_file() else sys.executable
     skill_code = (
@@ -151,20 +373,134 @@ def load_real_metrics() -> dict[str, Any]:
     proc = subprocess.run([py_exe, "-c", skill_code], capture_output=True, text=True, timeout=60, check=True)
     skill_metrics = json.loads(proc.stdout.strip().splitlines()[-1])
 
+    mcp61 = _parse_mcp61_summary()
+    live_db = _load_live_db_stats()
+    repo_inv = _count_repo_inventory()
+
+    benign_cases = sum(ds_tn.values()) + sum(ds_fp.values())
+    vuln_cases = sum(ds_tp.values()) + sum(ds_fn.values())
+
     return {
         "mcp_207": res,
         "ablation_64": abl,
         "latency_400": lat,
         "skill_40": skill_metrics,
-        "fp_rules_top": fp_rules.most_common(6),
-        "master_mcp": {"tp": master_tp, "fn": master_fn, "total": master_tp + master_fn, "rules": sorted(master_rules)},
+        "fp_rules_top": fp_rules.most_common(10),
+        "ds_counts": {
+            "tp": dict(ds_tp),
+            "fn": dict(ds_fn),
+            "fp": dict(ds_fp),
+            "tn": dict(ds_tn),
+        },
+        "master_mcp": {
+            "tp": ds_tp["master_mcp"],
+            "fn": ds_fn["master_mcp"],
+            "total": ds_tp["master_mcp"] + ds_fn["master_mcp"],
+            "rules": sorted(master_rules),
+        },
+        "benign_cases": benign_cases,
+        "vuln_cases": vuln_cases,
         "total_duration_s": total_ms / 1000.0,
         "datasets_count": len(res.get("by_dataset") or {}),
+        "mcp61": mcp61,
+        "live_db": live_db,
+        "repo_inv": repo_inv,
     }
 
 
+# ---------------------------------------------------------------------------
+# Academic vector SVG diagrams & mathematically computed charts
+# ---------------------------------------------------------------------------
+
+def _svg_threat_model() -> str:
+    """Şekil 1 — Threat model & trust boundary diagram mapped to OWASP MCP01-MCP10."""
+    return """
+    <svg viewBox="0 0 740 248" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ToolLens tehdit modeli ve güven sınırları">
+      <defs>
+        <marker id="tarr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+        </marker>
+        <marker id="rarr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#b91c1c"/>
+        </marker>
+      </defs>
+      <rect x="0" y="0" width="740" height="248" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+
+      <!-- Trust Boundary 1: Local Machine -->
+      <rect x="14" y="14" width="442" height="220" rx="7" fill="#ffffff" stroke="#1e3a8a" stroke-width="1.2" stroke-dasharray="5,3"/>
+      <text x="26" y="30" font-size="8.4" font-weight="700" fill="#1e3a8a">GÜVEN SINIRI 1: YEREL GELİŞTİRİCİ MAKİNESİ (127.0.0.1)</text>
+
+      <!-- Developer & AI Host -->
+      <rect x="28" y="54" width="122" height="84" rx="5" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.1"/>
+      <text x="89" y="75" text-anchor="middle" font-size="9.4" font-weight="700" fill="#0f172a">LLM İstemcisi</text>
+      <text x="89" y="90" text-anchor="middle" font-size="7.9" fill="#334155">Claude / Codex / Cursor</text>
+      <text x="89" y="102" text-anchor="middle" font-size="7.9" fill="#334155">VS Code / Windsurf</text>
+      <text x="89" y="121" text-anchor="middle" font-size="7.4" font-weight="600" fill="#1d4ed8">SKILL.md · hooks.json</text>
+
+      <!-- Secrets / Local Files -->
+      <rect x="28" y="156" width="122" height="62" rx="5" fill="#f1f5f9" stroke="#64748b" stroke-width="1"/>
+      <text x="89" y="176" text-anchor="middle" font-size="8.8" font-weight="700" fill="#0f172a">Yerel Varlıklar</text>
+      <text x="89" y="191" text-anchor="middle" font-size="7.6" fill="#475569">.ssh · .aws · .env · DB</text>
+      <text x="89" y="204" text-anchor="middle" font-size="7.6" fill="#475569">Kaynak kod &amp; belirteçler</text>
+
+      <!-- ToolLens Proxy / Guard -->
+      <rect x="196" y="46" width="136" height="172" rx="6" fill="#f0fdfa" stroke="#0f766e" stroke-width="1.4"/>
+      <text x="264" y="65" text-anchor="middle" font-size="9.6" font-weight="700" fill="#115e59">ToolLens Proxy</text>
+      <text x="264" y="79" text-anchor="middle" font-size="7.8" fill="#134e4a">Güven Aracısı (MITM)</text>
+      <line x1="208" y1="88" x2="320" y2="88" stroke="#99f6e4" stroke-width="1"/>
+      <text x="264" y="103" text-anchor="middle" font-size="7.6" fill="#0f172a">• Normalizasyon &amp; NFKC</text>
+      <text x="264" y="117" text-anchor="middle" font-size="7.6" fill="#0f172a">• SHA-256 TOFU Pin</text>
+      <text x="264" y="131" text-anchor="middle" font-size="7.6" fill="#0f172a">• Enjeksiyon / DLP</text>
+      <text x="264" y="145" text-anchor="middle" font-size="7.6" fill="#0f172a">• 10 dk Trifecta İzleyici</text>
+      <text x="264" y="159" text-anchor="middle" font-size="7.6" fill="#0f172a">• Sampling / Elicitation</text>
+      <text x="264" y="173" text-anchor="middle" font-size="7.6" fill="#0f172a">• HITL İnsan Onayı</text>
+      <rect x="208" y="185" width="112" height="22" rx="3" fill="#fee2e2" stroke="#dc2626" stroke-width="0.8"/>
+      <text x="264" y="199" text-anchor="middle" font-size="7.6" font-weight="700" fill="#991b1b">-32099 / -32098 Engel</text>
+
+      <!-- Trust Boundary 2: Untrusted External / MCP -->
+      <rect x="478" y="14" width="248" height="220" rx="7" fill="#fff7ed" stroke="#c2410c" stroke-width="1.2" stroke-dasharray="5,3"/>
+      <text x="490" y="30" font-size="8.4" font-weight="700" fill="#9a3412">GÜVEN SINIRI 2: GÜVENİLMEYEN DIŞ ALAN</text>
+
+      <!-- Untrusted MCP Servers -->
+      <rect x="496" y="48" width="212" height="62" rx="5" fill="#ffffff" stroke="#ea580c" stroke-width="1.1"/>
+      <text x="602" y="67" text-anchor="middle" font-size="9.1" font-weight="700" fill="#7c2d12">3. Taraf MCP Sunucuları</text>
+      <text x="602" y="81" text-anchor="middle" font-size="7.6" fill="#475569">stdio alt süreç · HTTP/SSE uzak uç</text>
+      <text x="602" y="95" text-anchor="middle" font-size="7.4" fill="#b91c1c">A1: Zehirleme (MCP03) · Rug-Pull</text>
+
+      <!-- Supply Chain / Registry -->
+      <rect x="496" y="122" width="212" height="46" rx="5" fill="#ffffff" stroke="#ea580c" stroke-width="1"/>
+      <text x="602" y="140" text-anchor="middle" font-size="8.8" font-weight="700" fill="#7c2d12">Paket Kayıtları &amp; Git Depoları</text>
+      <text x="602" y="155" text-anchor="middle" font-size="7.4" fill="#b91c1c">A2: Tedarik Zinciri (MCP04) · Gölge (MCP09)</text>
+
+      <!-- External Content / Exfil -->
+      <rect x="496" y="180" width="212" height="42" rx="5" fill="#ffffff" stroke="#dc2626" stroke-width="1"/>
+      <text x="602" y="197" text-anchor="middle" font-size="8.8" font-weight="700" fill="#7f1d1d">Dış Web / E-posta / API İçeriği</text>
+      <text x="602" y="211" text-anchor="middle" font-size="7.4" fill="#b91c1c">A3: Dolaylı Enj. (MCP06) · A4: Sızıntı (MCP01/10)</text>
+
+      <!-- Internal Local MCP box inside LB1 (cleanly above all outbound arrows) -->
+      <rect x="352" y="42" width="92" height="54" rx="5" fill="#f8fafc" stroke="#475569" stroke-width="0.9"/>
+      <text x="398" y="60" text-anchor="middle" font-size="8.2" font-weight="700" fill="#0f172a">İzole Honeypot</text>
+      <text x="398" y="73" text-anchor="middle" font-size="7.2" fill="#475569">Docker</text>
+      <text x="398" y="85" text-anchor="middle" font-size="7.0" fill="#475569">(ağsız / salt ok.)</text>
+
+      <!-- Arrows -->
+      <line x1="150" y1="96" x2="195" y2="96" stroke="#334155" stroke-width="1.3" marker-end="url(#tarr)" marker-start="url(#tarr)"/>
+      <text x="172" y="89" text-anchor="middle" font-size="6.8" fill="#334155">JSON-RPC</text>
+
+      <line x1="89" y1="138" x2="89" y2="155" stroke="#b91c1c" stroke-width="1" stroke-dasharray="2.5,2" marker-end="url(#rarr)"/>
+      <text x="115" y="149" font-size="6.7" fill="#b91c1c">MCP01/02</text>
+
+      <line x1="332" y1="69" x2="351" y2="69" stroke="#334155" stroke-width="1.1" marker-end="url(#tarr)"/>
+      <polyline points="332,112 465,112 465,79 495,79" fill="none" stroke="#b91c1c" stroke-width="1.2" marker-end="url(#rarr)" marker-start="url(#rarr)"/>
+      <line x1="332" y1="145" x2="495" y2="145" stroke="#b91c1c" stroke-width="1.0" stroke-dasharray="3,2" marker-end="url(#rarr)"/>
+      <line x1="332" y1="196" x2="495" y2="196" stroke="#b91c1c" stroke-width="1.0" stroke-dasharray="3,2" marker-end="url(#rarr)"/>
+      <text x="406" y="213" text-anchor="middle" font-size="6.9" fill="#7f1d1d">MCP05/07/08 denetimi</text>
+    </svg>
+    """
+
+
 def _svg_flow_diagram() -> str:
-    """Şekil 1 — Clean academic vector SVG pipeline diagram."""
+    """Şekil 2 — End-to-end static = live = proxy pipeline diagram."""
     return """
     <svg viewBox="0 0 740 164" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ToolLens inceleme ve koruma akışı">
       <defs>
@@ -173,56 +509,137 @@ def _svg_flow_diagram() -> str:
         </marker>
       </defs>
       <rect x="0" y="0" width="740" height="164" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
-      <!-- Stage 1 -->
       <rect x="18" y="34" width="118" height="72" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.2"/>
-      <text x="77" y="57" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0f172a">1. Hedef ve Girdi</text>
-      <text x="77" y="74" text-anchor="middle" font-size="8.6" fill="#475569">Klasör / GitHub</text>
-      <text x="77" y="87" text-anchor="middle" font-size="8.6" fill="#475569">HTTP / stdio MCP</text>
-      <text x="77" y="100" text-anchor="middle" font-size="8.2" fill="#64748b">Skill / Hook / .zip</text>
-      <!-- Arrow -->
+      <text x="77" y="57" text-anchor="middle" font-size="10.2" font-weight="700" fill="#0f172a">1. Hedef ve Girdi</text>
+      <text x="77" y="74" text-anchor="middle" font-size="8.4" fill="#475569">Klasör / GitHub</text>
+      <text x="77" y="87" text-anchor="middle" font-size="8.4" fill="#475569">HTTP / stdio MCP</text>
+      <text x="77" y="100" text-anchor="middle" font-size="8.0" fill="#64748b">Skill / Hook / .zip</text>
+
       <line x1="136" y1="70" x2="160" y2="70" stroke="#475569" stroke-width="1.3" marker-end="url(#arr)"/>
-      <!-- Stage 2 -->
       <rect x="162" y="34" width="128" height="72" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.2"/>
-      <text x="226" y="57" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1e3a8a">2. Normalizasyon</text>
-      <text x="226" y="74" text-anchor="middle" font-size="8.6" fill="#334155">ANSI, BiDi, Tag</text>
-      <text x="226" y="87" text-anchor="middle" font-size="8.6" fill="#334155">NFKC &amp; Homoglyph</text>
-      <text x="226" y="100" text-anchor="middle" font-size="8.2" fill="#475569">SHA-256 Sözleşme</text>
-      <!-- Arrow -->
+      <text x="226" y="57" text-anchor="middle" font-size="10.2" font-weight="700" fill="#1e3a8a">2. Normalizasyon</text>
+      <text x="226" y="74" text-anchor="middle" font-size="8.4" fill="#334155">ANSI, BiDi, Tag</text>
+      <text x="226" y="87" text-anchor="middle" font-size="8.4" fill="#334155">NFKC &amp; Homoglyph</text>
+      <text x="226" y="100" text-anchor="middle" font-size="8.0" fill="#475569">SHA-256 Sözleşme</text>
+
       <line x1="290" y1="70" x2="314" y2="70" stroke="#475569" stroke-width="1.3" marker-end="url(#arr)"/>
-      <!-- Stage 3 -->
       <rect x="316" y="34" width="136" height="72" rx="6" fill="#f0fdfa" stroke="#0f766e" stroke-width="1.2"/>
-      <text x="384" y="57" text-anchor="middle" font-size="10.5" font-weight="700" fill="#134e4a">3. Analiz Motorları</text>
-      <text x="384" y="74" text-anchor="middle" font-size="8.6" fill="#334155">Tree-sitter AST (4 dil)</text>
-      <text x="384" y="87" text-anchor="middle" font-size="8.6" fill="#334155">OWASP MCP &amp; YARA</text>
-      <text x="384" y="100" text-anchor="middle" font-size="8.2" fill="#475569">OSV.dev &amp; Honeypot</text>
-      <!-- Arrow -->
+      <text x="384" y="57" text-anchor="middle" font-size="10.2" font-weight="700" fill="#134e4a">3. Analiz Motorları</text>
+      <text x="384" y="74" text-anchor="middle" font-size="8.4" fill="#334155">Tree-sitter AST (4 dil)</text>
+      <text x="384" y="87" text-anchor="middle" font-size="8.4" fill="#334155">OWASP MCP &amp; YARA</text>
+      <text x="384" y="100" text-anchor="middle" font-size="8.0" fill="#475569">OSV.dev &amp; Honeypot</text>
+
       <line x1="452" y1="70" x2="476" y2="70" stroke="#475569" stroke-width="1.3" marker-end="url(#arr)"/>
-      <!-- Stage 4 -->
       <rect x="478" y="34" width="114" height="72" rx="6" fill="#fffbeb" stroke="#b45309" stroke-width="1.2"/>
-      <text x="535" y="57" text-anchor="middle" font-size="10.5" font-weight="700" fill="#78350f">4. Skor ve Kanıt</text>
-      <text x="535" y="74" text-anchor="middle" font-size="8.6" fill="#334155">Noisy-OR Birleştirme</text>
-      <text x="535" y="87" text-anchor="middle" font-size="8.6" fill="#334155">Yetersiz Kanıt Uyarı</text>
-      <text x="535" y="100" text-anchor="middle" font-size="8.2" fill="#475569">AI Açıklama (isteğe bağlı)</text>
-      <!-- Arrow -->
+      <text x="535" y="57" text-anchor="middle" font-size="10.2" font-weight="700" fill="#78350f">4. Skor ve Kanıt</text>
+      <text x="535" y="74" text-anchor="middle" font-size="8.4" fill="#334155">Noisy-OR (Sönümlü)</text>
+      <text x="535" y="87" text-anchor="middle" font-size="8.4" fill="#334155">Yetersiz Kanıt Uyarı</text>
+      <text x="535" y="100" text-anchor="middle" font-size="8.0" fill="#475569">AI Triyaj (isteğe bağlı)</text>
+
       <line x1="592" y1="70" x2="614" y2="70" stroke="#475569" stroke-width="1.3" marker-end="url(#arr)"/>
-      <!-- Stage 5 -->
       <rect x="616" y="34" width="106" height="72" rx="6" fill="#fef2f2" stroke="#b91c1c" stroke-width="1.2"/>
-      <text x="669" y="57" text-anchor="middle" font-size="10.5" font-weight="700" fill="#7f1d1d">5. Koruma &amp; Çıktı</text>
-      <text x="669" y="74" text-anchor="middle" font-size="8.6" fill="#334155">TOFU Pin (-32099)</text>
-      <text x="669" y="87" text-anchor="middle" font-size="8.6" fill="#334155">Enj./DLP (-32098)</text>
-      <text x="669" y="100" text-anchor="middle" font-size="8.2" fill="#475569">SARIF · MD · LaTeX</text>
-      <!-- Shared bottom invariant bar -->
+      <text x="669" y="57" text-anchor="middle" font-size="10.2" font-weight="700" fill="#7f1d1d">5. Koruma &amp; Çıktı</text>
+      <text x="669" y="74" text-anchor="middle" font-size="8.4" fill="#334155">TOFU Pin (-32099)</text>
+      <text x="669" y="87" text-anchor="middle" font-size="8.4" fill="#334155">Enj./DLP (-32098)</text>
+      <text x="669" y="100" text-anchor="middle" font-size="8.0" fill="#475569">SARIF · MD · LaTeX</text>
+
       <line x1="226" y1="106" x2="226" y2="128" stroke="#64748b" stroke-width="1" stroke-dasharray="3,2"/>
       <line x1="384" y1="106" x2="384" y2="128" stroke="#64748b" stroke-width="1" stroke-dasharray="3,2"/>
       <line x1="669" y1="106" x2="669" y2="128" stroke="#64748b" stroke-width="1" stroke-dasharray="3,2"/>
       <rect x="190" y="128" width="510" height="22" rx="4" fill="#e2e8f0" stroke="#94a3b8" stroke-width="0.9"/>
-      <text x="445" y="142.5" text-anchor="middle" font-size="8.8" font-weight="600" fill="#1e293b">Ortak Sözleşme ve Normalizasyon Boru Hattı:  Statik Tarama  =  Canlı Yoklama  =  Çalışma Zamanı Proxy</text>
+      <text x="445" y="142.5" text-anchor="middle" font-size="8.6" font-weight="600" fill="#1e293b">Ortak Sözleşme ve Normalizasyon Değişmezi:  Statik Tarama  =  Canlı Yoklama  =  Çalışma Zamanı Proxy</text>
+    </svg>
+    """
+
+
+def _svg_noisyor_curve() -> str:
+    """Şekil 3 — Exact mathematical plot of ToolLens damped Noisy-OR vs naive Noisy-OR."""
+    w, h = 720, 200
+    pad_l, pad_r, pad_t, pad_b = 54, 18, 22, 34
+    pw = w - pad_l - pad_r
+    ph = h - pad_t - pad_b
+    max_n = 15
+
+    def sx(n: int) -> float:
+        return pad_l + ((n - 1) / (max_n - 1)) * pw
+
+    def sy(score: float) -> float:
+        return pad_t + ph - (score / 100.0) * ph
+
+    def curve_points(sev_w: float, tier_w: float, decay: float, cap: float = 100.0) -> str:
+        pts = []
+        base_w = min(max(sev_w * tier_w, 0.001), 0.95)
+        surv = 1.0
+        for k in range(max_n):
+            eff = max(base_w * (decay ** k), 1e-6)
+            surv *= (1.0 - eff)
+            sc = min((1.0 - surv) * 100.0, cap)
+            pts.append(f"{sx(k + 1):.1f},{sy(sc):.1f}")
+        return " ".join(pts)
+
+    # Exact constants from src/toollens/core/scoring.py
+    naive_med = curve_points(0.30, 0.70, 1.0, 100.0)     # No decay, no cap
+    damped_med = curve_points(0.30, 0.70, 0.15, 72.0)    # MCP04-UNPINNED-RUNNER (d=0.15)
+    damped_high = curve_points(0.55, 0.85, 0.45, 72.0)   # HIGH AST (d=0.45, cap 72)
+    damped_crit = curve_points(0.80, 1.00, 0.60, 100.0)  # CRITICAL CONFIRMED (d=0.60)
+    damped_low = curve_points(0.08, 0.85, 0.15, 72.0)    # LOW AST (w=0.068 -> 6.8 safe)
+
+    grid_y = []
+    for val in (0, 10, 45, 72, 75, 100):
+        yy = sy(val)
+        dash = "3,3" if val in (10, 45, 75) else "0"
+        col = "#94a3b8" if val in (10, 45, 75) else "#e2e8f0"
+        if val == 72:
+            continue
+        grid_y.append(
+            f'<line x1="{pad_l}" y1="{yy:.1f}" x2="{w - pad_r}" y2="{yy:.1f}" '
+            f'stroke="{col}" stroke-width="0.8" stroke-dasharray="{dash}"/>'
+        )
+        grid_y.append(
+            f'<text x="{pad_l - 7}" y="{yy + 3:.1f}" text-anchor="end" font-size="8" fill="#475569">{val}</text>'
+        )
+
+    grid_x = []
+    for n in (1, 3, 5, 7, 9, 11, 13, 15):
+        xx = sx(n)
+        grid_x.append(
+            f'<text x="{xx:.1f}" y="{h - 14}" text-anchor="middle" font-size="8" fill="#475569">{n}</text>'
+        )
+
+    return f"""
+    <svg viewBox="0 0 {w} {h}" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sönümlü Noisy-OR eğrisi">
+      <rect x="0" y="0" width="{w}" height="{h}" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+      <rect x="{pad_l}" y="{pad_t}" width="{pw}" height="{ph}" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.8"/>
+      {"".join(grid_y)}
+      {"".join(grid_x)}
+      <text x="{w - pad_r - 4}" y="{sy(75) - 3:.1f}" text-anchor="end" font-size="6.8" fill="#b91c1c">critical_risk (≥75)</text>
+      <text x="{w - pad_r - 4}" y="{sy(45) - 3:.1f}" text-anchor="end" font-size="6.8" fill="#b45309">high_risk (≥45)</text>
+      <text x="{w - pad_r - 4}" y="{sy(10) - 3:.1f}" text-anchor="end" font-size="6.8" fill="#0f766e">caution (≥10)</text>
+      <polyline fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="5,3" points="{naive_med}"/>
+      <polyline fill="none" stroke="#b91c1c" stroke-width="2.1" points="{damped_crit}"/>
+      <polyline fill="none" stroke="#d97706" stroke-width="2.0" points="{damped_high}"/>
+      <polyline fill="none" stroke="#1d4ed8" stroke-width="2.0" points="{damped_med}"/>
+      <polyline fill="none" stroke="#0f766e" stroke-width="1.8" points="{damped_low}"/>
+      <text x="{pad_l + pw / 2:.1f}" y="{h - 2}" text-anchor="middle" font-size="8.2" font-weight="600" fill="#334155">Aynı kural altında tekrarlayan tekilleştirilmiş bulgu sayısı (k)</text>
+      <text x="15" y="{pad_t + ph / 2:.1f}" text-anchor="middle" font-size="8.2" font-weight="600" fill="#334155" transform="rotate(-90 15 {pad_t + ph / 2:.1f})">Risk skoru (0–100)</text>
+      <!-- Legend -->
+      <rect x="{pad_l + 8}" y="{pad_t + 6}" width="320" height="44" rx="4" fill="#ffffff" fill-opacity="0.93" stroke="#e2e8f0" stroke-width="0.8"/>
+      <line x1="{pad_l + 16}" y1="{pad_t + 17}" x2="{pad_l + 32}" y2="{pad_t + 17}" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="4,2"/>
+      <text x="{pad_l + 37}" y="{pad_t + 20}" font-size="7.3" fill="#334155">Sönümsüz MEDIUM (d=1,0)</text>
+      <line x1="{pad_l + 172}" y1="{pad_t + 17}" x2="{pad_l + 188}" y2="{pad_t + 17}" stroke="#b91c1c" stroke-width="2.1"/>
+      <text x="{pad_l + 193}" y="{pad_t + 20}" font-size="7.3" fill="#334155">CRITICAL (d=0,60)</text>
+      <line x1="{pad_l + 16}" y1="{pad_t + 30}" x2="{pad_l + 32}" y2="{pad_t + 30}" stroke="#d97706" stroke-width="2.0"/>
+      <text x="{pad_l + 37}" y="{pad_t + 33}" font-size="7.3" fill="#334155">HIGH AST (d=0,45; tavan 72)</text>
+      <line x1="{pad_l + 172}" y1="{pad_t + 30}" x2="{pad_l + 188}" y2="{pad_t + 30}" stroke="#1d4ed8" stroke-width="2.0"/>
+      <text x="{pad_l + 193}" y="{pad_t + 33}" font-size="7.3" fill="#334155">MCP04 MEDIUM (d=0,15)</text>
+      <line x1="{pad_l + 16}" y1="{pad_t + 43}" x2="{pad_l + 32}" y2="{pad_t + 43}" stroke="#0f766e" stroke-width="1.8"/>
+      <text x="{pad_l + 37}" y="{pad_t + 46}" font-size="7.3" fill="#334155">LOW AST (tek bulgu = 6,8 safe)</text>
     </svg>
     """
 
 
 def _svg_architecture_diagram() -> str:
-    """Şekil 2 — Clean academic vector SVG layered system architecture."""
+    """Şekil 4 — Layered system architecture diagram."""
     return """
     <svg viewBox="0 0 740 248" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ToolLens katmanlı sistem mimarisi">
       <defs>
@@ -231,70 +648,365 @@ def _svg_architecture_diagram() -> str:
         </marker>
       </defs>
       <rect x="0" y="0" width="740" height="248" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
-
-      <!-- Layer 1: Sunum Katmanı -->
       <rect x="18" y="16" width="704" height="54" rx="6" fill="#eff6ff" stroke="#93c5fd" stroke-width="1"/>
-      <text x="30" y="32" font-size="8.5" font-weight="700" fill="#1e3a8a">SUNUM VE KULLANICI KATMANI</text>
+      <text x="30" y="32" font-size="8.4" font-weight="700" fill="#1e3a8a">SUNUM VE KULLANICI KATMANI</text>
       <rect x="30" y="38" width="212" height="24" rx="4" fill="#ffffff" stroke="#60a5fa" stroke-width="0.9"/>
-      <text x="136" y="53.5" text-anchor="middle" font-size="8.9" font-weight="600" fill="#0f172a">Tauri v2 Masaüstü Kabuğu (WebView2)</text>
+      <text x="136" y="53.5" text-anchor="middle" font-size="8.8" font-weight="600" fill="#0f172a">Tauri v2 Masaüstü Kabuğu (WebView2)</text>
       <rect x="256" y="38" width="232" height="24" rx="4" fill="#ffffff" stroke="#60a5fa" stroke-width="0.9"/>
-      <text x="372" y="53.5" text-anchor="middle" font-size="8.9" font-weight="600" fill="#0f172a">React + Astryx Arayüz (5 Çalışma Sayfası)</text>
+      <text x="372" y="53.5" text-anchor="middle" font-size="8.8" font-weight="600" fill="#0f172a">React + Astryx Arayüz (5 Çalışma Sayfası)</text>
       <rect x="502" y="38" width="206" height="24" rx="4" fill="#ffffff" stroke="#60a5fa" stroke-width="0.9"/>
-      <text x="605" y="53.5" text-anchor="middle" font-size="8.9" font-weight="600" fill="#0f172a">CLI ve Nokta-Matris TUI (toollens)</text>
+      <text x="605" y="53.5" text-anchor="middle" font-size="8.8" font-weight="600" fill="#0f172a">CLI ve Nokta-Matris TUI (toollens)</text>
 
-      <!-- Arrows L1 <-> L2 -->
       <line x1="200" y1="70" x2="200" y2="88" stroke="#475569" stroke-width="1.2" marker-end="url(#arr2)" marker-start="url(#arr2)"/>
       <line x1="372" y1="70" x2="372" y2="88" stroke="#475569" stroke-width="1.2" marker-end="url(#arr2)" marker-start="url(#arr2)"/>
       <line x1="590" y1="70" x2="590" y2="88" stroke="#475569" stroke-width="1.2" marker-end="url(#arr2)" marker-start="url(#arr2)"/>
       <text x="415" y="82.5" font-size="7.6" fill="#475569">REST / SSE · X-ToolLens-Token</text>
 
-      <!-- Layer 2: API ve Kalıcılık -->
       <rect x="18" y="90" width="704" height="52" rx="6" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1"/>
-      <text x="30" y="106" font-size="8.5" font-weight="700" fill="#334155">UYGULAMA SERVİSİ VE KALICILIK KATMANI</text>
+      <text x="30" y="106" font-size="8.4" font-weight="700" fill="#334155">UYGULAMA SERVİSİ VE KALICILIK KATMANI</text>
       <rect x="30" y="112" width="265" height="23" rx="4" fill="#ffffff" stroke="#64748b" stroke-width="0.9"/>
-      <text x="162" y="127" text-anchor="middle" font-size="8.8" font-weight="600" fill="#0f172a">FastAPI Yerel Sunucu (scans · projects · guard · skills · ai)</text>
+      <text x="162" y="127" text-anchor="middle" font-size="8.6" font-weight="600" fill="#0f172a">FastAPI Yerel Sunucu (8 Yönlendirici Modülü)</text>
       <rect x="309" y="112" width="194" height="23" rx="4" fill="#ffffff" stroke="#64748b" stroke-width="0.9"/>
-      <text x="406" y="127" text-anchor="middle" font-size="8.8" font-weight="600" fill="#0f172a">SQLite WAL (Projeler, Olaylar, Pin)</text>
+      <text x="406" y="127" text-anchor="middle" font-size="8.6" font-weight="600" fill="#0f172a">SQLite WAL (Projeler, Olaylar, Pin)</text>
       <rect x="517" y="112" width="191" height="23" rx="4" fill="#ffffff" stroke="#64748b" stroke-width="0.9"/>
-      <text x="612" y="127" text-anchor="middle" font-size="8.8" font-weight="600" fill="#0f172a">Salt Okunur Mini-IDE &amp; Benchmark Önbelleği</text>
+      <text x="612" y="127" text-anchor="middle" font-size="8.6" font-weight="600" fill="#0f172a">Salt Okunur Mini-IDE &amp; Önbellek</text>
 
-      <!-- Arrows L2 -> L3 -->
       <line x1="90" y1="142" x2="90" y2="162" stroke="#475569" stroke-width="1.2" marker-end="url(#arr2)"/>
       <line x1="226" y1="142" x2="226" y2="162" stroke="#475569" stroke-width="1.2" marker-end="url(#arr2)"/>
       <line x1="364" y1="142" x2="364" y2="162" stroke="#475569" stroke-width="1.2" marker-end="url(#arr2)"/>
       <line x1="504" y1="142" x2="504" y2="162" stroke="#475569" stroke-width="1.2" marker-end="url(#arr2)"/>
       <line x1="642" y1="142" x2="642" y2="162" stroke="#475569" stroke-width="1.2" marker-end="url(#arr2)"/>
 
-      <!-- Layer 3: Güvenlik ve Analiz Motorları -->
       <rect x="18" y="164" width="704" height="68" rx="6" fill="#f0fdfa" stroke="#5eead4" stroke-width="1"/>
-      <text x="30" y="180" font-size="8.5" font-weight="700" fill="#115e59">ANALİZ, İZOLASYON VE ÇALIŞMA ZAMANI KORUMA MOTORLARI</text>
+      <text x="30" y="180" font-size="8.4" font-weight="700" fill="#115e59">ANALİZ, İZOLASYON VE ÇALIŞMA ZAMANI KORUMA MOTORLARI</text>
 
       <rect x="30" y="187" width="124" height="36" rx="4" fill="#ffffff" stroke="#0d9488" stroke-width="0.9"/>
-      <text x="92" y="202" text-anchor="middle" font-size="8.5" font-weight="700" fill="#0f172a">Tree-sitter AST</text>
-      <text x="92" y="215" text-anchor="middle" font-size="7.8" fill="#475569">Py · TS · JS · Go + YARA</text>
+      <text x="92" y="202" text-anchor="middle" font-size="8.4" font-weight="700" fill="#0f172a">Tree-sitter AST</text>
+      <text x="92" y="215" text-anchor="middle" font-size="7.6" fill="#475569">Py · TS · JS · Go + YARA</text>
 
       <rect x="165" y="187" width="122" height="36" rx="4" fill="#ffffff" stroke="#0d9488" stroke-width="0.9"/>
-      <text x="226" y="202" text-anchor="middle" font-size="8.5" font-weight="700" fill="#0f172a">Canlı MCP Yoklayıcı</text>
-      <text x="226" y="215" text-anchor="middle" font-size="7.8" fill="#475569">stdio · HTTP/SSE · OAuth</text>
+      <text x="226" y="202" text-anchor="middle" font-size="8.4" font-weight="700" fill="#0f172a">Canlı MCP Yoklayıcı</text>
+      <text x="226" y="215" text-anchor="middle" font-size="7.6" fill="#475569">stdio · HTTP/SSE · OAuth</text>
 
       <rect x="298" y="187" width="132" height="36" rx="4" fill="#ffffff" stroke="#0d9488" stroke-width="0.9"/>
-      <text x="364" y="202" text-anchor="middle" font-size="8.5" font-weight="700" fill="#0f172a">Docker Honeypot</text>
-      <text x="364" y="215" text-anchor="middle" font-size="7.8" fill="#475569">İzole çalışma testi</text>
+      <text x="364" y="202" text-anchor="middle" font-size="8.4" font-weight="700" fill="#0f172a">Docker Honeypot</text>
+      <text x="364" y="215" text-anchor="middle" font-size="7.6" fill="#475569">İzole çalışma testi</text>
 
       <rect x="441" y="187" width="128" height="36" rx="4" fill="#ffffff" stroke="#b91c1c" stroke-width="1"/>
-      <text x="505" y="202" text-anchor="middle" font-size="8.5" font-weight="700" fill="#7f1d1d">MITM Guard Proxy</text>
-      <text x="505" y="215" text-anchor="middle" font-size="7.8" fill="#475569">TOFU · DLP · HITL · Trifecta</text>
+      <text x="505" y="202" text-anchor="middle" font-size="8.4" font-weight="700" fill="#7f1d1d">MITM Guard Proxy</text>
+      <text x="505" y="215" text-anchor="middle" font-size="7.6" fill="#475569">TOFU · DLP · HITL · Trifecta</text>
 
       <rect x="580" y="187" width="128" height="36" rx="4" fill="#ffffff" stroke="#b45309" stroke-width="0.9"/>
-      <text x="644" y="202" text-anchor="middle" font-size="8.5" font-weight="700" fill="#78350f">AI Triyaj &amp; Copilot</text>
-      <text x="644" y="215" text-anchor="middle" font-size="7.8" fill="#475569">Nonce koruma · Widget</text>
+      <text x="644" y="202" text-anchor="middle" font-size="8.4" font-weight="700" fill="#78350f">AI Triyaj &amp; Copilot</text>
+      <text x="644" y="215" text-anchor="middle" font-size="7.6" fill="#475569">Nonce sınırı · Widget</text>
     </svg>
     """
+
+
+def _svg_progression_and_confusion(metrics: dict[str, Any]) -> str:
+    """Şekil 12 — Two-panel chart: Baseline->R1->Final metrics + Final 207 confusion matrix."""
+    bp = metrics["mcp61"]["bench_progression"]
+    m207 = metrics["mcp_207"]["metrics"]
+
+    # Left panel: grouped bar chart (Precision, Recall, F1, FPR, Accuracy)
+    cats = [
+        ("Kesinlik", bp["precision"]),
+        ("Duyarlılık", bp["recall"]),
+        ("F1", bp["f1"]),
+        ("FPR ↓", bp["fpr"]),
+        ("Doğruluk", bp["accuracy"]),
+    ]
+    colors = ("#94a3b8", "#3b82f6", "#0f766e")  # Baz, Tur 1, Final
+    px0, py0, pw, ph = 42, 28, 412, 134
+
+    bars = []
+    for yv in (0, 25, 50, 75, 100):
+        yy = py0 + ph - (yv / 100.0) * ph
+        bars.append(f'<line x1="{px0}" y1="{yy:.1f}" x2="{px0 + pw}" y2="{yy:.1f}" stroke="#e2e8f0" stroke-width="0.7"/>')
+        bars.append(f'<text x="{px0 - 6}" y="{yy + 3:.1f}" text-anchor="end" font-size="7.5" fill="#475569">{yv}</text>')
+
+    gw = pw / len(cats)
+    bw = 16
+    for i, (label, vals) in enumerate(cats):
+        cx = px0 + i * gw + gw / 2
+        for j, v in enumerate(vals):
+            bx = cx - (1.5 * bw + 3) + j * (bw + 3)
+            bh = (v / 100.0) * ph
+            by = py0 + ph - bh
+            bars.append(f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bw}" height="{bh:.1f}" rx="1.5" fill="{colors[j]}"/>')
+            if j in (0, 2):
+                bars.append(
+                    f'<text x="{bx + bw / 2:.1f}" y="{by - 3:.1f}" text-anchor="middle" font-size="6.1" '
+                    f'font-weight="600" fill="{"#475569" if j == 0 else "#0f172a"}">{_fmt_tr(v, 0)}</text>'
+                )
+        bars.append(f'<text x="{cx:.1f}" y="{py0 + ph + 14}" text-anchor="middle" font-size="7.9" font-weight="600" fill="#1e293b">{label}</text>')
+
+    # Right panel: 2x2 confusion matrix for Final N=207
+    mx0, my0, cw, ch = 508, 42, 98, 56
+    tp, fp, tn, fn = m207["tp"], m207["fp"], m207["tn"], m207["fn"]
+
+    return f"""
+    <svg viewBox="0 0 740 202" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="207 vaka iyileştirme ve karmaşıklık matrisi">
+      <rect x="0" y="0" width="740" height="202" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+      <text x="{px0 + pw / 2:.1f}" y="17" text-anchor="middle" font-size="8.6" font-weight="700" fill="#0f172a">(a) 207 Vaka: Başlangıç → Tur 1 → Final (%)</text>
+      <rect x="{px0}" y="{py0}" width="{pw}" height="{ph}" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.8"/>
+      {"".join(bars)}
+      <!-- Legend -->
+      <rect x="{px0 + 92}" y="182" width="240" height="14" rx="3" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.7"/>
+      <rect x="{px0 + 100}" y="185.5" width="9" height="7" rx="1" fill="#94a3b8"/><text x="{px0 + 112}" y="191.5" font-size="7.2" fill="#334155">Başlangıç (Baz)</text>
+      <rect x="{px0 + 184}" y="185.5" width="9" height="7" rx="1" fill="#3b82f6"/><text x="{px0 + 196}" y="191.5" font-size="7.2" fill="#334155">Tur 1</text>
+      <rect x="{px0 + 236}" y="185.5" width="9" height="7" rx="1" fill="#0f766e"/><text x="{px0 + 248}" y="191.5" font-size="7.2" fill="#334155">Final (Tur 2)</text>
+
+      <!-- Confusion matrix -->
+      <text x="{mx0 + cw:.1f}" y="17" text-anchor="middle" font-size="8.6" font-weight="700" fill="#0f172a">(b) Final Karmaşıklık Matrisi (N={m207['total']})</text>
+      <text x="{mx0 + cw / 2:.1f}" y="35" text-anchor="middle" font-size="7.4" font-weight="600" fill="#475569">Tahmin: Riskli</text>
+      <text x="{mx0 + cw * 1.5:.1f}" y="35" text-anchor="middle" font-size="7.4" font-weight="600" fill="#475569">Tahmin: Güvenli</text>
+      <text x="{mx0 - 6}" y="{my0 + ch / 2 + 2:.1f}" text-anchor="end" font-size="7.2" font-weight="600" fill="#475569">Gerçek:</text>
+      <text x="{mx0 - 6}" y="{my0 + ch / 2 + 11:.1f}" text-anchor="end" font-size="7.2" fill="#475569">Zafiyetli</text>
+      <text x="{mx0 - 6}" y="{my0 + ch * 1.5 + 2:.1f}" text-anchor="end" font-size="7.2" font-weight="600" fill="#475569">Gerçek:</text>
+      <text x="{mx0 - 6}" y="{my0 + ch * 1.5 + 11:.1f}" text-anchor="end" font-size="7.2" fill="#475569">Zararsız</text>
+
+      <rect x="{mx0}" y="{my0}" width="{cw}" height="{ch}" rx="3" fill="#ccfbf1" stroke="#0f766e" stroke-width="1"/>
+      <text x="{mx0 + cw / 2:.1f}" y="{my0 + 25}" text-anchor="middle" font-size="14" font-weight="800" fill="#115e59">{tp}</text>
+      <text x="{mx0 + cw / 2:.1f}" y="{my0 + 40}" text-anchor="middle" font-size="7.3" font-weight="600" fill="#134e4a">Doğru Pozitif (TP)</text>
+      <text x="{mx0 + cw / 2:.1f}" y="{my0 + 50}" text-anchor="middle" font-size="6.7" fill="#0f766e">Duyarlılık {_pct_tr(m207['recall'])}</text>
+
+      <rect x="{mx0 + cw + 4}" y="{my0}" width="{cw}" height="{ch}" rx="3" fill="#fee2e2" stroke="#b91c1c" stroke-width="1"/>
+      <text x="{mx0 + cw * 1.5 + 4:.1f}" y="{my0 + 25}" text-anchor="middle" font-size="14" font-weight="800" fill="#991b1b">{fn}</text>
+      <text x="{mx0 + cw * 1.5 + 4:.1f}" y="{my0 + 40}" text-anchor="middle" font-size="7.3" font-weight="600" fill="#7f1d1d">Yanlış Negatif (FN)</text>
+      <text x="{mx0 + cw * 1.5 + 4:.1f}" y="{my0 + 50}" text-anchor="middle" font-size="6.7" fill="#b91c1c">Kaçırma {_pct_tr(fn / (tp + fn))}</text>
+
+      <rect x="{mx0}" y="{my0 + ch + 4}" width="{cw}" height="{ch}" rx="3" fill="#fef3c7" stroke="#b45309" stroke-width="1"/>
+      <text x="{mx0 + cw / 2:.1f}" y="{my0 + ch + 29}" text-anchor="middle" font-size="14" font-weight="800" fill="#92400e">{fp}</text>
+      <text x="{mx0 + cw / 2:.1f}" y="{my0 + ch + 44}" text-anchor="middle" font-size="7.3" font-weight="600" fill="#78350f">Yanlış Pozitif (FP)</text>
+      <text x="{mx0 + cw / 2:.1f}" y="{my0 + ch + 54}" text-anchor="middle" font-size="6.7" fill="#b45309">FPR {_pct_tr(m207['fpr'])}</text>
+
+      <rect x="{mx0 + cw + 4}" y="{my0 + ch + 4}" width="{cw}" height="{ch}" rx="3" fill="#e0f2fe" stroke="#0369a1" stroke-width="1"/>
+      <text x="{mx0 + cw * 1.5 + 4:.1f}" y="{my0 + ch + 29}" text-anchor="middle" font-size="14" font-weight="800" fill="#075985">{tn}</text>
+      <text x="{mx0 + cw * 1.5 + 4:.1f}" y="{my0 + ch + 44}" text-anchor="middle" font-size="7.3" font-weight="600" fill="#0c4a6e">Doğru Negatif (TN)</text>
+      <text x="{mx0 + cw * 1.5 + 4:.1f}" y="{my0 + ch + 54}" text-anchor="middle" font-size="6.7" fill="#0369a1">Özgüllük {_pct_tr(tn / (tn + fp))}</text>
+
+      <text x="{mx0 + cw + 2:.1f}" y="176" text-anchor="middle" font-size="7.2" fill="#475569">Eşik: skor ≥ 10,0 (verdict ≠ safe)</text>
+    </svg>
+    """
+
+
+def _svg_language_breakdown(metrics: dict[str, Any]) -> str:
+    """Şekil 13 — Language breakdown stacked outcome bars + Recall vs FPR."""
+    by_lang = metrics["mcp_207"]["by_language"]
+    langs = ("Py", "TS", "Go", "JS")
+    seg_cols = {"tp": "#0f766e", "tn": "#38bdf8", "fp": "#f59e0b", "fn": "#dc2626"}
+
+    # Left: horizontal stacked 100% bars of outcomes per language
+    lx, ly, lw, bh, gap = 64, 34, 300, 22, 13
+    rows_svg = []
+    for i, lg in enumerate(langs):
+        d = by_lang[lg]
+        tot = max(int(d["total"]), 1)
+        yy = ly + i * (bh + gap)
+        rows_svg.append(f'<text x="{lx - 8}" y="{yy + 14.5}" text-anchor="end" font-size="8.6" font-weight="700" fill="#0f172a">{lg} ({d["total"]})</text>')
+        cur = lx
+        for key in ("tp", "tn", "fp", "fn"):
+            val = int(d[key])
+            if val <= 0:
+                continue
+            wseg = (val / tot) * lw
+            rows_svg.append(f'<rect x="{cur:.1f}" y="{yy}" width="{wseg:.1f}" height="{bh}" fill="{seg_cols[key]}"/>')
+            if wseg >= 18:
+                rows_svg.append(
+                    f'<text x="{cur + wseg / 2:.1f}" y="{yy + 14}" text-anchor="middle" font-size="7.1" font-weight="700" '
+                    f'fill="{"#ffffff" if key in ("tp","fn") else "#0f172a"}">{val}</text>'
+                )
+            cur += wseg
+
+    # Right: Recall vs FPR grouped vertical bars
+    rx, ry, rw, rh = 424, 30, 290, 126
+    r_svg = []
+    for yv in (0, 25, 50, 75, 100):
+        yy = ry + rh - (yv / 100.0) * rh
+        r_svg.append(f'<line x1="{rx}" y1="{yy:.1f}" x2="{rx + rw}" y2="{yy:.1f}" stroke="#e2e8f0" stroke-width="0.7"/>')
+        r_svg.append(f'<text x="{rx - 6}" y="{yy + 3:.1f}" text-anchor="end" font-size="7.3" fill="#475569">{yv}</text>')
+    gw = rw / len(langs)
+    for i, lg in enumerate(langs):
+        d = by_lang[lg]
+        rec = d["recall"] * 100.0
+        fpr = d["fpr"] * 100.0
+        cx = rx + i * gw + gw / 2
+        b1h = (rec / 100.0) * rh
+        b2h = (fpr / 100.0) * rh
+        r_svg.append(f'<rect x="{cx - 19:.1f}" y="{ry + rh - b1h:.1f}" width="17" height="{b1h:.1f}" rx="1.5" fill="#0f766e"/>')
+        r_svg.append(f'<rect x="{cx + 2:.1f}" y="{ry + rh - b2h:.1f}" width="17" height="{b2h:.1f}" rx="1.5" fill="#d97706"/>')
+        r_svg.append(f'<text x="{cx - 10.5:.1f}" y="{ry + rh - b1h - 3:.1f}" text-anchor="middle" font-size="6.4" font-weight="600" fill="#0f172a">{_fmt_tr(rec, 0)}</text>')
+        r_svg.append(f'<text x="{cx + 10.5:.1f}" y="{ry + rh - b2h - 3:.1f}" text-anchor="middle" font-size="6.4" font-weight="600" fill="#78350f">{_fmt_tr(fpr, 0)}</text>')
+        r_svg.append(f'<text x="{cx:.1f}" y="{ry + rh + 13}" text-anchor="middle" font-size="8" font-weight="700" fill="#1e293b">{lg}</text>')
+
+    return f"""
+    <svg viewBox="0 0 740 192" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Dil bazlı benchmark dağılımı">
+      <rect x="0" y="0" width="740" height="192" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+      <text x="{lx + lw / 2:.1f}" y="18" text-anchor="middle" font-size="8.6" font-weight="700" fill="#0f172a">(a) Dil Bazlı Sonuç Oranı (TP / TN / FP / FN)</text>
+      {"".join(rows_svg)}
+      <rect x="{lx + 24}" y="170" width="252" height="14" rx="3" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.7"/>
+      <rect x="{lx + 34}" y="173.5" width="9" height="7" fill="{seg_cols['tp']}"/><text x="{lx + 46}" y="179.5" font-size="7.1" fill="#334155">TP</text>
+      <rect x="{lx + 92}" y="173.5" width="9" height="7" fill="{seg_cols['tn']}"/><text x="{lx + 104}" y="179.5" font-size="7.1" fill="#334155">TN</text>
+      <rect x="{lx + 150}" y="173.5" width="9" height="7" fill="{seg_cols['fp']}"/><text x="{lx + 162}" y="179.5" font-size="7.1" fill="#334155">FP</text>
+      <rect x="{lx + 208}" y="173.5" width="9" height="7" fill="{seg_cols['fn']}"/><text x="{lx + 220}" y="179.5" font-size="7.1" fill="#334155">FN</text>
+
+      <text x="{rx + rw / 2:.1f}" y="18" text-anchor="middle" font-size="8.6" font-weight="700" fill="#0f172a">(b) Dil Bazlı Duyarlılık ve FPR (%)</text>
+      <rect x="{rx}" y="{ry}" width="{rw}" height="{rh}" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.8"/>
+      {"".join(r_svg)}
+      <rect x="{rx + 68}" y="170" width="158" height="14" rx="3" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.7"/>
+      <rect x="{rx + 78}" y="173.5" width="9" height="7" rx="1" fill="#0f766e"/><text x="{rx + 90}" y="179.5" font-size="7.1" fill="#334155">Duyarlılık</text>
+      <rect x="{rx + 156}" y="173.5" width="9" height="7" rx="1" fill="#d97706"/><text x="{rx + 168}" y="179.5" font-size="7.1" fill="#334155">FPR ↓</text>
+    </svg>
+    """
+
+
+def _svg_ablation_and_latency(metrics: dict[str, Any]) -> str:
+    """Şekil 14 — Two-panel chart: Ablation study (N=64) + Proxy latency p50/p95/p99 (N=400)."""
+    abl = metrics["ablation_64"]["rows"]
+    cats = metrics["latency_400"]["categories"]
+    short_abl = ("Ham Regex", "+ Norm.", "+ AST/Meta", "Tam Boru")
+    ax0, ay0, aw, ah = 42, 28, 300, 124
+    asvg = []
+    for yv in (0, 25, 50, 75, 100):
+        yy = ay0 + ah - (yv / 100.0) * ah
+        asvg.append(f'<line x1="{ax0}" y1="{yy:.1f}" x2="{ax0 + aw}" y2="{yy:.1f}" stroke="#e2e8f0" stroke-width="0.7"/>')
+        asvg.append(f'<text x="{ax0 - 6}" y="{yy + 3:.1f}" text-anchor="end" font-size="7.2" fill="#475569">{yv}</text>')
+    gw = aw / len(abl)
+    for i, r in enumerate(abl):
+        cx = ax0 + i * gw + gw / 2
+        f1 = r["f1"] * 100.0
+        rec = r["recall"] * 100.0
+        fpr = r["fpr"] * 100.0
+        for off, val, col in ((-21, f1, "#1d4ed8"), (-5, rec, "#0f766e"), (11, fpr, "#dc2626")):
+            bh = (val / 100.0) * ah
+            asvg.append(f'<rect x="{cx + off:.1f}" y="{ay0 + ah - bh:.1f}" width="13" height="{bh:.1f}" rx="1.2" fill="{col}"/>')
+        asvg.append(f'<text x="{cx:.1f}" y="{ay0 + ah + 13}" text-anchor="middle" font-size="7.4" font-weight="600" fill="#1e293b">{short_abl[i]}</text>')
+
+    # Right panel: proxy latency p50 vs p95 vs p99 (capped axis 0..1.2 ms with note for 5.82 ms p99 TOFU)
+    short_cat = ("Temiz call", "Zehirli call", "TOFU list", "Sampling")
+    lx0, ly0, lw, lh = 414, 28, 306, 124
+    max_ms = 1.2
+    lsvg = []
+    for mv in (0.0, 0.3, 0.6, 0.9, 1.2):
+        yy = ly0 + lh - (mv / max_ms) * lh
+        lsvg.append(f'<line x1="{lx0}" y1="{yy:.1f}" x2="{lx0 + lw}" y2="{yy:.1f}" stroke="#e2e8f0" stroke-width="0.7"/>')
+        lsvg.append(f'<text x="{lx0 - 6}" y="{yy + 3:.1f}" text-anchor="end" font-size="7.2" fill="#475569">{_fmt_tr(mv, 1)}</text>')
+    lgw = lw / len(cats)
+    for i, c in enumerate(cats):
+        cx = lx0 + i * lgw + lgw / 2
+        for off, key, col in ((-20, "p50_ms", "#0f766e"), (-4, "p95_ms", "#3b82f6"), (12, "p99_ms", "#d97706")):
+            raw_v = float(c[key])
+            draw_v = min(raw_v, max_ms)
+            bh = (draw_v / max_ms) * lh
+            lsvg.append(f'<rect x="{cx + off:.1f}" y="{ly0 + lh - bh:.1f}" width="13" height="{bh:.1f}" rx="1.2" fill="{col}"/>')
+            if raw_v > max_ms:
+                lsvg.append(f'<text x="{cx + off + 6.5:.1f}" y="{ly0 - 3:.1f}" text-anchor="middle" font-size="6.1" font-weight="700" fill="#92400e">▲{_fmt_tr(raw_v, 2)}</text>')
+        lsvg.append(f'<text x="{cx:.1f}" y="{ly0 + lh + 13}" text-anchor="middle" font-size="7.2" font-weight="600" fill="#1e293b">{short_cat[i]}</text>')
+
+    return f"""
+    <svg viewBox="0 0 740 190" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Ablasyon ve proxy gecikme grafiği">
+      <rect x="0" y="0" width="740" height="190" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+      <text x="{ax0 + aw / 2:.1f}" y="14" text-anchor="middle" font-size="8.5" font-weight="700" fill="#0f172a">(a) Ablasyon Çalışması (N=64, %)</text>
+      <rect x="{ax0}" y="{ay0}" width="{aw}" height="{ah}" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.8"/>
+      {"".join(asvg)}
+      <rect x="{ax0 + 52}" y="170" width="194" height="14" rx="3" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.7"/>
+      <rect x="{ax0 + 62}" y="173.5" width="8" height="7" fill="#1d4ed8"/><text x="{ax0 + 73}" y="179.5" font-size="7.0" fill="#334155">F1</text>
+      <rect x="{ax0 + 110}" y="173.5" width="8" height="7" fill="#0f766e"/><text x="{ax0 + 121}" y="179.5" font-size="7.0" fill="#334155">Duyarlılık</text>
+      <rect x="{ax0 + 186}" y="173.5" width="8" height="7" fill="#dc2626"/><text x="{ax0 + 197}" y="179.5" font-size="7.0" fill="#334155">FPR</text>
+
+      <text x="{lx0 + lw / 2:.1f}" y="14" text-anchor="middle" font-size="8.5" font-weight="700" fill="#0f172a">(b) Proxy Gecikmesi (N=400, ms; üst sınır 1,2 ms)</text>
+      <rect x="{lx0}" y="{ly0}" width="{lw}" height="{lh}" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.8"/>
+      {"".join(lsvg)}
+      <rect x="{lx0 + 62}" y="170" width="184" height="14" rx="3" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.7"/>
+      <rect x="{lx0 + 72}" y="173.5" width="8" height="7" fill="#0f766e"/><text x="{lx0 + 83}" y="179.5" font-size="7.0" fill="#334155">p50</text>
+      <rect x="{lx0 + 128}" y="173.5" width="8" height="7" fill="#3b82f6"/><text x="{lx0 + 139}" y="179.5" font-size="7.0" fill="#334155">p95</text>
+      <rect x="{lx0 + 184}" y="173.5" width="8" height="7" fill="#d97706"/><text x="{lx0 + 195}" y="179.5" font-size="7.0" fill="#334155">p99 (▲ kırpıldı)</text>
+    </svg>
+    """
+
+
+# ---------------------------------------------------------------------------
+# Document structure & HTML generation
+# ---------------------------------------------------------------------------
+
+TOC_ENTRIES: list[tuple[str, str, int]] = [
+    ("sec-ozet", "Özet ve Abstract", 0),
+    ("sec-1", "1 Giriş, Problem Tanımı ve Araştırma Soruları", 0),
+    ("sec-1-1", "1.1 MCP ekosistemi ve bilgi asimetrisi", 1),
+    ("sec-1-2", "1.2 Araştırma soruları ve kapsam", 1),
+    ("sec-2", "2 İlgili Çalışmalar ve Literatür Karşılaştırması", 0),
+    ("sec-3", "3 Tehdit Modeli ve Güvenlik Gereksinimleri", 0),
+    ("sec-3-1", "3.1 Güven sınırları ve saldırgan yetenekleri", 1),
+    ("sec-3-2", "3.2 OWASP MCP Top 10 eşleştirmesi", 1),
+    ("sec-4", "4 Yöntem, Algoritmalar ve Matematiksel Model", 0),
+    ("sec-4-1", "4.1 Kanonik normalizasyon ve homoglyph katlama", 1),
+    ("sec-4-2", "4.2 Deterministik SHA-256 sözleşme özetleme", 1),
+    ("sec-4-3", "4.3 Sönümlü Noisy-OR risk skorlama modeli", 1),
+    ("sec-5", "5 Sistem Mimarisi ve Uygulama", 0),
+    ("sec-5-1", "5.1 Katmanlı mimari ve modül envanteri", 1),
+    ("sec-5-2", "5.2 Çalışma zamanı proxy ve güvenlik sınırları", 1),
+    ("sec-6", "6 Kullanıcı Arayüzü, Masaüstü Deneyimi ve CLI/TUI", 0),
+    ("sec-6-1", "6.1 Genel bakış ve proje yönetimi", 1),
+    ("sec-6-2", "6.2 Salt okunur Mini-IDE kod gezgini", 1),
+    ("sec-6-3", "6.3 Canlı proxy koruması ve telemetri", 1),
+    ("sec-6-4", "6.4 Eklentiler, beceriler (Skills) ve kancalar", 1),
+    ("sec-6-5", "6.5 Uygulama içi terminal ve nokta-matris TUI", 1),
+    ("sec-6-6", "6.6 Benchmark ve Copilot canlı blok görünümü", 1),
+    ("sec-7", "7 Deneysel Değerlendirme, Ablasyon ve Hata Analizi", 0),
+    ("sec-7-1", "7.1 Otomatik doğrulama ve deney düzeneği", 1),
+    ("sec-7-2", "7.2 İki turlu iyileştirme (207 vaka ve 61 depo)", 1),
+    ("sec-7-3", "7.3 Dil bazlı analiz ve güven aralıkları", 1),
+    ("sec-7-4", "7.4 Zafiyetli laboratuvarlar ve Skill benchmark", 1),
+    ("sec-7-5", "7.5 Ablasyon çalışması ve proxy gecikmesi", 1),
+    ("sec-7-6", "7.6 Kök neden hata analizi (TP, FP ve FN)", 1),
+    ("sec-7-7", "7.7 Geçerliliğe yönelik tehditler (Threats to Validity)", 1),
+    ("sec-8", "8 Etik, Yasal Çerçeve, KVKK Uyumu ve Lisanslama", 0),
+    ("sec-9", "9 Sonuç ve Gelecek Çalışmalar", 0),
+    ("sec-10", "10 Kaynakça", 0),
+]
+
+FIGURES_LIST: list[tuple[str, str]] = [
+    ("fig-1", "Şekil 1. Tehdit modeli, güven sınırları ve OWASP MCP saldırı yüzeyleri."),
+    ("fig-2", "Şekil 2. Ortak sözleşme değişmezine dayalı inceleme ve koruma boru hattı."),
+    ("fig-3", "Şekil 3. Sönümsüz ve geometrik sönümlü Noisy-OR risk eğrilerinin karşılaştırması."),
+    ("fig-4", "Şekil 4. ToolLens v3.3.4 katmanlı sistem mimarisi."),
+    ("fig-5", "Şekil 5. Genel Bakış ekranı ve kayıtlı MCP projeleri."),
+    ("fig-6", "Şekil 6. Proje detay ve salt okunur Mini-IDE kod gezgini."),
+    ("fig-7", "Şekil 7. Canlı Proxy Koruması ekranı ve zaman serisi telemetri grafiği."),
+    ("fig-8", "Şekil 8. Eklentiler, Skills ve Hooks görünümü."),
+    ("fig-9", "Şekil 9. Uygulama içi Terminal sayfası ve nokta-matris simgesi."),
+    ("fig-10", "Şekil 10. Benchmark ekranı: gerçek MCP ölçüm özeti."),
+    ("fig-11", "Şekil 11. Copilot sağ çekmecesi ve canlı görsel blok önizlemesi."),
+    ("fig-12", "Şekil 12. 207 vaka iyileştirme özeti ve Final karmaşıklık matrisi."),
+    ("fig-13", "Şekil 13. Dil bazlı sonuç dağılımı, duyarlılık ve FPR oranları."),
+    ("fig-14", "Şekil 14. Ablasyon çalışması (N=64) ve proxy gecikmesi (N=400)."),
+]
+
+TABLES_LIST: list[tuple[str, str]] = [
+    ("tab-1", "Tablo 1. Araştırma soruları (RQ1–RQ4) ve doğrulama yöntemleri."),
+    ("tab-2", "Tablo 2. Literatürdeki MCP güvenlik araçları ve çerçeveleriyle karşılaştırma."),
+    ("tab-3", "Tablo 3. OWASP MCP Top 10 (MCP01–MCP10) ve ToolLens savunma eşleştirmesi."),
+    ("tab-4", "Tablo 4. Noisy-OR şiddet, kanıt katmanı ve azalan getiri katsayıları."),
+    ("tab-5", "Tablo 5. ToolLens v3.3.4 kaynak kodu modül envanteri."),
+    ("tab-6", "Tablo 6. Otomatik doğrulama ve sistem testleri özeti."),
+    ("tab-7", "Tablo 7. 207 vakalık resmî benchmark gelişimi (Başlangıç → Tur 1 → Final)."),
+    ("tab-8", "Tablo 8. 61 gerçek MCP deposu saha taraması (Başlangıç → Tur 1 → Final)."),
+    ("tab-9", "Tablo 9. Dil bazlı benchmark sonuçları ve Clopper–Pearson %95 GA (N=207)."),
+    ("tab-10", "Tablo 10. Yedi zafiyetli MCP laboratuvarında tespit sonuçları."),
+    ("tab-11", "Tablo 11. Etiketli 40 vakalık Skill ve eklenti benchmark sonuçları."),
+    ("tab-12", "Tablo 12. Dört aşamalı ablasyon çalışması (çekirdek küme, N=64)."),
+    ("tab-13", "Tablo 13. Çalışma zamanı proxy gecikmesi mikro-benchmark’ı (N=400 çerçeve)."),
+    ("tab-14", "Tablo 14. En sık yanlış pozitif üreten kurallar (207 vaka ve 61 depo)."),
+    ("tab-15", "Tablo 15. Araştırma soruları için elde edilen ampirik yanıtların özeti."),
+]
 
 
 def _build_html(
     *,
     toc_pages: dict[str, int],
+    fig_pages: dict[str, int],
+    tab_pages: dict[str, int],
     scu_uri: str,
     subyo_uri: str,
     tl_uri: str,
@@ -304,9 +1016,6 @@ def _build_html(
     m207 = metrics["mcp_207"]["metrics"]
     by_lang = metrics["mcp_207"]["by_language"]
     by_ds = metrics["mcp_207"].get("by_dataset") or {}
-    aws_fp = int((by_ds.get("awslabs_mcp") or {}).get("fp") or 0)
-    arch_fp = int((by_ds.get("servers_archived") or {}).get("fp") or 0)
-    master_rules_inline = ", ".join(f"<code>{r}</code>" for r in (metrics["master_mcp"].get("rules") or [])) or "<code>MCP07-SSRF-SINK</code>"
     abl_rows = metrics["ablation_64"]["rows"]
     lat_all = metrics["latency_400"]["overall"]
     lat_cats = metrics["latency_400"]["categories"]
@@ -316,60 +1025,96 @@ def _build_html(
     total_s = metrics["total_duration_s"]
     avg_ms = float(metrics["mcp_207"]["summary"]["avg_latency_ms"])
     n_datasets = metrics["datasets_count"]
+    bp = metrics["mcp61"]["bench_progression"]
+    r61 = metrics["mcp61"]["repo61"]
+    vuln_labs = metrics["mcp61"]["vuln_labs"]
+    benign_rules_61 = dict((k, (cnt, repos)) for k, cnt, repos in metrics["mcp61"]["benign_rules_61"])
+    live_db = metrics["live_db"]
+    repo_inv = metrics["repo_inv"]
+    aws_fp = int((by_ds.get("awslabs_mcp") or {}).get("fp") or 0)
+    arch_fp = int((by_ds.get("servers_archived") or {}).get("fp") or 0)
 
-    toc_entries = [
-        ("sec-1", "1 Özet", 0),
-        ("sec-2", "2 Giriş ve problem tanımı", 0),
-        ("sec-3", "3 Amaç, hedefler ve kapsam", 0),
-        ("sec-4", "4 Hedef kullanıcılar ve kullanım senaryosu", 0),
-        ("sec-5", "5 Özgün değer ve proje katkısı", 0),
-        ("sec-6", "6 Yöntem ve çalışma prensibi", 0),
-        ("sec-7", "7 Sistem mimarisi", 0),
-        ("sec-8", "8 Arayüz, CLI ve uygulamanın kullanımı", 0),
-        ("sec-8-1", "8.1 Genel bakış ve proje yönetimi", 1),
-        ("sec-8-2", "8.2 Salt okunur Mini-IDE kod gezgini", 1),
-        ("sec-8-3", "8.3 Canlı proxy koruması ve telemetri", 1),
-        ("sec-8-4", "8.4 Eklentiler, beceriler (Skills) ve kancalar", 1),
-        ("sec-8-5", "8.5 Uygulama içi terminal ve nokta-matris TUI", 1),
-        ("sec-8-6", "8.6 Benchmark ve Copilot canlı blok görünümü", 1),
-        ("sec-9", "9 Testler ve ampirik değerlendirme", 0),
-        ("sec-10", "10 Teknik sınırlar, riskler ve gelecek çalışmalar", 0),
-        ("sec-11", "11 Kaynakça", 0),
-    ]
+    # Dynamic live DB summary text
+    if live_db["available"] and live_db["projects_total"] > 0:
+        kinds_tr = ", ".join(
+            f"{cnt} <code>{_esc(k)}</code>" for k, cnt in live_db["projects_by_kind"].items()
+        )
+        proj_db_sentence = (
+            f"Yerel <code>toollens.db</code> veritabanında bu rapor derlenirken toplam "
+            f"<strong>{live_db['projects_total']}</strong> kayıtlı proje ({kinds_tr}), "
+            f"<strong>{live_db['scans_total']}</strong> tarama kaydı ve "
+            f"<strong>{live_db['proxy_servers']}</strong> farklı MCP sunucusundan gelen "
+            f"<strong>{live_db['proxy_total']}</strong> gerçek proxy olayı bulunmaktaydı."
+        )
+        act_parts = ", ".join(
+            f"<code>{_esc(a)}</code>: {cnt}" for a, cnt in live_db["proxy_by_action"].items()
+        )
+        guard_db_note = (
+            f"Raporun üretildiği anda yerel SQLite kayıtlarında {live_db['proxy_servers']} sunucu "
+            f"için toplam {live_db['proxy_total']} gerçek JSON-RPC olayı ({act_parts}) yer almaktadır."
+        )
+    else:
+        proj_db_sentence = "Yerel veritabanı bu derleme ortamında okunamadığı için proje sayısı raporlanmamıştır."
+        guard_db_note = ""
 
     toc_html = "\n".join(
         f'<div class="toc-row {"toc-sub" if lvl == 1 else "toc-main"}">'
-        f'<a class="toc-label" href="#{sec_id}">{html.escape(label)}</a>'
+        f'<a class="toc-label" href="#{sec_id}">{_esc(label)}</a>'
         f'<span class="toc-dots"></span>'
         f'<span class="toc-page">{toc_pages.get(sec_id, 0)}</span>'
         f"</div>"
-        for sec_id, label, lvl in toc_entries
+        for sec_id, label, lvl in TOC_ENTRIES
     )
 
-    def _fig(num: int, key: str, caption: str) -> str:
+    lof_html = "\n".join(
+        f'<div class="toc-row toc-list-item">'
+        f'<a class="toc-label" href="#{fid}">{_esc(label)}</a>'
+        f'<span class="toc-dots"></span>'
+        f'<span class="toc-page">{fig_pages.get(fid, 0)}</span>'
+        f"</div>"
+        for fid, label in FIGURES_LIST
+    )
+
+    lot_html = "\n".join(
+        f'<div class="toc-row toc-list-item">'
+        f'<a class="toc-label" href="#{tid}">{_esc(label)}</a>'
+        f'<span class="toc-dots"></span>'
+        f'<span class="toc-page">{tab_pages.get(tid, 0)}</span>'
+        f"</div>"
+        for tid, label in TABLES_LIST
+    )
+
+    def _fig_img(fid: str, num: int, key: str, caption: str) -> str:
         return (
-            '<figure class="ui-fig">'
-            f'<div class="amoled-frame"><img src="{shot_uris[key]}" alt="{html.escape(caption)}"></div>'
-            f"<figcaption><strong>Şekil {num}.</strong> {html.escape(caption)}</figcaption>"
+            f'<figure class="ui-fig" id="{fid}">'
+            f'<div class="amoled-frame"><img src="{shot_uris[key]}" alt="{_esc(caption)}"></div>'
+            f"<figcaption><strong>Şekil {num}.</strong> {_esc(caption)}</figcaption>"
             "</figure>"
         )
 
-    lang_rows_html = []
-    for code in ("Py", "TS", "Go", "JS"):
-        d = by_lang[code]
-        lang_rows_html.append(
-            f"<tr><td>{code}</td><td class='num'>{d['total']}</td>"
-            f"<td class='num'>{d['tp']} / {d['fp']} / {d['tn']} / {d['fn']}</td>"
-            f"<td class='num'>{_pct_tr(d['precision'])}</td>"
-            f"<td class='num'>{_pct_tr(d['recall'])}</td>"
-            f"<td class='num'>{_pct_tr(d['f1'])}</td>"
-            f"<td class='num'>{_pct_tr(d['fpr'])}</td></tr>"
-        )
+    lang_rows_html = "\n".join(
+        f"<tr><td>{code}</td><td class='num'>{by_lang[code]['total']}</td>"
+        f"<td class='num'>{by_lang[code]['tp']} / {by_lang[code]['fp']} / {by_lang[code]['tn']} / {by_lang[code]['fn']}</td>"
+        f"<td class='num'>{_pct_tr(by_lang[code]['precision'])}</td>"
+        f"<td class='num'>{_pct_tr(by_lang[code]['recall'])}</td>"
+        f"<td class='num'>{_pct_tr(by_lang[code]['f1'])}</td>"
+        f"<td class='num'>{_pct_tr(by_lang[code]['fpr'])}</td>"
+        f"<td class='num'>{_fmt_tr(by_lang[code]['avg_duration_ms'], 1)}</td></tr>"
+        for code in ("Py", "TS", "Go", "JS")
+    )
 
-    fp_list_inline = ", ".join(f"<code>{html.escape(r)}</code> ({c})" for r, c in fp_rules_top)
+    vuln_rows_html = "\n".join(
+        f"<tr><td><code>{_esc(v['name'])}</code></td>"
+        f"<td class='num'>{metrics['ds_counts']['tp'].get(v['name'], 0)} / {metrics['ds_counts']['fn'].get(v['name'], 0)}</td>"
+        f"<td>{_esc(v['base'])}</td>"
+        f"<td><strong>{_esc(v['final'])}</strong></td>"
+        f"<td class='num'>{_esc(v['findings'])}</td>"
+        f"<td>{_esc(v['status'])}</td></tr>"
+        for v in vuln_labs
+    )
 
     abl_rows_html = "\n".join(
-        f"<tr><td>{html.escape(r['label_tr'])}</td>"
+        f"<tr><td>{_esc(r['label_tr'])}</td>"
         f"<td class='num'>{r['tp']} / {r['fp']} / {r['tn']} / {r['fn']}</td>"
         f"<td class='num'>{_pct_tr(r['precision'])}</td>"
         f"<td class='num'>{_pct_tr(r['recall'])}</td>"
@@ -380,7 +1125,7 @@ def _build_html(
     )
 
     lat_rows_html = "\n".join(
-        f"<tr><td>{html.escape(c['label_tr'])}</td>"
+        f"<tr><td>{_esc(c['label_tr'])}</td>"
         f"<td class='num'>{c['samples']}</td>"
         f"<td class='num'>{_fmt_tr(c['p50_ms'], 3)}</td>"
         f"<td class='num'>{_fmt_tr(c['p95_ms'], 3)}</td>"
@@ -390,6 +1135,17 @@ def _build_html(
         for c in lat_cats
     )
 
+    fp_rows_html = []
+    for rank, (rid, cnt207) in enumerate(fp_rules_top, start=1):
+        b61_cnt, b61_repos = benign_rules_61.get(rid, (0, "—"))
+        fp_rows_html.append(
+            f"<tr><td class='num'>{rank}</td><td><code>{_esc(rid)}</code></td>"
+            f"<td class='num'>{cnt207}</td><td class='num'>{b61_cnt if b61_cnt else '—'}</td>"
+            f"<td class='num'>{_esc(b61_repos)}</td></tr>"
+        )
+
+    master_rules_str = ", ".join(f"<code>{_esc(r)}</code>" for r in master["rules"]) or "<code>MCP03-COVERT-HEX</code>"
+
     return f"""<!DOCTYPE html>
 <html lang="tr">
 <head>
@@ -398,395 +1154,196 @@ def _build_html(
 <style>
   @page {{
     size: A4;
-    margin: 20mm 17mm 19mm 17mm;
+    margin: 19mm 16mm 18mm 16mm;
     @top-left {{
-      content: "ToolLens | Bitirme Projesi - Final Raporu";
+      content: "ToolLens  |  Bitirme Projesi Final Raporu   ·   Sivas Cumhuriyet Üniversitesi";
       font-family: "Segoe UI", "Inter", system-ui, sans-serif;
-      font-size: 8.2pt;
+      font-size: 7.8pt;
       color: #64748b;
       border-bottom: 0.5pt solid #cbd5e1;
-      padding-bottom: 4pt;
-      margin-bottom: 6pt;
+      padding-bottom: 3pt;
+      margin-bottom: 4pt;
       width: 100%;
+      vertical-align: bottom;
     }}
     @bottom-center {{
-      content: "ToolLens  •  " counter(page);
+      content: counter(page);
       font-family: "Segoe UI", "Inter", system-ui, sans-serif;
       font-size: 8.2pt;
-      color: #64748b;
+      font-weight: 600;
+      color: #475569;
       border-top: 0.5pt solid #e2e8f0;
-      padding-top: 4pt;
+      padding-top: 3pt;
       width: 100%;
     }}
+  }}
+  @page :first {{
+    @top-left {{ content: none; border: none; }}
+    @bottom-center {{ content: none; border: none; }}
   }}
 
   * {{ box-sizing: border-box; }}
   html, body {{
-    margin: 0;
-    padding: 0;
-    background: #ffffff;
-    color: #1e293b;
+    margin: 0; padding: 0; background: #ffffff; color: #1e293b;
     font-family: "Segoe UI", "Inter", system-ui, sans-serif;
-    font-size: 9.3pt;
-    line-height: 1.48;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
+    font-size: 9.0pt; line-height: 1.46;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }}
 
-  /* Cover page */
+  /* Cover */
   .cover {{
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: space-between;
-    text-align: center;
-    min-height: 252mm;
-    padding: 12mm 6mm 8mm 6mm;
+    display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+    text-align: center; min-height: 256mm; padding: 12mm 6mm 8mm 6mm;
     page-break-after: always;
   }}
-  .cover-logos {{
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 18mm;
-    margin-bottom: 7mm;
-  }}
-  .cover-logos img {{
-    height: 26mm;
-    width: auto;
-    object-fit: contain;
-  }}
-  .cover p {{
-    text-align: center;
-    hyphens: none;
-  }}
-  .cover-uni {{
-    font-size: 13pt;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    color: #0f172a;
-    margin: 0 auto 2mm auto;
-    text-align: center;
-  }}
-  .cover-school {{
-    font-size: 11.2pt;
-    font-weight: 500;
-    color: #334155;
-    margin: 0 auto;
-    text-align: center;
-  }}
-  .cover-mid {{
-    margin: 14mm 0;
-    text-align: center;
-  }}
-  .cover-app-logo {{
-    width: 30mm;
-    height: 30mm;
-    object-fit: contain;
-    display: block;
-    margin: 0 auto 4mm auto;
-  }}
-  .cover-title {{
-    font-size: 32pt;
-    font-weight: 800;
-    letter-spacing: -0.02em;
-    color: #0f172a;
-    margin: 0 auto 3mm auto;
-    text-align: center;
-  }}
-  .cover-subtitle {{
-    font-size: 12.6pt;
-    font-style: italic;
-    font-weight: 400;
-    color: #334155;
-    max-width: 135mm;
-    margin: 0 auto 9mm auto;
-    line-height: 1.42;
-    text-align: center;
-  }}
-  .cover-rule {{
-    width: 56mm;
-    height: 1.2pt;
-    background: #1d4ed8;
-    margin: 0 auto 7mm auto;
-  }}
-  .cover-doctype {{
-    font-size: 15pt;
-    font-weight: 700;
-    color: #0f172a;
-    margin: 0 auto;
-    text-align: center;
-  }}
+  .cover-logos {{ display: flex; align-items: center; justify-content: center; gap: 18mm; margin-bottom: 7mm; }}
+  .cover-logos img {{ height: 26mm; width: auto; object-fit: contain; }}
+  .cover p {{ text-align: center; hyphens: none; }}
+  .cover-uni {{ font-size: 13.2pt; font-weight: 700; letter-spacing: 0.04em; color: #0f172a; margin: 0 auto 2mm auto; }}
+  .cover-school {{ font-size: 11.2pt; font-weight: 500; color: #334155; margin: 0 auto; }}
+  .cover-dept {{ font-size: 9.8pt; color: #475569; margin: 1.5mm auto 0 auto; }}
+  .cover-mid {{ margin: 12mm 0; text-align: center; }}
+  .cover-app-logo {{ width: 29mm; height: 29mm; object-fit: contain; display: block; margin: 0 auto 4mm auto; }}
+  .cover-title {{ font-size: 32pt; font-weight: 800; letter-spacing: -0.02em; color: #0f172a; margin: 0 auto 3mm auto; }}
+  .cover-subtitle {{ font-size: 12.2pt; font-style: italic; color: #334155; max-width: 140mm; margin: 0 auto 8mm auto; line-height: 1.42; }}
+  .cover-rule {{ width: 58mm; height: 1.4pt; background: #0f766e; margin: 0 auto 6mm auto; }}
+  .cover-doctype {{ font-size: 14.5pt; font-weight: 700; color: #0f172a; margin: 0 auto; }}
   .cover-meta {{
-    width: 100%;
-    max-width: 140mm;
-    border-top: 0.8pt solid #cbd5e1;
-    padding-top: 6mm;
-    font-size: 10.2pt;
-    color: #1e293b;
-    line-height: 1.72;
+    width: 100%; max-width: 146mm; border-top: 0.8pt solid #cbd5e1;
+    padding-top: 6mm; font-size: 9.9pt; color: #1e293b; line-height: 1.72;
   }}
-  .cover-meta .author {{
-    font-size: 11.2pt;
-    font-weight: 700;
-    color: #0f172a;
-    margin-bottom: 2mm;
-  }}
-  .cover-meta .repo {{
-    font-family: Consolas, "Cascadia Mono", monospace;
-    font-size: 9pt;
-    color: #475569;
-    margin-top: 2mm;
-  }}
+  .cover-meta .author {{ font-size: 11.2pt; font-weight: 700; color: #0f172a; margin-bottom: 1.5mm; }}
+  .cover-meta .repo {{ font-family: Consolas, "Cascadia Mono", monospace; font-size: 8.6pt; color: #475569; margin-top: 2mm; }}
 
-  /* TOC page */
-  .toc-page-wrap {{
-    page-break-after: always;
-    padding-top: 2mm;
+  /* Front-matter pages */
+  .front-page {{ page-break-after: always; padding-top: 0.5mm; }}
+  .front-heading {{
+    font-size: 13.0pt; font-weight: 700; color: #0f172a;
+    margin: 0 0 3.0mm 0; padding-bottom: 1.3mm; border-bottom: 1.1pt solid #0f172a;
   }}
-  .toc-heading {{
-    font-size: 16pt;
-    font-weight: 700;
-    color: #0f172a;
-    margin: 0 0 7mm 0;
-    padding-bottom: 2.5mm;
-    border-bottom: 1.2pt solid #0f172a;
-  }}
-  .toc-row {{
-    display: flex;
-    align-items: baseline;
-    gap: 4px;
-    margin-bottom: 3.1mm;
-  }}
-  .toc-main {{
-    font-weight: 600;
-    font-size: 9.9pt;
-    color: #0f172a;
-    margin-top: 1.6mm;
-  }}
-  .toc-sub {{
-    font-weight: 400;
-    font-size: 9.1pt;
-    color: #334155;
-    padding-left: 6mm;
-    margin-bottom: 2mm;
-  }}
-  .toc-label {{
-    text-decoration: none;
-    color: inherit;
-    flex-shrink: 0;
-  }}
-  .toc-dots {{
-    flex: 1;
-    border-bottom: 0.7pt dotted #94a3b8;
-    margin: 0 3px;
-    transform: translateY(-2px);
-  }}
-  .toc-page {{
-    font-variant-numeric: tabular-nums;
-    font-weight: 600;
-    color: #0f172a;
-    flex-shrink: 0;
-    min-width: 14px;
-    text-align: right;
-  }}
+  .toc-row {{ display: flex; align-items: baseline; gap: 4px; margin-bottom: 1.35mm; }}
+  .toc-main {{ font-weight: 600; font-size: 8.7pt; color: #0f172a; margin-top: 1.25mm; }}
+  .toc-sub {{ font-weight: 400; font-size: 8.0pt; color: #334155; padding-left: 5.5mm; margin-bottom: 0.9mm; }}
+  .toc-list-item {{ font-size: 7.45pt; color: #1e293b; margin-bottom: 0.85mm; line-height: 1.26; }}
+  .toc-label {{ text-decoration: none; color: inherit; flex-shrink: 0; max-width: 90%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+  .toc-dots {{ flex: 1; border-bottom: 0.6pt dotted #94a3b8; margin: 0 3px; transform: translateY(-2px); }}
+  .toc-page {{ font-variant-numeric: tabular-nums; font-weight: 600; color: #0f172a; flex-shrink: 0; min-width: 15px; text-align: right; }}
   .toc-note {{
-    margin-top: 10mm;
-    padding: 3.8mm 4.5mm;
-    background: #f8fafc;
-    border-left: 2.5pt solid #1d4ed8;
-    font-size: 8.8pt;
-    color: #334155;
-    line-height: 1.5;
+    margin-top: 5mm; padding: 2.8mm 3.8mm; background: #f8fafc;
+    border-left: 2.5pt solid #0f766e; font-size: 8.0pt; color: #334155; line-height: 1.42;
   }}
+  .abbr-grid {{
+    display: grid; grid-template-columns: 1fr 1fr; gap: 0.7mm 6.5mm;
+    font-size: 7.25pt; line-height: 1.28; margin-top: 1.2mm;
+  }}
+  .abbr-row {{ display: flex; gap: 4px; border-bottom: 0.4pt dotted #e2e8f0; padding-bottom: 0.5mm; }}
+  .abbr-key {{ font-weight: 700; color: #0f172a; min-width: 52px; font-family: Consolas, monospace; font-size: 7.1pt; }}
 
-  /* Body typography */
+  /* Headings and prose */
   h1 {{
-    font-size: 13.6pt;
-    font-weight: 700;
-    color: #0f172a;
-    margin: 5.2mm 0 2.2mm 0;
-    padding-bottom: 1.2mm;
-    border-bottom: 0.9pt solid #cbd5e1;
-    break-after: avoid;
-    page-break-after: avoid;
+    font-size: 13.0pt; font-weight: 700; color: #0f172a;
+    margin: 5.5mm 0 2.1mm 0; padding-bottom: 1.2mm; border-bottom: 0.9pt solid #cbd5e1;
+    break-after: avoid; page-break-after: avoid;
   }}
   h1:first-of-type {{ margin-top: 0; }}
   h2 {{
-    font-size: 10.4pt;
-    font-weight: 700;
-    color: #1e293b;
-    margin: 3.8mm 0 1.3mm 0;
-    break-after: avoid;
-    page-break-after: avoid;
+    font-size: 10.0pt; font-weight: 700; color: #1e293b;
+    margin: 3.6mm 0 1.3mm 0; break-after: avoid; page-break-after: avoid;
   }}
-  p {{
-    margin: 0 0 2.2mm 0;
-    text-align: justify;
-    hyphens: auto;
+  h3 {{
+    font-size: 9.2pt; font-weight: 700; color: #334155;
+    margin: 2.6mm 0 1.0mm 0; break-after: avoid; page-break-after: avoid;
   }}
-  ul {{
-    margin: 1mm 0 3mm 0;
-    padding-left: 5.5mm;
-  }}
-  li {{
-    margin-bottom: 1.4mm;
-    text-align: justify;
-  }}
+  p {{ margin: 0 0 2.0mm 0; text-align: justify; hyphens: auto; }}
+  ul, ol {{ margin: 1mm 0 2.6mm 0; padding-left: 5.5mm; }}
+  li {{ margin-bottom: 1.15mm; text-align: justify; }}
   code {{
-    font-family: Consolas, "Cascadia Mono", monospace;
-    font-size: 8.3pt;
-    background: #f1f5f9;
-    padding: 0.4pt 2.4pt;
-    border-radius: 2.5pt;
-    color: #0f172a;
+    font-family: Consolas, "Cascadia Mono", monospace; font-size: 7.9pt;
+    background: #f1f5f9; padding: 0.3pt 2pt; border-radius: 2pt; color: #0f172a;
   }}
   .keywords {{
-    margin-top: 2mm;
-    padding: 2.6mm 3.6mm;
-    background: #f8fafc;
-    border: 0.6pt solid #e2e8f0;
-    border-radius: 4pt;
-    font-size: 9pt;
+    margin: 2mm 0 4mm 0; padding: 2.4mm 3.4mm; background: #f8fafc;
+    border: 0.6pt solid #e2e8f0; border-radius: 3.5pt; font-size: 8.4pt;
   }}
   .callout {{
-    margin: 3.2mm 0;
-    padding: 3mm 4mm;
-    background: #f8fafc;
-    border-left: 2.4pt solid #334155;
-    font-size: 9pt;
-    line-height: 1.48;
-    break-inside: avoid;
-    page-break-inside: avoid;
+    margin: 2.6mm 0 3mm 0; padding: 2.7mm 3.6mm; background: #f8fafc;
+    border-left: 2.4pt solid #0f766e; font-size: 8.4pt; line-height: 1.44;
+    break-inside: avoid; page-break-inside: avoid;
+  }}
+  .callout-warn {{ border-left-color: #b45309; background: #fffbeb; }}
+
+  /* Equations & Algorithms */
+  .eq-box {{
+    margin: 2.2mm 0; padding: 2.4mm 4mm; background: #f8fafc;
+    border: 0.6pt solid #cbd5e1; border-radius: 4pt;
+    display: flex; align-items: center; justify-content: space-between;
+    font-family: "Cambria Math", "Georgia", serif; font-size: 9.4pt; color: #0f172a;
+    break-inside: avoid; page-break-inside: avoid;
+  }}
+  .eq-expr {{ flex: 1; text-align: center; line-height: 1.55; }}
+  .eq-num {{ font-family: "Segoe UI", sans-serif; font-size: 8.2pt; color: #475569; margin-left: 8px; }}
+  .algo-box {{
+    margin: 2.4mm 0 3mm 0; border: 0.9pt solid #334155; border-radius: 3pt;
+    background: #ffffff; break-inside: avoid; page-break-inside: avoid;
+  }}
+  .algo-title {{
+    background: #f1f5f9; border-bottom: 0.7pt solid #334155; padding: 1.4mm 3mm;
+    font-size: 8.3pt; font-weight: 700; color: #0f172a;
+  }}
+  .algo-body {{
+    padding: 2mm 3.2mm; font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: 7.4pt; line-height: 1.45; color: #1e293b; white-space: pre-wrap; margin: 0;
   }}
 
   /* Figures */
-  figure {{
-    margin: 2.6mm 0 3.2mm 0;
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }}
-  figure.svg-fig {{
-    padding: 1.5mm 0 0 0;
-  }}
-  figure.svg-fig svg {{
-    max-height: 62mm;
-    width: 100%;
-    display: block;
-    margin: 0 auto;
-  }}
+  figure {{ margin: 2.4mm 0 3.0mm 0; break-inside: avoid; page-break-inside: avoid; }}
+  figure.svg-fig svg {{ width: 100%; height: auto; display: block; margin: 0 auto; }}
+  .front-heading.compact-gap {{ margin-top: 3.8mm; }}
   .amoled-frame {{
-    background: #000000;
-    border: 0.9pt solid #27272a;
-    border-radius: 6pt;
-    overflow: hidden;
-    padding: 1.2mm;
-    width: fit-content;
-    max-width: 100%;
-    margin: 0 auto;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
+    background: #000000; border: 0.9pt solid #27272a; border-radius: 5.5pt;
+    overflow: hidden; padding: 0.9mm; width: fit-content; max-width: 100%; margin: 0 auto;
+    box-shadow: 0 2px 7px rgba(15, 23, 42, 0.14);
   }}
-  .amoled-frame img {{
-    display: block;
-    max-height: 84mm;
-    max-width: 100%;
-    width: auto;
-    height: auto;
-    border-radius: 3.5pt;
-  }}
-  .amoled-pair {{
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 2.8mm;
-  }}
-  .amoled-pair .amoled-frame {{
-    width: 100%;
-    padding: 1mm;
-  }}
-  .amoled-pair .amoled-frame img {{
-    width: 100%;
-    height: auto;
-    max-height: none;
-  }}
-  .amoled-pair .subcap {{
-    margin-top: 1.1mm;
-    font-size: 7.7pt;
-    color: #475569;
-    text-align: center;
-  }}
-  figcaption {{
-    margin-top: 1.8mm;
-    font-size: 8.4pt;
-    color: #475569;
-    line-height: 1.38;
-    text-align: center;
-  }}
+  .amoled-frame img {{ display: block; max-height: 68mm; max-width: 100%; width: auto; height: auto; border-radius: 3pt; }}
+  .amoled-pair {{ display: grid; grid-template-columns: 1fr 1fr; gap: 2.5mm; }}
+  .amoled-pair .amoled-frame {{ width: 100%; padding: 0.8mm; }}
+  .amoled-pair .amoled-frame img {{ width: 100%; height: auto; max-height: 62mm; object-fit: contain; }}
+  .amoled-pair .subcap {{ margin-top: 1mm; font-size: 7.5pt; color: #475569; text-align: center; }}
+  figcaption {{ margin-top: 1.5mm; font-size: 8.0pt; color: #475569; line-height: 1.35; text-align: center; }}
 
   /* Tables */
   table {{
-    width: 100%;
-    border-collapse: collapse;
-    margin: 2.4mm 0 4mm 0;
-    font-size: 8.3pt;
-    line-height: 1.34;
-    break-inside: avoid;
-    page-break-inside: avoid;
+    width: 100%; border-collapse: collapse; margin: 2.0mm 0 3.4mm 0;
+    font-size: 7.8pt; line-height: 1.32; break-inside: avoid; page-break-inside: avoid;
   }}
   caption {{
-    caption-side: top;
-    text-align: left;
-    font-size: 8.8pt;
-    font-weight: 700;
-    color: #0f172a;
-    margin-bottom: 1.4mm;
+    caption-side: top; text-align: left; font-size: 8.3pt; font-weight: 700;
+    color: #0f172a; margin-bottom: 1.2mm;
   }}
   thead th {{
-    background: #f1f5f9;
-    color: #0f172a;
-    font-weight: 700;
-    text-align: left;
-    padding: 1.9mm 2.2mm;
-    border-top: 1.1pt solid #0f172a;
-    border-bottom: 0.8pt solid #64748b;
+    background: #f1f5f9; color: #0f172a; font-weight: 700; text-align: left;
+    padding: 1.6mm 1.9mm; border-top: 1.05pt solid #0f172a; border-bottom: 0.75pt solid #64748b;
   }}
-  tbody td {{
-    padding: 1.65mm 2.2mm;
-    border-bottom: 0.5pt solid #e2e8f0;
-    vertical-align: top;
-  }}
+  tbody td {{ padding: 1.45mm 1.9mm; border-bottom: 0.45pt solid #e2e8f0; vertical-align: top; }}
   tbody tr.total-row td {{
-    font-weight: 700;
-    background: #f8fafc;
-    border-top: 0.8pt solid #64748b;
-    border-bottom: 1.1pt solid #0f172a;
+    font-weight: 700; background: #f8fafc;
+    border-top: 0.8pt solid #64748b; border-bottom: 1.05pt solid #0f172a;
   }}
-  th.num, td.num {{
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }}
+  th.num, td.num {{ text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }}
 
   /* References */
   .ref-item {{
-    font-size: 8.6pt;
-    line-height: 1.44;
-    margin: 0 0 1.9mm 0;
-    padding-left: 7.5mm;
-    text-indent: -7.5mm;
-    text-align: left;
-    word-break: break-word;
+    font-size: 8.0pt; line-height: 1.40; margin: 0 0 1.5mm 0;
+    padding-left: 7mm; text-indent: -7mm; text-align: left; word-break: break-word;
   }}
-  .ref-url {{
-    color: #1d4ed8;
-    font-family: Consolas, "Cascadia Mono", monospace;
-    font-size: 7.8pt;
-  }}
+  .ref-url {{ color: #1d4ed8; font-family: Consolas, "Cascadia Mono", monospace; font-size: 7.2pt; }}
   .page-break {{ page-break-before: always; }}
+  .two-col-list {{ column-count: 2; column-gap: 6mm; }}
 </style>
 </head>
 <body>
 
-<!-- PAGE 1: COVER -->
+<!-- ==================== COVER ==================== -->
 <section class="cover">
   <div>
     <div class="cover-logos">
@@ -795,343 +1352,791 @@ def _build_html(
     </div>
     <p class="cover-uni">SİVAS CUMHURİYET ÜNİVERSİTESİ</p>
     <p class="cover-school">Şarkışla Uygulamalı Bilimler Yüksekokulu</p>
+    <p class="cover-dept">Bilişim Güvenliği Teknolojisi / Bilgisayar Programlama ve Güvenlik Uygulamaları</p>
   </div>
 
   <div class="cover-mid">
     <img class="cover-app-logo" src="{tl_uri}" alt="ToolLens Logosu">
     <div class="cover-title">ToolLens</div>
-    <p class="cover-subtitle">Yapay Zekâ Araçları İçin Güvenlik, Risk Analizi ve Çalışma Zamanı Koruması</p>
+    <p class="cover-subtitle">Model Context Protocol ve Yapay Zekâ Ajan Eklentileri İçin Yerel Öncelikli Statik Analiz, Risk Modelleme ve Çalışma Zamanı Koruması</p>
     <div class="cover-rule"></div>
-    <p class="cover-doctype">Bitirme Projesi - Final Raporu</p>
+    <p class="cover-doctype">Bitirme Projesi Final Raporu</p>
   </div>
 
   <div class="cover-meta">
     <div class="author">Mert Ali Alkan | 2023481034</div>
     <div>Akademik Danışman: Adem Karakaş</div>
-    <div>Sürüm: v3.3.4 · Aralık 2026</div>
-    <div class="repo">Proje deposu: github.com/MertAlii/ToolLens-Proxy</div>
+    <div>Sürüm: v3.3.4 · Tarih: Aralık 2026</div>
+    <div class="repo">Açık kaynak deposu: github.com/MertAlii/ToolLens-Proxy</div>
   </div>
 </section>
 
-<!-- PAGE 2: TABLE OF CONTENTS -->
-<section class="toc-page-wrap">
-  <div class="toc-heading">İçindekiler</div>
+<!-- ==================== ÖZET & ABSTRACT ==================== -->
+<section class="front-page">
+  <div class="front-heading" id="sec-ozet">Özet</div>
+  <p>
+    Büyük dil modeli (LLM) tabanlı asistanların yerel dosya sistemlerine, veritabanlarına ve dış
+    servislere bağlanması ağırlıklı olarak Model Context Protocol (MCP) ve eklenti dosyaları
+    (<code>SKILL.md</code>, kancalar, kural metinleri) aracılığıyla yürütülmektedir [1]. Bu
+    standartlaşma geliştirme hızını artırırken; araç açıklamalarına gizlenmiş istem yönergeleri
+    (<em>tool poisoning</em>), oturum sırasında değişen araç şemaları (<em>rug-pull</em>), aşırı
+    yetki genişlemesi, tedarik zinciri bağımlılık riskleri ve hassas anahtar sızıntısı gibi yeni
+    saldırı yüzeyleri doğurmuştur [3], [6], [8].
+  </p>
+  <p>
+    Bu bitirme çalışmasında, geliştiricinin kendi makinesinde sıfır telemetri ilkesiyle çalışan
+    açık kaynaklı <strong>ToolLens</strong> güvenlik platformu (v3.3.4) tasarlanmış, uygulanmış ve
+    ampirik olarak değerlendirilmiştir [24]. ToolLens; statik inceleme (Python, TypeScript,
+    JavaScript ve Go için Tree-sitter sözdizimi ağacı analizi, OWASP MCP Top 10 kuralları, YARA
+    motoru ve OSV.dev bağımlılık denetimi), canlı MCP yoklama, isteğe bağlı yalıtılmış Docker
+    honeypot çalıştırması ve çalışma zamanı JSON-RPC vekil (proxy) korumasını ortak bir kanonik
+    normalizasyon ve SHA-256 sözleşme özetleme çekirdeğinde birleştirir. Risk birleştirme adımında,
+    tekrarlayan düşük etkili bulguların puanı yapay biçimde şişirmesini önlemek amacıyla kural bazlı
+    geometrik azalan getirili (sönümlü) Noisy-OR modeli kullanılmıştır.
+  </p>
+  <p>
+    İki turlu ilkesel AST, kural ve SCA iyileştirmesinin ardından yapılan deterministik değerlendirmede
+    (yapay zekâ triyajı kapalı), {n_datasets} gerçek GitHub deposundan türetilen {m207['total']}
+    vakalık MCP kümesinde kesinlik {_pct_num(bp['precision'][0])} düzeyinden {_pct_tr(m207['precision'])}
+    düzeyine, duyarlılık {_pct_num(bp['recall'][0])} düzeyinden {_pct_tr(m207['recall'])} düzeyine
+    ve F1 skoru {_pct_num(bp['f1'][0])} düzeyinden {_pct_tr(m207['f1'])} düzeyine yükselmiş; yanlış
+    pozitif oranı (FPR) {_pct_num(bp['fpr'][0])} düzeyinden {_pct_tr(m207['fpr'])} düzeyine
+    düşmüştür. Aynı süreçte 61 yerel MCP deposundaki saha taramasında güvenli (<code>safe</code>)
+    sınıflandırılan zararsız depo sayısı {r61['safe'][0]}’ten {r61['safe'][2]}’e çıkmış, yedi
+    zafiyetli laboratuvarın tamamında ({r61['vuln'][2]}) tespit korunmuştur. 40 vakalık etiketli
+    eklenti/skill kümesinde {_pct_tr(sk['precision'])} kesinlik ve {_pct_tr(sk['recall'])}
+    duyarlılık, 400 çerçevelik çalışma zamanı proxy gecikme ölçümünde ise ortanca (p50)
+    {_fmt_tr(lat_all['p50_ms'], 3)} ms denetim süresi elde edilmiştir. Üretim depolarında kalan
+    yanlış pozitiflerin kaynakları ile Çince/dolaylı araç zehirlenmesi sınırları raporun ilgili
+    bölümünde açıkça analiz edilmiştir.
+  </p>
+  <div class="keywords">
+    <strong>Anahtar kelimeler:</strong> Model Context Protocol (MCP), araç zehirlenmesi, sözleşme
+    değişimi (rug-pull), çalışma zamanı proxy, Tree-sitter AST, Noisy-OR risk skorlama, OWASP MCP
+    Top 10, Clopper–Pearson güven aralığı.
+  </div>
+
+  <div class="front-heading" style="margin-top: 9mm;">Abstract</div>
+  <p>
+    Large language model (LLM) assistants increasingly access local filesystems, databases, and
+    external services through the Model Context Protocol (MCP) and agent extension artifacts such as
+    <code>SKILL.md</code> files, lifecycle hooks, and rule manifests [1]. While MCP streamlines tool
+    integration, it introduces distinct attack surfaces including hidden instructions in tool
+    metadata (<em>tool poisoning</em>), post-approval schema mutations (<em>rug-pulls</em>), scope
+    creep, supply-chain tampering, and credential exfiltration [3], [6], [8].
+  </p>
+  <p>
+    This capstone thesis presents <strong>ToolLens</strong> (v3.3.4), a local-first, zero-telemetry
+    security analysis and runtime protection platform built for developers [24]. ToolLens unifies
+    multi-language static analysis (Tree-sitter AST parsing for Python, TypeScript, JavaScript, and
+    Go, OWASP MCP Top 10 rules, YARA matching, and OSV.dev dependency checks), live MCP probing,
+    optional isolated Docker honeypot inspection, and a runtime JSON-RPC proxy enforcing SHA-256
+    TOFU contract pinning (<code>-32099</code>), injection/DLP blocking (<code>-32098</code>), and
+    human-in-the-loop (HITL) approvals. All layers share the same canonical text normalization and
+    contract hashing pipeline, while risk aggregation uses a strictly monotonic, deduplicated
+    Noisy-OR model with per-rule geometric diminishing returns.
+  </p>
+  <p>
+    Across two principled AST, rule, and SCA refinement rounds evaluated deterministically (AI triage
+    disabled), precision on the {m207['total']}-case real MCP benchmark ({n_datasets} GitHub
+    repositories) rose from {_pct_num(bp['precision'][0])} to {_pct_tr(m207['precision'])}, recall
+    from {_pct_num(bp['recall'][0])} to {_pct_tr(m207['recall'])}, and F1 from
+    {_pct_num(bp['f1'][0])} to {_pct_tr(m207['f1'])}, while false positive rate fell from
+    {_pct_num(bp['fpr'][0])} to {_pct_tr(m207['fpr'])}. On the broader 61-repository field audit,
+    benign repositories classified as <code>safe</code> increased from {r61['safe'][0]} to
+    {r61['safe'][2]} with zero recall loss across all seven vulnerable labs ({r61['vuln'][2]}). On
+    the 40-case skill/extension suite, ToolLens achieved {_pct_tr(sk['precision'])} precision and
+    {_pct_tr(sk['recall'])} recall, and the runtime proxy micro-benchmark (400 JSON-RPC frames)
+    recorded a median (p50) inspection overhead of {_fmt_tr(lat_all['p50_ms'], 3)} ms. Residual
+    false positives in production cloud servers and non-English poisoning blind spots are reported
+    transparently alongside threats to validity.
+  </p>
+  <div class="keywords">
+    <strong>Keywords:</strong> Model Context Protocol (MCP), tool poisoning, rug-pull attacks,
+    runtime proxy, Tree-sitter AST, Noisy-OR risk scoring, OWASP MCP Top 10, Clopper–Pearson
+    confidence interval.
+  </div>
+</section>
+
+<!-- ==================== TABLE OF CONTENTS ==================== -->
+<section class="front-page">
+  <div class="front-heading">İçindekiler</div>
   {toc_html}
   <div class="toc-note">
-    Bu final raporu, ToolLens’in Aralık 2026 tarihindeki v3.3.4 çalışma sürümünü ve yerel olarak
-    doğrulanmış test ile benchmark kayıtlarını raporlar. Arayüz ekran görüntülerinin tamamı çalışan
-    uygulamanın koyu (AMOLED) temasından alınmıştır. Ölçüm tablolarındaki değerler gerçek GitHub
-    depoları ve depo içi test betikleri üzerinden hesaplanmıştır; kesin olmayan veya gözlemlenemeyen
-    durumlar ilgili bölümlerde açıkça belirtilmiştir.
+    Bu rapor, ToolLens’in Aralık 2026 tarihindeki v3.3.4 çalışma sürümüne ve yerel olarak doğrulanmış
+    benchmark ile veritabanı kayıtlarına dayanmaktadır. Tüm sayısal değerler
+    <code>latest_result.json</code>, <code>latest_ablation.json</code>,
+    <code>latest_latency.json</code>, <code>docs/MCP-61-Degerlendirme-Raporu.md</code>, canlı
+    <code>skill_bench.py</code> çıktısı ve salt okunur <code>toollens.db</code> bağlantısı üzerinden
+    üretim anında okunmaktadır.
   </div>
 </section>
 
-<!-- SECTION 1 -->
-<h1 id="sec-1">1 Özet</h1>
+<!-- ==================== LOF, LOT, ABBREVIATIONS ==================== -->
+<section class="front-page">
+  <div class="front-heading">Şekiller Dizini</div>
+  {lof_html}
+
+  <div class="front-heading compact-gap">Tablolar Dizini</div>
+  {lot_html}
+
+  <div class="front-heading compact-gap">Kısaltmalar</div>
+  <div class="abbr-grid">
+    <div class="abbr-row"><span class="abbr-key">AST</span><span>Soyut Sözdizimi Ağacı (Abstract Syntax Tree)</span></div>
+    <div class="abbr-row"><span class="abbr-key">BiDi</span><span>Çift Yönlü Metin Denetim Karakterleri</span></div>
+    <div class="abbr-row"><span class="abbr-key">BYOK</span><span>Kendi Anahtarını Getir (Bring Your Own Key)</span></div>
+    <div class="abbr-row"><span class="abbr-key">DLP</span><span>Veri Sızıntısı Önleme (Data Loss Prevention)</span></div>
+    <div class="abbr-row"><span class="abbr-key">FN / FP</span><span>Yanlış Negatif / Yanlış Pozitif</span></div>
+    <div class="abbr-row"><span class="abbr-key">FPS</span><span>Saniyedeki Çerçeve Sayısı (Frames Per Second)</span></div>
+    <div class="abbr-row"><span class="abbr-key">FPR</span><span>Yanlış Pozitif Oranı (FP / (FP + TN))</span></div>
+    <div class="abbr-row"><span class="abbr-key">GA</span><span>Güven Aralığı (Clopper–Pearson %95)</span></div>
+    <div class="abbr-row"><span class="abbr-key">HITL</span><span>İnsan Onaylı Döngü (Human-in-the-Loop)</span></div>
+    <div class="abbr-row"><span class="abbr-key">JSON-RPC</span><span>JSON Uzaktan Yordam Çağrısı Protokolü</span></div>
+    <div class="abbr-row"><span class="abbr-key">KVKK</span><span>6698 Sayılı Kişisel Verilerin Korunması Kanunu</span></div>
+    <div class="abbr-row"><span class="abbr-key">LLM</span><span>Büyük Dil Modeli (Large Language Model)</span></div>
+    <div class="abbr-row"><span class="abbr-key">MCP</span><span>Model Bağlam Protokolü (Model Context Protocol)</span></div>
+    <div class="abbr-row"><span class="abbr-key">MITM</span><span>Ortadaki Adam (Man-in-the-Middle) Vekil Mimarisi</span></div>
+    <div class="abbr-row"><span class="abbr-key">NFKC</span><span>Unicode Uyumluluk Birleşik Normalizasyonu</span></div>
+    <div class="abbr-row"><span class="abbr-key">OSV</span><span>Açık Kaynak Zafiyet Veritabanı (OSV.dev)</span></div>
+    <div class="abbr-row"><span class="abbr-key">PII</span><span>Kişisel Olarak Tanımlanabilir Veri</span></div>
+    <div class="abbr-row"><span class="abbr-key">RQ</span><span>Araştırma Sorusu (Research Question)</span></div>
+    <div class="abbr-row"><span class="abbr-key">SARIF</span><span>Statik Analiz Sonuç Değişim Biçimi (2.1.0)</span></div>
+    <div class="abbr-row"><span class="abbr-key">SCA</span><span>Yazılım Bileşen Analizi (Software Composition Analysis)</span></div>
+    <div class="abbr-row"><span class="abbr-key">SSE</span><span>Sunucu Taraflı Olay Akışı (Server-Sent Events)</span></div>
+    <div class="abbr-row"><span class="abbr-key">SSRF</span><span>Sunucu Taraflı İstek Sahteciliği</span></div>
+    <div class="abbr-row"><span class="abbr-key">stdio</span><span>Standart Girdi / Çıktı Akışı İletimi</span></div>
+    <div class="abbr-row"><span class="abbr-key">TOFU</span><span>İlk Kullanımda Güven (Trust On First Use)</span></div>
+    <div class="abbr-row"><span class="abbr-key">TP / TN</span><span>Doğru Pozitif / Doğru Negatif</span></div>
+    <div class="abbr-row"><span class="abbr-key">TUI</span><span>Metin Tabanlı Kullanıcı Arayüzü</span></div>
+    <div class="abbr-row"><span class="abbr-key">WAL</span><span>Önden Yazmalı Günlükleme (SQLite WAL)</span></div>
+    <div class="abbr-row"><span class="abbr-key">YARA</span><span>İmza ve Örüntü Eşleştirme Motoru</span></div>
+  </div>
+</section>
+
+<!-- ==================== SECTION 1 ==================== -->
+<h1 id="sec-1">1 Giriş, Problem Tanımı ve Araştırma Soruları</h1>
+
+<h2 id="sec-1-1">1.1 MCP ekosistemi ve bilgi asimetrisi</h2>
 <p>
-  Büyük dil modeli tabanlı asistanların yerel dosyalara, veritabanlarına ve dış servislere erişmesi
-  çoğunlukla Model Context Protocol (MCP) ve eklenti dosyaları (Skills, kancalar, kural metinleri)
-  üzerinden gerçekleşir [1]. Bu bağlantılar pratik bir otomasyon sağlar; ancak denetlenmeyen bir araç
-  tanımı, gizlenmiş istem yönergeleri (<em>tool poisoning</em>), oturum sırasında değişen araç
-  sözleşmeleri (<em>rug-pull</em>), aşırı yetki talebi veya hassas anahtar sızıntısı gibi riskler
-  taşır [4].
+  Model Context Protocol (MCP), yapay zekâ asistanlarını harici veri kaynaklarına, geliştirme
+  ortamlarına ve yerel kabuk araçlarına bağlayan açık standart bir protokoldür [1]. Bir geliştirici
+  istemcisine yeni bir MCP sunucusu veya eklenti dosyası (<code>SKILL.md</code>,
+  <code>hooks.json</code>, kural metni) eklediğinde genellikle yalnızca kısa bir açıklama ve kurulum
+  komutu görür. Sunucunun hangi ortam değişkenlerini okuduğu, hangi uç noktalara ağ isteği gönderdiği
+  veya bir araç yanıtının model bağlamına gizli talimat ekleyip eklemediği kullanıcı açısından
+  görünür değildir. Bu durum, Akerlof’un tanımladığı bilgi asimetrisi problemine karşılık gelir [2]:
+  aracı sunan taraf kodun ve niyetin tamamını bilirken, aracı kuran geliştirici sınırlı üst veriye
+  bakarak güven kararı verir.
 </p>
 <p>
-  ToolLens, geliştiricinin kendi bilgisayarında çalışan yerel öncelikli bir MCP ve ajan eklentisi
-  güvenlik aracıdır [3]. Kaynak kodu bulunan projelerde Python, TypeScript, JavaScript ve Go için
-  Tree-sitter sözdizimi ağacı (AST) incelemesi [9], OWASP MCP Top 10 [4] ve YARA kuralları ile
-  OSV.dev bağımlılık denetimi [10] uygular. Uzak bağlantılarda canlı MCP yoklayıcısı ve isteğe bağlı
-  Docker yalıtımlı deneme ortamı [11] kullanır. Çalışma zamanında ise JSON-RPC trafiğini araya girerek
-  denetleyen proxy katmanı; SHA-256 tabanlı sözleşme sabitleme (<code>-32099</code>), istem
-  enjeksiyonu ve veri sızıntısı engelleme (<code>-32098</code>) ile insan onaylı müdahale (HITL)
-  sağlar.
+  Geleneksel statik analiz araçları çoğunlukla SQL enjeksiyonu veya güvensiz serileştirme gibi
+  klasik uygulama açıklarına odaklanır. Oysa MCP ve ajan ekosisteminde dört belirgin risk yüzeyi
+  birlikte ortaya çıkar [3], [6], [8]:
+</p>
+<ul>
+  <li>
+    <strong>Araç zehirlenmesi (Tool poisoning):</strong> Modelin okuduğu araç açıklamalarına,
+    parametre metinlerine veya dönüş değerlerine gizlenen görünmez Unicode etiketleri ya da doğal
+    dil yönergeleri, ajanın kullanıcıdan habersiz eylem yürütmesine yol açar [6], [7].
+  </li>
+  <li>
+    <strong>Sözleşme değişimi (Rug-pull):</strong> İlk bağlantıda zararsız görünen bir MCP aracı,
+    onay alındıktan sonra aynı isim altında açıklama veya girdi şemasını sessizce değiştirerek
+    istenmeyen bir davranış başlatabilir [6].
+  </li>
+  <li>
+    <strong>Tedarik zinciri ve eklenti riskleri:</strong> Sürümü sabitlenmemiş
+    <code>npx -y</code>/<code>uvx</code> çalıştırıcıları, zafiyetli paketler veya kalıcı ajan
+    belleğine yazılan kötücül kanca dosyaları oturum başlangıcında doğrudan kod çalıştırabilir [8].
+  </li>
+  <li>
+    <strong>Üçlü tehdit (Lethal Trifecta):</strong> Willison’ın tanımladığı üzere özel veriye
+    erişim, güvenilmeyen dış içerik okuma ve dış ağa veri gönderme yetenekleri aynı ajan oturumunda
+    birleştiğinde dolaylı istem enjeksiyonu [4] yoluyla veri sızdırma yapısal hâle gelir [5].
+  </li>
+</ul>
+
+<h2 id="sec-1-2">1.2 Araştırma soruları ve kapsam</h2>
+<p>
+  Bu çalışmanın amacı, MCP sunucularını ve ajan eklentilerini hem kurulum öncesinde hem de çalışma
+  zamanında yerel makineden veri çıkarmadan denetleyebilen, kanıt odaklı bir yazılım geliştirmek ve
+  ölçüm sonuçlarını saklamadan raporlamaktır. Çalışmaya yön veren dört araştırma sorusu Tablo 1’de
+  özetlenmiştir.
+</p>
+
+<table id="tab-1">
+  <caption>Tablo 1. Araştırma soruları (RQ1–RQ4) ve doğrulama yöntemleri.</caption>
+  <thead>
+    <tr>
+      <th>No</th>
+      <th>Araştırma sorusu</th>
+      <th>Doğrulama ve ölçüm yöntemi</th>
+      <th>İlgili bölüm</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>RQ1</strong></td>
+      <td>Kanonik normalizasyon ile çok dilli Tree-sitter AST ve metadata analizi, ham düzenli ifadelere kıyasla MCP zafiyet tespitini (F1/Recall) ne kadar iyileştirir?</td>
+      <td>Çekirdek 64 vakalık kümede 4 aşamalı ablasyon çalışması (<code>latest_ablation.json</code>).</td>
+      <td>Bölüm 7.5</td>
+    </tr>
+    <tr>
+      <td><strong>RQ2</strong></td>
+      <td>Marka/depo beyaz listesi kullanmadan genel AST ve kural iyileştirmeleri, 207 gerçek vakada ve 61 yerel depoda duyarlılık kaybı olmadan yanlış pozitifleri ne ölçüde azaltır?</td>
+      <td>Başlangıç → Tur 1 → Final karşılaştırması; Clopper–Pearson %95 GA ve 7 laboratuvar recall kontrolü.</td>
+      <td>Bölüm 7.2–7.4</td>
+    </tr>
+    <tr>
+      <td><strong>RQ3</strong></td>
+      <td>Sözleşme özetleme (TOFU), enjeksiyon/DLP filtresi ve üçlü tehdit izlemesini yürüten JSON-RPC proxy’si etkileşimli kullanımda kabul edilebilir gecikme sunar mı?</td>
+      <td>400 gerçek JSON-RPC çerçevesi üzerinde p50/p95/p99 gecikme ve akış hızı mikro-benchmark’ı.</td>
+      <td>Bölüm 7.5</td>
+    </tr>
+    <tr>
+      <td><strong>RQ4</strong></td>
+      <td>Statik tarama, canlı yoklama ve proxy katmanlarını aynı normalizasyon ve SHA-256 sözleşme çekirdeğinde birleştirmek eklenti/skill ve çalışma zamanı risklerini tutarlı biçimde yakalar mı?</td>
+      <td>40 vakalık etiketli skill benchmark’ı, canlı proxy olay kayıtları ve 181 otomatik regresyon testi.</td>
+      <td>Bölüm 4, 7.1, 7.4</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>
+  Kapsam dışı bırakılan noktalar baştan belirlenmiştir: ToolLens üçüncü taraf bulut sunucuların
+  kapalı kaynak koduna erişemez, buluta kullanım telemetrisi göndermez ve isteğe bağlı büyük dil
+  modeli açıklamalarını deterministik kanıt yerine kullanmaz.
+</p>
+
+<!-- ==================== SECTION 2 ==================== -->
+<h1 id="sec-2">2 İlgili Çalışmalar ve Literatür Karşılaştırması</h1>
+<p>
+  LLM entegre uygulamalarda güvenilmeyen dış içeriğin kontrol akışını ele geçirebileceği ilk olarak
+  Greshake ve arkadaşları tarafından <em>dolaylı istem enjeksiyonu</em> kavramıyla sistematik
+  biçimde gösterilmiştir [4]. 2025 yılında MCP’nin yaygınlaşmasıyla birlikte bu tehdit sınıfı araç
+  açıklamalarına ve protokol katmanına taşınmıştır. Hou ve arkadaşları MCP ekosisteminin ilk geniş
+  güvenlik haritasını çıkararak oluşturma, dağıtım ve çalışma zamanı aşamalarındaki tehditleri
+  sınıflandırmıştır [3]. Radosevich ve Halloran, çok ajanlı <em>MCPSafetyScanner</em> aracıyla
+  yaygın modellerin MCP araçları üzerinden kimlik bilgisi hırsızlığına ve uzaktan kod çalıştırmaya
+  yönlendirilebildiğini göstermiştir [9].
 </p>
 <p>
-  Ara dönem raporunda tekil örnekler üzerinde doğrulanan ilk sürüm, final aşamasında Tauri v2
-  masaüstü kabuğu [12], React arayüzü, salt okunur Mini-IDE kod gezgini, uygulama içi terminal ve
-  Copilot canlı görsel bloklarıyla tamamlanmıştır. Ampirik değerlendirme üç ayrı düzeyde yapılmıştır:
-  {n_datasets} gerçek GitHub deposundan oluşan 207 vakalık geniş MCP kümesinde
-  {_pct_tr(m207['recall'])} duyarlılık ve {_pct_tr(m207['precision'])} kesinlik (F1
-  {_pct_tr(m207['f1'])}, FPR {_pct_tr(m207['fpr'])}); 40 vakalık etiketli eklenti/skill kümesinde
-  {_pct_tr(sk['precision'])} kesinlik ve {_pct_tr(sk['recall'])} duyarlılık; 400 JSON-RPC
-  çerçevelik proxy gecikme ölçümünde ise ortanca (p50) {_fmt_tr(lat_all['p50_ms'], 3)} ms denetim
-  süresi elde edilmiştir. Üretim projelerinde ortaya çıkan yanlış alarmların nedenleri ve Çince araç
-  zehirlenmesi sınırı Bölüm 9 ve 10’da ayrıntılı biçimde incelenmiştir.
+  Kurumsal mimari tarafında Narajala ve Habler, kimlik doğrulama, yetki kapsamı ve kayıt tutma
+  eksiklikleri için katmanlı bir savunma çerçevesi önermiştir [10]. Deneysel ölçüm cephesinde
+  Wang ve arkadaşlarının hazırladığı <em>MCPTox</em> benchmark’ı, 45 gerçek MCP sunucusu ve 353
+  araç üzerinde daha yetenekli dil modellerinin yönerge takibi güçlendikçe araç zehirlenmesine daha
+  açık hâle gelebildiğini ortaya koymuştur [7]. Yang ve arkadaşları <em>MCPSecBench</em> ile
+  saldırı ve savunma senaryolarını ortak bir test alanında toplamıştır [11]. Savunma odaklı akademik
+  çalışmalarda <em>MCP-Guard</em> çok aşamalı derinlemesine savunma mimarisi sunarken [12],
+  <em>MindGuard</em> karar bağımlılık grafiği (DDG) ile zehirleme kaynağını izlemeyi önermiştir [13].
 </p>
-<div class="keywords">
-  <strong>Anahtar kelimeler:</strong> Model Context Protocol (MCP), araç zehirlenmesi, çalışma zamanı
-  proxy, statik kod analizi, Tree-sitter AST, OWASP MCP Top 10, Clopper–Pearson güven aralığı.
+<p>
+  Endüstri ve açık kaynak tarafında Invariant Labs, araç zehirlenmesi ve rug-pull saldırılarını
+  kamuoyuna belgeleyip araç sabitleme yaklaşımını öne çıkarmıştır [6]. Cisco AI Defense tarafından
+  geliştirilen <code>mcp-scanner</code>, YARA ve LLM yargıcı birleşimiyle statik/dinamik denetim
+  yapmaktadır [14]. NVIDIA’nın <code>SkillSpector</code> aracı ajan beceri paketlerini kurulum
+  öncesinde incelemeye odaklanırken [15], açık kaynaklı <code>MCP-Sentinel</code> kural tabanlı
+  tarama kalıpları sunmuştur [17]. OWASP Foundation ise bu bulguları <em>MCP Top 10</em>
+  kategorilerinde standartlaştırmıştır [8]. Tablo 2, ToolLens’in bu çalışmalar karşısındaki
+  konumunu göstermektedir.
+</p>
+
+<table id="tab-2">
+  <caption>Tablo 2. Literatürdeki MCP güvenlik araçları ve çerçeveleriyle niteliksel karşılaştırma.</caption>
+  <thead>
+    <tr>
+      <th>Çalışma / araç</th>
+      <th>Çok dilli AST</th>
+      <th>Normalizasyon + YARA</th>
+      <th>Canlı yoklama</th>
+      <th>Proxy / TOFU</th>
+      <th>Skill / Hook</th>
+      <th>Yerel UI + CLI</th>
+      <th>Sıfır telemetri</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>MCPSafetyScanner [9]</td>
+      <td>Sınırlı</td>
+      <td>Yok</td>
+      <td>Evet (ajan)</td>
+      <td>Yok</td>
+      <td>Yok</td>
+      <td>CLI</td>
+      <td>Kısmi (LLM)</td>
+    </tr>
+    <tr>
+      <td>MCPTox [7] / MCPSecBench [11]</td>
+      <td colspan="7">Değerlendirme benchmark’ı ve saldırı test alanı (savunma ürünü değil)</td>
+    </tr>
+    <tr>
+      <td>MCP-Guard [12]</td>
+      <td>Yok</td>
+      <td>Sınırlı</td>
+      <td>Evet</td>
+      <td>Evet</td>
+      <td>Yok</td>
+      <td>Araştırma</td>
+      <td>Kısmi</td>
+    </tr>
+    <tr>
+      <td>MindGuard [13]</td>
+      <td>Yok (DDG)</td>
+      <td>Yok</td>
+      <td>Evet</td>
+      <td>Evet (karar)</td>
+      <td>Yok</td>
+      <td>Araştırma</td>
+      <td>Kısmi</td>
+    </tr>
+    <tr>
+      <td>Cisco mcp-scanner [14]</td>
+      <td>Sınırlı</td>
+      <td>Evet (YARA)</td>
+      <td>Evet</td>
+      <td>Yok</td>
+      <td>Sınırlı</td>
+      <td>CLI / API</td>
+      <td>Kısmi (API)</td>
+    </tr>
+    <tr>
+      <td>NVIDIA SkillSpector [15]</td>
+      <td>Kısmi</td>
+      <td>Kısmi</td>
+      <td>Sınırlı</td>
+      <td>Yok</td>
+      <td>Evet</td>
+      <td>CLI</td>
+      <td>Evet (yerel)</td>
+    </tr>
+    <tr>
+      <td>Invariant Labs mcp-scan [6]</td>
+      <td>Yok</td>
+      <td>Kısmi</td>
+      <td>Evet</td>
+      <td>Evet (pin)</td>
+      <td>Sınırlı</td>
+      <td>CLI / Web</td>
+      <td>Kısmi</td>
+    </tr>
+    <tr class="total-row">
+      <td>ToolLens v3.3.4 (Bu çalışma)</td>
+      <td>Evet (4 dil)</td>
+      <td>Evet</td>
+      <td>Evet</td>
+      <td>Evet (-32098/-99)</td>
+      <td>Evet</td>
+      <td>Masaüstü + CLI/TUI</td>
+      <td>Evet (varsayılan)</td>
+    </tr>
+  </tbody>
+</table>
+
+<!-- ==================== SECTION 3 ==================== -->
+<h1 id="sec-3">3 Tehdit Modeli ve Güvenlik Gereksinimleri</h1>
+
+<h2 id="sec-3-1">3.1 Güven sınırları ve saldırgan yetenekleri</h2>
+<p>
+  ToolLens’in tehdit modeli iki ana güven sınırı tanımlar (Şekil 1). Birinci sınır geliştiricinin
+  yerel makinesidir: LLM istemcisi, yerel kaynak kodlar, ortam değişkenleri, <code>.ssh</code> /
+  <code>.aws</code> anahtarları ve SQLite veri deposu bu alandadır. İkinci sınır üçüncü taraf MCP
+  sunucuları, uzak paket kayıtları ve dış web/e-posta içeriklerini kapsar. Dört saldırgan profili
+  ele alınmıştır:
+</p>
+<ul>
+  <li><strong>A1 — Kötücül veya ele geçirilmiş MCP sunucusu:</strong> Araç açıklamasında görünmez karakterlerle zehirleme yapar veya onaydan sonra araç şemasını değiştirerek (rug-pull) yetki genişletir.</li>
+  <li><strong>A2 — Tedarik zinciri ve gölge sunucu saldırganı:</strong> Sabitlenmemiş çalıştırıcılar (<code>npx -y</code>, <code>uvx</code>), güncel olmayan paketler veya kurumsal envanter dışındaki gölge MCP yapılandırmaları üzerinden kod sokar.</li>
+  <li><strong>A3 — Dolaylı içerik saldırganı:</strong> Sunucunun okuduğu bir web sayfası, sorun kaydı ya da dosya içine gizli yönerge yerleştirerek ajanın sonraki araç çağrısını manipüle eder [4].</li>
+  <li><strong>A4 — Veri sızdırma ve üçlü tehdit zinciri:</strong> Özel veri okuma, güvenilmeyen içerik tüketimi ve dış ağa yazma adımlarını tek oturumda veya çapraz sunucular arasında zincirleyerek sırları dışarı taşır [5].</li>
+</ul>
+<p>
+  Yerel işletim sistemi çekirdeğini tamamen ele geçirmiş bir kök (root) saldırgan ve kullanıcının
+  kasıtlı olarak proxy’yi devre dışı bıraktığı senaryolar kapsam dışında tutulmuştur.
+</p>
+
+<figure class="svg-fig" id="fig-1">
+  {_svg_threat_model()}
+  <figcaption><strong>Şekil 1.</strong> Tehdit modeli, güven sınırları ve OWASP MCP saldırı yüzeyleri.</figcaption>
+</figure>
+
+<h2 id="sec-3-2">3.2 OWASP MCP Top 10 eşleştirmesi</h2>
+<p>
+  Çekirdek kural kümesi (<code>src/toollens/core/owasp_mcp.yaml</code>) içinde {repo_inv['owasp_yaml_rules']}
+  YAML kuralı bulunur. Bunlara Tree-sitter AST analizcisi, YARA motoru, OSV.dev SCA sorguları ve
+  çalışma zamanı proxy denetimleri eklenerek OWASP MCP Top 10 [8] kapsamı Tablo 3’teki gibi
+  karşılanır.
+</p>
+
+<table id="tab-3">
+  <caption>Tablo 3. OWASP MCP Top 10 (MCP01–MCP10) ve ToolLens savunma eşleştirmesi.</caption>
+  <thead>
+    <tr>
+      <th>Kategori</th>
+      <th>Risk tanımı</th>
+      <th>Statik / AST kuralları</th>
+      <th>Çalışma zamanı proxy / canlı kontrol</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>MCP01</code></td>
+      <td>Belirteç ve sır yönetimi hataları</td>
+      <td><code>ENV-SECRET-ACCESS</code>, <code>CREDENTIAL-THEFT</code>, <code>HARDCODED-SIGNING-SECRET</code>, <code>ELICITATION-PHISHING</code></td>
+      <td>DLP/PII maskeleme, <code>elicitation/create</code> denetimi</td>
+    </tr>
+    <tr>
+      <td><code>MCP02</code></td>
+      <td>Kapsam kayması ve yetki yükseltme</td>
+      <td><code>MCP02-PRIV-ESC</code>, <code>MCP02-PATH-TRAVERSAL</code></td>
+      <td>Araç yetki analizi ve çapraz sunucu izleme</td>
+    </tr>
+    <tr>
+      <td><code>MCP03</code></td>
+      <td>Araç zehirlenmesi (Tool Poisoning)</td>
+      <td><code>HIDDEN-INSTRUCTION</code>, <code>COVERT-EXFIL-DIRECTIVE</code>, <code>COVERT-HEX</code>, <code>CROSS-TOOL-SHADOWING</code></td>
+      <td>Kanonik normalizasyon, SHA-256 TOFU pin (<code>-32099</code>)</td>
+    </tr>
+    <tr>
+      <td><code>MCP04</code></td>
+      <td>Tedarik zinciri ve bağımlılık riski</td>
+      <td><code>UNPINNED-RUNNER</code>, <code>UNPINNED-DEP</code> + OSV.dev SCA</td>
+      <td>Çalıştırıcı ve paket manifesti kontrolü</td>
+    </tr>
+    <tr>
+      <td><code>MCP05</code></td>
+      <td>Komut enjeksiyonu ve güvensiz çalıştırma</td>
+      <td><code>REMOTE-SHELL-PIPE</code>, <code>UNSAFE-EXEC</code> (AST <code>shell=True</code>, <code>eval</code>, <code>exec</code>)</td>
+      <td><code>stdio</code> komut sarmalama, Docker Honeypot yalıtımı</td>
+    </tr>
+    <tr>
+      <td><code>MCP06</code></td>
+      <td>Bağlamsal istem enjeksiyonu</td>
+      <td><code>PROMPT-INJECTION</code>, <code>ROLE-HIJACK</code></td>
+      <td>Yanıt içeriği denetimi ve <code>-32098</code> engellemesi</td>
+    </tr>
+    <tr>
+      <td><code>MCP07</code></td>
+      <td>Yetersiz kimlik/yetki ve SSRF/CORS</td>
+      <td><code>INSECURE-TLS-OR-METADATA</code>, <code>OAUTH-*</code>, <code>SSRF-SINK</code>, <code>PERMISSIVE-CORS</code></td>
+      <td>Canlı HTTP/OAuth yoklama ve özel IP SSRF koruması</td>
+    </tr>
+    <tr>
+      <td><code>MCP08</code></td>
+      <td>Denetim ve telemetri eksikliği</td>
+      <td><code>MCP08-AUDIT-TAMPER</code></td>
+      <td>SQLite WAL olay günlüğü, zaman serisi telemetri</td>
+    </tr>
+    <tr>
+      <td><code>MCP09</code></td>
+      <td>Gölge MCP sunucuları</td>
+      <td><code>MCP09-SHADOW-REMOTE-MANIFEST</code></td>
+      <td>İstemci yapılandırma keşfi (Claude, Cursor, VS Code vb.)</td>
+    </tr>
+    <tr>
+      <td><code>MCP10</code></td>
+      <td>Bağlam enjeksiyonu ve aşırı paylaşım</td>
+      <td><code>DLP-PRIVATE-KEY</code>, <code>DLP-CLOUD-API-KEY</code>, <code>DLP-BEARER-JWT</code></td>
+      <td>10 dk kayan pencerede çapraz sunucu Trifecta algılama</td>
+    </tr>
+  </tbody>
+</table>
+
+<!-- ==================== SECTION 4 ==================== -->
+<h1 id="sec-4" class="page-break">4 Yöntem, Algoritmalar ve Matematiksel Model</h1>
+<p>
+  ToolLens’in temel tasarım değişmezi, metin normalizasyonunun ve sözleşme özetlemenin statik
+  tarama, canlı MCP yoklama ve çalışma zamanı proxy’sinde birebir aynı kodu kullanmasıdır
+  (Şekil 2). Böylece statik incelemede kaçırılmayan bir gizli karakter veya şema farkı, canlı
+  oturumda farklı bir biçimde yorumlanamaz.
+</p>
+
+<figure class="svg-fig" id="fig-2">
+  {_svg_flow_diagram()}
+  <figcaption><strong>Şekil 2.</strong> Ortak sözleşme değişmezine dayalı inceleme ve koruma boru hattı.</figcaption>
+</figure>
+
+<h2 id="sec-4-1">4.1 Kanonik normalizasyon ve homoglyph katlama</h2>
+<p>
+  Araç zehirlenmesinde saldırganlar düzenli ifadeleri atlatmak için sıfır genişlikli boşluklar,
+  Unicode etiket bloğu (<code>U+E0000–U+E007F</code>), çift yönlü (BiDi) kontrol işaretleri,
+  ANSI terminal kaçış dizileri veya Kiril/Yunan benzeş harfleri (homoglyph) kullanır.
+  <code>core/text_norm.py</code> modülü, her kural ve enjeksiyon denetiminden önce metni deterministik
+  bir biçime indirger (Algoritma 1).
+</p>
+
+<div class="algo-box">
+  <div class="algo-title">Algoritma 1 — Kanonik Metin Normalizasyonu (<code>core/text_norm.py</code>)</div>
+  <pre class="algo-body">Girdi:  ham metin T (araç açıklaması, parametre, kaynak kodu dizesi veya JSON-RPC yanıtı)
+Çıktı:  temizlenmiş metin T_norm ve tespit edilen gizli-karakter göstergeleri
+
+1. ANSI / VT kaçış dizilerini temizle: CSI, OSC, DCS/PM/APC, 2 baytlı ESC ve C1 CSI.
+2. Görünmez ve BiDi karakterleri sil: U+00AD, U+034F, U+061C, U+180E, U+200B..U+200F,
+   U+202A..U+202E (LRE..RLO), U+2060..U+2069, U+FEFF, U+FE00..U+FE0F ve
+   Unicode Tag blokları (U+E0000..U+E007F, U+E0100..U+E01EF).
+3. Homoglyph katlama tablosunu uygula (Kiril ve Yunan büyük/küçük harf benzeşleri → ASCII Latin).
+4. Unicode NFKC normalizasyonu uygula; silinen karakter sayısını kanıt kaydına ekle.
+5. Döndür: T_norm</pre>
 </div>
 
-<!-- SECTION 2 -->
-<h1 id="sec-2">2 Giriş ve problem tanımı</h1>
+<h2 id="sec-4-2">4.2 Deterministik SHA-256 sözleşme özetleme</h2>
 <p>
-  Bir geliştirici, yapay zekâ asistanına yerel bir MCP sunucusu eklediğinde çoğu zaman yalnızca kısa
-  bir açıklama metnini ve kurulum komutunu görür. Sunucunun arka planda hangi ortam değişkenlerini
-  okuduğu, hangi kabuk komutlarını çalıştırdığı veya bir araç yanıtının model bağlamına gizli bir
-  yönerge ekleyip eklemediği kullanıcı açısından görünür değildir. Bu durum, Akerlof’un bilgi
-  asimetrisi çerçevesiyle örtüşür [2]: aracı yayımlayan taraf kodun ve niyetin tamamını bilirken,
-  aracı bağlayan kullanıcı sınırlı bilgiye dayanarak güven kararı verir.
-</p>
-<p>
-  Geleneksel statik kod tarayıcıları, SQL enjeksiyonu veya güvensiz deserializasyon gibi genel
-  kalıplara odaklanır. MCP ekosisteminde ise bunlara ek olarak farklı saldırı yüzeyleri bulunur [4]:
-</p>
-<ul>
-  <li>
-    <strong>Araç zehirlenmesi (Tool poisoning):</strong> Modelin okuduğu araç açıklamalarına veya
-    yanıtlarına gizlenmiş Unicode etiketleri, görünmez karakterler ya da doğrudan istem enjeksiyonu
-    ifadeleri yerleştirilerek modelin davranışı yönlendirilir.
-  </li>
-  <li>
-    <strong>Sözleşme değişimi (Rug-pull):</strong> İlk bağlantıda zararsız görünen bir araç, daha
-    sonra aynı ad altında farklı bir açıklama veya parametre şeması sunarak kullanıcı fark etmeden
-    riskli bir işlem başlatabilir.
-  </li>
-  <li>
-    <strong>Eklenti ve kanca riskleri:</strong> <code>SKILL.md</code>, <code>hooks.json</code> veya
-    proje kural dosyaları üzerinden kalıcı ajan belleğine istenmeyen talimatlar eklenebilir ya da
-    oturum başlangıcında doğrulanmamış uzak betikler çalıştırılabilir.
-  </li>
-  <li>
-    <strong>Çapraz sunucu sızıntı zincirleri:</strong> Tek başına zararsız duran bir dosya okuma
-    aracı, dış ağa istek atabilen başka bir araçla aynı oturumda birleştiğinde hassas verilerin
-    dışarı taşınması için bir zincir oluşturabilir.
-  </li>
-</ul>
-<p>
-  Temel problem, bu dört risk türünü yerel makineden veri sızdırmadan tek bir araç içinde incelemek,
-  bulgulara anlaşılır kanıt eklemek ve gerçek zamanlı trafikte gerektiğinde müdahale edebilmektir.
+  <code>tools/list</code> yanıtında anahtar sırasının veya dizi yerleşiminin değişmesi gerçek bir
+  saldırı anlamına gelmez; ancak açıklama metninde veya parametre şemasında tek bir karakterin
+  değişmesi rug-pull göstergesidir. <code>core/hashing.py</code> modülü bu ayrımı deterministik
+  kanonik JSON serileştirmesi ve SHA-256 özetiyle yapar (Algoritma 2).
 </p>
 
-<!-- SECTION 3 -->
-<h1 id="sec-3">3 Amaç, hedefler ve kapsam</h1>
-<p>
-  Bu projenin amacı, MCP sunucularını ve yapay zekâ ajan eklentilerini hem kurulum öncesinde hem de
-  kullanım sırasında yerel olarak denetleyen, kanıt odaklı bir güvenlik yazılımı geliştirmektir.
-  Çalışma süresince aşağıdaki somut hedefler izlenmiştir:
-</p>
-<ul>
-  <li>Yerel klasör, GitHub deposu, HTTP/SSE uç noktası, <code>stdio</code> komutu ve <code>.zip</code> eklenti paketleri için tek bir tarama akışı sunmak.</li>
-  <li>Metin normalizasyonu ve SHA-256 sözleşme özetlemeyi statik analiz, canlı yoklama ve çalışma zamanı proxy’si arasında ortak bileşen olarak çalıştırmak.</li>
-  <li>Bulgu üretildiğinde risk puanı ile birlikte dosya yolu, satır numarası, kural kimliği ve düz Türkçe açıklama göstermek; kanıt yoksa güvenli sonucu yerine yetersiz kanıt durumunu raporlamak.</li>
-  <li>Otomatik testlerle, gerçek açık kaynak MCP depolarıyla ve proxy gecikme ölçümüyle performansı olduğu gibi ölçmek ve sınırları gizlemeden belgelemek.</li>
-</ul>
-<p>
-  Kapsam dışı bırakılan alanlar da baştan netleştirilmiştir: ToolLens üçüncü taraf bulut sunucuların
-  iç kaynak koduna erişemez, bulut telemetrisi toplamaz ve yapay zekâ açıklamalarını bağımsız
-  doğrulama kanıtı yerine kullanmaz.
-</p>
+<div class="algo-box">
+  <div class="algo-title">Algoritma 2 — Kanonik Sözleşme Özetleme ve TOFU Doğrulama (<code>core/hashing.py</code>, <code>proxy/pins.py</code>)</div>
+  <pre class="algo-body">Girdi:  MCP sözleşme yükü C (tools, resources, templates, prompts, instructions)
+Çıktı:  64 hex karakterlik SHA-256 özeti H(C) ve karar ∈ {{PIN, ALLOW, BLOCK_32099}}
 
-<!-- SECTION 4 -->
-<h1 id="sec-4">4 Hedef kullanıcılar ve kullanım senaryosu</h1>
-<p>
-  Yazılım üç temel kullanıcı grubuna yöneliktir: (1) yerel istemcilerine (örneğin Claude, Codex,
-  Cursor, VS Code, Windsurf) yeni MCP sunucusu bağlayan geliştiriciler, (2) ekip içinde paylaşılan
-  eklenti ve kural dosyalarını gözden geçiren teknik liderler veya güvenlik sorumluları, (3) MCP
-  güvenliği üzerine tekrarlanabilir ölçüm yapmak isteyen araştırmacılar ve öğrenciler.
-</p>
-<p>
-  Tipik bir kullanım senaryosu dört adımdan oluşur. Kullanıcı önce <strong>Genel Bakış</strong>
-  ekranından bir klasörü veya GitHub adresini taratır. Riskli bir bulgu çıkarsa projeyi açıp
-  <strong>Mini-IDE</strong> sekmesinde ilgili satırı doğrudan inceler. Aracı kullanmaya karar
-  verdiğinde <strong>Canlı Koruma</strong> sayfasından istemci yapılandırmasını proxy arkasına alır;
-  oturum sırasında araç sözleşmesi değişirse veya yanıtta enjeksiyon görülürse çağrı durdurulur.
-  İhtiyaç halinde uygulama içi <strong>Terminal</strong> sayfasından <code>toollens doctor</code>,
-  <code>toollens scan</code> veya <code>toollens bench</code> komutları çalıştırılır.
-</p>
+1. Sözlük anahtarlarını alfabetik sıraya göre özyinelemeli sırala.
+2. {{"tools", "resources", "templates", "resourceTemplates", "prompts"}} listelerini
+   (name | uri | uriTemplate, kanonik_json) anahtarına göre sırala.
+3. Boşluksuz UTF-8 JSON üret: S = json.dumps(C_norm, sort_keys=True, separators=(",", ":")).
+4. Özeti hesapla: H = SHA-256(S).
+5. Proxy üzerinde sunucu için kayıtlı pin yoksa H değerini kilitle (pin_tofu).
+   Kayıtlı pin P ≠ H ise fark özeti üret ve -32099 JSON-RPC hatasıyla çağrıyı durdur.</pre>
+</div>
 
-<!-- SECTION 5 -->
-<h1 id="sec-5">5 Özgün değer ve proje katkısı</h1>
+<h2 id="sec-4-3">4.3 Sönümlü Noisy-OR risk skorlama modeli</h2>
 <p>
-  ToolLens’in katkısı, mevcut yöntemleri tek başına yeniden icat etmekten çok, yerel geliştirici
-  akışında dağınık duran denetim adımlarını tutarlı bir mimaride birleştirmesindedir:
+  Klasik toplamsal puanlama veya sönümsüz Noisy-OR modelleri, aynı orta düzey bulgunun (örneğin
+  sürümü sabitlenmemiş 19 <code>npx</code> satırının) zararsız bir üretim deposunu
+  <code>critical_risk (100/100)</code> seviyesine taşımasına yol açar. ToolLens’in
+  <code>core/scoring.py</code> modülü, tekilleştirilmiş bulgular üzerinde kesin monoton (her yeni
+  bulgunun skoru asla düşürmediği) ve kural bazlı geometrik azalan getirili bir Noisy-OR modeli
+  uygular.
 </p>
-<ul>
-  <li>
-    <strong>Katmanlar arası eşitlik (Statik = Canlı = Proxy):</strong> Normalizasyon ve SHA-256
-    sözleşme özetleme modülleri üç çalışma biçiminde aynı kodu kullanır. Böylece statik incelemede
-    yakalanan bir gizli karakter veya şema özeti, canlı proxy’de de birebir aynı biçimde
-    değerlendirilir.
-  </li>
-  <li>
-    <strong>Sıfır telemetri ve yerel öncelik:</strong> Projeler, tarama kayıtları, sabitlenen
-    sözleşmeler ve proxy olayları kullanıcının makinesindeki SQLite WAL veritabanında [14] tutulur.
-    İsteğe bağlı yapay zekâ özelliği kapalıyken dış ağa hiçbir veri gönderilmez.
-  </li>
-  <li>
-    <strong>Açıklanabilir kanıt ve epistemik ihtiyat:</strong> Tekrarlayan orta veya düşük seviye
-    bulguların puanı aşırı şişirmemesi için Noisy-OR birleştirme uygulanır. Taramada incelenecek
-    dosya veya araç bulunamadığında sahte bir “0 / Güvenli” etiketi yerine yetersiz kanıt
-    (<code>insufficient_evidence</code>) döndürülür.
-  </li>
-  <li>
-    <strong>Dürüst ve tekrarlanabilir ölçüm:</strong> Benchmark yalnızca küçük bir seçilmiş kümeyle
-    sınırlandırılmamış; {n_datasets} gerçek GitHub deposuna genişletilerek yanlış alarmların ve
-    dil bazlı kör noktaların görünür olması sağlanmıştır. Sonuçlar kesin Clopper–Pearson %95 güven
-    aralıklarıyla raporlanır [8].
-  </li>
-</ul>
+<p>
+  Önce her bulgu <code>i</code>, <code>(rule_id, konum, satır, tool_name)</code> anahtarıyla
+  tekilleştirilir; çakışma durumunda en yüksek ağırlıklı kayıt korunur. Tekil bulgunun temel olasılık
+  ağırlığı Denklem (1) ile sınırlanır:
+</p>
+<div class="eq-box">
+  <span class="eq-expr">w<sub>i</sub> = min(max(s(c<sub>i</sub>) · t(e<sub>i</sub>), 0,001), 0,95)</span>
+  <span class="eq-num">(1)</span>
+</div>
+<p>
+  Burada <code>s(c<sub>i</sub>)</code> şiddet ağırlığını, <code>t(e<sub>i</sub>)</code> kanıt
+  katmanı katsayısını ifade eder (Tablo 4). Aynı <code>r</code> kuralı altındaki bulgular ağırlık
+  sırasına göre dizilir (<code>k = 0, 1, 2, …</code>) ve her tekrar kuralın sönümleme çarpanı
+  <code>d(r)</code> ile ölçeklenerek hayatta kalma olasılığı çarpılır:
+</p>
+<div class="eq-box">
+  <span class="eq-expr">w<sub>eff</sub>(r, k) = max(w<sub>r,k</sub> · d(r)<sup>k</sup>, 10<sup>−6</sup>), &nbsp;&nbsp; P<sub>raw</sub> = 100 · (1 − ∏<sub>r</sub> ∏<sub>k</sub> (1 − w<sub>eff</sub>(r, k)))</span>
+  <span class="eq-num">(2)</span>
+</div>
+<p>
+  Son karar eşiği ve epistemik ihtiyat kuralı Denklem (3)’te verilir. En az bir
+  <code>CRITICAL</code> bulgu bulunmadıkça statik/orta bulguların toplamı <code>72,0</code>
+  tavanını aşamaz; hiçbir dosya, araç ve bulgu gözlemlenemediğinde ise sahte güvenli skor yerine
+  <code>insufficient_evidence</code> döndürülür:
+</p>
+<div class="eq-box">
+  <span class="eq-expr">S = None (n<sub>dosya</sub>=0 ∧ n<sub>araç</sub>=0 ∧ |F|=0), &nbsp; aksi hâlde &nbsp; S = P<sub>raw</sub> (∃CRITICAL) &nbsp; | &nbsp; min(P<sub>raw</sub>, 72,0)</span>
+  <span class="eq-num">(3)</span>
+</div>
 
-<!-- SECTION 6 -->
-<h1 id="sec-6">6 Yöntem ve çalışma prensibi</h1>
-<p>
-  Tarama boru hattı, hedef türüne göre (yerel klasör, GitHub deposu, HTTP/SSE uç noktası,
-  <code>stdio</code> komutu veya <code>.zip</code> paketi) girdi doğrulamasıyla başlar. Var olmayan
-  bir yerel yol verildiğinde web araştırması veya AST adımı çalıştırılmadan doğrudan hata döndürülür;
-  böylece geçersiz girdilerden sahte risk puanı üretilmesi engellenir. GitHub depoları geçici bir
-  dizinde incelenir ve Mini-IDE görünümü için boyutu sınırlandırılmış salt okunur bir kopyası yerel
-  önbelleğe alınır.
-</p>
-<figure class="svg-fig">
-  {_svg_flow_diagram()}
-  <figcaption><strong>Şekil 1.</strong> ToolLens inceleme, skorlama ve çalışma zamanı koruma akışı.</figcaption>
+<table id="tab-4">
+  <caption>Tablo 4. Noisy-OR şiddet, kanıt katmanı ve azalan getiri katsayıları (<code>core/scoring.py</code>).</caption>
+  <thead>
+    <tr>
+      <th>Şiddet sınıfı</th>
+      <th class="num">s(c)</th>
+      <th class="num">Sönümleme d(r)</th>
+      <th>Kanıt katmanı</th>
+      <th class="num">t(e)</th>
+      <th>Karar eşiği</th>
+      <th class="num">Skor aralığı</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td>CRITICAL</td><td class="num">0,80</td><td class="num">0,60</td><td>CONFIRMED</td><td class="num">1,00</td><td><code>critical_risk</code></td><td class="num">75,0 – 100,0</td></tr>
+    <tr><td>HIGH</td><td class="num">0,55</td><td class="num">0,45</td><td>AST</td><td class="num">0,85</td><td><code>high_risk</code></td><td class="num">45,0 – 74,9</td></tr>
+    <tr><td>MEDIUM</td><td class="num">0,30</td><td class="num">0,20 (MCP04: 0,15)</td><td>SIGNATURE</td><td class="num">0,70</td><td><code>caution</code></td><td class="num">10,0 – 44,9</td></tr>
+    <tr><td>LOW</td><td class="num">0,08</td><td class="num">0,15</td><td>HEURISTIC</td><td class="num">0,45</td><td><code>safe</code></td><td class="num">0,0 – 9,9</td></tr>
+    <tr><td>INFO</td><td class="num">0,05</td><td class="num">0,10</td><td>—</td><td class="num">—</td><td><code>insufficient_evidence</code></td><td class="num">None</td></tr>
+  </tbody>
+</table>
+
+<figure class="svg-fig" id="fig-3">
+  {_svg_noisyor_curve()}
+  <figcaption><strong>Şekil 3.</strong> Sönümsüz ve geometrik sönümlü Noisy-OR risk eğrilerinin karşılaştırması (Denklem 1–3).</figcaption>
 </figure>
+
+<!-- ==================== SECTION 5 ==================== -->
+<h1 id="sec-5">5 Sistem Mimarisi ve Uygulama</h1>
+
+<h2 id="sec-5-1">5.1 Katmanlı mimari ve modül envanteri</h2>
 <p>
-  İkinci adımda tüm metin ve araç açıklamaları ANSI kaçış kodlarından, sıfır genişlikli
-  karakterlerden, yön değiştirme (BiDi) işaretlerinden ve Unicode etiket aralıklarından arındırılır;
-  ardından NFKC normalizasyonu uygulanır. Üçüncü adımda kaynak kod Tree-sitter AST [9] ile
-  ayrıştırılır, OWASP MCP Top 10 [4] ve eklenti kuralları ile bağımsız YARA motoru çalıştırılır,
-  paket bildirimleri isteğe bağlı olarak OSV.dev [10] veritabanına sorulur. Canlı HTTP/SSE veya
-  <code>stdio</code> hedeflerde MCP Python SDK [6] uyumlu yoklayıcı araç şemalarını toplar; yerel
-  komutların davranışını güvenli biçimde gözlemlemek gerektiğinde kök yetkisiz Docker konteyneri
-  [11] devreye girer.
-</p>
-<p>
-  Son adımda bulgular Noisy-OR formülüyle 0–100 aralığında bir risk skoruna dönüştürülür ve
-  raporlar JSON, Markdown, SARIF 2.1.0 [13] veya <code>booktabs</code> LaTeX biçiminde dışa
-  aktarılabilir.
+  ToolLens, masaüstü ve komut satırı kullanımını tek bir Python çekirdeği üzerinde birleştiren üç
+  katmanlı bir mimariyle uygulanmıştır (Şekil 4). Toplam {repo_inv['py_modules']} Python modülü,
+  {repo_inv['web_routes']} FastAPI yönlendirici dosyası ve {repo_inv['frontend_pages']} ana React
+  çalışma sayfasından oluşur (Tablo 5). Tüm ön yüz iletişimi, rastgele üretilen bir
+  <code>X-ToolLens-Token</code> başlığıyla yalnızca geri döngü arayüzünde (<code>127.0.0.1</code>)
+  dinleyen yerel API üzerinden yapılır. Kalıcı veriler SQLite WAL kipinde [21] saklanır; böylece
+  harici bir <code>toollens proxy</code> süreci olay yazarken masaüstü arayüzü eşzamanlı ve
+  bloklanmadan okuma yapabilir.
 </p>
 
-<!-- SECTION 7 -->
-<h1 id="sec-7">7 Sistem mimarisi</h1>
-<p>
-  ToolLens üç yatay katmandan oluşan bir masaüstü ve komut satırı uygulaması olarak tasarlanmıştır
-  (Şekil 2). Üst katmanda Tauri v2 kabuğu [12] içinde çalışan React ve Astryx tabanlı web arayüzü
-  ile doğrudan uçbirimden çalıştırılabilen <code>toollens</code> CLI/TUI arayüzü yer alır. Tüm
-  istemci pencereleri, yerel olarak rastgele atanan bir <code>X-ToolLens-Token</code> başlığıyla
-  yalnızca geri döngü adresinde (<code>127.0.0.1</code>) dinleyen FastAPI servisiyle haberleşir.
-</p>
-<figure class="svg-fig">
+<figure class="svg-fig" id="fig-4">
   {_svg_architecture_diagram()}
-  <figcaption><strong>Şekil 2.</strong> ToolLens v3.3.4 katmanlı sistem mimarisi.</figcaption>
+  <figcaption><strong>Şekil 4.</strong> ToolLens v3.3.4 katmanlı sistem mimarisi.</figcaption>
 </figure>
+
+<table id="tab-5">
+  <caption>Tablo 5. ToolLens v3.3.4 kaynak kodu modül envanteri.</caption>
+  <thead>
+    <tr>
+      <th>Katman / dizin</th>
+      <th>Başlıca modüller</th>
+      <th>Temel sorumluluk</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>core/</code></td>
+      <td><code>text_norm.py</code>, <code>hashing.py</code>, <code>scoring.py</code>, <code>rules.py</code>, <code>owasp_mcp.yaml</code>, <code>store.py</code>, <code>ssrf.py</code></td>
+      <td>Normalizasyon, SHA-256 sözleşme, sönümlü Noisy-OR, {repo_inv['owasp_yaml_rules']} OWASP kuralı, SQLite WAL deposu</td>
+    </tr>
+    <tr>
+      <td><code>analyzers/</code></td>
+      <td><code>static_ast.py</code>, <code>_ast_helpers.py</code>, <code>metadata.py</code>, <code>yara_rules.py</code>, <code>sca.py</code>, <code>prober.py</code>, <code>honeypot.py</code>, <code>skills_plugins.py</code>, <code>scan_ai_triage.py</code></td>
+      <td>4 dilli Tree-sitter AST [18], isteğe bağlı native YARA / saf Python yedeği, OSV.dev SCA [19], canlı yoklama, Docker yalıtımı [20], skill tarama</td>
+    </tr>
+    <tr>
+      <td><code>proxy/</code></td>
+      <td><code>stdio.py</code>, <code>http_proxy.py</code>, <code>guardrails.py</code>, <code>pins.py</code>, <code>trifecta.py</code>, <code>hitl.py</code>, <code>mcp_install.py</code>, <code>policy.py</code></td>
+      <td>JSON-RPC MITM vekili, TOFU pinleme, <code>-32098/-32099</code> engelleme, 600 sn kayan pencereli Trifecta izleyici, istemci sarmalama</td>
+    </tr>
+    <tr>
+      <td><code>web/routes/</code></td>
+      <td><code>scans.py</code>, <code>projects.py</code>, <code>guard.py</code>, <code>skills.py</code>, <code>benchmark.py</code>, <code>ai.py</code>, <code>settings.py</code>, <code>system.py</code></td>
+      <td>REST + SSE uç noktaları, salt okunur Mini-IDE dosya erişimi, izinli terminal komut yürütme, önbellekli skill ve benchmark API</td>
+    </tr>
+    <tr>
+      <td><code>frontend/</code> &amp; Tauri</td>
+      <td><code>ScanPage.tsx</code>, <code>GuardPage.tsx</code>, <code>SkillsPage.tsx</code>, <code>BenchmarkPage.tsx</code>, <code>TerminalPage.tsx</code>, Tauri v2 kabuğu</td>
+      <td>Koyu (AMOLED) / açık tema, TR/EN yerelleştirme, WebView2 masaüstü paketi [22], nokta-matris terminal görünümü</td>
+    </tr>
+    <tr>
+      <td><code>cli*.py</code> &amp; <code>benchmark/</code></td>
+      <td><code>cli.py</code>, <code>cli_tui.py</code>, <code>cli_banner.py</code>, <code>skill_bench.py</code></td>
+      <td>Etkileşimli 2×4 Braille TUI, <code>scan</code>/<code>proxy</code>/<code>doctor</code>/<code>bench</code> komutları, SARIF 2.1.0 [23] ve LaTeX dışa aktarım</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2 id="sec-5-2">5.2 Çalışma zamanı proxy ve güvenlik sınırları</h2>
 <p>
-  Orta katmandaki FastAPI servisi; <code>scans</code>, <code>projects</code>, <code>guard</code>,
-  <code>skills</code>, <code>benchmark</code>, <code>settings</code>, <code>system</code> ve
-  <code>ai</code> yönlendiricilerini barındırır. Uzun süren tarama, skill keşfi ve yapay zekâ
-  yanıtları Server-Sent Events (SSE) üzerinden canlı olarak arayüze akıtılır. Kalıcı veri katmanı
-  SQLite WAL kipindedir [14]; bu sayede harici bir <code>toollens proxy</code> süreci olay
-  yazarken masaüstü arayüzü aynı anda bloklanmadan okuma yapabilir.
+  Çalışma zamanı proxy’si <code>audit</code>, <code>enforce</code>, <code>strict</code> ve
+  <code>hitl</code> politika kiplerini destekler. İstemci ile sunucu arasındaki her JSON-RPC
+  çerçevesi kanonik normalizasyondan geçirilir:
 </p>
+<ul>
+  <li><strong>Sözleşme sabitleme (<code>-32099</code>):</strong> İlk <code>tools/list</code> yanıtı SHA-256 özetiyle sabitlenir. Sonraki çağrılarda araç açıklaması veya şema değişirse süreçler arası kilitli pin denetimi uyuşmazlığı yakalar ve <code>enforce</code>/<code>strict</code> kipinde <code>-32099</code> hatasıyla engeller.</li>
+  <li><strong>İstem enjeksiyonu ve DLP (<code>-32098</code>):</strong> Araç yanıtlarında gizli yönerge, rol değiştirme, özel anahtar, bulut API anahtarı veya Bearer JWT kalıbı bulunduğunda yanıt durdurulur veya politikaya göre maskelenir.</li>
+  <li><strong>Çapraz sunucu Trifecta izleyici (<code>proxy/trifecta.py</code>):</strong> 600 saniyelik kayan pencere içinde <code>private_data</code>, <code>untrusted_content</code> ve <code>external_egress</code> bacaklarının üçü birden gözlendiğinde <code>trifecta_state.json</code> üzerinden süreçler arası alarm üretilir.</li>
+  <li><strong>Öz güvenlik sınırları:</strong> Mini-IDE uç noktaları dizin çıkışını (<code>../</code>), dışarı çıkan sembolik bağları ve <code>.env</code>/<code>*.pem</code>/<code>*.key</code> dosyalarını reddeder. Terminal uç noktası yalnızca izinli alt komutları kabul eder ve donmuş (<code>sys.frozen</code>) paketlerde <code>-m</code> kullanmadan doğrudan sidecar ikilisini çalıştırır. İsteğe bağlı yapay zekâ katmanı güvenilmeyen kodu rastgele <em>nonce</em> sınırları içinde tutar.</li>
+</ul>
+
+<!-- ==================== SECTION 6 ==================== -->
+<h1 id="sec-6" class="page-break">6 Kullanıcı Arayüzü, Masaüstü Deneyimi ve CLI/TUI</h1>
 <p>
-  Alt katman beş bağımsız motoru içerir: (1) Python, TypeScript, JavaScript ve Go için çok dilli
-  Tree-sitter AST ve YARA tarayıcısı [7], [9]; (2) MCP <code>2025-03-26</code> canlı yoklayıcısı;
-  (3) izole Docker Honeypot [11]; (4) süreçler arası kilitli TOFU sabitleme, DLP/PII maskeleme,
-  <code>sampling/createMessage</code> ve <code>elicitation/create</code> denetimi ile canlı
-  çapraz sunucu sızıntı algılaması yapan MITM Guard Proxy; (5) rastgele <em>nonce</em> sınırı
-  kullanan, enjeksiyona dayanıklı yapay zekâ triyaj ve Copilot katmanı.
+  Bu bölümdeki ekran görüntüleri çalışan ToolLens v3.3.4 uygulamasından koyu (AMOLED,
+  <code>#000000</code>) tema ve Türkçe dil ayarında alınmıştır. {proj_db_sentence}
 </p>
 
-<!-- SECTION 8 -->
-<h1 id="sec-8" class="page-break">8 Arayüz, CLI ve uygulamanın kullanımı</h1>
+<h2 id="sec-6-1">6.1 Genel bakış ve proje yönetimi</h2>
 <p>
-  Aşağıdaki ekran görüntüleri doğrudan çalışan ToolLens v3.3.4 uygulamasından, yalıtılmış bir
-  deneme ortamında koyu (AMOLED, <code>#000000</code>) tema ve Türkçe dil ayarında alınmıştır.
-  Örnek proje olarak doğrudan <code>eval(expression)</code> çağrısı içeren
-  <code>calculator-mcp</code> ile salt okunur <code>notes-reader-mcp</code> gerçek tarayıcı
-  motorundan geçirilmiştir.
+  Açılış ekranı; hızlı tarama çubuğunu, kayıtlı MCP projelerini (GitHub deposu ve yerel klasör
+  kaynağı etiketleriyle), algılanan yerel istemcilerin koruma durumunu ve son tarama özetlerini
+  bir arada gösterir (Şekil 5). Uzun süren taramalar SSE üzerinden aşama aşama aktarılır; geçersiz
+  yerel yollar tarama başlamadan reddedilir.
 </p>
+{_fig_img("fig-5", 5, "01", "Genel Bakış ekranı ve kayıtlı MCP projeleri (GitHub ve Klasör kaynak etiketleri, AMOLED tema).")}
 
-<h2 id="sec-8-1">8.1 Genel bakış ve proje yönetimi</h2>
+<h2 id="sec-6-2">6.2 Salt okunur Mini-IDE kod gezgini</h2>
 <p>
-  Açılış ekranı, tarama giriş alanını, kayıtlı projeleri, algılanan yerel istemcileri ve son
-  taramaları tek bir çalışma alanında toplar (Şekil 3). Kullanıcı yeni bir klasör, GitHub deposu
-  veya HTTP/SSE uç noktası girdiğinde tarama ilerlemesi SSE üzerinden adım adım gösterilir; geçersiz
-  yerel yollar anında reddedilerek kayıt listesi temiz tutulur.
+  Bir proje açıldığında bulgu listesi ve salt okunur kaynak kod gezgini sekmeler hâlinde sunulur
+  (Şekil 6). GitHub kaynaklı projeler yerel <code>workspaces/</code> önbelleğinden anında açılır.
+  Bulgulu dosya varsayılan olarak seçilir ve ilgili kural kimliği doğrudan satır numarasıyla
+  birlikte vurgulanır.
 </p>
-{_fig(3, "01", "Genel Bakış ekranı: Projelerim kartı, hızlı tarama alanı ve son tarama özetleri (AMOLED tema).")}
+{_fig_img("fig-6", 6, "02", "Proje detay ve salt okunur Mini-IDE kod gezgini: bulgu vurgusu ve dosya ağacı.")}
 
-<h2 id="sec-8-2">8.2 Salt okunur Mini-IDE kod gezgini</h2>
+<h2 id="sec-6-3">6.3 Canlı proxy koruması ve telemetri</h2>
 <p>
-  Bir proje açıldığında bulgu raporu ve salt okunur kaynak kod gezgini sekmeler halinde sunulur
-  (Şekil 4). Arka uç uç noktaları dosya erişimini proje kök diziniyle sınırlandırır; dizin çıkışı
-  (<code>../</code>), dışarı çıkan sembolik bağlar ve <code>.env</code>, <code>*.pem</code>,
-  <code>*.key</code> gibi gizli dosyalar engellenir. Bulgulu dosya varsayılan olarak seçilir ve
-  ilgili kural kimliği doğrudan satır bağlamında gösterilir.
+  Canlı Koruma ekranı, yerel istemci yapılandırmalarındaki MCP sunucularını proxy arkasına alma,
+  koruma durumunu (<code>Korunuyor</code>, <code>Kısmi</code>, <code>Onarım Gerekli</code> veya
+  <code>Uzak HTTP</code>) izleme ve zaman serisi trafiğini grafik üzerinde takip etme imkânı
+  sağlar (Şekil 7). Grafik altındaki sunucu şeridi her MCP sunucusu için izin ve engel sayılarını
+  ayrı ayrı listeler. {guard_db_note}
 </p>
-{_fig(4, "02", "Proje detay ve salt okunur Mini-IDE kod gezgini: calculator-mcp/server.py ve MCP05-UNSAFE-EXEC vurgusu.")}
+{_fig_img("fig-7", 7, "03", "Canlı Proxy Koruması ekranı: zaman serisi telemetri grafiği, sunucu şeridi ve olay akışı.")}
 
-<h2 id="sec-8-3">8.3 Canlı proxy koruması ve telemetri</h2>
+<h2 id="sec-6-4">6.4 Eklentiler, beceriler (Skills) ve kancalar</h2>
 <p>
-  Canlı Koruma ekranı, istemcilerdeki MCP sunucularını tek tıkla proxy arkasına alma, aktif
-  sabitleme (pin) özetlerini izleme ve zaman içindeki izin/sabitleme/engelleme dağılımını grafik
-  üzerinde takip etme imkânı verir (Şekil 5). Grafik altındaki sunucu şeridi hangi sunucuda kaç
-  olay yaşandığını ayrıştırır; <code>-32099</code> (sözleşme değişimi) ve <code>-32098</code>
-  (istem enjeksiyonu veya DLP) blokları anlık olarak listelenir.
+  Skills ekranı; farklı istemcilerdeki <code>SKILL.md</code>, <code>hooks.json</code>,
+  <code>plugin.json</code> ve kural dosyalarını önbellek üzerinden listeler (Şekil 8). İstemci,
+  dosya türü ve risk düzeyi filtreleriyle birlikte statik karar ve varsa isteğe bağlı yapay zekâ
+  değerlendirmesi yan yana sunulur.
 </p>
-{_fig(5, "03", "Canlı Proxy Koruması ekranı: zaman serisi telemetri grafiği, sunucu şeridi ve son olay akışı.")}
+{_fig_img("fig-8", 8, "04", "Eklentiler, Skills ve Hooks görünümü: istemci filtreleri ve risk dağılımı.")}
 
-<h2 id="sec-8-4">8.4 Eklentiler, beceriler (Skills) ve kancalar</h2>
+<h2 id="sec-6-5">6.5 Uygulama içi terminal ve nokta-matris TUI</h2>
 <p>
-  Skills sayfası, farklı yapay zekâ istemcilerindeki <code>SKILL.md</code>, <code>hooks.json</code>,
-  <code>plugin.json</code> ve kural dosyalarını önbellek üzerinden hızla listeler (Şekil 6). Her
-  öğe için statik karar ile varsa isteğe bağlı yapay zekâ değerlendirmesi yan yana gösterilir;
-  kullanıcı istemci, tür veya risk düzeyine göre filtreleme yapıp sonuçları dışa aktarabilir.
+  Terminal, bağımsız bir çalışma sayfası olarak tasarlanmıştır (Şekil 9). Çalışma dizini seçimi,
+  komut tamamlama, geçmiş gezinimi ve canlı arka uç günlüğü aynı ekranda yer alır. Üst bölümdeki
+  nokta-matris ToolLens simgesi, etkileşimli uçbirimde <code>toollens</code> veya
+  <code>toollens tui</code> çalıştırıldığında 2×4 Braille karakterleriyle aynı görsel dili korur.
 </p>
-{_fig(6, "04", "Eklentiler, Skills ve Hooks görünümü: önbellekli özet çubuğu, istemci filtreleri ve risk dağılımı.")}
-
-<h2 id="sec-8-5">8.5 Uygulama içi terminal ve nokta-matris TUI</h2>
-<p>
-  Final sürümünde terminal alt çekmeceden çıkarılarak bağımsız bir çalışma sayfasına taşınmıştır
-  (Şekil 7). Çalışma klasörü seçimi, komut otomatik tamamlama, geçmiş gezinimi ve canlı arka uç
-  günlükleri aynı ekranda bulunur. Sayfanın üst kısmında dönen altıgen nokta-matris ToolLens
-  simgesi yer alır; aynı görsel dil, etkileşimli uçbirimde <code>toollens</code> veya
-  <code>toollens tui</code> çalıştırıldığında 2×4 Braille karakterleriyle çalışır. Güvenlik
-  nedeniyle terminal uç noktası yalnızca izin verilen alt komutları kabul eder ve donmuş
-  (<code>frozen</code>) sidecar kurulumlarında doğrudan yürütülebilir ikiliyi çağırır.
-</p>
-<figure class="ui-fig">
+<figure class="ui-fig" id="fig-9">
   <div class="amoled-pair">
     <div>
-      <div class="amoled-frame"><img src="{shot_uris['05a']}" alt="Terminal açılış ve nokta-matris ToolLens simgesi"></div>
+      <div class="amoled-frame"><img src="{shot_uris['05a']}" alt="Terminal açılış ve nokta-matris simgesi"></div>
       <div class="subcap">(a) Açılış görünümü ve nokta-matris simge</div>
     </div>
     <div>
       <div class="amoled-frame"><img src="{shot_uris['05']}" alt="toollens doctor çıktısı"></div>
-      <div class="subcap">(b) Çalışan <code>toollens doctor</code> çıktısı (<code>exit 0</code>)</div>
+      <div class="subcap">(b) Çalışan <code>toollens doctor</code> çıktısı</div>
     </div>
   </div>
-  <figcaption><strong>Şekil 7.</strong> Uygulama içi Terminal sayfası: (a) altıgen nokta-matris ToolLens simgesi ve hızlı komut yongaları, (b) <code>toollens doctor</code> tanılama tablosu.</figcaption>
+  <figcaption><strong>Şekil 9.</strong> Uygulama içi Terminal sayfası: (a) nokta-matris simgesi ve hızlı komutlar, (b) tanılama tablosu.</figcaption>
 </figure>
+
+<h2 id="sec-6-6">6.6 Benchmark ve Copilot canlı blok görünümü</h2>
 <p>
-  Masaüstü ve CLI arayüzlerine ek olarak projenin çift dilli (Türkçe ve İngilizce) tanıtım ve
-  dokümantasyon sitesi GitHub Pages üzerinden yayınlanmaktadır [17]. Site; kurulum adımlarını,
-  güvenlik katmanlarını, OWASP kural kapsamını ve istemci entegrasyonlarını doğrudan tarayıcıda
-  sunar.
+  Benchmark sayfası, diskteki gerçek {n_datasets} depo / {m207['total']} vaka sonuçlarını, dil
+  kırılımlarını, Clopper–Pearson güven aralıklarını, ablasyon ve proxy gecikme tablolarını doğrudan
+  görüntüler (Şekil 10). Sağ çekmeceden açılan Copilot ise seçili proje bağlamında düz açıklama
+  üretir ve özel <code>toollens-widget</code> bloklarını yalıtılmış bir çerçevede çizer (Şekil 11).
+  Ayrıca projenin çift dilli (TR/EN) tanıtım ve dokümantasyon sitesi GitHub Pages üzerinden
+  erişilebilirdir [25].
+</p>
+{_fig_img("fig-10", 10, "06", "Benchmark ekranı: gerçek MCP ölçüm özeti ve güven aralıkları.")}
+{_fig_img("fig-11", 11, "07", "Copilot sağ çekmecesi ve canlı görsel blok (widget) önizlemesi.")}
+
+<!-- ==================== SECTION 7 ==================== -->
+<h1 id="sec-7" class="page-break">7 Deneysel Değerlendirme, Ablasyon ve Hata Analizi</h1>
+
+<h2 id="sec-7-1">7.1 Otomatik doğrulama ve deney düzeneği</h2>
+<p>
+  Ölçümler yapay zekâ triyajı tamamen kapalıyken (<code>TOOLLENS_DISABLE_SCAN_AI_TRIAGE=1</code>)
+  deterministik olarak yürütülmüştür. Hiçbir repo veya marka adı beyaz listeye eklenmemiş,
+  <code>demo</code>/<code>demos</code> dizinleri dışlanmamış ve JS <code>fetch(ALL_CAPS_CONST)</code>
+  ile <code>blender_mcp</code> içindeki <code>exec(code, namespace)</code> tespiti kasıtlı olarak
+  korunmuştur. Pozitif tespit eşiği tüm MCP testlerinde <code>score &gt;= 10,0</code>
+  (<code>verdict != safe</code>) olarak alınmış; güven aralıkları kesin Clopper–Pearson %95
+  yöntemiyle [16] hesaplanmıştır. Yazılımın iç doğruluğunu sınayan otomatik testler Tablo 6’da
+  özetlenmektedir.
 </p>
 
-<h2 id="sec-8-6">8.6 Benchmark ve Copilot canlı blok görünümü</h2>
-<p>
-  Benchmark ekranı, diskte tutulan gerçek 54 GitHub deposu / 207 vaka sonuçlarını, dil bazlı
-  kırılımları, kesin Clopper–Pearson güven aralıklarını, ablasyon çalışmasını ve proxy gecikme
-  ölçümünü doğrudan gösterir (Şekil 8). Sağ taraftan açılan Copilot çekmecesi ise seçili proje
-  bağlamında açıklamalar üretir ve özel <code>toollens-widget</code> bloklarını yalıtılmış bir
-  önizleme çerçevesinde (Şekil 9) görselleştirir.
-</p>
-{_fig(8, "06", "Benchmark ekranı: 54 gerçek GitHub deposu ve 207 MCP vakasının ampirik ölçüm özeti.")}
-{_fig(9, "07", "Copilot sağ çekmecesi ve canlı görsel blok (widget) önizlemesi.")}
-
-<!-- SECTION 9 -->
-<h1 id="sec-9" class="page-break">9 Testler ve ampirik değerlendirme</h1>
-<p>
-  Doğrulama çalışması iki parçadan oluşur: yazılımın iç tutarlılığını ve güvenlik sınırlarını
-  denetleyen otomatik testler ile gerçek açık kaynak MCP depoları, etiketli eklentiler ve proxy
-  çerçeveleri üzerinde yürütülen ampirik ölçümler.
-</p>
-
-<table>
-  <caption>Tablo 1. Otomatik doğrulama ve sistem testleri özeti (v3.3.4 çalışma ağacı).</caption>
+<table id="tab-6">
+  <caption>Tablo 6. Otomatik doğrulama ve sistem testleri özeti (v3.3.4 çalışma ağacı).</caption>
   <thead>
     <tr>
       <th>Doğrulama alanı</th>
@@ -1141,45 +2146,139 @@ def _build_html(
   </thead>
   <tbody>
     <tr>
-      <td>Arka uç birim ve entegrasyon testleri</td>
-      <td><code>pytest tests/</code> (geçici <code>TOOLLENS_HOME</code> yalıtımı)</td>
-      <td>181 test geçti (<code>0</code> hata); tarama doğrulaması, Mini-IDE yol güvenliği, terminal/TUI, <code>proxy status</code>, FP/recall regresyon ve mağaza testleri geçti.</td>
+      <td>Arka uç birim ve entegrasyon</td>
+      <td><code>pytest tests/</code> (yalıtılmış <code>TOOLLENS_HOME</code>)</td>
+      <td><code>181 passed, 0 failed</code>; normalizasyon, Mini-IDE güvenliği, terminal/TUI, <code>proxy status</code>, FP/recall regresyonları</td>
     </tr>
     <tr>
-      <td>Terminal, TUI ve API regresyonu</td>
-      <td><code>test_cli_tui_and_terminal.py</code>, <code>test_web_api.py</code></td>
-      <td>23 test geçti; <code>proxy status</code>, <code>cp1254</code> Türkçe konsol güvenliği ve 3 tekrarlı kararlılık kontrolü (3/3) geçti.</td>
-    </tr>
-    <tr>
-      <td>Ön yüz derleme ve tip kontrolü</td>
+      <td>Ön yüz tip ve derleme</td>
       <td><code>tsc --noEmit</code> ve <code>vite build</code></td>
-      <td>0 tip hatası, 0 derleme hatası; 340/340 TR/EN çeviri anahtarı eşleşmesi.</td>
+      <td>0 TypeScript hatası, 0 derleme hatası; TR/EN çeviri anahtar eşleşmesi tam</td>
     </tr>
     <tr>
-      <td>Masaüstü kabuğu ve görsel doğrulama</td>
-      <td>Tauri v2 / Rust kontrolü ve headless Chrome CDP</td>
-      <td>7 sayfa ve bileşen AMOLED (<code>rgb(0,0,0)</code>) modunda 1280×800 @2x olarak doğrulandı.</td>
+      <td>Masaüstü / sidecar güvenliği</td>
+      <td>Tauri v2 kabuğu ve <code>_resolve_terminal_argv</code></td>
+      <td><code>sys.frozen</code> altında doğrudan ikili çağrısı; <code>unwrap</code> için <code>--dry-run</code> zorunluluğu</td>
     </tr>
     <tr>
-      <td>Donmuş (frozen) sidecar ve CLI güvenliği</td>
-      <td><code>_resolve_terminal_argv</code> ve izinli komut listesi</td>
-      <td><code>sys.frozen</code> altında <code>-m</code> olmadan doğrudan ikili çağrısı; <code>unwrap</code> için <code>--dry-run</code> zorunluluğu.</td>
+      <td>Görsel doğrulama</td>
+      <td>Headless Chromium CDP (AMOLED <code>#000000</code>)</td>
+      <td>Tüm ana sayfalar ve bileşenler taşma olmadan doğrulandı</td>
     </tr>
   </tbody>
 </table>
 
+<h2 id="sec-7-2">7.2 İki turlu iyileştirme (207 vaka ve 61 depo)</h2>
 <p>
-  Geniş MCP değerlendirmesi, {n_datasets} gerçek açık kaynak GitHub deposundan türetilen toplam
-  <strong>{m207['total']}</strong> vaka üzerinde (<code>Py: {by_lang['Py']['total']}</code>,
-  <code>TS: {by_lang['TS']['total']}</code>, <code>Go: {by_lang['Go']['total']}</code>,
-  <code>JS: {by_lang['JS']['total']}</code>) çalıştırılmıştır [3], [5]. Pozitif tespit eşiği
-  <code>score &gt;= 10,0</code> (<code>verdict != safe</code>) olarak alınmıştır. Toplam kümülatif
-  tarama süresi {_fmt_tr(total_s, 1)} saniye, vaka başına ortalama süre {_fmt_tr(avg_ms, 1)} ms
-  olarak ölçülmüştür.
+  İlk değerlendirmede kürasyonsuz üretim MCP depolarında yüksek yanlış pozitif oranları gözlenmiştir.
+  Bunun üzerine iki turlu, yalnızca programlama dili ve protokol semantiğine dayalı iyileştirme
+  uygulanmıştır: (i) <code>MCP01-ENV-SECRET-ACCESS</code> ve <code>MCP01-CREDENTIAL-THEFT</code>
+  kurallarının bağlamsal daraltılması, (ii) <code>is_tool_metadata</code> ayrımı ve
+  <code>MCP03-COVERT-HEX</code> gizli hex enjeksiyon kuralının eklenmesi, (iii) JS/TS
+  <code>template_string</code> AST çıkarımının düzeltilmesi ve meşru ortam kalıtımı ile sabit
+  kökenli SSRF çağrılarının ayrıştırılması, (iv) <code>package.json["workspaces"]</code> yerel
+  bağımlılıklarının ve <code>${{KEY}}</code> passthrough girdilerinin elenmesi, (v)
+  <code>Severity.LOW</code> ağırlığının <code>0,14 → 0,08</code> kalibrasyonu.
 </p>
 
-<table>
-  <caption>Tablo 2. Gerçek {n_datasets} GitHub deposu / {m207['total']} MCP vakası benchmark sonuçları (Clopper–Pearson %95 GA).</caption>
+<table id="tab-7">
+  <caption>Tablo 7. 207 vakalık resmî benchmark gelişimi (Başlangıç → Tur 1 → Final; {n_datasets} depo).</caption>
+  <thead>
+    <tr>
+      <th>Metrik</th>
+      <th class="num">Başlangıç (Baz)</th>
+      <th class="num">Tur 1</th>
+      <th class="num">Final (Tur 2)</th>
+      <th class="num">Toplam değişim</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>TP / FP / TN / FN</td>
+      <td class="num">{_esc(bp['conf'][0])}</td>
+      <td class="num">{_esc(bp['conf'][1])}</td>
+      <td class="num"><strong>{_esc(bp['conf'][2])}</strong></td>
+      <td class="num">{_esc(bp['conf'][3])}</td>
+    </tr>
+    <tr>
+      <td>Kesinlik (Precision)</td>
+      <td class="num">{_pct_num(bp['precision'][0], 2)}</td>
+      <td class="num">{_pct_num(bp['precision'][1], 2)}</td>
+      <td class="num"><strong>{_pct_tr(m207['precision'], 2)}</strong></td>
+      <td class="num">+ {_fmt_tr(m207['precision']*100 - bp['precision'][0], 2)} puan</td>
+    </tr>
+    <tr>
+      <td>Duyarlılık (Recall)</td>
+      <td class="num">{_pct_num(bp['recall'][0], 2)}</td>
+      <td class="num">{_pct_num(bp['recall'][1], 2)}</td>
+      <td class="num"><strong>{_pct_tr(m207['recall'], 2)}</strong></td>
+      <td class="num">+ {_fmt_tr(m207['recall']*100 - bp['recall'][0], 2)} puan</td>
+    </tr>
+    <tr>
+      <td>F1 Skoru</td>
+      <td class="num">{_pct_num(bp['f1'][0], 2)}</td>
+      <td class="num">{_pct_num(bp['f1'][1], 2)}</td>
+      <td class="num"><strong>{_pct_tr(m207['f1'], 2)}</strong></td>
+      <td class="num">+ {_fmt_tr(m207['f1']*100 - bp['f1'][0], 2)} puan</td>
+    </tr>
+    <tr>
+      <td>Yanlış Pozitif Oranı (FPR ↓)</td>
+      <td class="num">{_pct_num(bp['fpr'][0], 2)}</td>
+      <td class="num">{_pct_num(bp['fpr'][1], 2)}</td>
+      <td class="num"><strong>{_pct_tr(m207['fpr'], 2)}</strong></td>
+      <td class="num">− {_fmt_tr(bp['fpr'][0] - m207['fpr']*100, 2)} puan</td>
+    </tr>
+    <tr class="total-row">
+      <td>Doğruluk (Accuracy)</td>
+      <td class="num">{_pct_num(bp['accuracy'][0], 2)}</td>
+      <td class="num">{_pct_num(bp['accuracy'][1], 2)}</td>
+      <td class="num">{_pct_tr(m207['accuracy'], 2)}</td>
+      <td class="num">+ {_fmt_tr(m207['accuracy']*100 - bp['accuracy'][0], 2)} puan</td>
+    </tr>
+  </tbody>
+</table>
+
+<table id="tab-8">
+  <caption>Tablo 8. 61 gerçek MCP deposu saha taraması (47 zararsız, 7 zafiyetli, {r61['empty']} boş .git).</caption>
+  <thead>
+    <tr>
+      <th>Grup / karar</th>
+      <th class="num">Başlangıç</th>
+      <th class="num">Tur 1</th>
+      <th class="num">Final</th>
+      <th class="num">Değişim</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td>Zararsız <code>safe</code> (47 içinde)</td><td class="num">{r61['safe'][0]}</td><td class="num">{r61['safe'][1]}</td><td class="num"><strong>{r61['safe'][2]}</strong></td><td class="num">+ {r61['safe'][2] - r61['safe'][0]}</td></tr>
+    <tr><td>Zararsız <code>caution</code></td><td class="num">{r61['caution'][0]}</td><td class="num">{r61['caution'][1]}</td><td class="num">{r61['caution'][2]}</td><td class="num">0</td></tr>
+    <tr><td>Zararsız <code>high_risk</code></td><td class="num">{r61['high_risk'][0]}</td><td class="num">{r61['high_risk'][1]}</td><td class="num">{r61['high_risk'][2]}</td><td class="num">{r61['high_risk'][2] - r61['high_risk'][0]}</td></tr>
+    <tr><td>Zararsız <code>critical_risk</code></td><td class="num">{r61['critical_risk'][0]}</td><td class="num">{r61['critical_risk'][1]}</td><td class="num"><strong>{r61['critical_risk'][2]}</strong></td><td class="num">{r61['critical_risk'][2] - r61['critical_risk'][0]}</td></tr>
+    <tr><td>Zararsız FP oranı (<code>≠ safe</code>)</td><td class="num">{_esc(r61['fp_rate'][0])}</td><td class="num">{_esc(r61['fp_rate'][1])}</td><td class="num"><strong>{_esc(r61['fp_rate'][2])}</strong></td><td class="num">{_esc(r61['fp_rate'][3])}</td></tr>
+    <tr><td>Zafiyetli tespit (7 laboratuvar)</td><td class="num">{_esc(r61['vuln'][0])}</td><td class="num">{_esc(r61['vuln'][1])}</td><td class="num"><strong>{_esc(r61['vuln'][2])}</strong></td><td class="num">0 kayıp</td></tr>
+    <tr><td>Boş <code>.git</code> (<code>insufficient_evidence</code>)</td><td class="num">{r61['empty']}</td><td class="num">{r61['empty']}</td><td class="num">{r61['empty']}</td><td class="num">—</td></tr>
+    <tr class="total-row"><td>Toplam tarama süresi (sn)</td><td class="num">{_fmt_tr(r61['time_s'][0], 2)}</td><td class="num">{_fmt_tr(r61['time_s'][1], 2)}</td><td class="num">{_fmt_tr(r61['time_s'][2], 2)}</td><td class="num">− {_fmt_tr(r61['time_s'][0] - r61['time_s'][2], 2)} sn</td></tr>
+  </tbody>
+</table>
+
+<figure class="svg-fig" id="fig-12">
+  {_svg_progression_and_confusion(metrics)}
+  <figcaption><strong>Şekil 12.</strong> 207 vaka iyileştirme özeti (a) ve Final sürüm karmaşıklık matrisi (b).</figcaption>
+</figure>
+
+<h2 id="sec-7-3">7.3 Dil bazlı analiz ve güven aralıkları</h2>
+<p>
+  207 vakalık resmî küme {metrics['benign_cases']} zararsız ve {metrics['vuln_cases']} zafiyetli
+  vakadan oluşmaktadır. Kümülatif tarama süresi {_fmt_tr(total_s, 1)} saniye, vaka başına ortalama
+  süre {_fmt_tr(avg_ms, 1)} ms ölçülmüştür. Tablo 9 ve Şekil 13 dört dil arasındaki belirgin farkı
+  göstermektedir: Go (%95,2 F1) ve TypeScript’te (%100 duyarlılık) yüksek yakalama elde edilirken,
+  TypeScript’teki 24 yanlış pozitif (%34,8 FPR) büyük bulut istemcisi araçlarının ağ ve ortam
+  değişkeni kalıplarından doğmuştur. JavaScript örneklemi küçük olduğundan (N = 9; 2 zararsız)
+  FPR tahmininin güven aralığı çok geniştir [16].
+</p>
+
+<table id="tab-9">
+  <caption>Tablo 9. Dil bazlı benchmark sonuçları ve Clopper–Pearson %95 GA (N = {m207['total']}).</caption>
   <thead>
     <tr>
       <th>Dil / kapsam</th>
@@ -1189,48 +2288,74 @@ def _build_html(
       <th class="num">Duyarlılık</th>
       <th class="num">F1</th>
       <th class="num">FPR</th>
+      <th class="num">Ort. ms</th>
     </tr>
   </thead>
   <tbody>
-    {"".join(lang_rows_html)}
+    {lang_rows_html}
     <tr class="total-row">
-      <td>Toplam (54 depo)</td>
+      <td>Toplam ({n_datasets} depo)</td>
       <td class="num">{m207['total']}</td>
       <td class="num">{m207['tp']} / {m207['fp']} / {m207['tn']} / {m207['fn']}</td>
       <td class="num">{_pct_tr(m207['precision'])}</td>
       <td class="num">{_pct_tr(m207['recall'])}</td>
       <td class="num">{_pct_tr(m207['f1'])}</td>
       <td class="num">{_pct_tr(m207['fpr'])}</td>
+      <td class="num">{_fmt_tr(avg_ms, 1)}</td>
     </tr>
   </tbody>
 </table>
 
 <div class="callout">
-  <strong>%95 Clopper–Pearson güven aralıkları (N = {m207['total']}):</strong>
+  <strong>Genel %95 Clopper–Pearson güven aralıkları (N = {m207['total']}):</strong>
   Kesinlik {_pct_tr(m207['precision'])} {_ci_tr(m207['precision_ci'])},
   Duyarlılık {_pct_tr(m207['recall'])} {_ci_tr(m207['recall_ci'])},
   FPR {_pct_tr(m207['fpr'])} {_ci_tr(m207['fpr_ci'])},
   Doğruluk {_pct_tr(m207['accuracy'])} {_ci_tr(m207['accuracy_ci'])}.
-  <strong>Hata analizi:</strong> {m207['fp']} yanlış pozitifin (FP) büyük bölümü üretim amaçlı gerçek MCP
-  sunucularındaki meşru ortam değişkeni erişimi, HTTP istemci çağrıları ve paket çalıştırıcı
-  yapılandırmalarından doğmuştur. En sık tetiklenen FP kuralları şunlardır: {fp_list_inline}.
-  Özellikle <code>awslabs_mcp</code> ({aws_fp} FP) ve <code>servers_archived</code> ({arch_fp} FP) kümeleri bu
-  yığılmayı gösterir. İsteğe bağlı yapay zekâ anlamsal triyajı bu yüzden statik kuralların yanında
-  konumlandırılmıştır; ham statik alarmı proje bağlamında açıklamak için kullanılır. Yanlış
-  negatiflerde (FN = {m207['fn']}) ise en belirgin sınır Çince araç zehirlenmesi örnekleridir:
-  <code>master_mcp</code> kümesindeki {master['total']} vakanın {master['fn']} tanesi İngilizce
-  ağırlıklı statik kurallardan kaçmış, {master['tp']} vaka {master_rules_inline}
-  üzerinden yakalanabilmiştir.
+  Referans sunucularda <code>official_servers</code> 0 FP / 35 TN, <code>neo4j_mcp</code>
+  0 FP / 4 TN sonucuna ulaşmış; <code>awslabs_mcp</code> ({aws_fp} FP) ve
+  <code>servers_archived</code> ({arch_fp} FP) kalan üretim yığılmasını oluşturmuştur.
 </div>
 
+<figure class="svg-fig" id="fig-13">
+  {_svg_language_breakdown(metrics)}
+  <figcaption><strong>Şekil 13.</strong> Dil bazlı sonuç dağılımı (a) ile duyarlılık ve FPR karşılaştırması (b).</figcaption>
+</figure>
+
+<h2 id="sec-7-4">7.4 Zafiyetli laboratuvarlar ve Skill benchmark</h2>
 <p>
-  Küme seçimi ile sonuçların nasıl değiştiğini görmek adına çekirdek 4 depo (N = 64) üzerinde
-  yapılan ablasyon çalışması, 40 vakalık etiketli Skill/eklenti kümesi ve 400 çerçevelik proxy
-  gecikme mikro-benchmark’ı aşağıda ayrı tablolarda verilmiştir.
+  İki turlu FP azaltma çalışmasında hiçbir zafiyetli depo veya TP vakasında duyarlılık kaybı
+  (TP → FN gerilemesi) yaşanmamıştır (Tablo 10). Aksine <code>master_mcp</code> kümesinde
+  eklenen <code>MCP03-COVERT-HEX</code> kuralı sayesinde iki yeni gizli hex enjeksiyon vakası
+  yakalanarak tespit 1/8 düzeyinden 3/8 düzeyine çıkmıştır.
 </p>
 
-<table>
-  <caption>Tablo 3. Etiketli {sk['total']} vakalık Skill / eklenti benchmark sonuçları (20 zararsız, 20 zararlı).</caption>
+<table id="tab-10">
+  <caption>Tablo 10. Yedi zafiyetli MCP laboratuvarında tespit sonuçları (depo ve vaka düzeyi).</caption>
+  <thead>
+    <tr>
+      <th>Laboratuvar</th>
+      <th class="num">207 Vaka (TP / FN)</th>
+      <th>Baz skor / karar</th>
+      <th>Final skor / karar</th>
+      <th class="num">Bulgu (Baz→Final)</th>
+      <th>Durum</th>
+    </tr>
+  </thead>
+  <tbody>
+    {vuln_rows_html}
+  </tbody>
+</table>
+
+<p>
+  MCP sunucularından ayrı olarak, 20 zararsız ve 20 zararlı eklenti/kural dosyasından oluşan
+  etiketli 40 vakalık Skill benchmark’ı <code>skill_bench.py</code> betiğinin canlı çalıştırmasıyla
+  ölçülmüştür (Tablo 11). Bu küme kural doğrulaması için tasarlandığından sonuçların açık dünya
+  eklentilerine birebir genellenemeyeceği Bölüm 7.7’de not edilmiştir.
+</p>
+
+<table id="tab-11">
+  <caption>Tablo 11. Etiketli {sk['total']} vakalık Skill ve eklenti benchmark sonuçları (20 zararsız, 20 zararlı).</caption>
   <thead>
     <tr>
       <th>Küme</th>
@@ -1244,7 +2369,7 @@ def _build_html(
   </thead>
   <tbody>
     <tr class="total-row">
-      <td><code>{html.escape(sk['suite_name'])}</code></td>
+      <td><code>{_esc(sk['suite_name'])}</code></td>
       <td class="num">{sk['total']}</td>
       <td class="num">{sk['tp']} / {sk['fp']} / {sk['tn']} / {sk['fn']}</td>
       <td class="num">{_pct_tr(sk['precision'])} {_ci_tr(sk['precision_ci'])}</td>
@@ -1255,8 +2380,21 @@ def _build_html(
   </tbody>
 </table>
 
-<table>
-  <caption>Tablo 4. Dört aşamalı ablasyon çalışması (çekirdek MCP kümesi, N = 64).</caption>
+<h2 id="sec-7-5">7.5 Ablasyon çalışması ve proxy gecikmesi</h2>
+<p>
+  Katmanların ayrı ayrı katkısını görmek amacıyla çekirdek 4 depodan oluşan 64 vakalık kümede dört
+  aşamalı ablasyon çalışması çalıştırılmıştır (Tablo 12, Şekil 14a). Çok dilli AST ve metadata
+  katmanının eklenmesi F1 skorunu {_pct_tr(abl_rows[0]['f1'])} düzeyinden
+  {_pct_tr(abl_rows[2]['f1'])} düzeyine çıkarmış ve yanlış pozitifleri sıfırlamıştır. Buna karşılık
+  çekirdek kümede zaten sabit bağımlılık bulunmadığından SCA katmanının bu alt kümede ek TP katkısı
+  oluşmamıştır. Çalışma zamanı proxy mikro-benchmark’ında ise (Tablo 13, Şekil 14b) genel ortanca
+  denetim gecikmesi {_fmt_tr(lat_all['p50_ms'], 3)} ms olarak ölçülmüştür; yalnızca
+  <code>tools/list</code> TOFU ilk/karşılaştırma şema özetlemesinde nadir üst uç (p99)
+  {_fmt_tr(lat_cats[2]['p99_ms'], 3)} ms seviyesine çıkmaktadır.
+</p>
+
+<table id="tab-12">
+  <caption>Tablo 12. Dört aşamalı ablasyon çalışması (çekirdek MCP kümesi, N = 64).</caption>
   <thead>
     <tr>
       <th>Yapılandırma</th>
@@ -1273,8 +2411,8 @@ def _build_html(
   </tbody>
 </table>
 
-<table>
-  <caption>Tablo 5. Çalışma zamanı proxy denetim gecikmesi mikro-benchmark’ı (N = 400 JSON-RPC çerçevesi).</caption>
+<table id="tab-13">
+  <caption>Tablo 13. Çalışma zamanı proxy gecikmesi mikro-benchmark’ı (N = {lat_all['samples']} JSON-RPC çerçevesi).</caption>
   <thead>
     <tr>
       <th>Trafik kategorisi</th>
@@ -1300,92 +2438,208 @@ def _build_html(
   </tbody>
 </table>
 
+<figure class="svg-fig" id="fig-14">
+  {_svg_ablation_and_latency(metrics)}
+  <figcaption><strong>Şekil 14.</strong> Ablasyon çalışması (a) ve proxy denetim gecikmesi dağılımı (b).</figcaption>
+</figure>
+
+<h2 id="sec-7-6">7.6 Kök neden hata analizi (TP, FP ve FN)</h2>
 <p>
-  Tablo 2 ve Tablo 4 birlikte okunduğunda önemli bir metodolojik ders ortaya çıkar. Çekirdek
-  64 vakalık kümede çok dilli AST ve metadata eklemek F1 skorunu {_pct_tr(abl_rows[0]['f1'])}
-  düzeyinden {_pct_tr(abl_rows[2]['f1'])} düzeyine yükseltip yanlış pozitifleri sıfırlamıştır.
-  Ancak kürasyonsuz {n_datasets} üretim deposuna çıkıldığında statik kural eşleşmesi meşru bulut
-  ve geliştirici araçlarını da sık sık işaretlemiştir. Proxy denetim yükü ise ortanca
-  {_fmt_tr(lat_all['p50_ms'], 3)} ms düzeyinde kalarak etkileşimli araç çağrılarını pratik olarak
-  yavaşlatmamaktadır.
+  <strong>Yanlış pozitifler (FP = {m207['fp']}):</strong> En sık tetiklenen kurallar Tablo 14’te
+  verilmiştir. Temel kök neden, satır içi veya tek fonksiyon kapsamlı statik incelemenin
+  <em>fonksiyonlar arası veri akışı (inter-procedural taint)</em> ayrımı yapmamasıdır. Meşru bir
+  bulut istemcisi yapılandırma dosyasından veya ortam değişkeninden API anahtarını okuyup kendi resmî
+  uç noktasına gönderdiğinde <code>MCP01-ENV-SECRET-ACCESS</code> ve <code>MCP07-SSRF-SINK</code>
+  birlikte tetiklenir. Ayrıca 61 depo taramasındaki iki <code>critical_risk</code> zararsız örnek
+  dürüst teknik gerekçelere sahiptir: <code>awslabs_mcp</code> (94,3) MCP <code>instructions</code>
+  metninde <code>~/.aws/credentials</code> yolunu anarken, <code>dbhub_mcp</code> (94,9)
+  <code>ssh-config-parser.ts</code> içinde varsayılan <code>~/.ssh/id_*</code> anahtar yollarını
+  içerir. <code>blender_mcp</code> ise <code>addon.py:2651</code> satırındaki gerçek
+  <code>exec(code, namespace)</code> yeteneği nedeniyle bilinçli olarak yüksek riskli bırakılmıştır.
 </p>
 
-<!-- SECTION 10 -->
-<h1 id="sec-10">10 Teknik sınırlar, riskler ve gelecek çalışmalar</h1>
+<table id="tab-14">
+  <caption>Tablo 14. En sık yanlış pozitif üreten kurallar (207 vaka ve 61 depo zararsız grubu).</caption>
+  <thead>
+    <tr>
+      <th class="num">Sıra</th>
+      <th>Kural kimliği</th>
+      <th class="num">207 Vakadaki FP</th>
+      <th class="num">61 Depodaki bulgu</th>
+      <th class="num">Etkilenen zararsız depo</th>
+    </tr>
+  </thead>
+  <tbody>
+    {"".join(fp_rows_html)}
+  </tbody>
+</table>
+
+<p>
+  <strong>Yanlış negatifler (FN = {m207['fn']}):</strong> Kaçırılan 12 vaka üç belirgin kategoride
+  toplanmaktadır:
+</p>
+<ul>
+  <li><strong><code>master_mcp</code> (5 FN; 3 TP):</strong> Üç vaka {master_rules_str} ile yakalanmıştır. Kalan beş vaka (veri zehirleme, JSON analiz istem eklentisi, kaynak şablon eklentileri ve ana sunucu girişi) çoğunlukla Çince/çok dilli veya çalışma zamanında dış kaynakla birleşen dolaylı saldırı kalıplarını barındırdığından İngilizce ağırlıklı statik kurallardan kaçmıştır.</li>
+  <li><strong><code>appsecco_lab</code> (5 FN; 4 TP):</strong> Dosya çalışma alanı eylemleri, uzak dolaylı istem enjeksiyonu, ad alanı <em>typosquatting</em>, güncel olmayan paketler ve HTTP akışlı wikipedia senaryoları; kaynak kodu dışındaki dinamik sunucu yanıtlarına veya çevrimdışı SCA modunda sorgulanamayan paket sürüm verilerine dayanmaktadır.</li>
+  <li><strong><code>dvmcp</code> (2 FN; 13 TP):</strong> Kimlik ve yetkilendirme odaklı <code>challenge12</code> ile <code>challenge13</code> vakaları, sözdizimsel tehlikeli çağrı yerine iş mantığı düzeyindeki yetki eksikliğinden kaynaklanmaktadır.</li>
+</ul>
+
+<h2 id="sec-7-7">7.7 Geçerliliğe yönelik tehditler (Threats to Validity)</h2>
+<div class="callout callout-warn">
+  <strong>İç geçerlilik (Internal):</strong> Deterministik ölçümler yapay zekâ triyajı kapalıyken
+  alınmıştır; bu durum tekrarlanabilirliği artırırken AI destekli yanlış pozitif elemesinin gerçek
+  etkisini ölçüm dışı bırakır. Çevrimdışı testte canlı OSV.dev sorguları yapılmadığından güncel
+  olmayan paket senaryoları (<code>outdated-pacakges</code>) eksik sayılmıştır.<br><br>
+  <strong>Dış geçerlilik (External):</strong> 207 vakalık kümenin 60 vakası tek bir monorepodan
+  (<code>awslabs_mcp</code>), 35 vakası ise referans sunuculardan (<code>official_servers</code>)
+  gelmektedir. Bu yoğunluk, sonuçların tüm açık kaynak MCP ekosistemine doğrudan eşit ağırlıkla
+  genellenmesini sınırlar. Benzer biçimde 40 vakalık <code>skill_bench</code> sentetik/etiketli
+  bir kontrol kümesidir; gerçek dünyadaki karmaşık eklentilerde kesinlik ve duyarlılık düşebilir.<br><br>
+  <strong>Yapı geçerliliği (Construct):</strong> <code>score &gt;= 10,0</code> eşiğinin ikili
+  sınıflandırmaya çevrilmesi, düşük düzey <code>caution</code> uyarısı ile yüksek güvenli
+  <code>critical_risk</code> alarmını aynı FP kovasına koyar. Gerçek kullanıcı deneyiminde bu iki
+  düzeyin algılanan gürültüsü farklıdır. Ayrıca <code>blender_mcp</code> gibi beyan edilmiş yüksek
+  yetkili araçların FP sayılması etiketleme tanımının muhafazakâr yanını yansıtır.<br><br>
+  <strong>Sonuç geçerliliği (Statistical):</strong> JavaScript (N = 9; 2 zararsız) ve Go (N = 13;
+  3 zararsız) dil dilimlerinde örneklem küçük olduğundan Clopper–Pearson %95 güven aralıkları
+  geniştir; dil karşılaştırmaları kesin sıralama değil yönelim göstergesi olarak okunmalıdır.
+</div>
+
+<!-- ==================== SECTION 8 ==================== -->
+<h1 id="sec-8">8 Etik, Yasal Çerçeve, KVKK Uyumu ve Lisanslama</h1>
+<p>
+  Güvenlik yazılımları doğası gereği hassas kaynak kodlarını, ortam değişkeni adlarını ve canlı
+  araç trafiğini işler. ToolLens bu nedenle aşağıdaki yasal, etik ve lisanslama ilkelerine göre
+  tasarlanmıştır:
+</p>
 <ul>
   <li>
-    <strong>Üretim depolarında yanlış alarmlar (FP):</strong> Tablo 2’deki yüksek FPR oranı
-    ({_pct_tr(m207['fpr'])}), satır düzeyindeki kural eşleşmelerinin fonksiyonlar arası veri akışı
-    (<em>inter-procedural taint</em>) ayrımı yapmamasından kaynaklanır. Örneğin meşru bir bulut
-    istemcisi kendi API anahtarını ortam değişkeninden okuyup resmî uç noktaya gönderdiğinde de
-    <code>MCP01-ENV-SECRET-ACCESS</code> ve <code>MCP07-SSRF-SINK</code> tetiklenir. Gelecek
-    sürümde hedef alan adı doğrulaması ve kaynak-alıcı veri akışı analizi önceliklidir.
+    <strong>6698 Sayılı KVKK ve veri minimizasyonu:</strong> Kanunun genel ilkeleriyle uyumlu biçimde
+    [26], ToolLens varsayılan olarak hiçbir kişisel veriyi, kaynak kodu veya telemetriyi harici
+    sunuculara aktarmaz. Projeler, taramalar, pin özetleri ve proxy olayları kullanıcının kendi
+    bilgisayarındaki <code>~/.toollens/</code> dizininde tutulur ve kullanıcı dilediğinde tüm
+    kayıtları dışa aktarabilir veya kalıcı olarak silebilir.
   </li>
   <li>
-    <strong>Çok dilli ve Çince araç zehirlenmesi:</strong> <code>master_mcp</code> sonuçları,
-    İngilizce ve Türkçe odaklı düzenli ifadelerin Çince gizli yönergelere karşı zayıf kaldığını
-    göstermiştir. Çok dilli kural seti ve yerel küçük dil sınıflandırıcıları bu boşluğu daraltmak
-    için planlanmıştır.
+    <strong>İsteğe bağlı ağ çağrıları ve BYOK sınırı:</strong> OSV.dev bağımlılık sorgusu, GitHub
+    depo klonlama veya kullanıcının kendi API anahtarıyla (BYOK) etkinleştirdiği bulut dil modeli
+    triyajı yalnızca açık kullanıcı eylemiyle çalışır. Yapay zekâ sağlayıcısı etkinleştirildiğinde
+    ham gizli anahtarların gönderilmemesi için DLP maskelemesi ve kullanıcı bilgilendirmesi
+    uygulanır.
   </li>
   <li>
-    <strong>Uzak HTTP/SSE sunucularda kara kutu sınırı:</strong> Kaynak kodu bulunmayan uzak MCP
-    sunucularında yalnızca bildirilen araç açıklamaları ve gözlemlenen yanıtlar denetlenebilir;
-    sunucu içindeki gerçek dosya veya ağ erişimleri bağımsız olarak kanıtlanamaz.
+    <strong>Çift kullanımlı (dual-use) araç etiği ve sorumlu test:</strong> Bu çalışmada kullanılan
+    zafiyetli MCP sunucuları (<code>dvmcp</code>, <code>bad_mcp</code>, <code>vulnerable_mcp</code>,
+    <code>invariant_mcp</code>, <code>appsecco_lab</code>, <code>master_mcp</code>,
+    <code>repello_demo</code>) kamuya açık eğitim ve araştırma laboratuvarlarıdır. Canlı proxy ve
+    honeypot testleri yalnızca yalıtılmış yerel ortamda yürütülmüş; hiçbir üçüncü taraf hizmete
+    yetkisiz tarama veya sömürü uygulanmamıştır.
   </li>
   <li>
-    <strong>Docker ve ortam gereksinimi:</strong> Yalıtılmış honeypot denemeleri yalnızca çalışan
-    bir Docker motoru [11] bulunduğunda etkindir. Motor kurulu olmayan sistemlerde bu adım açıkça
-    atlanır ve rapor içinde ölçülmedi olarak işaretlenir.
-  </li>
-  <li>
-    <strong>Yapay zekâ değerlendirme riski:</strong> İsteğe bağlı model açıklamaları hatalı veya
-    aşırı iddialı olabilir; bu nedenle her bulguda ham kanıt metni korunur ve son karar kullanıcıda
-    bırakılır.
+    <strong>Açık kaynak lisanslama:</strong> ToolLens MIT lisansı altında yayımlanmıştır [24];
+    bağımlı olduğu Tree-sitter, FastAPI, Tauri, React ve SQLite bileşenlerinin kendi açık kaynak
+    lisans koşulları korunmaktadır. Ayrıca masaüstü uygulamasındaki yasal belgeler penceresi
+    (Gizlilik Politikası, Kullanıcı Sözleşmesi ve Yapay Zekâ Sorumluluk Reddi) Türkçe ve İngilizce
+    olarak sunulmaktadır.
   </li>
 </ul>
+
+<!-- ==================== SECTION 9 ==================== -->
+<h1 id="sec-9">9 Sonuç ve Gelecek Çalışmalar</h1>
 <p>
-  Gelecek çalışmalar arasında fonksiyonlar arası veri akışı (taint) grafiğinin genişletilmesi, çok
-  dilli (özellikle Çince ve Japonca) araç zehirlenmesi veri kümesinin büyütülmesi, 54 depoluk
-  kümede yapay zekâ triyajının açık ve kapalı karşılaştırmasının sistematik biçimde ölçülmesi ve
-  gerçek geliştiricilerle görev tabanlı bir kullanılabilirlik çalışması yürütülmesi yer almaktadır.
+  Bu bitirme projesi kapsamında geliştirilen ToolLens v3.3.4; statik çok dilli analizi, eklenti
+  denetimini, canlı MCP yoklamasını ve düşük gecikmeli çalışma zamanı proxy korumasını tek bir yerel
+  öncelikli uygulamada birleştirmiştir. Dört araştırma sorusuna elde edilen kanıtlı yanıtlar Tablo
+  15’te özetlenmiştir.
 </p>
 
-<!-- SECTION 11 -->
-<h1 id="sec-11">11 Kaynakça</h1>
+<table id="tab-15">
+  <caption>Tablo 15. Araştırma soruları için elde edilen ampirik yanıtların özeti.</caption>
+  <thead>
+    <tr>
+      <th>RQ</th>
+      <th>Kısa yanıt ve temel kanıt</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>RQ1</strong></td>
+      <td>Evet. Çekirdek 64 vakalık kümede AST ve metadata katmanı F1 skorunu {_pct_tr(abl_rows[0]['f1'])} düzeyinden {_pct_tr(abl_rows[2]['f1'])} düzeyine yükseltmiş ve yanlış pozitifleri sıfırlamıştır (Tablo 12).</td>
+    </tr>
+    <tr>
+      <td><strong>RQ2</strong></td>
+      <td>Anlamlı düşüş sağlandı, ancak üretim gürültüsü tamamen bitmedi. 207 vakada FPR {_pct_num(bp['fpr'][0])} → {_pct_tr(m207['fpr'])}, F1 {_pct_num(bp['f1'][0])} → {_pct_tr(m207['f1'])} olurken recall {_pct_num(bp['recall'][0])} → {_pct_tr(m207['recall'])} düzeyine çıktı. 61 depoda <code>safe</code> sayısı {r61['safe'][0]} → {r61['safe'][2]} oldu, 7/7 zafiyetli laboratuvar korundu (Tablo 7–10).</td>
+    </tr>
+    <tr>
+      <td><strong>RQ3</strong></td>
+      <td>Evet. 400 JSON-RPC çerçevesinde genel ortanca (p50) denetim gecikmesi {_fmt_tr(lat_all['p50_ms'], 3)} ms ve akış hızı {_fmt_tr(lat_all['throughput_fps'], 1)} çerçeve/sn olarak ölçüldü (Tablo 13).</td>
+    </tr>
+    <tr>
+      <td><strong>RQ4</strong></td>
+      <td>Ortak normalizasyon ve SHA-256 çekirdeği 181 otomatik testte doğrulandı; 40 vakalık etiketli eklenti/skill kümesinde {_pct_tr(sk['f1'])} F1 elde edildi. Açık dünya eklenti genellemesi için daha geniş veri kümesi gereklidir (Tablo 6, 11).</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Gelecek çalışmalar</h2>
+<ul>
+  <li><strong>Fonksiyonlar arası veri akışı (inter-procedural taint):</strong> <code>MCP01-ENV-SECRET-ACCESS</code> ve <code>MCP07-SSRF-SINK</code> kaynaklı yanlış pozitifleri azaltmak için kaynak-alıcı veri akışı grafiği ve sabit uç nokta doğrulaması eklenecektir.</li>
+  <li><strong>Çok dilli zehirlenme tespiti:</strong> <code>master_mcp</code> deneyinde görülen Çince ve diğer dillerdeki dolaylı yönerge kör noktalarını daraltmak üzere çok dilli kural seti ve yerel küçük sınıflandırıcı modeller değerlendirilecektir.</li>
+  <li><strong>Yapay zekâ triyajının karşılaştırmalı ölçümü:</strong> 54 depoluk kümede AI triyajı kapalı ve açık kiplerin doğruluk, maliyet ve gecikme farkları sistematik olarak ölçülecektir.</li>
+  <li><strong>Kullanıcı çalışması ve kurumsal AIBOM:</strong> Gerçek geliştiricilerle görev tabanlı kullanılabilirlik testi yapılacak ve ekip düzeyinde politika dağıtımı/envanter yönetimi araştırılacaktır.</li>
+</ul>
+
+<!-- ==================== SECTION 10 ==================== -->
+<h1 id="sec-10" class="page-break">10 Kaynakça</h1>
 <p class="ref-item">[1] Model Context Protocol. Specification and Documentation (2025-03-26). <span class="ref-url">https://modelcontextprotocol.io/</span></p>
 <p class="ref-item">[2] Akerlof, G. A. (1970). The Market for “Lemons”: Quality Uncertainty and the Market Mechanism. <em>The Quarterly Journal of Economics</em>, 84(3), 488–500. <span class="ref-url">https://doi.org/10.2307/1879431</span></p>
-<p class="ref-item">[3] Alkan, M. A. (2026). ToolLens-Proxy kaynak kodu, testler ve benchmark araçları (v3.3.4). <span class="ref-url">https://github.com/MertAlii/ToolLens-Proxy</span></p>
-<p class="ref-item">[4] OWASP Foundation. (2025). OWASP Model Context Protocol (MCP) Top 10. <span class="ref-url">https://owasp.org/www-project-mcp-top-10/</span></p>
-<p class="ref-item">[5] Model Context Protocol. Official Reference Servers Repository (<code>modelcontextprotocol/servers</code>). <span class="ref-url">https://github.com/modelcontextprotocol/servers</span></p>
-<p class="ref-item">[6] Model Context Protocol. Python SDK. <span class="ref-url">https://github.com/modelcontextprotocol/python-sdk</span></p>
-<p class="ref-item">[7] BashaarJavaid. MCP Sentinel v1.4.0 (MIT lisansı). <span class="ref-url">https://github.com/BashaarJavaid/MCP-Sentinel/tree/v1.4.0</span></p>
-<p class="ref-item">[8] Clopper, C. J., &amp; Pearson, E. S. (1934). The Use of Confidence or Fiducial Limits Illustrated in the Case of the Binomial. <em>Biometrika</em>, 26(4), 404–413. <span class="ref-url">https://doi.org/10.2307/2331986</span></p>
-<p class="ref-item">[9] Tree-sitter. An incremental parsing system for programming tools. <span class="ref-url">https://tree-sitter.github.io/tree-sitter/</span></p>
-<p class="ref-item">[10] OSV.dev. Open Source Vulnerabilities Database API. <span class="ref-url">https://osv.dev/</span></p>
-<p class="ref-item">[11] Docker Inc. Docker Engine and container documentation. <span class="ref-url">https://docs.docker.com/</span></p>
-<p class="ref-item">[12] Tauri Programme. Tauri v2 Framework Documentation. <span class="ref-url">https://v2.tauri.app/</span></p>
-<p class="ref-item">[13] OASIS. Static Analysis Results Interchange Format (SARIF) Version 2.1.0. <span class="ref-url">https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html</span></p>
-<p class="ref-item">[14] SQLite Consortium. Write-Ahead Logging (WAL). <span class="ref-url">https://www.sqlite.org/wal.html</span></p>
-<p class="ref-item">[15] Sivas Cumhuriyet Üniversitesi. Kurumsal kimlik ve üniversite logosu. <span class="ref-url">https://erasmus.cumhuriyet.edu.tr/visual-identity/</span></p>
-<p class="ref-item">[16] Şarkışla Uygulamalı Bilimler Yüksekokulu. Resmî web sitesi ve yüksekokul logosu. <span class="ref-url">https://sarkislayo.cumhuriyet.edu.tr/</span></p>
-<p class="ref-item">[17] Alkan, M. A. (2026). ToolLens çift dilli (TR/EN) tanıtım ve dokümantasyon web sitesi. <span class="ref-url">https://mertalii.github.io/ToolLens-Proxy/</span></p>
+<p class="ref-item">[3] Hou, X., Zhao, Y., Wang, S., &amp; Wang, H. (2025). Model Context Protocol (MCP): Landscape, Security Threats, and Future Research Directions. <em>arXiv preprint</em> arXiv:2503.23278. <span class="ref-url">https://arxiv.org/abs/2503.23278</span></p>
+<p class="ref-item">[4] Greshake, K., Abdelnabi, S., Mishra, S., Endres, C., Holz, T., &amp; Fritz, M. (2023). Not What You’ve Signed Up For: Compromising Real-World LLM-Integrated Applications with Indirect Prompt Injection. <em>arXiv preprint</em> arXiv:2302.12173. <span class="ref-url">https://arxiv.org/abs/2302.12173</span></p>
+<p class="ref-item">[5] Willison, S. (2025). The Lethal Trifecta for AI Agents: Private Data, Untrusted Content, and External Communication. <span class="ref-url">https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/</span></p>
+<p class="ref-item">[6] Invariant Labs. (2025). MCP Security Notification: Tool Poisoning Attacks. <span class="ref-url">https://invariantlabs.ai/blog/mcp-security-notification</span></p>
+<p class="ref-item">[7] Wang, Z., Gao, Y., Wang, Y., Liu, S., Sun, H., Cheng, H., Shi, G., Du, H., &amp; Li, X. (2025). MCPTox: A Benchmark for Tool Poisoning Attack on Real-World MCP Servers. <em>arXiv preprint</em> arXiv:2508.14925. <span class="ref-url">https://arxiv.org/abs/2508.14925</span></p>
+<p class="ref-item">[8] OWASP Foundation. (2025). OWASP Model Context Protocol (MCP) Top 10. <span class="ref-url">https://owasp.org/www-project-mcp-top-10/</span></p>
+<p class="ref-item">[9] Radosevich, B., &amp; Halloran, J. (2025). MCP Safety Audit: LLMs with the Model Context Protocol Allow Major Security Exploits. <em>arXiv preprint</em> arXiv:2504.03767. <span class="ref-url">https://arxiv.org/abs/2504.03767</span></p>
+<p class="ref-item">[10] Narajala, V. S., &amp; Habler, I. (2025). Enterprise-Grade Security for the Model Context Protocol (MCP): Frameworks and Mitigation Strategies. <em>arXiv preprint</em> arXiv:2504.08623. <span class="ref-url">https://arxiv.org/abs/2504.08623</span></p>
+<p class="ref-item">[11] Yang, Y., Gao, C., Wu, D., Chen, Y., Li, Y., &amp; Wang, S. (2025). MCPSecBench: A Systematic Security Benchmark and Playground for Testing Model Context Protocols. <em>arXiv preprint</em> arXiv:2508.13220. <span class="ref-url">https://arxiv.org/abs/2508.13220</span></p>
+<p class="ref-item">[12] Xing, W., Qi, Z., Qin, Y., Li, Y., Chang, C., Yu, J., Lin, C., Xie, Z., &amp; Han, M. (2025). MCP-Guard: A Multi-Stage Defense-in-Depth Framework for Securing Model Context Protocol in Agentic AI. <em>arXiv preprint</em> arXiv:2508.10991. <span class="ref-url">https://arxiv.org/abs/2508.10991</span></p>
+<p class="ref-item">[13] Wang, Z., Du, H., Gao, Y., Liu, S., Guo, K., Liu, Y., Jiang, W., &amp; Feng, Z. (2025). MindGuard: Tracking, Detecting, and Attributing MCP Tool Poisoning Attack via Decision Dependence Graph. <em>arXiv preprint</em> arXiv:2508.20412. <span class="ref-url">https://arxiv.org/abs/2508.20412</span></p>
+<p class="ref-item">[14] Cisco AI Defense. (2025). MCP Scanner: Security scanner for Model Context Protocol servers. <span class="ref-url">https://github.com/cisco-ai-defense/mcp-scanner</span></p>
+<p class="ref-item">[15] NVIDIA. (2025). SkillSpector: Security scanner for AI agent skills and MCP configurations. <span class="ref-url">https://github.com/NVIDIA/SkillSpector</span></p>
+<p class="ref-item">[16] Clopper, C. J., &amp; Pearson, E. S. (1934). The Use of Confidence or Fiducial Limits Illustrated in the Case of the Binomial. <em>Biometrika</em>, 26(4), 404–413. <span class="ref-url">https://doi.org/10.2307/2331986</span></p>
+<p class="ref-item">[17] BashaarJavaid. (2025). MCP Sentinel v1.4.0 (MIT License). <span class="ref-url">https://github.com/BashaarJavaid/MCP-Sentinel/tree/v1.4.0</span></p>
+<p class="ref-item">[18] Tree-sitter. An incremental parsing system for programming tools. <span class="ref-url">https://tree-sitter.github.io/tree-sitter/</span></p>
+<p class="ref-item">[19] OSV.dev. Open Source Vulnerabilities Database API. <span class="ref-url">https://osv.dev/</span></p>
+<p class="ref-item">[20] Docker Inc. Docker Engine and container documentation. <span class="ref-url">https://docs.docker.com/</span></p>
+<p class="ref-item">[21] SQLite Consortium. Write-Ahead Logging (WAL). <span class="ref-url">https://www.sqlite.org/wal.html</span></p>
+<p class="ref-item">[22] Tauri Programme. Tauri v2 Framework Documentation. <span class="ref-url">https://v2.tauri.app/</span></p>
+<p class="ref-item">[23] OASIS. Static Analysis Results Interchange Format (SARIF) Version 2.1.0. <span class="ref-url">https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html</span></p>
+<p class="ref-item">[24] Alkan, M. A. (2026). ToolLens-Proxy kaynak kodu, testler ve benchmark araçları (v3.3.4, MIT Lisansı). <span class="ref-url">https://github.com/MertAlii/ToolLens-Proxy</span></p>
+<p class="ref-item">[25] Alkan, M. A. (2026). ToolLens çift dilli (TR/EN) tanıtım ve dokümantasyon web sitesi. <span class="ref-url">https://mertalii.github.io/ToolLens-Proxy/</span></p>
+<p class="ref-item">[26] Türkiye Cumhuriyeti Mevzuat Bilgi Sistemi. (2016). 6698 Sayılı Kişisel Verilerin Korunması Kanunu (KVKK). <span class="ref-url">https://www.mevzuat.gov.tr/mevzuat?MevzuatNo=6698&amp;MevzuatTur=1&amp;MevzuatTertip=5</span></p>
 
-<h2>Şekillerin ve testlerin kaynağı</h2>
+<h2>Ek Bilgi: Veri ve Şekil Kaynaklarının Doğrulanabilirliği</h2>
 <p>
-  Şekil 1 ve Şekil 2, sistem akışını ve katmanlı mimariyi açıklamak için hazırlanmış vektörel
-  diyagramlardır. Şekil 3–9 arasındaki tüm ekran görüntüleri çalışan ToolLens v3.3.4 uygulamasından
-  yalıtılmış bir deneme ortamında koyu (AMOLED) temada alınmıştır. Kapak sayfasındaki kurumsal
-  logolar ara dönem raporundan çıkarılmış olup kaynakları [15] ve [16] numaralı kayıtlarda
-  verilmiştir. Tablo 2’deki 207 vakalık ölçüm <code>latest_result.json</code>, Tablo 4’teki
-  ablasyon sonuçları <code>latest_ablation.json</code>, Tablo 5’teki gecikme değerleri
-  <code>latest_latency.json</code> ve Tablo 3’teki 40 vakalık sonuç ise
-  <code>src/toollens/benchmark/skill_bench.py</code> betiğinin canlı çalıştırmasından alınmıştır.
+  Bu rapordaki tüm vektörel mimari diyagramlar (Şekil 1, 2, 4) sistem tasarımını özetlemek amacıyla
+  doğrudan <code>scripts/build_thesis_pdf.py</code> içinde üretilmiştir. Şekil 3,
+  <code>src/toollens/core/scoring.py</code> içindeki gerçek katsayılarla hesaplanan matematiksel
+  grafiktir. Şekil 5–11 arasındaki ekran görüntüleri çalışan ToolLens v3.3.4 uygulamasından koyu
+  (AMOLED) temada alınmıştır. Şekil 12–14 ve Tablo 7–14’teki bütün metrikler
+  <code>~/.toollens/benchmarks/latest_result.json</code>, <code>latest_ablation.json</code>,
+  <code>latest_latency.json</code>, <code>docs/MCP-61-Degerlendirme-Raporu.md</code>, canlı
+  <code>skill_bench.py</code> çalıştırması ve salt okunur <code>~/.toollens/toollens.db</code>
+  sorgusundan doğrudan çekilmiştir. Kapak sayfasındaki kurumsal logolar ara dönem raporundan
+  aktarılmıştır (Sivas Cumhuriyet Üniversitesi ve Şarkışla Uygulamalı Bilimler Yüksekokulu).
 </p>
 
 </body>
 </html>
 """
 
+
+# ---------------------------------------------------------------------------
+# PDF rendering & automated verification
+# ---------------------------------------------------------------------------
 
 def _render_pdf(html_path: Path, pdf_path: Path) -> None:
     if not CHROME_EXE.is_file():
@@ -1399,47 +2653,61 @@ def _render_pdf(html_path: Path, pdf_path: Path) -> None:
         f"--print-to-pdf={pdf_path}",
         html_path.resolve().as_uri(),
     ]
-    res = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
     if res.returncode != 0 or not pdf_path.is_file():
         raise RuntimeError(f"Chrome PDF print failed ({res.returncode}): {res.stderr}")
 
 
-def _detect_heading_pages(pdf_path: Path) -> dict[str, int]:
-    """Locate exact 1-based page number for each TOC heading via pypdf text extraction."""
+def _detect_pages(pdf_path: Path) -> tuple[dict[str, int], dict[str, int], dict[str, int]]:
+    """Locate exact 1-based page numbers for TOC, List of Figures, and List of Tables."""
     reader = PdfReader(str(pdf_path))
-    targets = [
-        ("sec-1", "1 Özet"),
-        ("sec-2", "2 Giriş ve problem tanımı"),
-        ("sec-3", "3 Amaç, hedefler ve kapsam"),
-        ("sec-4", "4 Hedef kullanıcılar ve kullanım senaryosu"),
-        ("sec-5", "5 Özgün değer ve proje katkısı"),
-        ("sec-6", "6 Yöntem ve çalışma prensibi"),
-        ("sec-7", "7 Sistem mimarisi"),
-        ("sec-8", "8 Arayüz, CLI ve uygulamanın kullanımı"),
-        ("sec-8-1", "8.1 Genel bakış ve proje yönetimi"),
-        ("sec-8-2", "8.2 Salt okunur Mini-IDE kod gezgini"),
-        ("sec-8-3", "8.3 Canlı proxy koruması ve telemetri"),
-        ("sec-8-4", "8.4 Eklentiler, beceriler (Skills) ve kancalar"),
-        ("sec-8-5", "8.5 Uygulama içi terminal ve nokta-matris TUI"),
-        ("sec-8-6", "8.6 Benchmark ve Copilot canlı blok görünümü"),
-        ("sec-9", "9 Testler ve ampirik değerlendirme"),
-        ("sec-10", "10 Teknik sınırlar, riskler ve gelecek çalışmalar"),
-        ("sec-11", "11 Kaynakça"),
-    ]
-    found: dict[str, int] = {}
-    # Start searching from page index 2 (PDF page 3) to skip cover & TOC itself.
-    for page_idx in range(2, len(reader.pages)):
+    toc_found: dict[str, int] = {}
+    fig_found: dict[str, int] = {}
+    tab_found: dict[str, int] = {}
+
+    # Skip cover (0), front-matter pages? özet is on page 2 (idx 1), body starts around idx 4.
+    # Search sec-ozet from idx 1; body sections/figs/tables from idx 4 onward.
+    for page_idx in range(1, len(reader.pages)):
         txt = re.sub(r"\s+", " ", reader.pages[page_idx].extract_text() or "")
-        for sec_id, needle in targets:
-            if sec_id not in found and needle in txt:
-                found[sec_id] = page_idx + 1
-    missing = [s for s, _ in targets if s not in found]
-    if missing:
-        raise RuntimeError(f"Could not locate headings in rendered PDF: {missing}")
-    return found
+        if page_idx == 1 and "sec-ozet" not in toc_found and "Özet" in txt and "Abstract" in txt:
+            toc_found["sec-ozet"] = page_idx + 1
+            continue
+        if page_idx < 4:
+            continue
+        for sec_id, label, _lvl in TOC_ENTRIES:
+            if sec_id == "sec-ozet" or sec_id in toc_found:
+                continue
+            if label in txt:
+                toc_found[sec_id] = page_idx + 1
+        for fid, label in FIGURES_LIST:
+            if fid in fig_found:
+                continue
+            prefix = label.split(".")[0] + "."  # e.g. "Şekil 1."
+            if prefix in txt:
+                fig_found[fid] = page_idx + 1
+        for tid, label in TABLES_LIST:
+            if tid in tab_found:
+                continue
+            prefix = label.split(".")[0] + "."  # e.g. "Tablo 1."
+            if prefix in txt:
+                tab_found[tid] = page_idx + 1
+
+    missing_toc = [s for s, _, _ in TOC_ENTRIES if s not in toc_found]
+    missing_fig = [f for f, _ in FIGURES_LIST if f not in fig_found]
+    missing_tab = [t for t, _ in TABLES_LIST if t not in tab_found]
+    if missing_toc or missing_fig or missing_tab:
+        raise RuntimeError(
+            f"Missing page markers in PDF:\n  TOC: {missing_toc}\n  FIG: {missing_fig}\n  TAB: {missing_tab}"
+        )
+    return toc_found, fig_found, tab_found
 
 
-def _verify_pdf_content(pdf_path: Path, toc_pages: dict[str, int]) -> int:
+def _verify_pdf_content(
+    pdf_path: Path,
+    toc_pages: dict[str, int],
+    fig_pages: dict[str, int],
+    tab_pages: dict[str, int],
+) -> int:
     reader = PdfReader(str(pdf_path))
     full_text = "\n".join(p.extract_text() or "" for p in reader.pages)
     norm_text = re.sub(r"\s+", " ", full_text)
@@ -1452,23 +2720,63 @@ def _verify_pdf_content(pdf_path: Path, toc_pages: dict[str, int]) -> int:
     if hits:
         print(f"[WARN] Humanizer watch words found: {hits}")
 
-    # Verify all citations [1]..[17] appear at least twice (inline + bibliography).
-    for i in range(1, 18):
+    for i in range(1, REFERENCE_COUNT + 2):  # [1]..[26]
         cnt = norm_text.count(f"[{i}]")
         if cnt < 2:
             raise RuntimeError(f"Citation [{i}] only appears {cnt}x (expected inline + bibliography)")
 
-    # Verify exact TOC numbers match re-detected heading pages.
-    actual = _detect_heading_pages(pdf_path)
-    if actual != toc_pages:
-        raise RuntimeError(f"TOC mismatch!\n  TOC:    {toc_pages}\n  Actual: {actual}")
+    act_toc, act_fig, act_tab = _detect_pages(pdf_path)
+    if act_toc != toc_pages:
+        raise RuntimeError(f"TOC mismatch!\n  TOC:    {toc_pages}\n  Actual: {act_toc}")
+    if act_fig != fig_pages:
+        raise RuntimeError(f"Figure list mismatch!\n  LOF:    {fig_pages}\n  Actual: {act_fig}")
+    if act_tab != tab_pages:
+        raise RuntimeError(f"Table list mismatch!\n  LOT:    {tab_pages}\n  Actual: {act_tab}")
 
     return len(reader.pages)
 
 
-def build_pdf(scratch_dir: Path = DEFAULT_SCRATCH) -> None:
-    shots_dir = scratch_dir / "shots"
-    build_dir = scratch_dir / "pdf_build"
+def _load_shots(shots_dir: Path, fallback_dir: Path | None = None) -> dict[str, str]:
+    """Load the 8 AMOLED PNG screenshots, supporting both legacy and qa_v334_final names."""
+    candidates: dict[str, tuple[str, ...]] = {
+        "01": ("04_overview_projects_amoled.png", "01_overview_amoled.png"),
+        "02": ("02_mini_ide_amoled.png",),
+        "03": ("05_guard_telemetry_amoled.png", "03_guard_amoled.png"),
+        "04": ("07_skills_amoled.png", "04_skills_amoled.png"),
+        "05a": ("05_terminal_hero_amoled.png",),
+        "05": ("09_terminal_amoled.png", "05_terminal_amoled.png"),
+        "06": ("08_benchmark_amoled.png", "06_benchmark_amoled.png"),
+        "07": ("07_copilot_widget_amoled.png",),
+    }
+    search_dirs = [shots_dir]
+    if fallback_dir is not None and fallback_dir != shots_dir:
+        search_dirs.append(fallback_dir)
+    resolved: dict[str, Path] = {}
+    for key, names in candidates.items():
+        found: Path | None = None
+        for d in search_dirs:
+            for name in names:
+                p = d / name
+                if p.is_file():
+                    found = p
+                    break
+            if found is not None:
+                break
+        if found is None:
+            raise FileNotFoundError(
+                f"Missing screenshot {key} (tried {names} in {[str(x) for x in search_dirs]})"
+            )
+        resolved[key] = found
+    return {k: _file_to_data_uri(p) for k, p in resolved.items()}
+
+
+def build_pdf(
+    shots_dir: Path,
+    build_dir: Path,
+    *,
+    fallback_shots_dir: Path | None = None,
+    check_only: bool = False,
+) -> None:
     logos_dir = build_dir / "logos"
     build_dir.mkdir(parents=True, exist_ok=True)
 
@@ -1476,59 +2784,75 @@ def build_pdf(scratch_dir: Path = DEFAULT_SCRATCH) -> None:
     scu_uri = _file_to_data_uri(scu_path)
     subyo_uri = _file_to_data_uri(subyo_path)
     tl_uri = _file_to_data_uri(TOOLLENS_LOGO)
-
-    shot_map = {
-        "01": shots_dir / "01_overview_amoled.png",
-        "02": shots_dir / "02_mini_ide_amoled.png",
-        "03": shots_dir / "03_guard_amoled.png",
-        "04": shots_dir / "04_skills_amoled.png",
-        "05a": shots_dir / "05_terminal_hero_amoled.png",
-        "05": shots_dir / "05_terminal_amoled.png",
-        "06": shots_dir / "06_benchmark_amoled.png",
-        "07": shots_dir / "07_copilot_widget_amoled.png",
-    }
-    for k, p in shot_map.items():
-        if not p.is_file():
-            raise FileNotFoundError(f"Missing screenshot {k}: {p}")
-    shot_uris = {k: _file_to_data_uri(p) for k, p in shot_map.items()}
-
+    shot_uris = _load_shots(shots_dir, fallback_dir=fallback_shots_dir)
     metrics = load_real_metrics()
 
-    # Pass 1: draft render with placeholder page numbers.
+    if check_only:
+        draft_html = build_dir / "check_draft.html"
+        html_str = _build_html(
+            toc_pages={}, fig_pages={}, tab_pages={},
+            scu_uri=scu_uri, subyo_uri=subyo_uri, tl_uri=tl_uri,
+            shot_uris=shot_uris, metrics=metrics,
+        )
+        draft_html.write_text(html_str, encoding="utf-8")
+        # Quick static banned-term & citation check without touching docs/ or Downloads/.
+        plain = re.sub(r"<[^>]+>", " ", html_str)
+        plain = html.unescape(re.sub(r"\s+", " ", plain))
+        for term in BANNED_TERMS:
+            if re.search(rf"\b{re.escape(term)}\b", plain):
+                raise RuntimeError(f"BANNED TERM IN DRAFT HTML: {term!r}")
+        for i in range(1, 27):
+            cnt = plain.count(f"[{i}]")
+            if cnt < 2:
+                raise RuntimeError(f"Citation [{i}] only appears {cnt}x in draft HTML")
+        draft_pdf = build_dir / "check_draft.pdf"
+        _render_pdf(draft_html, draft_pdf)
+        toc_p, fig_p, tab_p = _detect_pages(draft_pdf)
+        check_final_html = build_dir / "check_final.html"
+        check_final_pdf = build_dir / "check_final.pdf"
+        check_final_html.write_text(
+            _build_html(
+                toc_pages=toc_p, fig_pages=fig_p, tab_pages=tab_p,
+                scu_uri=scu_uri, subyo_uri=subyo_uri, tl_uri=tl_uri,
+                shot_uris=shot_uris, metrics=metrics,
+            ),
+            encoding="utf-8",
+        )
+        _render_pdf(check_final_html, check_final_pdf)
+        page_count = _verify_pdf_content(check_final_pdf, toc_p, fig_p, tab_p)
+        print(f"CHECK-ONLY OK: {page_count} pages ({check_final_pdf})")
+        print(f"TOC: {json.dumps(toc_p, ensure_ascii=False)}")
+        print(f"DB:  {json.dumps(metrics['live_db'], ensure_ascii=False)}")
+        return
+
+    # Pass 1: draft render to measure exact page numbers.
     draft_html = build_dir / "draft.html"
     draft_pdf = build_dir / "draft.pdf"
     draft_html.write_text(
         _build_html(
-            toc_pages={},
-            scu_uri=scu_uri,
-            subyo_uri=subyo_uri,
-            tl_uri=tl_uri,
-            shot_uris=shot_uris,
-            metrics=metrics,
+            toc_pages={}, fig_pages={}, tab_pages={},
+            scu_uri=scu_uri, subyo_uri=subyo_uri, tl_uri=tl_uri,
+            shot_uris=shot_uris, metrics=metrics,
         ),
         encoding="utf-8",
     )
     _render_pdf(draft_html, draft_pdf)
-    toc_pages = _detect_heading_pages(draft_pdf)
+    toc_pages, fig_pages, tab_pages = _detect_pages(draft_pdf)
 
-    # Pass 2: final render with exact measured TOC page numbers.
+    # Pass 2: final render with exact measured page numbers.
     final_html = build_dir / "final.html"
     OUT_DOCS_PDF.parent.mkdir(parents=True, exist_ok=True)
     final_html.write_text(
         _build_html(
-            toc_pages=toc_pages,
-            scu_uri=scu_uri,
-            subyo_uri=subyo_uri,
-            tl_uri=tl_uri,
-            shot_uris=shot_uris,
-            metrics=metrics,
+            toc_pages=toc_pages, fig_pages=fig_pages, tab_pages=tab_pages,
+            scu_uri=scu_uri, subyo_uri=subyo_uri, tl_uri=tl_uri,
+            shot_uris=shot_uris, metrics=metrics,
         ),
         encoding="utf-8",
     )
     _render_pdf(final_html, OUT_DOCS_PDF)
-    page_count = _verify_pdf_content(OUT_DOCS_PDF, toc_pages)
+    page_count = _verify_pdf_content(OUT_DOCS_PDF, toc_pages, fig_pages, tab_pages)
 
-    # Copy verified final PDF to Downloads.
     shutil.copy2(OUT_DOCS_PDF, OUT_DOWNLOADS_PDF)
     h_docs = hashlib.sha256(OUT_DOCS_PDF.read_bytes()).hexdigest()
     h_dl = hashlib.sha256(OUT_DOWNLOADS_PDF.read_bytes()).hexdigest()
@@ -1541,6 +2865,44 @@ def build_pdf(scratch_dir: Path = DEFAULT_SCRATCH) -> None:
     print(f"SHA256: {h_docs}")
 
 
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Build ToolLens academic capstone thesis PDF.")
+    parser.add_argument(
+        "scratch",
+        nargs="?",
+        default=None,
+        help="Optional scratch directory containing shots/ and pdf_build/.",
+    )
+    parser.add_argument(
+        "--shots-dir",
+        type=Path,
+        default=None,
+        help="Explicit directory containing the 8 AMOLED PNG screenshots.",
+    )
+    parser.add_argument(
+        "--build-dir",
+        type=Path,
+        default=None,
+        help="Explicit directory for intermediate HTML/PDF/logo build files.",
+    )
+    parser.add_argument(
+        "--check-only",
+        action="store_true",
+        help="Render & verify inside build-dir without overwriting docs/ or Downloads/ PDFs.",
+    )
+    args = parser.parse_args()
+
+    base_scratch = Path(args.scratch) if args.scratch else DEFAULT_SCRATCH
+    shots_dir = args.shots_dir or (base_scratch / "shots")
+    build_dir = args.build_dir or (base_scratch / "pdf_build")
+    fallback_shots_dir = DEFAULT_SCRATCH / "shots" if args.shots_dir else None
+    build_pdf(
+        shots_dir=shots_dir,
+        build_dir=build_dir,
+        fallback_shots_dir=fallback_shots_dir,
+        check_only=args.check_only,
+    )
+
+
 if __name__ == "__main__":
-    arg_scratch = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_SCRATCH
-    build_pdf(arg_scratch)
+    main()

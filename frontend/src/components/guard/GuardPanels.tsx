@@ -72,6 +72,21 @@ export function GuardPanels({
 
   const crossRisks = [...trifecta, ...shadowing];
 
+  const totalWrappable = clients.reduce((sum, c) => {
+    if (typeof c.wrappable_stdio_count === "number") return sum + c.wrappable_stdio_count;
+    return sum + (c.servers ?? []).filter((s) => s.wrappable_stdio ?? (Boolean(s.command) && !s.is_self_mcp)).length;
+  }, 0);
+  const totalWrapped = clients.reduce((sum, c) => {
+    if (typeof c.wrapped_count === "number") return sum + c.wrapped_count;
+    return sum + (c.servers ?? []).filter((s) => s.wrapped).length;
+  }, 0);
+  const totalNeedsRepair = clients.reduce((sum, c) => {
+    if (typeof c.needs_repair_count === "number") return sum + c.needs_repair_count;
+    return sum + (c.servers ?? []).filter((s) => s.needs_repair).length;
+  }, 0);
+  const allLocalProtected = totalWrappable > 0 && totalWrapped >= totalWrappable && totalNeedsRepair === 0;
+  const hasUnprotectedWrappable = totalWrappable > totalWrapped || totalNeedsRepair > 0;
+
   return (
     <>
       {activeTab === "stream" && (
@@ -87,35 +102,52 @@ export function GuardPanels({
               <Text type="supporting" color="secondary">
                 {tr ? "Tüm yerel istemciler ve eklenti MCP'leri" : "All desktop AI clients & plugin MCPs"}
               </Text>
-              <Button
-                size="sm"
-                variant="primary"
-                isLoading={busyId === "__all__"}
-                icon={<ShieldCheck className="w-3.5 h-3.5" />}
-                label={t("overview.wrapAll")}
-                data-testid="guard-wrap-all-btn"
-                onClick={async () => {
-                  setBusyId("__all__");
-                  try {
-                    const res = await onWrapAll();
-                    setWrapNotice({
-                      ok: true,
-                      text:
-                        res.wrapped_servers.length > 0
-                          ? tr
-                            ? `${res.wrapped_clients.length} istemci / ${res.wrapped_servers.length} sunucu korumaya alındı (yedek oluşturuldu). AI uygulamasını yeniden başlatın.`
-                            : `${res.wrapped_clients.length} clients / ${res.wrapped_servers.length} servers wrapped (backup created). Restart affected AI clients.`
-                          : tr
-                            ? "Korunabilir tüm MCP sunucuları zaten korumalı."
-                            : "All wrappable MCP servers are already protected.",
-                    });
-                  } catch (err) {
-                    setWrapNotice({ ok: false, text: err instanceof Error ? err.message : String(err) });
-                  } finally {
-                    setBusyId(null);
+              {allLocalProtected ? (
+                <StatusPill
+                  tone="safe"
+                  label={
+                    tr
+                      ? `Tüm Yerel MCP'ler Korunuyor (${totalWrapped}/${totalWrappable})`
+                      : `All Local MCPs Protected (${totalWrapped}/${totalWrappable})`
                   }
-                }}
-              />
+                />
+              ) : hasUnprotectedWrappable ? (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  isLoading={busyId === "__all__"}
+                  icon={<ShieldCheck className="w-3.5 h-3.5" />}
+                  label={
+                    totalNeedsRepair > 0
+                      ? tr
+                        ? "Proxy Yollarını Onar"
+                        : "Repair Proxy Paths"
+                      : t("overview.wrapAll")
+                  }
+                  data-testid="guard-wrap-all-btn"
+                  onClick={async () => {
+                    setBusyId("__all__");
+                    try {
+                      const res = await onWrapAll();
+                      setWrapNotice({
+                        ok: true,
+                        text:
+                          res.wrapped_servers.length > 0
+                            ? tr
+                              ? `${res.wrapped_clients.length} istemci / ${res.wrapped_servers.length} sunucu korumaya alındı (yedek oluşturuldu). AI uygulamasını yeniden başlatın.`
+                              : `${res.wrapped_clients.length} clients / ${res.wrapped_servers.length} servers wrapped (backup created). Restart affected AI clients.`
+                            : tr
+                              ? "Korunabilir tüm MCP sunucuları zaten korumalı."
+                              : "All wrappable MCP servers are already protected.",
+                      });
+                    } catch (err) {
+                      setWrapNotice({ ok: false, text: err instanceof Error ? err.message : String(err) });
+                    } finally {
+                      setBusyId(null);
+                    }
+                  }}
+                />
+              ) : null}
             </div>
           )}
 
@@ -136,8 +168,42 @@ export function GuardPanels({
             {clients.map((c) => {
               const id = c.id || c.client_id || c.name;
               const busy = busyId === id;
-              const serverCount = c.server_count ?? c.servers?.length ?? 0;
+              const servers = c.servers ?? [];
+              const serverCount = c.server_count ?? servers.length;
               const detected = Boolean(c.exists ?? serverCount > 0);
+              const wrappable =
+                typeof c.wrappable_stdio_count === "number"
+                  ? c.wrappable_stdio_count
+                  : servers.filter((s) => s.wrappable_stdio ?? (Boolean(s.command) && !s.is_self_mcp)).length;
+              const wrappedCount =
+                typeof c.wrapped_count === "number"
+                  ? c.wrapped_count
+                  : servers.filter((s) => s.wrapped).length;
+              const needsRepair =
+                typeof c.needs_repair_count === "number"
+                  ? c.needs_repair_count
+                  : servers.filter((s) => s.needs_repair).length;
+              const isProtected = wrappable > 0 && wrappedCount >= wrappable && needsRepair === 0;
+
+              let statusTone: "safe" | "caution" | "neutral" = "neutral";
+              let statusLabel = tr ? "Yok" : "None";
+              if (needsRepair > 0) {
+                statusTone = "caution";
+                statusLabel = tr ? "Onarım Gerekli" : "Repair Needed";
+              } else if (isProtected) {
+                statusTone = "safe";
+                statusLabel = tr ? `Korunuyor (${wrappedCount}/${wrappable})` : `Protected (${wrappedCount}/${wrappable})`;
+              } else if (wrappable > 0 && wrappedCount > 0) {
+                statusTone = "caution";
+                statusLabel = tr ? `Kısmi (${wrappedCount}/${wrappable})` : `Partial (${wrappedCount}/${wrappable})`;
+              } else if (wrappable > 0) {
+                statusTone = "caution";
+                statusLabel = t("scan.unprotected");
+              } else if (serverCount > 0) {
+                statusTone = "neutral";
+                statusLabel = tr ? "Uzak HTTP" : "Remote HTTP";
+              }
+
               return (
                 <Card key={id} padding={4} className="min-w-0">
                   <div className="flex flex-col justify-between gap-3 h-full min-w-0">
@@ -153,10 +219,7 @@ export function GuardPanels({
                           </Text>
                         </div>
                       </div>
-                      <StatusPill
-                        tone={c.wrapped ? "safe" : detected ? "caution" : "neutral"}
-                        label={c.wrapped ? t("scan.wrappedBadge") : detected ? t("scan.unprotected") : (tr ? "Yok" : "None")}
-                      />
+                      <StatusPill tone={statusTone} label={statusLabel} />
                     </div>
 
                     {c.config_path && (
@@ -175,10 +238,10 @@ export function GuardPanels({
                       />
                       <Button
                         size="sm"
-                        variant="primary"
+                        variant={isProtected || wrappable === 0 ? "secondary" : "primary"}
                         isLoading={busy}
-                        isDisabled={!detected}
-                        label={t("guard.wrap")}
+                        isDisabled={!detected || wrappable === 0 || isProtected}
+                        label={needsRepair > 0 ? (tr ? "Onar" : "Repair") : t("guard.wrap")}
                         onClick={async () => {
                           setBusyId(id);
                           setWrapNotice(null);

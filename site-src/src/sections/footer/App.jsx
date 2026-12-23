@@ -42,6 +42,8 @@ export default function App() {
                 alt=""
                 width="20"
                 height="20"
+                loading="lazy"
+                decoding="async"
                 style={{ display: 'block', borderRadius: 4, objectFit: 'contain' }}
               />
             </span>

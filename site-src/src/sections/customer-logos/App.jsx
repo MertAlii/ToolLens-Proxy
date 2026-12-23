@@ -43,6 +43,8 @@ export default function App() {
                   alt=""
                   width="20"
                   height="20"
+                  loading="lazy"
+                  decoding="async"
                   style={{ width: 20, height: 20, objectFit: 'contain', flexShrink: 0 }}
                   aria-hidden="true"
                 />

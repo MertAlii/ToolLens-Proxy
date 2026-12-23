@@ -83,7 +83,7 @@ button, a {-webkit-tap-highlight-color:transparent}
 .preview-stage {height:600px;border-radius:22px;background:white;box-shadow:0 0 0 1px #ffffff30,0 30px 70px -30px #082c6f59;position:relative;color:#161715}
 .scene {position:absolute;inset:0;overflow:hidden;border-radius:inherit;animation:hero-and-product-preview-sceneIn .6s ease both}
 .scene-art {pointer-events:none;user-select:none;width:1040px;height:600px;position:relative;transform-origin:top left;font-family:Inter,Arial,sans-serif;font-size:12px;line-height:1.45;color:#242522}
-.preview-caption {position:absolute;z-index:4;bottom:0;left:50%;transform:translate(-50%,50%);width:720px;min-height:66px;padding:12px 10px 12px 16px;display:flex;align-items:center;gap:14px;border:1px solid #dededebe;border-radius:16px;background:#ffffffc7;backdrop-filter:blur(18px);box-shadow:0 2px 6px #00000003}
+.preview-caption {position:absolute;z-index:4;bottom:0;left:50%;transform:translate(-50%,50%);width:720px;min-height:66px;padding:12px 10px 12px 16px;display:flex;align-items:center;gap:14px;border:1px solid #dededebe;border-radius:16px;background:#ffffffd6;backdrop-filter:blur(12px);box-shadow:0 2px 6px #00000003}
 .caption-icon {width:36px;height:36px;border-radius:8px;background:#1818180b;display:grid;place-items:center;flex-shrink:0}
 .preview-caption b {font-weight:500;font-size:15px}
 .preview-caption p {font-size:13px;color:#61625e;margin-top:4px;white-space:nowrap}

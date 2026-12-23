@@ -241,6 +241,15 @@ export function ScanPage() {
     guardServers.length > 0
       ? guardServers.filter((s) => s.wrapped).length
       : guardClients.reduce((sum, c) => sum + (c.wrapped_count ?? 0), 0);
+  const wrappableServersCount =
+    guardServers.length > 0
+      ? guardServers.filter((s) => s.wrappable_stdio ?? (Boolean(s.command) && !s.is_self_mcp)).length
+      : guardClients.reduce((sum, c) => sum + (c.wrappable_stdio_count ?? 0), 0);
+  const remoteServersCount =
+    guardServers.length > 0
+      ? guardServers.filter((s) => s.transport === "remote").length
+      : 0;
+  const kpiDenominator = wrappableServersCount > 0 ? wrappableServersCount : totalDiscoveredServers;
   const blockedCount = guardStatus?.blocked_count ?? 0;
   const skillItems = skillsData?.items ?? [];
   const safeSkillsCount = skillItems.filter((i) => i.verdict === "safe").length;
@@ -359,9 +368,17 @@ export function ScanPage() {
                 <Text type="supporting" color="secondary" className="truncate">{tr ? "Korunan MCP" : "Protected MCPs"}</Text>
                 <div className="tl-readout-num flex items-baseline gap-1 text-[22px] font-semibold leading-tight" style={{ color: "var(--ink-strong)" }}>
                   <CountUp to={wrappedServersCount} />
-                  <Text type="supporting" color="secondary" hasTabularNumbers>/ {totalDiscoveredServers}</Text>
+                  <Text type="supporting" color="secondary" hasTabularNumbers>/ {kpiDenominator}</Text>
                 </div>
-                <Text type="supporting" color="secondary" className="truncate">{tr ? `${totalClientsCount} istemci destekli` : `${totalClientsCount} clients supported`}</Text>
+                <Text type="supporting" color="secondary" className="truncate">
+                  {remoteServersCount > 0
+                    ? tr
+                      ? `${totalDiscoveredServers} toplam · ${remoteServersCount} uzak HTTP`
+                      : `${totalDiscoveredServers} total · ${remoteServersCount} remote HTTP`
+                    : tr
+                      ? `${totalClientsCount} istemci destekli`
+                      : `${totalClientsCount} clients supported`}
+                </Text>
               </div>
               <div className="px-4 py-4 flex flex-col justify-center gap-1 min-w-0 border-l border-[var(--border)]">
                 <Text type="supporting" color="secondary" className="truncate">{tr ? "Engellenen" : "Blocked"}</Text>

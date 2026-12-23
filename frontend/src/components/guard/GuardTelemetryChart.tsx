@@ -269,16 +269,21 @@ export function GuardTelemetryChart({
                 const x = padLeft + idx * slotW + (slotW - barW) / 2;
                 const isHover = hoverIdx === idx;
 
-                const allowH = allow > 0 ? (allow / stats.maxScale) * plotH : 0;
-                const hitlH = hitl > 0 ? (hitl / stats.maxScale) * plotH : 0;
-                const blockH = block > 0 ? (block / stats.maxScale) * plotH : 0;
+                const allowH = allow > 0 ? Math.max(3, (allow / stats.maxScale) * plotH) : 0;
+                const hitlH = hitl > 0 ? Math.max(3, (hitl / stats.maxScale) * plotH) : 0;
+                const blockH = block > 0 ? Math.max(3, (block / stats.maxScale) * plotH) : 0;
+                const rawSumH = allowH + hitlH + blockH;
+                const fitScale = rawSumH > plotH ? plotH / rawSumH : 1;
+                const aH = allowH * fitScale;
+                const hH = hitlH * fitScale;
+                const bH = blockH * fitScale;
 
                 let yCursor = padTop + plotH;
-                const allowY = yCursor - allowH;
+                const allowY = yCursor - aH;
                 yCursor = allowY;
-                const hitlY = yCursor - hitlH;
+                const hitlY = yCursor - hH;
                 yCursor = hitlY;
-                const blockY = yCursor - blockH;
+                const blockY = yCursor - bH;
 
                 return (
                   <g key={idx} onMouseEnter={() => setHoverIdx(idx)}>
@@ -301,9 +306,9 @@ export function GuardTelemetryChart({
                         strokeWidth={1}
                       />
                     )}
-                    {allowH > 0 && <rect x={x} y={allowY} width={barW} height={Math.max(3, allowH)} rx={3} fill="var(--safe-dot)" opacity={0.9} />}
-                    {hitlH > 0 && <rect x={x} y={hitlY} width={barW} height={Math.max(3, hitlH)} rx={3} fill="var(--caution)" opacity={0.92} />}
-                    {blockH > 0 && <rect x={x} y={blockY} width={barW} height={Math.max(3, blockH)} rx={3} fill="var(--critical)" opacity={0.95} />}
+                    {aH > 0 && <rect x={x} y={allowY} width={barW} height={aH} rx={3} fill="var(--safe-dot)" opacity={0.9} />}
+                    {hH > 0 && <rect x={x} y={hitlY} width={barW} height={hH} rx={3} fill="var(--caution)" opacity={0.92} />}
+                    {bH > 0 && <rect x={x} y={blockY} width={barW} height={bH} rx={3} fill="var(--critical)" opacity={0.95} />}
                   </g>
                 );
               })}

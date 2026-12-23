@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useLang } from '../../i18n/LangContext.jsx';
 
 const DOCS = 'https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/architecture.md';
@@ -548,22 +548,69 @@ export default function App() {
         ],
       ];
 
+  const rootRef = useRef(null);
+
   useEffect(() => {
-    const start = performance.now();
-    let id;
-    function tick(now) {
-      const time = (now - start) / 1000;
-      setT(time);
-      if (auto && time > [16.1, 13.5, 10][tab]) {
-        setTab((tab + 1) % 3);
-        setEpoch((x) => x + 1);
-        return;
+    const el = rootRef.current;
+    if (!el) return;
+    let start = performance.now();
+    let lastEmit = 0;
+    let id = 0;
+    let inView = false;
+    let docVisible = !document.hidden;
+
+    const tick = (now) => {
+      id = 0;
+      if (!inView || !docVisible) return;
+      if (now - lastEmit >= 60) {
+        lastEmit = now;
+        const time = (now - start) / 1000;
+        setT(time);
+        if (auto && time > [16.1, 13.5, 10][tab]) {
+          setTab((tab + 1) % 3);
+          setEpoch((x) => x + 1);
+          return;
+        }
+        if (!auto && time > 16.5) return;
       }
-      if (!auto && time > 16.5) return;
       id = requestAnimationFrame(tick);
-    }
-    id = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(id);
+    };
+
+    const startLoop = () => {
+      if (!inView || !docVisible || id) return;
+      id = requestAnimationFrame(tick);
+    };
+    const stopLoop = () => {
+      if (id) {
+        cancelAnimationFrame(id);
+        id = 0;
+      }
+    };
+
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        inView = entry.isIntersecting;
+        if (inView && docVisible) {
+          start = performance.now();
+          startLoop();
+        } else {
+          stopLoop();
+        }
+      },
+      { rootMargin: '100px' }
+    );
+    io.observe(el);
+    const onVisibility = () => {
+      docVisible = !document.hidden;
+      if (inView && docVisible) startLoop();
+      else stopLoop();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      stopLoop();
+      io.disconnect();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [tab, auto, epoch]);
 
   function select(i) {
@@ -574,7 +621,7 @@ export default function App() {
   }
 
   return (
-    <main id="scanner">
+    <main id="scanner" ref={rootRef}>
       <section className="helpdesk" aria-labelledby="helpdesk-title">
         <div className="wrap">
           <div className="heading">

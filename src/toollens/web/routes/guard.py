@@ -135,6 +135,9 @@ async def guard_status(workspace: str | None = None) -> dict[str, Any]:
         "remote_servers_count": remote_cnt,
         "repair_needed_count": repair_needed_cnt,
         "total_servers_count": len(disc.configs),
+        "all_local_protected": (
+            wrappable_stdio_cnt > 0 and healthy_wrapped_cnt >= wrappable_stdio_cnt and repair_needed_cnt == 0
+        ),
         "trifecta_alerts": trifecta_alerts,
         "recent_events": [e.model_dump(mode="json") for e in real_events[:50]],
     }
@@ -162,8 +165,9 @@ async def guard_telemetry(
     pins = {p.server_name for p in PinStore().list_pins()}
     disc = discover_all_client_mcps(workspace=ws)
     wrapped_srvs = [
-        {"server_name": c.server_name, "wrapped": is_already_wrapped(c.command, c.args)}
+        {"server_name": f"{c.client_name}:{c.server_name}", "wrapped": is_already_wrapped(c.command, c.args)}
         for c in disc.configs
+        if bool(c.command) and not is_toollens_mcp_self(c.command, c.args)
     ]
     with ToolLensStore() as store:
         events = store.list_proxy_events(limit=2000, include_synthetic=True)
@@ -249,6 +253,14 @@ async def guard_clients(workspace: str | None = None) -> dict[str, Any]:
     items = []
     for t in targets:
         servers = by_client.get(t.client_name, [])
+        wrapped_count = sum(1 for s in servers if s["wrapped"])
+        needs_repair_count = sum(1 for s in servers if s["needs_repair"])
+        wrappable_stdio_count = sum(1 for s in servers if s["wrappable_stdio"])
+        client_wrapped = (
+            wrappable_stdio_count > 0
+            and wrapped_count >= wrappable_stdio_count
+            and needs_repair_count == 0
+        )
         items.append(
             {
                 "client_id": t.client_name,
@@ -257,20 +269,52 @@ async def guard_clients(workspace: str | None = None) -> dict[str, Any]:
                 "exists": t.path.is_file() or bool(servers),
                 "servers": servers,
                 "server_count": len(servers),
-                "wrapped_count": sum(1 for s in servers if s["wrapped"]),
-                "needs_repair_count": sum(1 for s in servers if s["needs_repair"]),
-                "wrappable_stdio_count": sum(1 for s in servers if s["wrappable_stdio"]),
+                "wrapped": client_wrapped,
+                "wrapped_count": wrapped_count,
+                "needs_repair_count": needs_repair_count,
+                "wrappable_stdio_count": wrappable_stdio_count,
             }
         )
+    total_wrappable_stdio = sum(1 for s in all_servers if s["wrappable_stdio"])
+    total_wrapped = sum(1 for s in all_servers if s["wrapped"])
+    total_needs_repair = sum(1 for s in all_servers if s["needs_repair"])
     return {
         "clients": items,
         "all_servers": all_servers,
         "plugin_servers": [s for s in all_servers if s["plugin_name"]],
-        "wrappable_servers_count": sum(1 for s in all_servers if s["wrappable_stdio"]),
-        "wrapped_servers_count": sum(1 for s in all_servers if s["wrapped"]),
+        "wrappable_servers_count": total_wrappable_stdio,
+        "wrapped_servers_count": total_wrapped,
+        "needs_repair_count": total_needs_repair,
         "remote_servers_count": sum(1 for s in all_servers if s["transport"] == "remote"),
+        "all_local_protected": (
+            total_wrappable_stdio > 0
+            and total_wrapped >= total_wrappable_stdio
+            and total_needs_repair == 0
+        ),
         "findings": [f.model_dump(mode="json") for f in disc.findings],
     }
+
+
+def _in_workspace(path_str: str | Path, ws: Path | None) -> bool:
+    if ws is None:
+        return True
+    try:
+        return Path(path_str).resolve().is_relative_to(ws.resolve())
+    except OSError:
+        return False
+
+
+def _collect_action_targets(ws: Path | None) -> list[Any]:
+    """Return existing config targets scoped strictly to `ws` when `ws` is provided."""
+    if ws is not None:
+        return [
+            t
+            for t in get_client_config_targets(workspace=ws)
+            if t.path.is_file() and _in_workspace(t.path, ws)
+        ]
+    targets = [t for t in get_client_config_targets(workspace=None) if t.path.is_file()]
+    targets.extend(t for _pname, t in get_plugin_mcp_targets() if t.path.is_file())
+    return targets
 
 
 @router.post("/clients/wrap-all")
@@ -279,13 +323,13 @@ async def wrap_all_clients(req: ClientActionRequest | None = None) -> dict[str, 
     ws = Path(req.workspace) if (req and req.workspace) else None
     policy = req.policy if (req and req.policy) else "auto"
     include_remote = bool(req.include_remote) if req else False
-    targets = [t for t in get_client_config_targets(workspace=ws) if t.path.is_file()]
-    targets.extend(t for _pname, t in get_plugin_mcp_targets() if t.path.is_file())
+    targets = _collect_action_targets(ws)
 
     pre_disc = discover_all_client_mcps(workspace=ws)
+    pre_configs = [c for c in pre_disc.configs if _in_workspace(c.source_path, ws)]
     already_wrapped_servers: list[str] = []
     skipped_remote_servers: list[str] = []
-    for srv in pre_disc.configs:
+    for srv in pre_configs:
         label = f"{srv.client_name}:{srv.server_name}"
         if is_toollens_mcp_self(srv.command, srv.args):
             continue
@@ -327,8 +371,9 @@ async def wrap_all_clients(req: ClientActionRequest | None = None) -> dict[str, 
                 backups.append(str(res.backup_path))
 
     post_disc = discover_all_client_mcps(workspace=ws)
+    post_configs = [c for c in post_disc.configs if _in_workspace(c.source_path, ws)]
     total_protected_now = sum(
-        1 for c in post_disc.configs
+        1 for c in post_configs
         if is_already_wrapped(c.command, c.args) and not needs_wrapper_repair(c.command, c.args)
     )
 
@@ -353,10 +398,9 @@ async def wrap_all_clients(req: ClientActionRequest | None = None) -> dict[str, 
 
 @router.post("/clients/unwrap-all")
 async def unwrap_all_clients(req: ClientActionRequest | None = None) -> dict[str, Any]:
-    """Surgically unwrap all wrapped client and plugin MCP configs."""
+    """Surgically unwrap all wrapped client and plugin MCP configs (scoped to workspace when given)."""
     ws = Path(req.workspace) if (req and req.workspace) else None
-    targets = [t for t in get_client_config_targets(workspace=ws) if t.path.is_file()]
-    targets.extend(t for _pname, t in get_plugin_mcp_targets() if t.path.is_file())
+    targets = _collect_action_targets(ws)
 
     unwrapped_clients: list[str] = []
     unwrapped_paths: list[str] = []

@@ -99,8 +99,10 @@ export function ProjectsCard({
     folder: tr ? "Klasör" : "Folder",
     directory: tr ? "Klasör" : "Folder",
     github: "GitHub",
+    github_url: "GitHub",
     git_url: "Git",
     git: "Git",
+    zip_archive: "ZIP",
     http: "HTTP / SSE",
     client: tr ? "İstemci" : "Client",
   };
@@ -460,7 +462,10 @@ export function ProjectsCard({
                         <Text type="label" color="primary" weight="semibold" className="truncate">
                           {p.name}
                         </Text>
-                        <Badge variant="neutral" label={kindLabel} />
+                        <Badge
+                          variant={p.kind === "github_url" || p.kind === "github" ? "info" : "neutral"}
+                          label={kindLabel}
+                        />
                         {(p.chat_count ?? 0) > 0 && (
                           <Badge variant="neutral" label={`${p.chat_count} chat`} />
                         )}

@@ -22,6 +22,8 @@ function Icon({ index }) {
       <img
         src="./assets/toollens-logo.png"
         alt="ToolLens"
+        loading="lazy"
+        decoding="async"
         style={{
           width: '72%',
           height: '72%',
@@ -49,6 +51,8 @@ function Icon({ index }) {
       <img
         src={c.src}
         alt={c.name}
+        loading="lazy"
+        decoding="async"
         style={{
           width: '62%',
           height: '62%',

@@ -21,6 +21,7 @@ function TileBadge({ icon, name }) {
         alt=""
         width="22"
         height="22"
+        decoding="async"
         draggable="false"
         style={{ width: 22, height: 22, objectFit: 'contain', display: 'block' }}
       />

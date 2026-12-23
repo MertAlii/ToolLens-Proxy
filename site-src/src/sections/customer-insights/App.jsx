@@ -5,44 +5,97 @@ import './style.css';
 const DOCS = 'https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/architecture.md';
 
 function Field() {
-  const ref = useRef();
+  const ref = useRef(null);
   useEffect(() => {
-    let id;
     const c = ref.current;
+    if (!c) return;
     const ctx = c.getContext('2d');
+    if (!ctx) return;
+    const W = 228;
+    const H = 200;
+    const STEP = 6;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let rafId = 0;
     let last = 0;
-    function frame(time) {
-      id = requestAnimationFrame(frame);
-      if (time - last < 40) return;
-      last = time;
+    let inView = false;
+    let docVisible = !document.hidden;
+
+    const draw = (time) => {
       const t = (time / 1000) * 0.45;
       ctx.fillStyle = '#2670ed';
-      ctx.fillRect(0, 0, 686, 600);
-      for (let y = 0; y < 600; y += 4) {
-        for (let x = 0; x < 686; x += 4) {
+      ctx.fillRect(0, 0, W, H);
+      for (let y = 0; y < H; y += STEP) {
+        const yNorm = y / H;
+        for (let x = 0; x < W; x += STEP) {
           const v =
-            0.5 + 0.28 * Math.sin(x / 150 + y / 180 - t * 0.6) + 0.22 * Math.sin(y / 95 - x / 210 + t * 0.8);
+            0.5 +
+            0.28 * Math.sin(x / 50 + y / 60 - t * 0.6) +
+            0.22 * Math.sin(y / 32 - x / 70 + t * 0.8);
           const stripe = Math.pow(
-            0.5 + 0.5 * Math.sin(x / 170 + y / 160 + Math.sin(y / 200 + t * 0.2) * 1.8 + t * 0.55),
+            0.5 + 0.5 * Math.sin(x / 56 + y / 53 + Math.sin(y / 66 + t * 0.2) * 1.8 + t * 0.55),
             4
           );
-          const light = Math.min(0.94, 0.08 + stripe * 0.82 + (y / 600) * 0.2);
+          const light = Math.min(0.94, 0.08 + stripe * 0.82 + yNorm * 0.2);
           ctx.fillStyle = `rgb(${Math.round(36 + light * 220)},${Math.round(
             104 + light * 150
           )},${Math.round(231 + light * 24)})`;
-          ctx.fillRect(x, y, 4, 4);
-          const size = 0.35 + v * 1.05;
-          ctx.fillStyle = light > 0.6 ? 'rgba(255,255,255,.8)' : 'rgba(20,62,187,.32)';
-          ctx.beginPath();
-          ctx.arc(x + 1, y + 1, size, 0, 7);
-          ctx.fill();
+          ctx.fillRect(x, y, STEP, STEP);
+          const size = Math.max(1, 0.9 + v * 1.1);
+          ctx.fillStyle = light > 0.6 ? 'rgba(255,255,255,.78)' : 'rgba(20,62,187,.3)';
+          ctx.fillRect(x + (STEP - size) * 0.5, y + (STEP - size) * 0.5, size, size);
         }
       }
-    }
-    id = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(id);
+    };
+
+    const loop = (now) => {
+      rafId = 0;
+      if (!inView || !docVisible) return;
+      if (now - last >= 55) {
+        last = now;
+        draw(now);
+      }
+      if (!reduced) rafId = requestAnimationFrame(loop);
+    };
+
+    const startLoop = () => {
+      if (!inView || !docVisible || reduced || rafId) return;
+      rafId = requestAnimationFrame(loop);
+    };
+
+    const stopLoop = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    draw(performance.now());
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        inView = entry.isIntersecting;
+        if (inView && docVisible) {
+          draw(performance.now());
+          startLoop();
+        } else {
+          stopLoop();
+        }
+      },
+      { rootMargin: '100px' }
+    );
+    io.observe(c);
+    const onVisibility = () => {
+      docVisible = !document.hidden;
+      if (inView && docVisible) startLoop();
+      else stopLoop();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      stopLoop();
+      io.disconnect();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, []);
-  return <canvas className="field" width="686" height="600" ref={ref} />;
+  return <canvas className="field" width="228" height="200" ref={ref} />;
 }
 
 function Icon({ name }) {
@@ -508,20 +561,67 @@ export default function App() {
     setT(0);
   }, [active]);
 
+  const rootRef = useRef(null);
+
   useEffect(() => {
-    let id;
-    function tick(now) {
-      const time = now - start.current;
-      const duration = activeRef.current === 1 ? 10500 : 10100;
-      setT(Math.min(time, duration));
-      if (time >= duration && auto) {
-        setActive((v) => (v + 1) % 3);
-        start.current = now;
+    const el = rootRef.current;
+    if (!el) return;
+    let rafId = 0;
+    let lastEmit = 0;
+    let inView = false;
+    let docVisible = !document.hidden;
+
+    const tick = (now) => {
+      rafId = 0;
+      if (!inView || !docVisible) return;
+      if (now - lastEmit >= 60) {
+        lastEmit = now;
+        const time = now - start.current;
+        const duration = activeRef.current === 1 ? 10500 : 10100;
+        setT(Math.min(time, duration));
+        if (time >= duration && auto) {
+          setActive((v) => (v + 1) % 3);
+          start.current = now;
+        }
       }
-      id = requestAnimationFrame(tick);
-    }
-    id = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(id);
+      rafId = requestAnimationFrame(tick);
+    };
+
+    const startLoop = () => {
+      if (!inView || !docVisible || rafId) return;
+      rafId = requestAnimationFrame(tick);
+    };
+    const stopLoop = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        inView = entry.isIntersecting;
+        if (inView && docVisible) {
+          start.current = performance.now();
+          startLoop();
+        } else {
+          stopLoop();
+        }
+      },
+      { rootMargin: '100px' }
+    );
+    io.observe(el);
+    const onVisibility = () => {
+      docVisible = !document.hidden;
+      if (inView && docVisible) startLoop();
+      else stopLoop();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      stopLoop();
+      io.disconnect();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [auto]);
 
   function pick(i) {
@@ -534,7 +634,7 @@ export default function App() {
   }
 
   return (
-    <main id="skills" className="insights">
+    <main id="skills" className="insights" ref={rootRef}>
       <div id="insights" className="wrap">
         <header className="heading">
           <div>

@@ -307,7 +307,7 @@ export function GuardPage() {
             </Text>
             {activeServers.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                {activeServers.slice(0, 6).map((srv) => (
+                {activeServers.slice(0, 8).map((srv) => (
                   <Code key={srv.server_name} color="secondary" className="text-[11px] px-1.5 py-0.5 rounded-[var(--r-sm)] border border-[var(--border)]">
                     {srv.server_name} · {srv.allowed}/{srv.blocked}
                   </Code>
@@ -320,7 +320,11 @@ export function GuardPage() {
             {allLocalProtected ? (
               <StatusPill
                 tone="safe"
-                label={tr ? "Tüm Yerel MCP'ler Korunuyor" : "All Local MCPs Protected"}
+                label={
+                  tr
+                    ? `Tüm Yerel MCP'ler Korunuyor (${protectedServers}/${wrappableTotal})`
+                    : `All Local MCPs Protected (${protectedServers}/${wrappableTotal})`
+                }
               />
             ) : (
               sseConnected && (repairNeededCount > 0 || (protectedServers < wrappableTotal && totalServers > 0) || (protectedServers === 0 && totalServers > 0)) && (

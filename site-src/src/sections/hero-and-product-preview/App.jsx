@@ -635,7 +635,7 @@ export default function App() {
     start.current = performance.now();
     setTime(0);
     const id = setInterval(() => {
-      if (!visible.current) return;
+      if (!visible.current || document.hidden) return;
       const elapsed = performance.now() - start.current;
       const duration = products[active].duration;
       if (auto && elapsed >= duration) {

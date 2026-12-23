@@ -153,7 +153,20 @@ async def test_system_docker_settings_and_scans_crud_export(tmp_path: Path, monk
         assert "clients" in r_clients.json()
 
 
-async def test_guard_policy_clients_pins_live_test_and_sse_stream(tmp_path: Path) -> None:
+async def test_guard_policy_clients_pins_live_test_and_sse_stream(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_home = tmp_path / "guard_home"
+    fake_appdata = fake_home / "AppData" / "Roaming"
+    fake_home.mkdir(parents=True, exist_ok=True)
+    fake_appdata.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: fake_home))
+    monkeypatch.setenv("HOME", str(fake_home))
+    monkeypatch.setenv("USERPROFILE", str(fake_home))
+    monkeypatch.setenv("APPDATA", str(fake_appdata))
+    monkeypatch.setenv("TOOLLENS_HOME", str(fake_home / ".toollens"))
+
     web_app = create_app(static_dir=tmp_path / "no_static")
     PinStore().pin_contract("demo-srv", {"tools": [{"name": "t1", "description": "d", "inputSchema": {}}]})
 
@@ -706,8 +719,13 @@ async def test_v22_defaults_wrap_all_export_pick_path_scan_stream_and_skills_cac
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     fake_home = tmp_path / "user_home"
+    fake_appdata = fake_home / "AppData" / "Roaming"
     fake_home.mkdir()
+    fake_appdata.mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: fake_home))
+    monkeypatch.setenv("HOME", str(fake_home))
+    monkeypatch.setenv("USERPROFILE", str(fake_home))
+    monkeypatch.setenv("APPDATA", str(fake_appdata))
 
     # Seed Antigravity primary config (~/.gemini/config/mcp_config.json) + plugin MCP
     ag_cfg = fake_home / ".gemini" / "config" / "mcp_config.json"
@@ -870,7 +888,10 @@ async def test_local_pc_audit_and_proxy_tailer_rowid_reuse_streaming(
         assert "event: complete" in r_pc_sse.text
 
         # 2) SQLite rowid reuse: insert -> delete -> insert STILL streams new event via broker/SSE!
+        await asyncio.sleep(0.05)
         with ToolLensStore() as store:
+            store._conn.execute("DELETE FROM proxy_events")
+            store._conn.commit()
             store.record_proxy_event(
                 ProxyEvent(event_id="ev-first", server_name="srv1", method="tools/call", tool_name="a", action="allow")
             )
@@ -911,6 +932,14 @@ async def test_v3_web_security_hardening_cors_terminal_export_updater_confirm_an
     from toollens.ai.assistant import AiAssistant, AssistantTurnResult, PendingToolApproval
     from toollens.web.state import get_log_buffer
 
+    fake_home = tmp_path / "sec_home"
+    fake_appdata = fake_home / "AppData" / "Roaming"
+    fake_home.mkdir(parents=True, exist_ok=True)
+    fake_appdata.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: fake_home))
+    monkeypatch.setenv("HOME", str(fake_home))
+    monkeypatch.setenv("USERPROFILE", str(fake_home))
+    monkeypatch.setenv("APPDATA", str(fake_appdata))
     monkeypatch.setenv("TOOLLENS_HOME", str(tmp_path / ".toollens"))
     monkeypatch.setenv("TOOLLENS_ALLOWED_HOSTS", "custom.local")
     web_app = create_app(ipc_token="sec-tok-999", static_dir=tmp_path / "no_static")
@@ -1228,3 +1257,100 @@ async def test_system_os_theme_endpoint(
         data = res.json()
         assert "theme" in data
         assert data["theme"] in ("light", "dark", None)
+
+
+async def test_guard_clients_wrapped_and_all_local_protected(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """GET /api/guard/clients sets wrapped=True and all_local_protected=True when all wrappable stdio servers are wrapped."""
+    from toollens.proxy.client_config import get_client_config_targets
+
+    fake_home = tmp_path / "home"
+    fake_appdata = tmp_path / "appdata"
+    ws = tmp_path / "ws"
+    vs_cfg = ws / ".vscode" / "mcp.json"
+    vs_cfg.parent.mkdir(parents=True, exist_ok=True)
+    fake_bin = tmp_path / "toollens.exe"
+    fake_bin.write_bytes(b"stub")
+    toollens_bin = str(fake_bin)
+    vs_cfg.write_text(
+        json.dumps(
+            {
+                "servers": {
+                    "search": {
+                        "command": toollens_bin,
+                        "args": ["proxy", "--server-name", "vscode:search", "--policy", "enforce", "--", "python", "s.py"],
+                    },
+                    "toollens": {
+                        "command": toollens_bin,
+                        "args": ["mcp"],
+                    },
+                    "remote_docs": {
+                        "url": "https://mcp.example.com/sse",
+                    },
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    real_targets = get_client_config_targets
+    monkeypatch.setattr(
+        "toollens.web.routes.guard.get_client_config_targets",
+        lambda workspace=None: real_targets(home_dir=fake_home, appdata_dir=fake_appdata, workspace=workspace),
+    )
+    from toollens.proxy.client_config import discover_all_client_mcps as real_disc
+
+    monkeypatch.setattr(
+        "toollens.web.routes.guard.discover_all_client_mcps",
+        lambda workspace=None: real_disc(home_dir=fake_home, appdata_dir=fake_appdata, workspace=workspace),
+    )
+
+    web_app = create_app(static_dir=tmp_path / "no_static")
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=web_app), base_url="http://127.0.0.1:8765") as client:
+        res = await client.get(f"/api/guard/clients?workspace={ws}")
+        assert res.status_code == 200
+        body = res.json()
+        assert body["all_local_protected"] is True
+        assert body["wrappable_servers_count"] == 1
+        assert body["wrapped_servers_count"] == 1
+        assert body["needs_repair_count"] == 0
+        vscode_row = next(c for c in body["clients"] if c["client_id"] == "vscode")
+        assert vscode_row["wrapped"] is True
+        assert vscode_row["wrappable_stdio_count"] == 1
+        assert vscode_row["wrapped_count"] == 1
+        assert vscode_row["needs_repair_count"] == 0
+
+        # Adding an unprotected stdio server flips both wrapped and all_local_protected to False
+        vs_data = json.loads(vs_cfg.read_text(encoding="utf-8"))
+        vs_data["servers"]["unprotected_db"] = {"command": "python", "args": ["db.py"]}
+        vs_cfg.write_text(json.dumps(vs_data), encoding="utf-8")
+
+        res2 = await client.get(f"/api/guard/clients?workspace={ws}")
+        assert res2.status_code == 200
+        body2 = res2.json()
+        assert body2["all_local_protected"] is False
+        vscode_row2 = next(c for c in body2["clients"] if c["client_id"] == "vscode")
+        assert vscode_row2["wrapped"] is False
+        assert vscode_row2["wrappable_stdio_count"] == 2
+        assert vscode_row2["wrapped_count"] == 1
+
+        # Global config in fake_home must NEVER be touched by workspace-scoped wrap-all / unwrap-all
+        global_cfg = fake_home / ".gemini" / "config" / "mcp_config.json"
+        global_cfg.parent.mkdir(parents=True, exist_ok=True)
+        global_payload = json.dumps(
+            {
+                "mcpServers": {
+                    "global_keep": {
+                        "command": toollens_bin,
+                        "args": ["proxy", "--server-name", "antigravity:global_keep", "--policy", "enforce", "--", "python", "g.py"],
+                    }
+                }
+            }
+        )
+        global_cfg.write_text(global_payload, encoding="utf-8")
+        r_unw_ws = await client.post("/api/guard/clients/unwrap-all", json={"workspace": str(ws)})
+        assert r_unw_ws.status_code == 200
+        assert global_cfg.read_text(encoding="utf-8") == global_payload
+        assert "toollens" in json.loads(vs_cfg.read_text(encoding="utf-8"))["servers"]["search"]["command"] or "proxy" not in json.loads(vs_cfg.read_text(encoding="utf-8"))["servers"]["search"]["args"]

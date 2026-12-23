@@ -171,9 +171,42 @@ export const api = {
       clients?: Array<Record<string, unknown>>;
       all_servers?: LocalMcpEntry[];
       plugin_servers?: LocalMcpEntry[];
+      all_local_protected?: boolean;
       findings?: Finding[];
     }>("/api/guard/clients");
-    return enrichGuardClients(raw);
+    const enriched = enrichGuardClients(raw);
+    const rawById = new Map<string, Record<string, unknown>>();
+    for (const c of raw.clients ?? []) {
+      const id = String(c.client_id || c.client_name || c.name || "unknown");
+      rawById.set(id, c);
+    }
+    const clients = enriched.clients.map((c) => {
+      const src = rawById.get(c.id);
+      if (!src) return c;
+      const servers = Array.isArray(c.servers) ? c.servers : [];
+      const wrappedCount = Number(
+        src.wrapped_count ?? servers.filter((s) => s.wrapped).length,
+      );
+      const wrappableStdioCount = Number(
+        src.wrappable_stdio_count ??
+          servers.filter((s) => s.wrappable_stdio ?? (Boolean(s.command) && !s.is_self_mcp)).length,
+      );
+      const needsRepairCount = Number(
+        src.needs_repair_count ?? servers.filter((s) => s.needs_repair).length,
+      );
+      const wrapped =
+        typeof src.wrapped === "boolean"
+          ? src.wrapped
+          : wrappableStdioCount > 0 && wrappedCount >= wrappableStdioCount && needsRepairCount === 0;
+      return {
+        ...c,
+        wrapped_count: wrappedCount,
+        wrappable_stdio_count: wrappableStdioCount,
+        needs_repair_count: needsRepairCount,
+        wrapped,
+      };
+    });
+    return { ...enriched, clients, all_local_protected: Boolean(raw.all_local_protected) };
   },
   wrapAllClients: (policy?: ProxyPolicy) =>
     requestJson<WrapAllResult>("/api/guard/clients/wrap-all", {

@@ -25,6 +25,8 @@ export default function App() {
               alt=""
               width="24"
               height="24"
+              loading="lazy"
+              decoding="async"
               style={{ borderRadius: 6, objectFit: 'contain' }}
             />
             <span>ToolLens Benchmark v3.3.4</span>
