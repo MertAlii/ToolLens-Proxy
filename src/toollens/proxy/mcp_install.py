@@ -254,28 +254,67 @@ def compute_guard_telemetry(
     events: Sequence[Any],
     *,
     window: str = "60s",
+    date: str | None = None,
     include_synthetic: bool = False,
     pinned_names: set[str] | None = None,
     wrapped_servers: Sequence[Mapping[str, Any]] = (),
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Build 24-bucket time-series telemetry and active server summary for /api/guard/telemetry."""
-    eff_window = "24h" if window == "24h" else "60s"
-    bucket_count = 24
-    total_sec = 86400.0 if eff_window == "24h" else 60.0
-    step_sec = total_sec / bucket_count
+    """Build time-series telemetry, historical calendar day map, and active server summary."""
     end_dt = now or datetime.now(timezone.utc)
-    start_dt = end_dt - timedelta(seconds=total_sec)
+    selected_date: str | None = None
+
+    if date:
+        parsed_day = datetime.strptime(date, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+        selected_date = parsed_day.strftime("%Y-%m-%d")
+        eff_window = "day"
+        bucket_count = 24
+        total_sec = 86400.0
+        step_sec = 3600.0
+        start_dt = parsed_day
+    elif window == "day":
+        parsed_day = end_dt.replace(hour=0, minute=0, second=0, microsecond=0)
+        selected_date = parsed_day.strftime("%Y-%m-%d")
+        eff_window = "day"
+        bucket_count = 24
+        total_sec = 86400.0
+        step_sec = 3600.0
+        start_dt = parsed_day
+    elif window == "7d":
+        eff_window = "7d"
+        bucket_count = 7
+        total_sec = 7.0 * 86400.0
+        step_sec = 86400.0
+        start_dt = (end_dt - timedelta(days=6)).replace(hour=0, minute=0, second=0, microsecond=0)
+    elif window == "24h":
+        eff_window = "24h"
+        bucket_count = 24
+        total_sec = 86400.0
+        step_sec = total_sec / bucket_count
+        start_dt = end_dt - timedelta(seconds=total_sec)
+    else:
+        eff_window = "60s"
+        bucket_count = 24
+        total_sec = 60.0
+        step_sec = total_sec / bucket_count
+        start_dt = end_dt - timedelta(seconds=total_sec)
 
     buckets: list[dict[str, Any]] = []
     for idx in range(bucket_count):
         b_dt = start_dt + timedelta(seconds=idx * step_sec)
-        label = b_dt.strftime("%H:%M") if eff_window == "24h" else b_dt.strftime("%H:%M:%S")
+        if eff_window == "7d":
+            label = b_dt.strftime("%d.%m")
+        elif eff_window in ("24h", "day"):
+            label = b_dt.strftime("%H:%M")
+        else:
+            label = b_dt.strftime("%H:%M:%S")
         buckets.append(
             {"ts": b_dt.isoformat(), "label": label, "allowed": 0, "blocked": 0, "hitl": 0, "synthetic": 0}
         )
 
     real_allowed = real_blocked = real_hitl = synthetic_total = 0
+    window_allowed = window_blocked = window_hitl = 0
+    calendar_days: dict[str, dict[str, int]] = {}
     servers_acc: dict[str, dict[str, Any]] = {}
     pins_set = pinned_names or set()
 
@@ -304,13 +343,32 @@ def compute_guard_telemetry(
 
         if is_syn:
             synthetic_total += 1
+            if include_synthetic:
+                day_key = ev_dt.strftime("%Y-%m-%d")
+                drec = calendar_days.setdefault(day_key, {"allowed": 0, "blocked": 0, "hitl": 0, "total": 0})
+                drec["total"] += 1
+                if action in ("allow", "pin_tofu"):
+                    drec["allowed"] += 1
+                elif action == "block":
+                    drec["blocked"] += 1
+                if is_hitl:
+                    drec["hitl"] += 1
         else:
+            day_key = ev_dt.strftime("%Y-%m-%d")
+            drec = calendar_days.setdefault(day_key, {"allowed": 0, "blocked": 0, "hitl": 0, "total": 0})
             if action in ("allow", "pin_tofu"):
                 real_allowed += 1
+                drec["allowed"] += 1
+                drec["total"] += 1
             elif action == "block":
                 real_blocked += 1
+                drec["blocked"] += 1
+                drec["total"] += 1
+            else:
+                drec["total"] += 1
             if is_hitl:
                 real_hitl += 1
+                drec["hitl"] += 1
 
             sname = str(getattr(ev, "server_name", "default"))
             rec = servers_acc.setdefault(
@@ -333,7 +391,8 @@ def compute_guard_telemetry(
                 rec["last_seen"] = iso
 
         offset = (ev_dt - start_dt).total_seconds()
-        if 0.0 <= offset <= total_sec:
+        in_window = (0.0 <= offset < total_sec) if eff_window in ("day", "7d") else (0.0 <= offset <= total_sec)
+        if in_window:
             idx = min(bucket_count - 1, int(offset / step_sec))
             if is_syn:
                 if include_synthetic:
@@ -341,22 +400,33 @@ def compute_guard_telemetry(
             else:
                 if is_hitl:
                     buckets[idx]["hitl"] += 1
+                    window_hitl += 1
                 if action in ("allow", "pin_tofu"):
                     buckets[idx]["allowed"] += 1
+                    window_allowed += 1
                 elif action == "block":
                     buckets[idx]["blocked"] += 1
+                    window_blocked += 1
 
     active_servers = sorted(
         servers_acc.values(),
         key=lambda s: (-(s["blocked"] + s["allowed"]), not s["wrapped"], s["server_name"]),
     )
+    available_dates = sorted(calendar_days.keys(), reverse=True)
     return {
         "window": eff_window,
+        "selected_date": selected_date,
         "real_total": real_allowed + real_blocked,
         "real_allowed": real_allowed,
         "real_blocked": real_blocked,
         "real_hitl": real_hitl,
+        "window_total": window_allowed + window_blocked,
+        "window_allowed": window_allowed,
+        "window_blocked": window_blocked,
+        "window_hitl": window_hitl,
         "synthetic_total": synthetic_total,
         "buckets": buckets,
+        "calendar_days": calendar_days,
+        "available_dates": available_dates,
         "active_servers": active_servers,
     }

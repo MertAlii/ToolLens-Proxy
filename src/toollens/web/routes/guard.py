@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 from dataclasses import asdict, is_dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -141,11 +142,22 @@ async def guard_status(workspace: str | None = None) -> dict[str, Any]:
 
 @router.get("/telemetry")
 async def guard_telemetry(
-    window: Literal["60s", "24h"] = "60s",
+    window: Literal["60s", "24h", "7d", "day"] = "60s",
+    date: str | None = None,
     include_synthetic: bool = False,
     workspace: str | None = None,
 ) -> dict[str, Any]:
-    """Return 24-bucket Guard telemetry and active server summary."""
+    """Return time-series Guard telemetry, historical calendar day map, and active server summary."""
+    clean_date: str | None = None
+    if date is not None and date.strip():
+        clean_date = date.strip()
+        try:
+            datetime.strptime(clean_date, "%Y-%m-%d")
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid date format; expected YYYY-MM-DD",
+            ) from exc
     ws = Path(workspace) if workspace else None
     pins = {p.server_name for p in PinStore().list_pins()}
     disc = discover_all_client_mcps(workspace=ws)
@@ -154,10 +166,11 @@ async def guard_telemetry(
         for c in disc.configs
     ]
     with ToolLensStore() as store:
-        events = store.list_proxy_events(limit=500, include_synthetic=True)
+        events = store.list_proxy_events(limit=2000, include_synthetic=True)
     return compute_guard_telemetry(
         events,
         window=window,
+        date=clean_date,
         include_synthetic=include_synthetic,
         pinned_names=pins,
         wrapped_servers=wrapped_srvs,

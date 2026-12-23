@@ -250,3 +250,66 @@ def test_store_scan_delta_identical_timestamps(tmp_path: Path) -> None:
         assert delta_unsaved is not None
         assert delta_unsaved.previous_scan_id == "scan-002"
         assert delta_unsaved.current_scan_id == "scan-003"
+
+
+async def test_guard_telemetry_calendar_and_famous_projects(tmp_path: Path) -> None:
+    from toollens.core.models import ProxyEvent
+
+    ev_day = datetime(2026, 12, 19, 14, 25, 0, tzinfo=timezone.utc)
+    with ToolLensStore() as store:
+        store.record_proxy_event(
+            ProxyEvent(
+                event_id="ev-cal-1",
+                timestamp=ev_day,
+                server_name="antigravity:blender",
+                method="tools/list",
+                action="pin_tofu",
+                policy="enforce",
+                reason="TOFU-pinned contract abc123",
+                contract_hash="abc123",
+            )
+        )
+        store.record_proxy_event(
+            ProxyEvent(
+                event_id="ev-cal-2",
+                timestamp=ev_day,
+                server_name="antigravity:fast",
+                method="tools/call",
+                action="block",
+                policy="enforce",
+                reason="MCP03-HIDDEN-INSTRUCTION",
+                contract_hash="abc123",
+            )
+        )
+
+    web_app = create_app(static_dir=tmp_path / "no_static")
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=web_app), base_url="http://127.0.0.1:8765") as client:
+        r_day = await client.get("/api/guard/telemetry?window=day&date=2026-12-19")
+        assert r_day.status_code == 200
+        d = r_day.json()
+        assert d["window"] == "day"
+        assert d["selected_date"] == "2026-12-19"
+        assert len(d["buckets"]) == 24
+        assert d["window_total"] == 2
+        assert d["window_allowed"] == 1
+        assert d["window_blocked"] == 1
+        assert d["buckets"][14]["allowed"] == 1
+        assert d["buckets"][14]["blocked"] == 1
+        assert "2026-12-19" in d["calendar_days"]
+        assert d["available_dates"][0] == "2026-12-19"
+
+        r_7d = await client.get("/api/guard/telemetry?window=7d")
+        assert r_7d.status_code == 200
+        assert len(r_7d.json()["buckets"]) == 7
+
+        r_bad = await client.get("/api/guard/telemetry?window=day&date=not-a-date")
+        assert r_bad.status_code == 400
+
+        r_famous = await client.get("/api/projects/famous")
+        assert r_famous.status_code == 200
+        fam = r_famous.json()
+        assert fam["count"] >= 5
+        assert len(fam["presets"]) >= 5
+        assert {"id", "name", "repo_url", "target", "kind", "local_cached", "already_added"}.issubset(
+            fam["presets"][0].keys()
+        )

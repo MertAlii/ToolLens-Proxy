@@ -182,16 +182,43 @@ export interface GuardActiveServer {
   wrapped?: boolean;
 }
 
+export interface GuardCalendarDay {
+  allowed: number;
+  blocked: number;
+  hitl: number;
+  total: number;
+}
+
 export interface GuardTelemetryResponse {
-  window: "60s" | "24h" | string;
+  window: "60s" | "24h" | "7d" | "day" | string;
+  selected_date?: string | null;
   real_total: number;
   real_allowed: number;
   real_blocked: number;
   real_hitl: number;
+  window_total?: number;
+  window_allowed?: number;
+  window_blocked?: number;
+  window_hitl?: number;
   synthetic_total: number;
   buckets: GuardTelemetryBucket[];
+  calendar_days?: Record<string, GuardCalendarDay>;
+  available_dates?: string[];
   active_servers: GuardActiveServer[];
   servers?: GuardActiveServer[];
+}
+
+export interface FamousMcpPreset {
+  id: string;
+  name: string;
+  bench_id: string;
+  repo_url: string;
+  target: string;
+  kind: "folder" | "github" | string;
+  local_cached: boolean;
+  already_added: boolean;
+  desc_tr: string;
+  desc_en: string;
 }
 
 export interface McpServerClientRow {

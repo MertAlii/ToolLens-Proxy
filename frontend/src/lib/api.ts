@@ -9,6 +9,7 @@ import type {
   ChatMessageRecord,
   ChatSession,
   DockerStatus,
+  FamousMcpPreset,
   Finding,
   GuardStatus,
   GuardTelemetryResponse,
@@ -214,10 +215,18 @@ export const api = {
       `/api/guard/hitl/${encodeURIComponent(approvalId)}/decide`,
       { method: "POST", body: JSON.stringify({ decision }) },
     ),
-  guardTelemetry: (windowRange: "60s" | "24h" = "24h", includeSynthetic = false) =>
-    requestJson<GuardTelemetryResponse>(
-      `/api/guard/telemetry?window=${windowRange}&include_synthetic=${includeSynthetic ? "true" : "false"}`,
-    ),
+  guardTelemetry: (
+    windowRange: "60s" | "24h" | "7d" | "day" = "24h",
+    includeSynthetic = false,
+    date?: string | null,
+  ) => {
+    const qs = new URLSearchParams({
+      window: date ? "day" : windowRange,
+      include_synthetic: includeSynthetic ? "true" : "false",
+    });
+    if (date) qs.set("date", date);
+    return requestJson<GuardTelemetryResponse>(`/api/guard/telemetry?${qs.toString()}`);
+  },
   getMcpServerStatus: () => requestJson<McpServerStatusResponse>("/api/guard/mcp-server"),
   installMcpServer: (clientId: string) =>
     requestJson<{ diff?: string; changed?: boolean; applied?: boolean; backup_path?: string }>(
@@ -233,6 +242,10 @@ export const api = {
   getProjects: async (): Promise<ProjectItem[]> => {
     const res = await requestJson<{ projects?: ProjectItem[] }>("/api/projects");
     return res.projects ?? [];
+  },
+  getFamousProjects: async (): Promise<FamousMcpPreset[]> => {
+    const res = await requestJson<{ presets?: FamousMcpPreset[] }>("/api/projects/famous");
+    return res.presets ?? [];
   },
   getProjectDetail: (projectId: string) =>
     requestJson<ProjectDetailResponse>(`/api/projects/${encodeURIComponent(projectId)}`),

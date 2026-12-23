@@ -13,6 +13,7 @@ import { StatusDot, StatusPill, type StatusTone } from "../components/ui/Primiti
 import { CountUp } from "../components/reactbits/CountUp";
 import { GuardPanels, type GuardTab } from "../components/guard/GuardPanels";
 import { GuardTelemetryChart } from "../components/guard/GuardTelemetryChart";
+import { formatLongGuardDate } from "../components/guard/GuardMiniCalendar";
 import { HitlApprovalBanner } from "../components/guard/HitlApprovalBanner";
 
 export function GuardPage() {
@@ -23,7 +24,8 @@ export function GuardPage() {
   } = useDataCache();
 
   const [activeTab, setActiveTab] = useState<GuardTab>("stream");
-  const [windowRange, setWindowRange] = useState<"60s" | "24h">("24h");
+  const [windowRange, setWindowRange] = useState<"60s" | "24h" | "7d">("24h");
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [telemetry, setTelemetry] = useState<GuardTelemetryResponse | null>(null);
   const [testing, setTesting] = useState(false);
   const [wrappingAll, setWrappingAll] = useState(false);
@@ -33,16 +35,16 @@ export function GuardPage() {
   const [error, setError] = useState<string | null>(null);
   const tr = resolvedLang === "tr";
 
-  const loadTelemetry = useCallback(async (win: "60s" | "24h") => {
+  const loadTelemetry = useCallback(async (win: "60s" | "24h" | "7d", dateIso: string | null = null) => {
     try {
-      const res = await api.guardTelemetry(win, false);
+      const res = await api.guardTelemetry(win, false, dateIso);
       setTelemetry(res);
     } catch { /* fallback to empty buckets */ }
   }, []);
 
   useEffect(() => {
-    void loadTelemetry(windowRange);
-  }, [windowRange, guardEvents.length, loadTelemetry]);
+    void loadTelemetry(windowRange, selectedDate);
+  }, [windowRange, selectedDate, guardEvents.length, loadTelemetry]);
 
   useEffect(() => {
     let active = true;
@@ -88,7 +90,7 @@ export function GuardPage() {
     try {
       const res = await api.wrapAllClients(guardStatus?.policy || "enforce");
       await refreshGuard();
-      await loadTelemetry(windowRange);
+      await loadTelemetry(windowRange, selectedDate);
       const wrappedList = res.wrapped_servers ?? [];
       const alreadyList = res.already_wrapped_servers ?? [];
       const skippedRemote = res.skipped_remote_servers ?? [];
@@ -126,7 +128,7 @@ export function GuardPage() {
         });
       }
       void refreshGuard();
-      void loadTelemetry(windowRange);
+      void loadTelemetry(windowRange, selectedDate);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -141,7 +143,7 @@ export function GuardPage() {
       setTestResult(null);
       setGuardEvents((prev) => prev.filter((e) => !e.metadata?.synthetic && e.server_name !== "live-test-server"));
       void refreshGuard();
-      void loadTelemetry(windowRange);
+      void loadTelemetry(windowRange, selectedDate);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -240,8 +242,12 @@ export function GuardPage() {
   const activeServers = telemetry?.servers ?? telemetry?.active_servers ?? [];
   const allLocalProtected = wrappableTotal > 0 && protectedServers >= wrappableTotal && repairNeededCount === 0;
 
+  const filteredStreamEvents = selectedDate
+    ? guardEvents.filter((e) => (e.timestamp || "").slice(0, 10) === selectedDate)
+    : guardEvents;
+
   const tabs: Array<{ id: GuardTab; label: string; count?: number }> = [
-    { id: "stream", label: t("guard.tab.stream"), count: guardEvents.length },
+    { id: "stream", label: t("guard.tab.stream"), count: filteredStreamEvents.length },
     { id: "clients", label: t("guard.tab.clients"), count: guardClients.length },
     { id: "pins", label: t("guard.tab.pins"), count: guardPins.length },
     { id: "toxic", label: t("guard.tab.toxic"), count: trifecta.length + shadowing.length },
@@ -364,8 +370,12 @@ export function GuardPage() {
       </Card>
 
       <GuardTelemetryChart
-        windowRange={windowRange}
+        windowRange={selectedDate ? "day" : windowRange}
         onWindowChange={setWindowRange}
+        selectedDate={selectedDate}
+        onSelectDate={setSelectedDate}
+        calendarDays={telemetry?.calendar_days ?? {}}
+        availableDates={telemetry?.available_dates ?? []}
         buckets={telemetry?.buckets ?? []}
         realTotal={realTotal}
         realAllowed={realAllowed}
@@ -419,11 +429,26 @@ export function GuardPage() {
         </TabList>
       </div>
 
+      {selectedDate && activeTab === "stream" && (
+        <Banner
+          status="info"
+          collapsible={false}
+          isDismissable
+          onDismiss={() => setSelectedDate(null)}
+          dismissLabel={tr ? "Tüm geçmişi göster" : "Show all history"}
+          title={
+            tr
+              ? `Seçili tarih: ${formatLongGuardDate(selectedDate, true)} · ${filteredStreamEvents.length} olay`
+              : `Selected date: ${formatLongGuardDate(selectedDate, false)} · ${filteredStreamEvents.length} events`
+          }
+        />
+      )}
+
       <GuardPanels
         activeTab={activeTab}
         clients={guardClients}
         pins={guardPins}
-        events={guardEvents}
+        events={filteredStreamEvents}
         testResult={testResult}
         onClearSynthetic={handleClearSynthetic}
         trifecta={trifecta}

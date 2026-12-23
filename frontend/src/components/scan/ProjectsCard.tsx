@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { FolderGit2, FolderOpen, MessageSquare, Plus, Radar, Trash2 } from "lucide-react";
+import { Compass, FolderGit2, FolderOpen, MessageSquare, Plus, Radar, Trash2 } from "lucide-react";
 import { Badge, Button, Card, Code, EmptyState, Heading, IconButton, Text, TextInput } from "@astryxdesign/core";
 import { api } from "../../lib/api";
 import { useApp } from "../../lib/theme";
 import { useDataCache } from "../../lib/dataCache";
-import type { ProjectItem } from "../../lib/types";
+import type { FamousMcpPreset, ProjectItem } from "../../lib/types";
 import { MacSelect } from "../ui/MacSelect";
 import { StatusPill, type StatusTone } from "../ui/Primitives";
 
@@ -30,6 +30,10 @@ export function ProjectsCard({
   const { resolvedLang, openAiWithContext, t } = useApp();
   const { projects, refreshProjects, activeProjectId, setActiveProjectId } = useDataCache();
   const [adding, setAdding] = useState(false);
+  const [famousOpen, setFamousOpen] = useState(false);
+  const [famousPresets, setFamousPresets] = useState<FamousMcpPreset[]>([]);
+  const [famousLoading, setFamousLoading] = useState(false);
+  const [addingPresetId, setAddingPresetId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [kind, setKind] = useState<ProjectKind>("local_mcp");
   const [target, setTarget] = useState("");
@@ -77,6 +81,42 @@ export function ProjectsCard({
     await refreshProjects();
   };
 
+  const toggleFamousPanel = async () => {
+    const next = !famousOpen;
+    setFamousOpen(next);
+    if (next && famousPresets.length === 0 && !famousLoading) {
+      setFamousLoading(true);
+      try {
+        setFamousPresets(await api.getFamousProjects());
+      } catch {
+        setFamousPresets([]);
+      } finally {
+        setFamousLoading(false);
+      }
+    }
+  };
+
+  const handleAddAndScanPreset = async (preset: FamousMcpPreset) => {
+    if (addingPresetId) return;
+    setAddingPresetId(preset.id);
+    try {
+      const created = await api.createProject({
+        name: preset.name,
+        kind: preset.kind,
+        target: preset.target,
+      });
+      setActiveProjectId(created.id);
+      await refreshProjects();
+      setFamousPresets((prev) =>
+        prev.map((p) => (p.id === preset.id ? { ...p, already_added: true } : p)),
+      );
+      setFamousOpen(false);
+      onScanProject(created);
+    } finally {
+      setAddingPresetId(null);
+    }
+  };
+
   const openProjectCopilot = (p: ProjectItem) => {
     setActiveProjectId(p.id);
     openAiWithContext(
@@ -110,14 +150,81 @@ export function ProjectsCard({
           </Text>
         </div>
 
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={<Plus className="w-3.5 h-3.5" />}
-          label={t("overview.addProject")}
-          onClick={() => setAdding((v) => !v)}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Compass className="w-3.5 h-3.5" />}
+            label={tr ? "Ünlü MCP'ler" : "Famous MCPs"}
+            onClick={() => void toggleFamousPanel()}
+            data-testid="projects-famous-toggle-btn"
+          />
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Plus className="w-3.5 h-3.5" />}
+            label={t("overview.addProject")}
+            onClick={() => setAdding((v) => !v)}
+          />
+        </div>
       </div>
+
+      {famousOpen && (
+        <div
+          className="mx-4 mt-4 rounded-lg p-3.5 space-y-2.5 border border-[var(--border)] bg-[var(--surface)]"
+          data-testid="projects-famous-panel"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <Text type="label" color="primary" weight="semibold">
+              {tr ? "Gerçek Popüler MCP Sunucuları" : "Popular Real-World MCP Servers"}
+            </Text>
+            <Text type="supporting" color="secondary" size="xsm">
+              {tr ? "Tek tıkla proje ekle ve tara" : "1-click add & scan"}
+            </Text>
+          </div>
+          {famousLoading ? (
+            <Text type="supporting" color="secondary">
+              {tr ? "Yükleniyor..." : "Loading..."}
+            </Text>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {famousPresets.map((preset) => (
+                <div
+                  key={preset.id}
+                  className="rounded-lg p-2.5 border border-[var(--border)] flex flex-col justify-between gap-2 min-w-0"
+                  style={{ background: "var(--color-background-card)" }}
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Text type="label" color="primary" weight="semibold" className="truncate">
+                        {preset.name}
+                      </Text>
+                      <Badge
+                        variant={preset.local_cached ? "success" : "neutral"}
+                        label={preset.local_cached ? (tr ? "Yerel hazır" : "Local") : "GitHub"}
+                      />
+                    </div>
+                    <Text type="supporting" color="secondary" size="xsm" display="block">
+                      {tr ? preset.desc_tr : preset.desc_en}
+                    </Text>
+                  </div>
+                  <div className="flex justify-end">
+                    <Button
+                      variant={preset.already_added ? "secondary" : "primary"}
+                      size="sm"
+                      isLoading={addingPresetId === preset.id}
+                      isDisabled={Boolean(addingPresetId)}
+                      icon={<Radar className="w-3.5 h-3.5" />}
+                      label={tr ? "Ekle ve Tara" : "Add & Scan"}
+                      onClick={() => void handleAddAndScanPreset(preset)}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {adding && (
         <form

@@ -1,12 +1,17 @@
 import { useMemo, useState } from "react";
 import { Card, Text } from "@astryxdesign/core";
 import { useApp } from "../../lib/theme";
-import type { GuardActiveServer, GuardTelemetryBucket } from "../../lib/types";
+import type { GuardActiveServer, GuardCalendarDay, GuardTelemetryBucket } from "../../lib/types";
 import { MacSegmented } from "../ui/MacSegmented";
+import { formatLongGuardDate, GuardMiniCalendar } from "./GuardMiniCalendar";
 
 export function GuardTelemetryChart({
   windowRange,
   onWindowChange,
+  selectedDate = null,
+  onSelectDate,
+  calendarDays = {},
+  availableDates = [],
   buckets,
   realTotal,
   realAllowed = 0,
@@ -15,8 +20,12 @@ export function GuardTelemetryChart({
   totalServerCount = 0,
   servers = [],
 }: {
-  windowRange: "60s" | "24h";
-  onWindowChange: (next: "60s" | "24h") => void;
+  windowRange: "60s" | "24h" | "7d" | "day";
+  onWindowChange: (next: "60s" | "24h" | "7d") => void;
+  selectedDate?: string | null;
+  onSelectDate?: (iso: string | null) => void;
+  calendarDays?: Record<string, GuardCalendarDay>;
+  availableDates?: string[];
   buckets: GuardTelemetryBucket[];
   realTotal: number;
   realAllowed?: number;
@@ -31,9 +40,18 @@ export function GuardTelemetryChart({
 
   const normalized = useMemo(() => {
     if (buckets.length > 0) return buckets;
+    if (windowRange === "7d") {
+      const now = new Date();
+      return Array.from({ length: 7 }, (_, idx) => {
+        const dt = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - (6 - idx)));
+        const dd = String(dt.getUTCDate()).padStart(2, "0");
+        const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
+        return { ts: dt.toISOString(), label: `${dd}.${mm}`, allowed: 0, blocked: 0, hitl: 0, synthetic: 0 };
+      });
+    }
     return Array.from({ length: 24 }, (_, idx) => ({
       ts: "",
-      label: windowRange === "60s" ? `-${Math.round((23 - idx) * 2.5)}s` : `${idx}:00`,
+      label: windowRange === "60s" ? `-${Math.round((23 - idx) * 2.5)}s` : `${String(idx).padStart(2, "0")}:00`,
       allowed: 0,
       blocked: 0,
       hitl: 0,
@@ -57,12 +75,16 @@ export function GuardTelemetryChart({
       if (s > peak) peak = s;
     }
     const windowTotal = allow + block + hitl;
+    if (selectedDate || windowRange === "day") {
+      const allowRate = windowTotal > 0 ? Math.round((allow / windowTotal) * 100) : 100;
+      return { total: windowTotal, allow, block, hitl, peak, maxScale: Math.max(1, peak), allowRate };
+    }
     const effTotal = windowTotal > 0 ? windowTotal : realTotal;
     const effAllow = windowTotal > 0 ? allow : realAllowed;
     const effBlock = windowTotal > 0 ? block : realBlocked;
     const allowRate = effTotal > 0 ? Math.round((effAllow / effTotal) * 100) : 100;
     return { total: effTotal, allow: effAllow, block: effBlock, hitl, peak, maxScale: Math.max(1, peak), allowRate };
-  }, [normalized, realTotal, realAllowed, realBlocked]);
+  }, [normalized, realTotal, realAllowed, realBlocked, selectedDate, windowRange]);
 
   const hasData = stats.total > 0 || normalized.some((b) => (b.allowed || 0) + (b.blocked || 0) + (b.hitl || 0) > 0);
   const hovered = hoverIdx !== null ? normalized[hoverIdx] : null;
@@ -130,16 +152,51 @@ export function GuardTelemetryChart({
             </div>
           </div>
 
-          <MacSegmented<"60s" | "24h">
-            value={windowRange}
-            onChange={onWindowChange}
-            ariaLabel={tr ? "Zaman aralığı" : "Time window"}
-            options={[
-              { value: "60s", label: tr ? "60 sn" : "60s" },
-              { value: "24h", label: tr ? "24 sa" : "24h" },
-            ]}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <MacSegmented<"60s" | "24h" | "7d">
+              value={windowRange === "day" ? "24h" : windowRange}
+              onChange={(next) => {
+                onSelectDate?.(null);
+                onWindowChange(next);
+              }}
+              ariaLabel={tr ? "Zaman aralığı" : "Time window"}
+              options={[
+                { value: "60s", label: tr ? "60 sn" : "60s" },
+                { value: "24h", label: tr ? "24 sa" : "24h" },
+                { value: "7d", label: tr ? "7 gün" : "7d" },
+              ]}
+            />
+            {onSelectDate && (
+              <GuardMiniCalendar
+                selectedDate={selectedDate}
+                onSelectDate={onSelectDate}
+                calendarDays={calendarDays}
+                availableDates={availableDates}
+              />
+            )}
+          </div>
         </div>
+
+        {selectedDate && (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-[var(--r-md)] border border-[var(--border)] text-[11.5px]" style={{ background: "var(--surface)", color: "var(--color-text-secondary)" }}>
+            <span>
+              {tr ? "Seçili gün:" : "Selected day:"}{" "}
+              <strong style={{ color: "var(--ink-strong)" }}>{formatLongGuardDate(selectedDate, tr)}</strong>
+              {" · "}
+              {tr ? "24 saatlik dilim" : "24-hour breakdown"}
+            </span>
+            {onSelectDate && (
+              <button
+                type="button"
+                onClick={() => onSelectDate(null)}
+                className="text-[11px] font-medium cursor-pointer hover:underline bg-transparent border-0 p-0"
+                style={{ color: "var(--accent)" }}
+              >
+                {tr ? "Tümünü göster" : "Show rolling view"}
+              </button>
+            )}
+          </div>
+        )}
 
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 tabular-num">
           {[

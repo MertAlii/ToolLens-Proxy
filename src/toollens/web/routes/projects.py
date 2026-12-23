@@ -440,6 +440,100 @@ async def upsert_project(req: ProjectUpsertRequest) -> dict[str, Any]:
         return _enrich_project(store, row, lang)
 
 
+_FAMOUS_MCP_PRESETS: tuple[dict[str, str], ...] = (
+    {
+        "id": "playwright_mcp",
+        "name": "Playwright MCP",
+        "bench_id": "playwright_mcp",
+        "repo_url": "https://github.com/microsoft/playwright-mcp",
+        "desc_tr": "Microsoft resmi tarayıcı otomasyon MCP sunucusu",
+        "desc_en": "Microsoft official browser automation MCP server",
+    },
+    {
+        "id": "github_mcp",
+        "name": "GitHub MCP Server",
+        "bench_id": "github_mcp",
+        "repo_url": "https://github.com/github/github-mcp-server",
+        "desc_tr": "GitHub resmi depo, PR ve issue MCP sunucusu",
+        "desc_en": "Official GitHub repository, PR, and issue MCP server",
+    },
+    {
+        "id": "blender_mcp",
+        "name": "Blender MCP",
+        "bench_id": "blender_mcp",
+        "repo_url": "https://github.com/ahujasid/mcp-for-blender",
+        "desc_tr": "Blender 3B sahne kontrolü için popüler MCP sunucusu",
+        "desc_en": "Popular MCP server for 3D scene control in Blender",
+    },
+    {
+        "id": "context7",
+        "name": "Context7 MCP",
+        "bench_id": "context7",
+        "repo_url": "https://github.com/upstash/context7",
+        "desc_tr": "Upstash güncel kütüphane dokümantasyon MCP sunucusu",
+        "desc_en": "Upstash live library documentation MCP server",
+    },
+    {
+        "id": "supabase_mcp",
+        "name": "Supabase MCP",
+        "bench_id": "supabase_mcp",
+        "repo_url": "https://github.com/supabase-community/supabase-mcp",
+        "desc_tr": "Supabase veritabanı ve Postgres yönetim MCP sunucusu",
+        "desc_en": "Supabase database and Postgres management MCP server",
+    },
+    {
+        "id": "dvmcp",
+        "name": "DVMCP Vulnerable Lab",
+        "bench_id": "dvmcp",
+        "repo_url": "https://github.com/harishsg993010/damn-vulnerable-MCP-server",
+        "desc_tr": "Kasıtlı zafiyetli eğitim ve güvenlik test MCP laboratuvarı",
+        "desc_en": "Intentionally vulnerable MCP security testing lab",
+    },
+)
+
+
+@router.get("/famous")
+async def list_famous_projects() -> dict[str, Any]:
+    """Return curated famous real-world MCP presets (preferring local benchmark clones)."""
+    bench_root = get_toollens_dir() / "benchmarks"
+    with ToolLensStore() as store:
+        existing_rows = store.list_projects(limit=200)
+    existing_targets = {str(r.get("target") or "").strip().lower() for r in existing_rows}
+    existing_names = {str(r.get("name") or "").strip().lower() for r in existing_rows}
+
+    presets: list[dict[str, Any]] = []
+    for item in _FAMOUS_MCP_PRESETS:
+        local_dir = bench_root / item["bench_id"]
+        if local_dir.is_dir():
+            target = str(local_dir.resolve())
+            kind = "folder"
+            local_cached = True
+        else:
+            target = item["repo_url"]
+            kind = "github"
+            local_cached = False
+        already_added = (
+            target.lower() in existing_targets
+            or item["repo_url"].lower() in existing_targets
+            or item["name"].lower() in existing_names
+        )
+        presets.append(
+            {
+                "id": item["id"],
+                "name": item["name"],
+                "bench_id": item["bench_id"],
+                "repo_url": item["repo_url"],
+                "target": target,
+                "kind": kind,
+                "local_cached": local_cached,
+                "already_added": already_added,
+                "desc_tr": item["desc_tr"],
+                "desc_en": item["desc_en"],
+            }
+        )
+    return {"presets": presets, "count": len(presets)}
+
+
 @router.get("/{project_id}")
 async def get_project_detail(project_id: str) -> dict[str, Any]:
     """Return enriched project detail, latest full ScanReport, and Mini-IDE file root info."""
