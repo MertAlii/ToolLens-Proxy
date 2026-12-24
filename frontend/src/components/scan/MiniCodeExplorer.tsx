@@ -126,10 +126,10 @@ export function MiniCodeExplorer({
   }, [fileData]);
 
   const syntaxColor = (kind: "plain" | "comment" | "string" | "keyword" | "number") =>
-    kind === "comment" ? (dark ? "#71717a" : "#6b7280")
-      : kind === "string" ? (dark ? "#86efac" : "#15803d")
-        : kind === "keyword" ? (dark ? "#93c5fd" : "#1d4ed8")
-          : kind === "number" ? (dark ? "#fdba74" : "#b45309") : "var(--ink-strong)";
+    kind === "comment" ? "var(--syntax-comment)"
+      : kind === "string" ? "var(--syntax-string)"
+        : kind === "keyword" ? "var(--syntax-keyword)"
+          : kind === "number" ? "var(--syntax-number)" : "var(--ink-strong)";
 
   const askCopilotFile = () => {
     if (!fileData) return;
@@ -248,7 +248,7 @@ export function MiniCodeExplorer({
           {fileData && <Button variant="secondary" size="sm" icon={<Sparkles className="w-3.5 h-3.5" />} label={tr ? "Copilot'a Sor" : "Ask Copilot"} onClick={askCopilotFile} />}
         </div>
 
-        <div className="flex-1 overflow-auto mac-scroll" style={{ background: dark ? "#050507" : "#fafafa" }}>
+        <div className="flex-1 overflow-auto mac-scroll" style={{ background: "var(--code-surface)" }}>
           {loadingFile ? (
             <div className="p-6 text-center"><Text type="supporting" color="secondary">{tr ? "Dosya okunuyor…" : "Reading file…"}</Text></div>
           ) : fileError ? (
@@ -285,7 +285,7 @@ export function MiniCodeExplorer({
                       <span className="whitespace-pre">{line.length === 0 ? " " : tokenizeLine(line).map((tok, ti) => <span key={ti} style={{ color: syntaxColor(tok.kind) }}>{tok.text}</span>)}</span>
                     </div>
                     {hits.map((f, fi) => (
-                      <div key={fi} className="ml-12 mr-3 my-1 px-3 py-1.5 rounded-md border text-[11.5px] font-sans flex flex-wrap items-center gap-2" style={{ background: dark ? "#141418" : "#ffffff", borderColor: isSevere(f.severity) ? "var(--critical)" : "var(--caution)", color: "var(--ink-strong)" }}>
+                      <div key={fi} className="ml-12 mr-3 my-1 px-3 py-1.5 rounded-md border text-[11.5px] font-sans flex flex-wrap items-center gap-2" style={{ background: "var(--code-inline-card)", borderColor: isSevere(f.severity) ? "var(--critical)" : "var(--caution)", color: "var(--ink-strong)" }}>
                         <AlertTriangle className="w-3.5 h-3.5 shrink-0" style={{ color: isSevere(f.severity) ? "var(--critical)" : "var(--caution)" }} />
                         <span className="font-semibold">{f.rule_id}</span>
                         {f.owasp_mcp && <Badge variant="info" label={f.owasp_mcp} />}

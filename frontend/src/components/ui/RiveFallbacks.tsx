@@ -43,7 +43,7 @@ function SplashLensFallback({ inputs, size }: { inputs?: RiveInputMap; size: num
       {ready && !rm && (
         <>
           <circle cx="50" cy="50" r="22" stroke="var(--accent)" strokeWidth="1.4" className="tl-lens-refract" />
-          <path d="M34 34 A22 22 0 0 1 60 29" stroke="#ffffff" strokeOpacity="0.75" strokeWidth="2" strokeLinecap="round" className="tl-lens-glint" />
+          <path d="M34 34 A22 22 0 0 1 60 29" stroke="var(--accent-fg)" strokeOpacity="0.75" strokeWidth="2" strokeLinecap="round" className="tl-lens-glint" />
         </>
       )}
     </svg>

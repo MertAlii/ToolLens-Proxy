@@ -266,7 +266,7 @@ export function WindowChrome({
                     {unreadNotifications > 0 && (
                       <span
                         className="pointer-events-none absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full tabular-num text-[9.5px] font-semibold leading-[15px] text-center"
-                        style={{ background: "var(--critical)", color: "#ffffff" }}
+                        style={{ background: "var(--critical)", color: "var(--accent-fg)" }}
                         data-testid="titlebar-notifications-badge"
                       >
                         {unreadNotifications > 9 ? "9+" : unreadNotifications}

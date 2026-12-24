@@ -2,15 +2,15 @@
 
 <img src="site/assets/toollens-logo.png" alt="ToolLens Logo" width="84" />
 
-# ToolLens v3.4.0
+# ToolLens v3.4.1
 
 **Yerel Öncelikli MCP ve Ajan Eklentisi Güvenlik Tarayıcısı, YARA/AST Analizörü ve Gerçek Zamanlı Koruma Proxy'si**
 
-[English](README.md) · [Türkçe](README.tr.md) · [Web Sitesi](https://mertalii.github.io/ToolLens-Proxy/) · [Mimari](docs/architecture.md) · [OWASP Matrisi](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Tez Paketi](docs/thesis-pack.md) · [Final Tez PDF](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf) · [v3.4.0 Sürüm Notları](docs/releases/v3.4.0.md)
+[English](README.md) · [Türkçe](README.tr.md) · [Web Sitesi](https://mertalii.github.io/ToolLens-Proxy/) · [Mimari](docs/architecture.md) · [OWASP Matrisi](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Tez Paketi](docs/thesis-pack.md) · [Final Tez PDF](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf) · [v3.4.1 Sürüm Notları](docs/releases/v3.4.1.md)
 
 [![Lisans: MIT](https://img.shields.io/badge/Lisans-MIT-blue.svg)](LICENSE)
 [![Python 3.11–3.13](https://img.shields.io/badge/Python-3.11%E2%80%933.13-3776AB.svg)](pyproject.toml)
-[![Sürüm v3.4.0](https://img.shields.io/badge/Sürüm-v3.4.0-111827.svg)](docs/releases/v3.4.0.md)
+[![Sürüm v3.4.1](https://img.shields.io/badge/Sürüm-v3.4.1-111827.svg)](docs/releases/v3.4.1.md)
 [![OWASP MCP Top 10:2025](https://img.shields.io/badge/OWASP-MCP%20Top%2010%3A2025-0d44e8.svg)](docs/owasp-mcp-matrix.md)
 [![207 Vakalık Gerçek Benchmark](https://img.shields.io/badge/207%20Vaka%20Gerçek%20MCP-80.0%25%20Duyarlılık%20%7C%208.9%25%20FPR%20%7C%2054%20Depo-10b981.svg)](docs/benchmark-methodology.md)
 
@@ -28,7 +28,7 @@ ToolLens, Model Context Protocol (MCP) sunucularını, yapay zeka ajan eklentile
 
 ### Çapraz Platform Kurulum Dosyaları (Python Gerektirmez)
 
-GitHub Releases sayfasından en güncel [`ToolLens-Setup-3.4.0-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/latest) (Windows), `.dmg` (macOS) veya `.AppImage` (Linux) dosyasını indirin ve `SHA256SUMS.txt` ile doğrulayın. Masaüstü paketi; bağımsız uygulamayı (Açık ve Saf AMOLED Siyah temalar), yerel FastAPI arka ucunu ve `PATH` üzerinde `toollens` CLI aracını birlikte kurar.
+GitHub Releases sayfasından en güncel [`ToolLens-Setup-3.4.1-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/latest) (Windows), `.dmg` (macOS) veya `.AppImage` (Linux) dosyasını indirin ve `SHA256SUMS.txt` ile doğrulayın. Masaüstü paketi; bağımsız uygulamayı (Açık ve Saf AMOLED Siyah temalar), yerel FastAPI arka ucunu ve `PATH` üzerinde `toollens` CLI aracını birlikte kurar.
 
 ### Python CLI ve Yerel Web Arayüzü (`uv` / `pip`)
 
@@ -73,7 +73,7 @@ toollens ui
 
 ---
 
-## Öne Çıkan Özellikler (v3.4.0)
+## Öne Çıkan Özellikler (v3.4.1)
 
 - **İlkesel Çok Dilli AST + YARA Alt Kümesi + İsteğe Bağlı SCA Motoru:** Tree-sitter AST desen ve tek-kapsam sezgisel analizini (Python, TypeScript, JavaScript, Go; fonksiyonlar arası taint takibi yoktur), OWASP MCP01–MCP10 YAML kurallarını, isteğe bağlı yerel `yara-python` (`pip install "toollens[yara]"`) ile saf Python YARA alt kümesi yedeğini (dize/regex ve mantıksal koşullar; `filesize`/hex/offset operatörleri yerel `yara-python` gerektirir) ve isteğe bağlı `--osv` OSV.dev CVE kontrollerini (varsayılan kapalı; çevrimdışı çalışma korunur) birleştirir. Standart üretim dışı dizinler (`tests`, `fixtures`, `docs`, `examples`, `samples`, `mocks`, `evals`, `node_modules`, `.venv`, `.git`, `.github`, `dist`, `build`) gürültüyü azaltmak için hariç tutulur; `demo`/`demos` taranır. **Sıfır marka beyaz listesi** ile 207 vakalık gerçek MCP benchmark'ında **Kesinlik `%74.1`**, **Duyarlılık `%80.0`**, **F1 `%76.9`**, **vaka bazlı FPR `%8.9`** ve **Doğruluk `%88.4`** değerlerine ulaşır (başlangıç `%47.8` FPR'den düşüş).
 - **Gerçek Zamanlı MITM Koruma Proxy'si (`stdio` ve Streamable HTTP/SSE):** Süreçler arası kilitli SHA-256 TOFU sözleşme sabitleme (`-32099`, `tools/list` + `initialize.instructions` özetler), enjeksiyon ve Gizli Anahtar DLP maskeleme (API anahtarları, JWT, özel anahtarlar; `-32098`), `sampling/createMessage` ve `elicitation/create` korumaları, HTTP proxy'de istek bazlı DNS-rebinding kontrolü, bildirimsel `~/.toollens/toollens-policy.yaml`, çalışma alanı kapsamlı 7 istemci `wrap`/`unwrap`, canlı telemetri grafiği ve takvimli trafik geçmişi sunar.
@@ -174,7 +174,8 @@ Tam kural izlenebilirliği [docs/owasp-mcp-matrix.md](docs/owasp-mcp-matrix.md) 
 > **Önemli Küme ve Depo Bazlı FPR Notları:**
 > - **Depo bazlı zararsız FPR `16/47 (%34.0)` `[%20.9, %49.3]` düzeyindedir**, çünkü `113/157` temiz vaka 4 büyük çoklu-sunuculu monorepodan (`awslabs_mcp` 60, `official_servers` 35, `servers_archived` 14, `neo4j_mcp` 4) gelir. Vaka bazlı FPR (`%8.9`) her alt vakayı eşit ağırlıklandırır; Clopper–Pearson bağımsız örnek varsaydığı için vaka bazlı güven aralıkları depo bazlı aralıklardan daha dardır.
 > - **Küme tanecikliliği:** `42/207` vaka tüm depo kökü taramasıdır, `87/207` vakada `tools_inspected == 0` çıkmıştır (yalnız kaynak AST/kural taraması) ve `expected_vuln` etiketlemesi veri kümesi düzeyindedir (`master_mcp` içindeki yardımcı/şablon alt vakaları FN sayımına dahildir).
-> - **Depoya ekli tekrarlanabilir özet:** [`docs/benchmarks/v3.4.0-summary.json`](docs/benchmarks/v3.4.0-summary.json) (CI'da `scripts/check_doc_sync.py` ile doğrulanır).
+> - **Depoya ekli tekrarlanabilir özet:** [`docs/benchmarks/v3.4.1-summary.json`](docs/benchmarks/v3.4.1-summary.json) (CI'da `scripts/check_doc_sync.py` ile doğrulanır).
+> - **5 Depoluk Kör Test ([`docs/benchmarks/v3.4.1-heldout.json`](docs/benchmarks/v3.4.1-heldout.json), sıfır kural ayarı):** 54 depoluk geliştirme kümesi dışındaki 5 yeni açık kaynak MCP deposunda **`4/5 safe`** (`motherduck_mcp` `2.21`, `meilisearch_mcp` `0.0`, `jupyter_mcp` `0.0`, `slack_mcp` `2.22`) ve **`1/5 critical_risk`** (`mongodb_mcp` `99.75`, `MCP01`/`MCP03`/`MCP05`/`MCP10` altında 35 bulgu, `tools_inspected=0`) sonucu alındı.
 
 **Aynı 207 vakalık kümede sürümler arası ilerleme:**
 - Başlangıç (`5082ea3`): `TP=36, FP=75, TN=82, FN=14` — Kesinlik `%32.4`, Duyarlılık `%72.0`, F1 `%44.7`, FPR `%47.8`, Doğruluk `%57.0`.
@@ -214,7 +215,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Run ToolLens MCP Security Scan
-        uses: MertAlii/ToolLens-Proxy@v3.4.0
+        uses: MertAlii/ToolLens-Proxy@v3.4.1
         with:
           target: "."
           fail-on: "high"
@@ -262,6 +263,6 @@ Genel seçenekler: `--lang tr|en` (işletim sistemi dilini otomatik algılar), `
 - [Sunum ve Jüri Savunma Rehberi (TR)](docs/Sunum-ve-Juri-Savunma-Rehberi.md)
 - [Final Bitirme Projesi PDF Raporu — 21 sayfa (TR)](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf)
 - [5 Dakikalık Sunum Konuşması PDF — 7 sayfa (TR)](docs/ToolLens-5dk-Sunum-Konusmasi.pdf)
-- [ToolLens v3.4.0 Sürüm Notları](docs/releases/v3.4.0.md)
+- [ToolLens v3.4.1 Sürüm Notları](docs/releases/v3.4.1.md)
 
 [MIT Lisansı](LICENSE) ile lisanslanmıştır. **Sivas Cumhuriyet Üniversitesi — Şarkışla Uygulamalı Bilimler Yüksekokulu** bitirme projesi olarak geliştirilmiştir.

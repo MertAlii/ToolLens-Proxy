@@ -1,0 +1,90 @@
+{
+  "version": "3.4.1",
+  "measured_at": "2026-12-24T08:05:17.764297Z",
+  "methodology": "Blind held-out evaluation on 5 public MCP servers excluded from the 54-repo dev corpus; zero rule tuning after evaluation.",
+  "total_repos": 5,
+  "verdict_counts": {
+    "safe": 4,
+    "caution": 0,
+    "high_risk": 0,
+    "critical_risk": 1,
+    "insufficient_evidence": 0
+  },
+  "results": [
+    {
+      "id": "motherduck_mcp",
+      "repo_url": "https://github.com/motherduckdb/mcp-server-motherduck.git",
+      "language": "Python",
+      "commit_sha": "181ad176d09993b10d6aa6073810a30fe12623db",
+      "files_scanned": 12,
+      "tools_inspected": 5,
+      "score": 2.21,
+      "verdict": "safe",
+      "findings_count": 3,
+      "rule_ids": [
+        "MCP01-ENV-SECRET-ACCESS"
+      ],
+      "elapsed_s": 1.6
+    },
+    {
+      "id": "meilisearch_mcp",
+      "repo_url": "https://github.com/meilisearch/meilisearch-mcp.git",
+      "language": "Python",
+      "commit_sha": "40194cbbbd1b57f472ca659e70b496d90ad417dc",
+      "files_scanned": 14,
+      "tools_inspected": 26,
+      "score": 0.0,
+      "verdict": "safe",
+      "findings_count": 0,
+      "rule_ids": [],
+      "elapsed_s": 1.47
+    },
+    {
+      "id": "jupyter_mcp",
+      "repo_url": "https://github.com/datalayer/jupyter-mcp-server.git",
+      "language": "Python",
+      "commit_sha": "b63aa935e67cabbfc24b116a91b986f70bb4520e",
+      "files_scanned": 81,
+      "tools_inspected": 24,
+      "score": 0.0,
+      "verdict": "safe",
+      "findings_count": 0,
+      "rule_ids": [],
+      "elapsed_s": 3.13
+    },
+    {
+      "id": "slack_mcp",
+      "repo_url": "https://github.com/korotovsky/slack-mcp-server.git",
+      "language": "Go",
+      "commit_sha": "b88c0de3f706f4f07337c9eda7133c736d1c9524",
+      "files_scanned": 36,
+      "tools_inspected": 0,
+      "score": 2.22,
+      "verdict": "safe",
+      "findings_count": 22,
+      "rule_ids": [
+        "MCP01-ENV-SECRET-ACCESS"
+      ],
+      "elapsed_s": 2.94
+    },
+    {
+      "id": "mongodb_mcp",
+      "repo_url": "https://github.com/mongodb-js/mongodb-mcp-server.git",
+      "language": "TypeScript",
+      "commit_sha": "b30919cf83d83c085bef5e99be89222e759ffecf",
+      "files_scanned": 418,
+      "tools_inspected": 0,
+      "score": 99.75,
+      "verdict": "critical_risk",
+      "findings_count": 35,
+      "rule_ids": [
+        "MCP01-BULK-ENV-EXFIL",
+        "MCP01-ENV-SECRET-ACCESS",
+        "MCP03-UNICODE-STEGO",
+        "MCP05-UNSAFE-EXEC",
+        "MCP10-DLP-PRIVATE-KEY"
+      ],
+      "elapsed_s": 11.19
+    }
+  ]
+}

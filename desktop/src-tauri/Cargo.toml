@@ -1,6 +1,6 @@
 [package]
 name = "toollens-desktop"
-version = "3.4.0"
+version = "3.4.1"
 description = "ToolLens Desktop — Local-first MCP security scanner and live runtime guard"
 authors = ["ToolLens Contributors"]
 license = "MIT"

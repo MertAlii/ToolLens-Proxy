@@ -80,10 +80,10 @@ export function ProjectsCard({
 
   const filterOptions: Array<{ key: VerdictFilter; label: string; dotColor?: string }> = [
     { key: "all", label: tr ? "Tümü" : "All" },
-    { key: "safe", label: tr ? "Güvenli" : "Safe", dotColor: "var(--color-success, #22c55e)" },
-    { key: "caution", label: tr ? "Dikkat" : "Caution", dotColor: "var(--color-warning, #f59e0b)" },
-    { key: "high_risk", label: tr ? "Yüksek" : "High", dotColor: "#f97316" },
-    { key: "critical_risk", label: tr ? "Kritik" : "Critical", dotColor: "var(--color-danger, #ef4444)" },
+    { key: "safe", label: tr ? "Güvenli" : "Safe", dotColor: "var(--safe-dot)" },
+    { key: "caution", label: tr ? "Dikkat" : "Caution", dotColor: "var(--caution)" },
+    { key: "high_risk", label: tr ? "Yüksek" : "High", dotColor: "var(--high)" },
+    { key: "critical_risk", label: tr ? "Kritik" : "Critical", dotColor: "var(--critical)" },
   ];
 
   const kindOptions: Array<{ value: ProjectKind; label: string }> = [
@@ -370,15 +370,15 @@ export function ProjectsCard({
                     onClick={() => setVerdictFilter(opt.key)}
                     className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[12px] font-medium whitespace-nowrap cursor-pointer border transition-colors duration-150"
                     style={{
-                      background: active ? "var(--accent, #2563eb)" : "var(--surface)",
-                      borderColor: active ? "var(--accent, #2563eb)" : "var(--border)",
-                      color: active ? "#ffffff" : "var(--ink)",
+                      background: active ? "var(--accent)" : "var(--surface)",
+                      borderColor: active ? "var(--accent)" : "var(--border)",
+                      color: active ? "var(--accent-fg)" : "var(--ink-strong)",
                     }}
                   >
                     {opt.dotColor && (
                       <span
                         className="w-1.5 h-1.5 rounded-full shrink-0"
-                        style={{ background: active ? "#ffffff" : opt.dotColor }}
+                        style={{ background: active ? "var(--accent-fg)" : opt.dotColor }}
                         aria-hidden="true"
                       />
                     )}

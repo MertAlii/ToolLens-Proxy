@@ -225,8 +225,12 @@ def test_tauri_capabilities_and_committed_benchmark_snapshot() -> None:
     caps = json.loads((REPO_ROOT / "desktop" / "src-tauri" / "capabilities" / "default.json").read_text(encoding="utf-8"))
     assert "shell:default" not in caps["permissions"]
 
-    snap = REPO_ROOT / "docs" / "benchmarks" / "v3.4.0-summary.json"
+    snap = REPO_ROOT / "docs" / "benchmarks" / "v3.4.1-summary.json"
     assert snap.is_file()
+
+    heldout = json.loads((REPO_ROOT / "docs" / "benchmarks" / "v3.4.1-heldout.json").read_text(encoding="utf-8"))
+    assert heldout["total_repos"] == 5
+    assert len(heldout["results"]) == 5
 
     spec = importlib.util.spec_from_file_location("check_doc_sync", REPO_ROOT / "scripts" / "check_doc_sync.py")
     assert spec is not None and spec.loader is not None

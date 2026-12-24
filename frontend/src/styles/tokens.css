@@ -103,6 +103,12 @@
 
   --input-bg: #ffffff;
   --code-bg: #f4f4f5;
+  --code-surface: #fafafa;
+  --code-inline-card: #ffffff;
+  --syntax-comment: #6b7280;
+  --syntax-string: #15803d;
+  --syntax-keyword: #1d4ed8;
+  --syntax-number: #b45309;
   --switch-off: #d4d4d8;
   --switch-on: #0066cc;
   --backdrop: var(--color-overlay);
@@ -237,6 +243,13 @@
   --violet: #8b87ff;
   --violet-soft: rgba(139, 135, 255, 0.16);
   --violet-border: rgba(139, 135, 255, 0.36);
+
+  --code-surface: #050507;
+  --code-inline-card: #141418;
+  --syntax-comment: #71717a;
+  --syntax-string: #86efac;
+  --syntax-keyword: #93c5fd;
+  --syntax-number: #fdba74;
 
   --lime: #30d158;
   --mac-blue: #0a84ff;

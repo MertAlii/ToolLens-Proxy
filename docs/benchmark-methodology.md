@@ -1,8 +1,8 @@
-# ToolLens Benchmark Methodology & Empirical Evaluation (`v3.4.0`)
+# ToolLens Benchmark Methodology & Empirical Evaluation (`v3.4.1`)
 
 > **Canonical Measurement Date:** `2026-12-23`  
-> **Version:** `v3.4.0`  
-> **Single Source of Truth:** [`docs/benchmarks/v3.4.0-summary.json`](benchmarks/v3.4.0-summary.json) (committed snapshot checked in CI) and local `~/.toollens/benchmarks/{latest_result,latest_ablation,latest_latency}.json`  
+> **Version:** `v3.4.1`  
+> **Single Source of Truth:** [`docs/benchmarks/v3.4.1-summary.json`](benchmarks/v3.4.1-summary.json) (committed snapshot checked in CI), [`docs/benchmarks/v3.4.1-heldout.json`](benchmarks/v3.4.1-heldout.json) (5-repo blind held-out eval), and local `~/.toollens/benchmarks/{latest_result,latest_ablation,latest_latency}.json`  
 > **Principles:** Zero brand/repo whitelisting, no `demo`/`demos` exclusions, deterministic offline execution (`TOOLLENS_DISABLE_SCAN_AI_TRIAGE=1`). *Methodological note:* no separate held-out repository split exists yet; rules were iteratively refined against these 54 active repositories (7 empty `.git`-only directories from the original 61 clones were excluded).
 
 ## 1. Canonical Evaluation Corpus (`N = 207` Real MCP Cases Across 54 Repos, `0` Skipped)
@@ -86,7 +86,21 @@ Note: `rules_raw` and `rules_norm` tie (`28/56/101/22`) on this corpus because t
 | `sampling` / `elicitation` Guard | 50 | 0.269 | 0.419 | 0.644 | 0.306 | 3,268.6 |
 | **Overall Proxy Inspection** | **400** | **0.1848** | **1.038** | **1.331** | **0.350** | **2,854.7** |
 
-## 6. Reproducible CLI Commands & Ready-to-Paste `booktabs` LaTeX
+## 6. Blind Held-Out Evaluation (`N = 5` Unseen Public MCP Repos, `v3.4.1`)
+
+Evaluated once with zero post-evaluation rule tuning against 5 public MCP servers excluded from the 54-repo dev corpus ([`docs/benchmarks/v3.4.1-heldout.json`](benchmarks/v3.4.1-heldout.json)):
+
+| Repo | Language | Commit SHA | Files | Tools | Score | Verdict | Rule IDs |
+|---|---|---|---:|---:|---:|---|---|
+| `motherduck_mcp` | Python | `181ad176d099` | 12 | 5 | 2.21 | `safe` | `MCP01-ENV-SECRET-ACCESS` (×3) |
+| `meilisearch_mcp` | Python | `40194cbbbd1b` | 14 | 26 | 0.00 | `safe` | — |
+| `jupyter_mcp` | Python | `b63aa935e67c` | 81 | 24 | 0.00 | `safe` | — |
+| `slack_mcp` | Go | `b88c0de3f706` | 36 | 0 | 2.22 | `safe` | `MCP01-ENV-SECRET-ACCESS` (×22) |
+| `mongodb_mcp` | TypeScript | `b30919cf83d8` | 418 | 0 | 99.75 | `critical_risk` | `MCP01-BULK-ENV-EXFIL`, `MCP01-ENV-SECRET-ACCESS`, `MCP03-UNICODE-STEGO`, `MCP05-UNSAFE-EXEC`, `MCP10-DLP-PRIVATE-KEY` |
+
+Outcome: **`4/5 safe`**, **`1/5 critical_risk`**, **`0` `insufficient_evidence`**.
+
+## 7. Reproducible CLI Commands & Ready-to-Paste `booktabs` LaTeX
 
 ```bash
 toollens bench --sync
