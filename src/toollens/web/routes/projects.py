@@ -313,13 +313,63 @@ def _serialize_finding_for_file(item: Finding | SkillFinding) -> dict[str, Any]:
     }
 
 
-def _collect_findings_by_path(rep: ScanReport | None, rel_posix: str, root_resolved: Path) -> list[dict[str, Any]]:
+def _repair_legacy_finding_line(finding: dict[str, Any], lines: list[str]) -> dict[str, Any]:
+    """Repair legacy pre-v3.4.4 metadata findings whose line points to blank/shebang/comment/import."""
+    if not lines:
+        return finding
+    raw_line = finding.get("line")
+    evidence = str(finding.get("evidence") or "").strip()
+    if len(evidence) < 4:
+        return finding
+    ev_low = evidence.lower()
+    if isinstance(raw_line, int) and 1 <= raw_line <= len(lines):
+        cur_txt = lines[raw_line - 1].strip()
+        is_noise = (
+            not cur_txt
+            or cur_txt.startswith(("#!", "//", "/*", "*"))
+            or (cur_txt.startswith("#") and not cur_txt.startswith("#<"))
+            or cur_txt.startswith("import ")
+        )
+        if ev_low in cur_txt.lower() or not is_noise:
+            return finding
+    tool_name = str(finding.get("tool_name") or "").strip().lower()
+    tool_anchor = 0
+    if tool_name:
+        for idx, ln_txt in enumerate(lines):
+            if tool_name in ln_txt.lower():
+                tool_anchor = idx
+                break
+    best: int | None = None
+    fallback: int | None = None
+    for idx, ln_txt in enumerate(lines):
+        if ev_low in ln_txt.lower():
+            if idx >= tool_anchor:
+                best = idx + 1
+                break
+            if fallback is None:
+                fallback = idx + 1
+    target = best if best is not None else fallback
+    if target is not None:
+        updated = dict(finding)
+        updated["line"] = target
+        return updated
+    return finding
+
+
+def _collect_findings_by_path(
+    rep: ScanReport | None,
+    rel_posix: str,
+    root_resolved: Path,
+    *,
+    lines: list[str] | None = None,
+) -> list[dict[str, Any]]:
     if rep is None:
         return []
     matched: list[dict[str, Any]] = []
     for f in rep.findings:
         if _location_matches_file(f.location, rel_posix, root_resolved):
-            matched.append(_serialize_finding_for_file(f))
+            item = _serialize_finding_for_file(f)
+            matched.append(_repair_legacy_finding_line(item, lines) if lines else item)
     for sf in rep.skill_findings:
         if _location_matches_file(sf.skill_path, rel_posix, root_resolved):
             matched.append(_serialize_finding_for_file(sf))
@@ -681,7 +731,8 @@ async def read_project_file(
         else:
             raise HTTPException(status_code=415, detail="File is not valid UTF-8 text") from exc
 
-    findings = _collect_findings_by_path(rep, rel_posix, root_resolved)
+    content_lines = content.splitlines()
+    findings = _collect_findings_by_path(rep, rel_posix, root_resolved, lines=content_lines)
     line_count = content.count("\n") + (0 if not content else 1 if not content.endswith("\n") else 0)
     return {
         "path": rel_posix,

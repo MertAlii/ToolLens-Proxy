@@ -129,6 +129,16 @@ export const api = {
     requestJson<{ ok: boolean }>("/api/system/notifications", { method: "DELETE" }),
   sendTestNotification: () =>
     requestJson<NotificationItem>("/api/system/notifications/test", { method: "POST" }),
+  factoryReset: (includeBenchmarks = false) =>
+    requestJson<{
+      reset: boolean;
+      deleted_rows: Record<string, number>;
+      cleared_files: string[];
+      benchmarks_cleared: boolean;
+    }>("/api/system/factory-reset", {
+      method: "POST",
+      body: JSON.stringify({ confirm: true, include_benchmarks: includeBenchmarks }),
+    }),
 
   localClients: () => requestJson<LocalClientsResponse>("/api/clients/local"),
   listScans: async (): Promise<ScanHistoryItem[]> => {

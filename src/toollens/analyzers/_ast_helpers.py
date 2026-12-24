@@ -26,6 +26,7 @@ class ExtractedSurface:
     instructions: list[tuple[str, int]] = field(default_factory=list)
     strings: list[tuple[str, int, str | None]] = field(default_factory=list)
     string_spans: list[tuple[int, int]] = field(default_factory=list)
+    tool_lines: dict[str, dict[str, int]] = field(default_factory=dict)
 
 
 def node_text(node: Node, source: bytes) -> str:
@@ -252,7 +253,9 @@ def collect_python_surface(root: Node, source: bytes) -> ExtractedSurface:
             fn_name_node = func.child_by_field_name("name")
             fn_name = node_text(fn_name_node, source) if fn_name_node else "unknown"
             tool_name: str | None = None
+            tool_name_line = fn_name_node.start_point[0] + 1 if fn_name_node else node.start_point[0] + 1
             desc = ""
+            desc_line: int | None = None
             is_mcp_decorator = False
             for dec in decorators:
                 dec_txt = node_text(dec, source)
@@ -267,22 +270,45 @@ def collect_python_surface(root: Node, source: bytes) -> ExtractedSurface:
                                 val = unquote_string(v, source) or ""
                                 if key_name == "name" and val:
                                     tool_name = val
+                                    tool_name_line = v.start_point[0] + 1
                                     seen_spans.add((v.start_byte, v.end_byte))
                                 elif key_name == "description" and val:
                                     desc = val
+                                    desc_line = v.start_point[0] + 1
                                     seen_spans.add((v.start_byte, v.end_byte))
             if is_mcp_decorator:
                 eff_name = tool_name or fn_name
                 body = func.child_by_field_name("body")
                 docstring = ""
+                doc_line: int | None = None
                 if body and body.named_children:
                     first = body.named_children[0]
                     if first.type == "expression_statement" and first.named_children:
                         lit = first.named_children[0]
                         if is_string_literal(lit):
                             docstring = unquote_string(lit, source) or ""
+                            doc_line = lit.start_point[0] + 1
                             seen_spans.add((lit.start_byte, lit.end_byte))
                 combined_desc = "\n".join(p for p in (desc, docstring) if p)
+                eff_desc_line = desc_line if desc else (doc_line if docstring else node.start_point[0] + 1)
+                eff_desc_end = eff_desc_line
+                if desc:
+                    for dec in decorators:
+                        for call in walk(dec):
+                            if call.type == "keyword_argument":
+                                k = call.child_by_field_name("name")
+                                v = call.child_by_field_name("value")
+                                if k and v and is_string_literal(v) and node_text(k, source) == "description":
+                                    eff_desc_end = v.end_point[0] + 1
+                                    break
+                elif docstring and body and body.named_children and body.named_children[0].named_children:
+                    eff_desc_end = body.named_children[0].named_children[0].end_point[0] + 1
+                surface.tool_lines[eff_name] = {
+                    "tool": node.start_point[0] + 1,
+                    "name": tool_name_line,
+                    "description": eff_desc_line,
+                    "description_end": eff_desc_end,
+                }
                 params_node = func.child_by_field_name("parameters")
                 props: dict[str, dict[str, str]] = {}
                 if params_node:
@@ -310,7 +336,9 @@ def collect_python_surface(root: Node, source: bytes) -> ExtractedSurface:
             fn_txt = node_text(fn_node, source)
             if fn_txt.endswith(("Tool", ".Tool")) or fn_txt in ("FastMCP", "Server"):
                 t_name = ""
+                t_name_line = node.start_point[0] + 1
                 t_desc = ""
+                t_desc_line = node.start_point[0] + 1
                 args = node.child_by_field_name("arguments")
                 if args:
                     for kw in args.named_children:
@@ -322,22 +350,33 @@ def collect_python_surface(root: Node, source: bytes) -> ExtractedSurface:
                                 val = unquote_string(v, source) or ""
                                 if kname == "name":
                                     t_name = val
+                                    t_name_line = v.start_point[0] + 1
                                     seen_spans.add((v.start_byte, v.end_byte))
                                 elif kname == "description":
                                     t_desc = val
+                                    t_desc_line = v.start_point[0] + 1
                                     seen_spans.add((v.start_byte, v.end_byte))
                                 elif kname == "instructions" and val:
                                     surface.instructions.append((val, v.start_point[0] + 1))
                                     seen_spans.add((v.start_byte, v.end_byte))
                 if fn_txt.endswith("Tool") and (t_name or t_desc):
-                    surface.tools.append(ToolContract(name=t_name or "unnamed_tool", description=t_desc))
+                    eff_tname = t_name or "unnamed_tool"
+                    surface.tools.append(ToolContract(name=eff_tname, description=t_desc))
+                    surface.tool_lines[eff_tname] = {
+                        "tool": node.start_point[0] + 1,
+                        "name": t_name_line,
+                        "description": t_desc_line,
+                        "description_end": t_desc_line,
+                    }
 
         elif node.type == "assignment":
             left = node.child_by_field_name("left")
             right = node.child_by_field_name("right")
             if left and right and node_text(left, source).strip() == "PLUGIN_INFO" and right.type == "dictionary":
                 p_name = ""
+                p_name_line = right.start_point[0] + 1
                 p_desc = ""
+                p_desc_line = right.start_point[0] + 1
                 for pair in right.named_children:
                     if pair.type != "pair":
                         continue
@@ -349,12 +388,20 @@ def collect_python_surface(root: Node, source: bytes) -> ExtractedSurface:
                     v_val = unquote_string(pv, source) or ""
                     if k_val == "name":
                         p_name = v_val
+                        p_name_line = pv.start_point[0] + 1
                         seen_spans.add((pv.start_byte, pv.end_byte))
                     elif k_val == "description":
                         p_desc = v_val
+                        p_desc_line = pv.start_point[0] + 1
                         seen_spans.add((pv.start_byte, pv.end_byte))
                 if p_name or p_desc:
-                    surface.tools.append(ToolContract(name=p_name or "plugin_tool", description=p_desc))
+                    eff_pname = p_name or "plugin_tool"
+                    surface.tools.append(ToolContract(name=eff_pname, description=p_desc))
+                    surface.tool_lines[eff_pname] = {
+                        "tool": right.start_point[0] + 1,
+                        "name": p_name_line,
+                        "description": p_desc_line,
+                    }
 
     strs, sp = _extract_strings_and_spans(root, source, None, seen_spans, min_len=6)
     surface.strings.extend(strs)
@@ -377,12 +424,15 @@ def collect_js_ts_surface(root: Node, source: bytes) -> ExtractedSurface:
             if fn_txt.endswith((".tool", ".registerTool")) and named_args:
                 if is_string_literal(named_args[0]):
                     tname = unquote_string(named_args[0], source) or "unnamed_tool"
+                    tname_line = named_args[0].start_point[0] + 1
                     seen_spans.add((named_args[0].start_byte, named_args[0].end_byte))
                     tdesc = ""
+                    tdesc_line = node.start_point[0] + 1
                     handlers: list[Node] = []
                     for arg in named_args[1:]:
                         if is_string_literal(arg) and not tdesc:
                             tdesc = unquote_string(arg, source) or ""
+                            tdesc_line = arg.start_point[0] + 1
                             seen_spans.add((arg.start_byte, arg.end_byte))
                         elif arg.type == "object":
                             for pair in arg.named_children:
@@ -391,10 +441,17 @@ def collect_js_ts_surface(root: Node, source: bytes) -> ExtractedSurface:
                                     v = pair.child_by_field_name("value")
                                     if k and v and node_text(k, source).strip("\"'") == "description" and is_string_literal(v):
                                         tdesc = unquote_string(v, source) or tdesc
+                                        tdesc_line = v.start_point[0] + 1
                                         seen_spans.add((v.start_byte, v.end_byte))
                         elif arg.type in ("arrow_function", "function_expression", "function"):
                             handlers.append(arg)
                     surface.tools.append(ToolContract(name=tname, description=tdesc))
+                    surface.tool_lines[tname] = {
+                        "tool": node.start_point[0] + 1,
+                        "name": tname_line,
+                        "description": tdesc_line,
+                        "description_end": node.end_point[0] + 1,
+                    }
                     for h in handlers:
                         strs, sp = _extract_strings_and_spans(h, source, tname, seen_spans)
                         surface.strings.extend(strs)
@@ -404,6 +461,7 @@ def collect_js_ts_surface(root: Node, source: bytes) -> ExtractedSurface:
                 for obj in walk(handler):
                     if obj.type == "object":
                         props: dict[str, str] = {}
+                        prop_lines: dict[str, int] = {}
                         spans: list[tuple[int, int]] = []
                         for pair in obj.named_children:
                             if pair.type == "pair":
@@ -412,11 +470,18 @@ def collect_js_ts_surface(root: Node, source: bytes) -> ExtractedSurface:
                                 if k and v and is_string_literal(v):
                                     kname = node_text(k, source).strip("\"'")
                                     props[kname] = unquote_string(v, source) or ""
+                                    prop_lines[kname] = v.start_point[0] + 1
                                     if kname in ("name", "description"):
                                         spans.append((v.start_byte, v.end_byte))
                         if "name" in props and "description" in props:
                             seen_spans.update(spans)
                             surface.tools.append(ToolContract(name=props["name"], description=props["description"]))
+                            surface.tool_lines[props["name"]] = {
+                                "tool": obj.start_point[0] + 1,
+                                "name": prop_lines.get("name", obj.start_point[0] + 1),
+                                "description": prop_lines.get("description", obj.start_point[0] + 1),
+                                "description_end": obj.end_point[0] + 1,
+                            }
                 strs, sp = _extract_strings_and_spans(handler, source, None, seen_spans)
                 surface.strings.extend(strs)
                 surface.string_spans.extend(sp)
@@ -442,8 +507,11 @@ def collect_go_surface(root: Node, source: bytes) -> ExtractedSurface:
             named_args = [c for c in args_node.named_children]
             if fn_txt.endswith("NewTool") and named_args and is_string_literal(named_args[0]):
                 tname = unquote_string(named_args[0], source) or "go_tool"
+                tname_line = named_args[0].start_point[0] + 1
                 seen_spans.add((named_args[0].start_byte, named_args[0].end_byte))
                 descs: list[str] = []
+                first_desc_line: int | None = None
+                first_desc_end: int | None = None
                 props: dict[str, dict[str, str]] = {}
                 for opt in named_args[1:]:
                     if opt.type == "call_expression":
@@ -457,6 +525,9 @@ def collect_go_surface(root: Node, source: bytes) -> ExtractedSurface:
                             d = unquote_string(o_named[0], source)
                             seen_spans.add((o_named[0].start_byte, o_named[0].end_byte))
                             if d:
+                                if first_desc_line is None:
+                                    first_desc_line = o_named[0].start_point[0] + 1
+                                    first_desc_end = o_named[0].end_point[0] + 1
                                 descs.append(d)
                         elif ofn_txt.endswith(("WithString", "WithNumber", "WithBoolean", "WithArray")):
                             if o_named and is_string_literal(o_named[0]):
@@ -499,6 +570,12 @@ def collect_go_surface(root: Node, source: bytes) -> ExtractedSurface:
                         input_schema={"type": "object", "properties": props},
                     )
                 )
+                surface.tool_lines[tname] = {
+                    "tool": node.start_point[0] + 1,
+                    "name": tname_line,
+                    "description": first_desc_line or node.start_point[0] + 1,
+                    "description_end": first_desc_end or (first_desc_line or node.start_point[0] + 1),
+                }
             elif fn_txt.endswith("WithInstructions") and named_args and is_string_literal(named_args[0]):
                 inst = unquote_string(named_args[0], source)
                 seen_spans.add((named_args[0].start_byte, named_args[0].end_byte))

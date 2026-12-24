@@ -1,6 +1,6 @@
 # ToolLens — Sivas Cumhuriyet Üniversitesi Bitirme Tezi Hazırlık Paketi
 
-**Proje:** ToolLens v3.4.3 (kanonik benchmark tabanı `v3.4.2`) — Yerel Öncelikli MCP ve Ajan Eklentisi (Skill) Güvenlik Tarayıcısı ve Gerçek Zamanlı Koruma Proxy'si  
+**Proje:** ToolLens v3.4.4 (kanonik benchmark tabanı `v3.4.2`) — Yerel Öncelikli MCP ve Ajan Eklentisi (Skill) Güvenlik Tarayıcısı ve Gerçek Zamanlı Koruma Proxy'si  
 **Tarih:** 24 Aralık 2026 (`2026-12-24`)  
 **Kurum:** Sivas Cumhuriyet Üniversitesi — Mühendislik Fakültesi  
 **Lisans:** MIT · **Depo:** `https://github.com/MertAlii/ToolLens-Proxy`

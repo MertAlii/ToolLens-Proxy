@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import json
+import time
 from dataclasses import asdict, is_dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -28,6 +29,13 @@ from toollens.core.config import read_text_utf8_sig
 from toollens.core.models import BenchmarkSummary, Verdict
 
 router = APIRouter(prefix="/api/benchmark", tags=["benchmark"])
+_DISCOVERY_CACHE: dict[str, tuple[float, int, dict[str, Any]]] = {}
+_DISCOVERY_TTL_S = 60.0
+
+
+def invalidate_benchmark_discovery_cache() -> None:
+    """Clear cached benchmark dataset discovery metadata."""
+    _DISCOVERY_CACHE.clear()
 
 
 def _load_json_if_exists(path: Path) -> dict[str, Any] | None:
@@ -81,16 +89,39 @@ def _reconstruct_report(raw: dict[str, Any]) -> RealBenchmarkReport:
 
 
 @router.get("/status")
-async def benchmark_status() -> dict[str, Any]:
+async def benchmark_status(refresh: bool = False) -> dict[str, Any]:
     """Return cached benchmark manifest, dataset discovery counts, and latest result."""
     root = get_benchmarks_dir()
-    manifest = _load_json_if_exists(root / "manifest.json")
-    latest = _load_json_if_exists(root / "latest_result.json")
-    cases, ds_meta = discover_benchmark_cases(root)
+    cache_key = str(root)
+    manifest = await asyncio.to_thread(_load_json_if_exists, root / "manifest.json")
+    latest = await asyncio.to_thread(_load_json_if_exists, root / "latest_result.json")
+
+    discovered_cases: int | None = None
+    datasets_out: dict[str, Any] | None = None
+    if not refresh:
+        if (
+            isinstance(latest, dict)
+            and isinstance(latest.get("datasets"), dict)
+            and isinstance(latest.get("metrics"), dict)
+            and isinstance(latest["metrics"].get("total"), (int, float))
+        ):
+            discovered_cases = int(latest["metrics"]["total"])
+            datasets_out = dict(latest["datasets"])
+        else:
+            cached = _DISCOVERY_CACHE.get(cache_key)
+            if cached and (time.monotonic() - cached[0]) < _DISCOVERY_TTL_S:
+                discovered_cases, datasets_out = cached[1], cached[2]
+
+    if discovered_cases is None or datasets_out is None:
+        cases, ds_meta = await asyncio.to_thread(discover_benchmark_cases, root)
+        discovered_cases = len(cases)
+        datasets_out = {k: asdict(v) for k, v in ds_meta.items()}
+        _DISCOVERY_CACHE[cache_key] = (time.monotonic(), discovered_cases, datasets_out)
+
     return {
-        "benchmarks_dir": str(root),
-        "discovered_cases": len(cases),
-        "datasets": {k: asdict(v) for k, v in ds_meta.items()},
+        "benchmarks_dir": cache_key,
+        "discovered_cases": discovered_cases,
+        "datasets": datasets_out,
         "manifest": manifest,
         "latest_result": latest,
     }
@@ -100,6 +131,7 @@ async def benchmark_status() -> dict[str, Any]:
 async def benchmark_sync() -> dict[str, Any]:
     """Clone or fast-forward pull real benchmark repositories."""
     synced = await asyncio.to_thread(sync_datasets)
+    invalidate_benchmark_discovery_cache()
     return {
         "datasets": {k: asdict(v) for k, v in synced.items()},
         "total_cases": sum(v.case_count for v in synced.values()),
@@ -110,6 +142,7 @@ async def benchmark_sync() -> dict[str, Any]:
 async def benchmark_run() -> dict[str, Any]:
     """Execute the benchmark evaluation across discovered real MCP servers."""
     report = await run_benchmark(persist=True)
+    invalidate_benchmark_discovery_cache()
     return report.to_dict()
 
 

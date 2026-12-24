@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "toollens"
-version = "3.4.3"
+version = "3.4.4"
 description = "Local-first MCP security scanner, AST analyzer, skill auditor, and runtime proxy"
 readme = "README.md"
 license = { text = "MIT" }

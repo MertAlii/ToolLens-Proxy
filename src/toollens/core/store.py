@@ -449,3 +449,17 @@ class ToolLensStore:
         cur = self._conn.execute("DELETE FROM chat_sessions WHERE id = ?", (session_id,))
         self._conn.commit()
         return cur.rowcount > 0
+
+    def reset_all(self) -> dict[str, int]:
+        """Delete all persisted rows across all ToolLens tables and VACUUM the database."""
+        tables = ("chat_messages", "chat_sessions", "projects", "scans", "proxy_events")
+        deleted: dict[str, int] = {}
+        for tbl in tables:
+            cur = self._conn.execute(f"DELETE FROM {tbl}")
+            deleted[tbl] = int(cur.rowcount if cur.rowcount is not None and cur.rowcount >= 0 else 0)
+        self._conn.commit()
+        try:
+            self._conn.execute("VACUUM;")
+        except sqlite3.OperationalError:
+            pass
+        return deleted

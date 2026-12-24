@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Badge, Banner, Button, Dialog, DialogHeader, Divider, Text } from "@astryxdesign/core";
-import { BellRing, RotateCcw, ShieldAlert, Sparkles } from "lucide-react";
+import { BellRing, RotateCcw, ShieldAlert, Sparkles, Trash2 } from "lucide-react";
 import { api } from "../../lib/api";
 import { useDataCache } from "../../lib/dataCache";
 import { playNotificationSound } from "../../lib/sound";
@@ -30,6 +30,9 @@ export function DeveloperModal({
   const [proxyBusy, setProxyBusy] = useState(false);
   const [proxyResult, setProxyResult] = useState<LiveTestResponse | null>(null);
   const [proxyError, setProxyError] = useState<string | null>(null);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
 
   const handleOpenChange = (next: boolean) => {
     if (!next) onClose();
@@ -86,6 +89,33 @@ export function DeveloperModal({
     setUiScale(1);
     setReducedMotion("system");
     window.location.reload();
+  };
+
+  const handleFactoryReset = async () => {
+    if (resetBusy) return;
+    setResetBusy(true);
+    setResetError(null);
+    try {
+      await api.factoryReset(false);
+      try {
+        const toRemove: string[] = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && (k.startsWith("toollens.") || k.startsWith("toollens_"))) {
+            toRemove.push(k);
+          }
+        }
+        for (const k of toRemove) localStorage.removeItem(k);
+      } catch {
+        // ignore storage errors
+      }
+      setUiScale(1);
+      setReducedMotion("system");
+      window.location.href = "/";
+    } catch (err) {
+      setResetError(err instanceof Error ? err.message : String(err));
+      setResetBusy(false);
+    }
   };
 
   const handleLiveProxyTest = async () => {
@@ -263,6 +293,78 @@ export function DeveloperModal({
                 status="error"
                 title={tr ? "Proxy Test Hatası" : "Proxy Test Error"}
                 description={proxyError}
+              />
+            )}
+          </div>
+
+          <div className="px-4 py-3.5 space-y-2.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <Trash2 size={17} strokeWidth={1.75} className="shrink-0 mt-0.5" style={{ color: "var(--critical)" }} />
+                <div className="min-w-0 space-y-0.5">
+                  <Text size="sm" weight="medium" color="primary" display="block">
+                    {tr ? "Her şeyi sıfırla" : "Factory reset"}
+                  </Text>
+                  <Text type="supporting" size="xsm" color="secondary" display="block">
+                    {tr
+                      ? "Taramaları, projeleri, sohbetleri, eklenti önbelleğini, ayarları ve pinleri siler; uygulamayı ilk açılış ekranıyla başlatır."
+                      : "Erases scans, projects, chats, skill cache, settings, and pins, then reopens from the welcome screen."}
+                  </Text>
+                </div>
+              </div>
+              {!confirmResetOpen && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  label={tr ? "Her şeyi sıfırla" : "Reset all"}
+                  data-testid="dev-factory-reset-btn"
+                  onClick={() => {
+                    setResetError(null);
+                    setConfirmResetOpen(true);
+                  }}
+                />
+              )}
+            </div>
+
+            {confirmResetOpen && (
+              <div
+                className="rounded-[var(--r-md)] border p-3 space-y-2.5"
+                style={{
+                  borderColor: "var(--critical)",
+                  background: "var(--critical-bg)",
+                }}
+                data-testid="dev-factory-reset-confirm"
+              >
+                <Text size="xsm" color="primary" display="block">
+                  {tr
+                    ? "Tüm yerel veriler (projeler, taramalar, sohbetler, skill önbelleği, ayarlar ve pinler) silinecek. Benchmark git deposu önbelleği korunur. Emin misiniz?"
+                    : "All local data (projects, scans, chats, skill cache, settings, and pins) will be erased. The benchmark git cache is kept. Are you sure?"}
+                </Text>
+                <div className="flex items-center justify-end gap-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    isDisabled={resetBusy}
+                    label={tr ? "Vazgeç" : "Cancel"}
+                    onClick={() => setConfirmResetOpen(false)}
+                  />
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    isLoading={resetBusy}
+                    label={tr ? "Evet, her şeyi sil" : "Yes, erase everything"}
+                    data-testid="dev-factory-reset-confirm-btn"
+                    onClick={() => void handleFactoryReset()}
+                  />
+                </div>
+              </div>
+            )}
+
+            {resetError && (
+              <Banner
+                status="error"
+                title={tr ? "Sıfırlama Hatası" : "Reset Error"}
+                description={resetError}
               />
             )}
           </div>

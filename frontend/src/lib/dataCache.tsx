@@ -239,11 +239,15 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
       setNotifications(items);
     }).catch(() => {});
     const timer = window.setTimeout(() => {
-      void refreshBenchmark();
       void refreshAiProviders();
     }, 800);
     return () => window.clearTimeout(timer);
-  }, [appReady, refreshScans, refreshProjects, refreshGuard, loadCachedSkills, refreshBenchmark, refreshAiProviders]);
+  }, [appReady, refreshScans, refreshProjects, refreshGuard, loadCachedSkills, refreshAiProviders]);
+
+  useEffect(() => {
+    if (!appReady || !location.pathname.startsWith("/benchmark") || benchmarkStatus) return;
+    void refreshBenchmark();
+  }, [appReady, location.pathname, benchmarkStatus, refreshBenchmark]);
 
   // Single persistent global Guard SSE stream (deferred after initial render to avoid HTTP/1.1 pool starvation)
   useEffect(() => {

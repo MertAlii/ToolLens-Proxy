@@ -1,0 +1,3 @@
+import{j as i}from"./vendor-react-IrVJg2FY.js";import{I as l}from"./useKeyboardHint-DW0gxEps.js";function f({title:n,bullets:c,text:a,label:r}){const s=c&&c.length>0?c:a&&a.includes(`
+`)?a.split(`
+`).map(p=>p.trim()).filter(Boolean):void 0,o=s?void 0:a,m=r||n||(s==null?void 0:s[0])||o||"Info",e=!n&&!s?o||m:i.jsxs("div",{className:"space-y-1 max-w-[280px]",children:[n&&i.jsx("div",{className:"font-semibold text-[12.5px]",children:n}),s&&i.jsx("ul",{className:"m-0 pl-4 space-y-0.5 list-disc opacity-90",children:s.map((p,d)=>i.jsx("li",{children:p},d))}),o&&i.jsx("div",{className:"opacity-90",children:o})]});return i.jsx(l,{content:e,label:m,size:"sm"})}export{f as I};

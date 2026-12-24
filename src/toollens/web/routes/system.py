@@ -8,6 +8,7 @@ import logging
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -779,3 +780,69 @@ async def stream_notifications(request: Request, limit: int | None = None) -> St
             hub.unsubscribe(queue)
 
     return StreamingResponse(_gen(), media_type="text/event-stream")
+
+
+class FactoryResetRequest(BaseModel):
+    """Payload for POST /api/system/factory-reset."""
+
+    confirm: bool = False
+    include_benchmarks: bool = False
+
+
+_RESET_FILES = (
+    "web_settings.json",
+    "config.json",
+    "skill_cache.json",
+    "notifications.json",
+    "trifecta_state.json",
+    "pins.json",
+    "hitl_approvals.json",
+)
+
+
+@router.post("/factory-reset")
+async def factory_reset(request: Request, req: FactoryResetRequest) -> dict[str, Any]:
+    """Reset all ToolLens user data (DB tables, caches, settings, workspaces, pins)."""
+    if not req.confirm:
+        raise HTTPException(status_code=400, detail="Factory reset requires confirm=true.")
+
+    with ToolLensStore() as store:
+        deleted_rows = store.reset_all()
+
+    request.app.state.web.notifications.clear()
+
+    base_dir = get_toollens_dir()
+    cleared_files: list[str] = []
+    for fname in _RESET_FILES:
+        fpath = base_dir / fname
+        if not fpath.exists():
+            continue
+        try:
+            fpath.unlink()
+            cleared_files.append(fname)
+        except OSError:
+            if fname == "pins.json":
+                try:
+                    fpath.write_text("{}\n", encoding="utf-8")
+                    cleared_files.append(fname)
+                except OSError:
+                    pass
+
+    workspaces_dir = base_dir / "workspaces"
+    if workspaces_dir.exists():
+        shutil.rmtree(workspaces_dir, ignore_errors=True)
+    workspaces_dir.mkdir(parents=True, exist_ok=True)
+
+    benchmarks_cleared = False
+    if req.include_benchmarks:
+        bench_dir = base_dir / "benchmarks"
+        if bench_dir.exists():
+            shutil.rmtree(bench_dir, ignore_errors=True)
+            benchmarks_cleared = True
+
+    return {
+        "reset": True,
+        "deleted_rows": deleted_rows,
+        "cleared_files": cleared_files,
+        "benchmarks_cleared": benchmarks_cleared,
+    }

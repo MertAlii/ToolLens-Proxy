@@ -1539,6 +1539,44 @@ def _is_minified_js_bundle(path: Path, source: bytes, text_lines: list[str]) -> 
     return False
 
 
+def _resolve_meta_line(finding: Finding, surface: ExtractedSurface, max_line: int) -> int | None:
+    """Translate string-relative metadata finding line numbers to 1-based source file lines."""
+    rel = finding.line
+    resolved: int | None = None
+    loc = finding.location or ""
+    if "#instructions" in loc and surface.instructions:
+        rel_line = rel if (rel is not None and rel >= 1) else 1
+        seg_start = 1
+        for txt, start_line in surface.instructions:
+            line_count = max(1, len(txt.split("\n")))
+            seg_end = seg_start + line_count - 1
+            if seg_start <= rel_line <= seg_end:
+                resolved = start_line + (rel_line - seg_start)
+                break
+            seg_start = seg_end + 1
+        if resolved is None:
+            resolved = surface.instructions[0][1]
+    elif finding.tool_name and finding.tool_name in surface.tool_lines:
+        tmap = surface.tool_lines[finding.tool_name]
+        if "#description" in loc:
+            base = tmap["description"]
+            end = tmap.get("description_end", max_line or base)
+            resolved = base + (rel - 1) if (rel is not None and rel >= 1) else base
+            if end >= base:
+                resolved = min(end, resolved)
+        elif "#name" in loc:
+            base = tmap["name"]
+            resolved = base
+        else:
+            base = tmap["tool"]
+            resolved = base + (rel - 1) if (rel is not None and rel >= 1) else base
+    else:
+        resolved = rel
+    if resolved is not None and max_line > 0:
+        return max(1, min(max_line, resolved))
+    return resolved
+
+
 def analyze_file(path: Path, *, root_dir: Path | None = None, custom_rules: tuple[CompiledRule, ...] = ()) -> StaticAnalysisResult:
     """Analyze a single source file using Tree-sitter AST + metadata inspection."""
     lang_name = _LANG_BY_SUFFIX.get(path.suffix.lower())
@@ -1577,16 +1615,23 @@ def analyze_file(path: Path, *, root_dir: Path | None = None, custom_rules: tupl
         sink_findings.extend(scan_text_with_rules(text, location=rel_loc, rules=custom_rules))
 
     instructions_text = "\n".join(txt for txt, _ in surface.instructions)
-    meta_findings = inspect_mcp_surface(tools=surface.tools, instructions=instructions_text, location=rel_loc)
+    raw_meta_findings = inspect_mcp_surface(tools=surface.tools, instructions=instructions_text, location=rel_loc)
+    max_file_line = len(text_lines)
+    meta_findings: list[Finding] = []
+    for mf in raw_meta_findings:
+        mapped_line = _resolve_meta_line(mf, surface, max_file_line)
+        meta_findings.append(mf.model_copy(update={"line": mapped_line}) if mapped_line != mf.line else mf)
     known = [t.name for t in surface.tools]
     has_spans = len(surface.string_spans) == len(surface.strings)
     for idx, (lit_text, lit_line, lit_tool) in enumerate(surface.strings):
         span = surface.string_spans[idx] if has_spans else (-1, -1)
         is_exec_lit = span in exec_spans
         is_net_env_lit = span in net_env_spans
-        src_line = text_lines[lit_line - 1] if 1 <= lit_line <= len(text_lines) else ""
         for f in inspect_text(lit_text, location=rel_loc, tool_name=lit_tool, known_tools=known, is_tool_metadata=False):
-            eff_line = lit_line if (f.line is None or f.line == 1) else f.line
+            eff_line = lit_line + (f.line - 1) if (f.line is not None and f.line >= 1) else lit_line
+            if max_file_line > 0:
+                eff_line = max(1, min(max_file_line, eff_line))
+            src_line = text_lines[eff_line - 1] if 1 <= eff_line <= max_file_line else ""
             if f.rule_id == "MCP03-UNICODE-STEGO" and not raw_has_stego:
                 continue
             if f.rule_id == "MCP05-UNSAFE-EXEC" and lang_name in ("python", "javascript", "typescript", "tsx", "go"):
@@ -1605,7 +1650,7 @@ def analyze_file(path: Path, *, root_dir: Path | None = None, custom_rules: tupl
                 continue
             if f.rule_id == "MCP10-DLP-CLOUD-API-KEY" and _is_example_dlp_token_in_source(src_line, f.evidence):
                 continue
-            meta_findings.append(f.model_copy(update={"line": lit_line}) if (f.line is None or f.line == 1) else f)
+            meta_findings.append(f.model_copy(update={"line": eff_line}))
 
     return StaticAnalysisResult(
         findings=list(deduplicate_findings([*sink_findings, *meta_findings])),

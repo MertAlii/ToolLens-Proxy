@@ -15,7 +15,6 @@ import {
   Menu,
   Minus,
   PanelLeft,
-  Settings,
   Sparkles,
   Square,
   X,
@@ -59,7 +58,7 @@ export function WindowChrome({
   onOpenDeveloper?: () => void;
   minimal?: boolean;
 }) {
-  const { aiOpen, setAiOpen, docker, openSettings, updateAvailable, resolvedLang, t } = useApp();
+  const { aiOpen, setAiOpen, docker, resolvedLang, t } = useApp();
   const { unreadNotifications } = useDataCache();
   const location = useLocation();
   const desktop = isDesktopApp();
@@ -295,25 +294,6 @@ export function WindowChrome({
                   label={t("topbar.ai")}
                   onClick={() => setAiOpen(!aiOpen)}
                 />
-              </span>
-
-              <span className="relative inline-flex shrink-0">
-                <IconButton
-                  variant="ghost"
-                  size="sm"
-                  icon={<Settings size={15} />}
-                  label={t("topbar.settings")}
-                  tooltip={`${t("topbar.settings")} (Ctrl+,)`}
-                  data-testid="titlebar-settings-btn"
-                  onClick={() => openSettings(updateAvailable ? "updates" : undefined)}
-                />
-                {updateAvailable && (
-                  <span
-                    className="pointer-events-none absolute top-1 right-1 w-2 h-2 rounded-full"
-                    style={{ background: "var(--accent)" }}
-                    aria-hidden="true"
-                  />
-                )}
               </span>
             </>
           )}
