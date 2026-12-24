@@ -148,7 +148,10 @@ export function OnboardingScreen() {
       };
       // Verify backend persistence explicitly so errors surface instead of silently dropping users back into setup.
       const persisted = await api.updateSettings(payload);
-      await updateSettings({ ...persisted, onboarding_completed: true, terms_accepted: true });
+      await updateSettings(
+        { ...persisted, onboarding_completed: true, terms_accepted: true },
+        { skipRemote: true },
+      );
       try {
         window.localStorage.setItem("toollens_focus_local_mcps", "1");
       } catch {

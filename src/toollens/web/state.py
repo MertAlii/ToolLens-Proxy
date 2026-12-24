@@ -115,6 +115,9 @@ def load_web_settings() -> WebSettings:
     # Keep core config authoritative for shared fields if web_settings was absent.
     if not path.is_file():
         merged.update(core.model_dump(mode="python"))
+        merged["onboarding_completed"] = bool(
+            merged.get("onboarding_completed") and merged.get("terms_accepted")
+        )
     return WebSettings.model_validate(merged)
 
 

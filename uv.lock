@@ -499,7 +499,7 @@ wheels = [
 
 [[package]]
 name = "toollens"
-version = "3.4.2"
+version = "3.4.3"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },

@@ -33,7 +33,10 @@ interface AppContextValue {
   setReducedMotion: (next: ReducedMotionOption) => void;
   resolvedReducedMotion: boolean;
   t: (key: I18nKey) => string;
-  updateSettings: (patch: Partial<SystemSettings> & { ai_api_key?: string }) => Promise<void>;
+  updateSettings: (
+    patch: Partial<SystemSettings> & { ai_api_key?: string },
+    opts?: { skipRemote?: boolean },
+  ) => Promise<void>;
   setThemePreview: (theme: ThemeOption) => void;
   setLangPreview: (lang: LangOption) => void;
   docker: DockerStatus | null;
@@ -215,6 +218,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
+    let dockerTimer: number | undefined;
+    const scheduleDocker = () => {
+      dockerTimer = window.setTimeout(() => {
+        if (active) void refreshDocker(false);
+      }, 400);
+    };
     api.getSettings().then((remote) => {
       if (!active) return;
       const merged: SystemSettings = { ...DEFAULT_SETTINGS, ...remote };
@@ -234,16 +243,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         localStorage.setItem("toollens.onboarding_completed", merged.onboarding_completed ? "true" : "false");
         localStorage.setItem("toollens.terms_accepted", merged.terms_accepted ? "true" : "false");
       } catch { /* ignore */ }
+      scheduleDocker();
     }).catch(() => {
-      if (active) setShowSplash(!settings.onboarding_completed || !settings.terms_accepted);
+      if (active) {
+        setShowSplash(!settings.onboarding_completed || !settings.terms_accepted);
+        scheduleDocker();
+      }
     }).finally(() => {
       if (active) setSettingsLoaded(true);
     });
-    void refreshDocker(false);
-    return () => { active = false; };
+    return () => {
+      active = false;
+      if (dockerTimer !== undefined) window.clearTimeout(dockerTimer);
+    };
   }, [refreshDocker]);
 
-  const updateSettings = useCallback(async (patch: Partial<SystemSettings> & { ai_api_key?: string }) => {
+  const updateSettings = useCallback(async (
+    patch: Partial<SystemSettings> & { ai_api_key?: string },
+    opts?: { skipRemote?: boolean },
+  ) => {
     setSettings((prev) => ({ ...prev, ...patch }));
     if (patch.theme === "system") {
       void syncOsTheme();
@@ -257,6 +275,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (typeof patch.tray_background === "boolean") {
       void winSetBackgroundTray(patch.tray_background);
     }
+    if (opts?.skipRemote) return;
     try {
       const saved = await api.updateSettings(patch);
       setSettings((prev) => ({ ...prev, ...saved }));

@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { api, getIpcToken } from "./api";
 import { type SkillAiMode, type SkillScanProgress } from "./skillsStream";
 import { makeInitialSkillsProgress, runSkillsStreamWithFallback } from "./skillsCacheRunner";
@@ -89,7 +90,10 @@ interface DataCacheValue {
 const DataCacheContext = createContext<DataCacheValue | null>(null);
 
 export function DataCacheProvider({ children }: { children: React.ReactNode }) {
-  const { settings } = useApp();
+  const { settings, settingsLoaded, showSplash } = useApp();
+  const location = useLocation();
+  const appReady =
+    settingsLoaded && Boolean(settings.onboarding_completed && settings.terms_accepted) && !showSplash;
   const notifSoundRef = useRef(settings.notification_sound !== false);
   useEffect(() => { notifSoundRef.current = settings.notification_sound !== false; }, [settings.notification_sound]);
   const [scans, setScans] = useState<ScanHistoryItem[]>([]);
@@ -221,19 +225,29 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
     try { const list = await api.aiProviders(); setAiProviders(list); return list; } catch { return []; }
   }, []);
 
+  const logsWanted = appReady && (terminalOpen || location.pathname === "/terminal");
+
   useEffect(() => {
-    void refreshScans(); void refreshProjects(); void refreshGuard();
-    void loadCachedSkills(); void refreshBenchmark(); void refreshAiProviders();
-    api.getSystemLogs(200).then((initial) => setLogs(initial)).catch(() => {});
+    if (!appReady) return;
+    void refreshScans();
+    void refreshProjects();
+    void refreshGuard();
+    void loadCachedSkills();
     api.getNotifications().then((res) => {
       const items = res.items ?? [];
       for (const it of items) seenNotifIdsRef.current.add(it.id);
       setNotifications(items);
     }).catch(() => {});
-  }, [refreshScans, refreshProjects, refreshGuard, loadCachedSkills, refreshBenchmark, refreshAiProviders]);
+    const timer = window.setTimeout(() => {
+      void refreshBenchmark();
+      void refreshAiProviders();
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [appReady, refreshScans, refreshProjects, refreshGuard, loadCachedSkills, refreshBenchmark, refreshAiProviders]);
 
-  // Single persistent global Guard SSE stream
+  // Single persistent global Guard SSE stream (deferred after initial render to avoid HTTP/1.1 pool starvation)
   useEffect(() => {
+    if (!appReady) return;
     const token = getIpcToken();
     const url = token
       ? `/api/guard/events/stream?token=${encodeURIComponent(token)}`
@@ -270,20 +284,30 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
         // ignore keepalive
       }
     };
-    try {
-      es = new EventSource(url);
-      es.onopen = () => setSseConnected(true);
-      es.onerror = () => setSseConnected(false);
-      es.onmessage = (m) => ingest(m.data);
-      es.addEventListener("proxy_event", (ev) => ingest((ev as MessageEvent).data));
-    } catch {
-      setSseConnected(false);
-    }
-    return () => es?.close();
-  }, []);
+    const timer = window.setTimeout(() => {
+      try {
+        es = new EventSource(url);
+        es.onopen = () => setSseConnected(true);
+        es.onerror = () => setSseConnected(false);
+        es.onmessage = (m) => ingest(m.data);
+        es.addEventListener("proxy_event", (ev) => ingest((ev as MessageEvent).data));
+      } catch {
+        setSseConnected(false);
+      }
+    }, 500);
+    return () => {
+      window.clearTimeout(timer);
+      es?.close();
+    };
+  }, [appReady]);
 
-  // Persistent Live Backend Log SSE stream (/api/system/logs/stream)
+  // Live Backend Log SSE stream (/api/system/logs/stream) — only active when Terminal view/drawer is open
   useEffect(() => {
+    if (!logsWanted) return;
+    let active = true;
+    api.getSystemLogs(200).then((initial) => {
+      if (active) setLogs(initial);
+    }).catch(() => {});
     const token = getIpcToken();
     const url = token
       ? `/api/system/logs/stream?token=${encodeURIComponent(token)}`
@@ -312,8 +336,11 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore if backend lacks log stream
     }
-    return () => es?.close();
-  }, []);
+    return () => {
+      active = false;
+      es?.close();
+    };
+  }, [logsWanted]);
 
   // Global Ctrl+J shortcut to toggle macOS Console/Terminal drawer
   useEffect(() => {
@@ -352,6 +379,7 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (!appReady) return;
     const token = getIpcToken();
     const url = token
       ? `/api/system/notifications/stream?token=${encodeURIComponent(token)}`
@@ -363,13 +391,18 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
         if (parsed?.id) pushIncomingNotification(parsed);
       } catch { /* ignore keepalive */ }
     };
-    try {
-      es = new EventSource(url);
-      es.addEventListener("notification", (ev) => ingest((ev as MessageEvent).data));
-      es.onmessage = (m) => ingest(m.data);
-    } catch { /* ignore */ }
-    return () => es?.close();
-  }, [pushIncomingNotification]);
+    const timer = window.setTimeout(() => {
+      try {
+        es = new EventSource(url);
+        es.addEventListener("notification", (ev) => ingest((ev as MessageEvent).data));
+        es.onmessage = (m) => ingest(m.data);
+      } catch { /* ignore */ }
+    }, 500);
+    return () => {
+      window.clearTimeout(timer);
+      es?.close();
+    };
+  }, [appReady, pushIncomingNotification]);
 
   const markNotificationsRead = useCallback(async (id: string | null = null) => {
     setNotifications((prev) => prev.map((n) => (id === null || n.id === id ? { ...n, read: true } : n)));

@@ -1495,6 +1495,15 @@ _MINIFIED_JS_SUFFIXES = (".min.js", ".min.mjs", ".min.cjs")
 _MINIFIED_JS_BYTES_THRESHOLD = 16_000
 _MINIFIED_AVG_LINE_LEN = 500
 _MINIFIED_MAX_LINE_LEN = 10_000
+_LARGE_BUNDLED_JS_BYTES = 200_000
+_LARGE_BUNDLED_JS_LINES = 8_000
+_MAX_JS_AST_BYTES = 512_000
+_BUNDLED_JS_MARKER_RE = re.compile(
+    r"\b(?:__commonJS|__toESM|__esm|__webpack_require__|__webpack_modules__|__vite_ssr_|parcelRequire)\b"
+)
+_ESBUILD_ESM_SECTION_RE = re.compile(
+    r"(?m)^// (?:src|node_modules|packages)/[A-Za-z0-9_./-]+\.[cm]?[jt]sx?$"
+)
 
 
 def _is_minified_js_bundle(path: Path, source: bytes, text_lines: list[str]) -> bool:
@@ -1504,12 +1513,30 @@ def _is_minified_js_bundle(path: Path, source: bytes, text_lines: list[str]) -> 
         return True
     if path.suffix.lower() not in _BUNDLED_JS_SUFFIXES:
         return False
-    if len(source) <= _MINIFIED_JS_BYTES_THRESHOLD:
+    size = len(source)
+    if size <= _MINIFIED_JS_BYTES_THRESHOLD:
         return False
-    avg_len = len(source) / max(1, len(text_lines))
+    if size > _MAX_JS_AST_BYTES:
+        return True
+    avg_len = size / max(1, len(text_lines))
     if avg_len > _MINIFIED_AVG_LINE_LEN:
         return True
-    return max((len(ln) for ln in text_lines), default=0) > _MINIFIED_MAX_LINE_LEN
+    if max((len(ln) for ln in text_lines), default=0) > _MINIFIED_MAX_LINE_LEN:
+        return True
+    if size > _LARGE_BUNDLED_JS_BYTES:
+        if len(text_lines) > _LARGE_BUNDLED_JS_LINES:
+            return True
+        head_tail = (
+            source[:32_768].decode("utf-8", errors="ignore")
+            + "\n"
+            + source[-16_384:].decode("utf-8", errors="ignore")
+        )
+        if _BUNDLED_JS_MARKER_RE.search(head_tail):
+            return True
+        head_64k = source[:65_536].decode("utf-8", errors="ignore")
+        if len(_ESBUILD_ESM_SECTION_RE.findall(head_64k)) >= 3:
+            return True
+    return False
 
 
 def analyze_file(path: Path, *, root_dir: Path | None = None, custom_rules: tuple[CompiledRule, ...] = ()) -> StaticAnalysisResult:
