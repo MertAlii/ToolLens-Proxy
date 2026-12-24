@@ -428,7 +428,7 @@ def test_p1_scoring_single_low_is_safe_and_medium_is_caution() -> None:
     ]
     s_low, v_low = compute_risk_score(one_low, files_scanned=1)
     assert s_low is not None
-    assert round(s_low, 1) == 6.8
+    assert round(s_low, 1) == 1.9
     assert v_low == Verdict.SAFE
 
     one_med = [

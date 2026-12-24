@@ -28,7 +28,7 @@ def test_version_and_docs_sync() -> None:
 def test_live_benchmark_docs_sync_if_present() -> None:
     mod = _load_sync_module()
     latest = mod.DEFAULT_LATEST_RESULT
-    if not latest.is_file():
-        pytest.skip(f"Live benchmark result not present in CI: {latest}")
+    if not latest.is_file() and not mod.REPO_BENCHMARK_SUMMARY.is_file():
+        pytest.skip(f"Neither live nor committed benchmark snapshot found: {latest}")
     ok, errors, summary = mod.run_checks(root=REPO_ROOT, latest_result_path=latest)
-    assert ok, f"Live benchmark doc sync failed ({summary}):\n" + "\n".join(errors)
+    assert ok, f"Benchmark doc sync failed ({summary}):\n" + "\n".join(errors)

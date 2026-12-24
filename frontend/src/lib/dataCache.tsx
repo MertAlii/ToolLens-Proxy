@@ -35,6 +35,7 @@ interface DataCacheValue {
 
   guardStatus: GuardStatus | null;
   setGuardStatus: React.Dispatch<React.SetStateAction<GuardStatus | null>>;
+  guardLoaded: boolean;
   guardClients: LocalClientInfo[];
   guardServers: LocalMcpEntry[];
   guardPins: PinEntry[];
@@ -95,6 +96,7 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [guardStatus, setGuardStatus] = useState<GuardStatus | null>(null);
+  const [guardLoaded, setGuardLoaded] = useState(false);
   const [guardClients, setGuardClients] = useState<LocalClientInfo[]>([]);
   const [guardServers, setGuardServers] = useState<LocalMcpEntry[]>([]);
   const [guardPins, setGuardPins] = useState<PinEntry[]>([]);
@@ -132,30 +134,34 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const refreshGuard = useCallback(async () => {
-    const [stRes, clRes, pinRes, localRes] = await Promise.allSettled([
-      api.guardStatus(),
-      api.guardClients(),
-      api.guardPins(),
-      api.localClients(),
-    ]);
-    if (stRes.status === "fulfilled") {
-      setGuardStatus(stRes.value);
-      if (stRes.value.recent_events?.length) {
-        setGuardEvents((prev) => {
-          const seen = new Set(prev.map((e) => e.event_id));
-          const merged = [...prev, ...stRes.value.recent_events!.filter((e) => !seen.has(e.event_id))];
-          return merged.slice(0, 100);
-        });
+    try {
+      const [stRes, clRes, pinRes, localRes] = await Promise.allSettled([
+        api.guardStatus(),
+        api.guardClients(),
+        api.guardPins(),
+        api.localClients(),
+      ]);
+      if (stRes.status === "fulfilled") {
+        setGuardStatus(stRes.value);
+        if (stRes.value.recent_events?.length) {
+          setGuardEvents((prev) => {
+            const seen = new Set(prev.map((e) => e.event_id));
+            const merged = [...prev, ...stRes.value.recent_events!.filter((e) => !seen.has(e.event_id))];
+            return merged.slice(0, 100);
+          });
+        }
       }
-    }
-    if (clRes.status === "fulfilled") {
-      setGuardClients(clRes.value.clients);
-      setGuardServers(clRes.value.allServers);
-    }
-    if (pinRes.status === "fulfilled") setGuardPins(pinRes.value);
-    if (localRes.status === "fulfilled") {
-      setTrifecta(localRes.value.trifecta ?? []);
-      setShadowing(localRes.value.shadowing ?? []);
+      if (clRes.status === "fulfilled") {
+        setGuardClients(clRes.value.clients);
+        setGuardServers(clRes.value.allServers);
+      }
+      if (pinRes.status === "fulfilled") setGuardPins(pinRes.value);
+      if (localRes.status === "fulfilled") {
+        setTrifecta(localRes.value.trifecta ?? []);
+        setShadowing(localRes.value.shadowing ?? []);
+      }
+    } finally {
+      setGuardLoaded(true);
     }
   }, []);
 
@@ -395,7 +401,7 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
     () => ({
       scans, setScans, refreshScans,
       projects, setProjects, refreshProjects, activeProjectId, setActiveProjectId,
-      guardStatus, setGuardStatus, guardClients, guardServers, guardPins, setGuardPins,
+      guardStatus, setGuardStatus, guardLoaded, guardClients, guardServers, guardPins, setGuardPins,
       guardEvents, setGuardEvents, trifecta, shadowing, sseConnected, refreshGuard,
       skillsData, setSkillsData, skillsBusy, skillsProgress, loadCachedSkills, refreshSkills, cancelSkillsScan,
       benchmarkStatus, setBenchmarkStatus, refreshBenchmark,
@@ -408,7 +414,7 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       scans, refreshScans, projects, refreshProjects, activeProjectId,
-      guardStatus, guardClients, guardServers, guardPins, guardEvents, trifecta, shadowing, sseConnected, refreshGuard,
+      guardStatus, guardLoaded, guardClients, guardServers, guardPins, guardEvents, trifecta, shadowing, sseConnected, refreshGuard,
       skillsData, skillsBusy, skillsProgress, loadCachedSkills, refreshSkills, cancelSkillsScan, benchmarkStatus, refreshBenchmark,
       aiProviders, refreshAiProviders, logs, logsPaused, clearLogs, terminalOpen,
       copilotMessages, copilotStreaming, copilotSessionId,

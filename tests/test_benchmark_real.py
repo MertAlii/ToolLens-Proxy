@@ -135,8 +135,8 @@ async def test_run_real_benchmark_and_exports(tmp_path: Path) -> None:
     if not real_dir.is_dir():
         pytest.skip("Real cached benchmarks directory not present on this machine")
 
-    # Run against real cached datasets and persist latest_result.json into real benchmarks dir
-    report = await run_benchmark(real_dir, persist=True)
+    # Run against real cached datasets WITHOUT overwriting user's latest_result.json
+    report = await run_benchmark(real_dir, persist=False)
     assert report.summary.total_cases >= 120
     # Regression thresholds for the 54-dataset / 207-case corpus
     # (v3.4.0 baseline: TP=40, FP=14, TN=143, FN=10 -> P=0.7407, R=0.8000, FPR=0.0892).
@@ -144,7 +144,6 @@ async def test_run_real_benchmark_and_exports(tmp_path: Path) -> None:
     assert report.metrics.recall >= 0.75
     assert report.metrics.fpr <= 0.15
     assert report.summary.failed_cases >= 0
-    assert (real_dir / "latest_result.json").is_file()
 
     # Zero skipped / zero insufficient_evidence across all real cases
     assert all(c.verdict != Verdict.INSUFFICIENT_EVIDENCE for c in report.cases)

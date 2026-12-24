@@ -19,6 +19,7 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_LATEST_RESULT = Path.home() / ".toollens" / "benchmarks" / "latest_result.json"
+REPO_BENCHMARK_SUMMARY = REPO_ROOT / "docs" / "benchmarks" / "v3.4.0-summary.json"
 
 BANNED_TERMS = (
     "Apple",
@@ -182,6 +183,9 @@ def run_checks(
         if latest_result_path.is_file():
             errors.extend(check_metrics_against_live(latest_result_path, root))
             live_status = f"checked ({latest_result_path})"
+        elif REPO_BENCHMARK_SUMMARY.is_file():
+            errors.extend(check_metrics_against_live(REPO_BENCHMARK_SUMMARY, root))
+            live_status = f"checked snapshot ({REPO_BENCHMARK_SUMMARY})"
         else:
             live_status = f"missing ({latest_result_path}) — skipped"
 

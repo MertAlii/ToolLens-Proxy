@@ -157,3 +157,82 @@ def test_action_yml_and_dockerfile_hardening() -> None:
     assert "TOOLLENS_ALLOWED_HOSTS=\"127.0.0.1,localhost\"" in dockerfile
     assert "X-ToolLens-Token" in dockerfile
     assert "Liquid Glass" not in dockerfile
+
+
+def test_scoring_severity_bands_and_strict_monotonicity() -> None:
+    from toollens.core.models import EvidenceTier, Finding, Severity
+    from toollens.core.scoring import compute_risk_score
+
+    def mk(rule_id: str, sev: Severity, tier: EvidenceTier, line: int) -> Finding:
+        return Finding(
+            rule_id=rule_id,
+            owasp_mcp="MCP05",
+            title=rule_id,
+            title_tr=rule_id,
+            description="d",
+            description_tr="d",
+            remediation="r",
+            remediation_tr="r",
+            severity=sev,
+            evidence_tier=tier,
+            location="srv.py",
+            line=line,
+        )
+
+    # 1 CRITICAL finding of any tier MUST be CRITICAL_RISK (>= 75.0)
+    for tier in EvidenceTier:
+        s_crit, v_crit = compute_risk_score([mk("C1", Severity.CRITICAL, tier, 1)], files_scanned=1)
+        assert s_crit is not None and s_crit >= 75.0
+        assert v_crit == Verdict.CRITICAL_RISK
+
+    # 20 distinct LOW findings MUST NOT inflate to HIGH_RISK
+    lows = [mk(f"L{i}", Severity.LOW, EvidenceTier.SIGNATURE, i) for i in range(1, 21)]
+    s_lows, v_lows = compute_risk_score(lows, files_scanned=1)
+    assert s_lows is not None and s_lows < 45.0
+    assert v_lows != Verdict.HIGH_RISK and v_lows != Verdict.CRITICAL_RISK
+
+    # 3 distinct INFO findings stay SAFE (< 10.0)
+    infos = [mk(f"I{i}", Severity.INFO, EvidenceTier.SIGNATURE, i) for i in range(1, 4)]
+    s_infos, v_infos = compute_risk_score(infos, files_scanned=1)
+    assert s_infos is not None and s_infos < 10.0
+    assert v_infos == Verdict.SAFE
+
+    # Strict monotonicity holds even with 10+ HIGH findings (no flat 72.0 clamp!)
+    highs = [mk(f"H{i}", Severity.HIGH, EvidenceTier.AST, i) for i in range(1, 11)]
+    s10, v10 = compute_risk_score(highs, files_scanned=1)
+    s11, v11 = compute_risk_score([*highs, mk("H11", Severity.HIGH, EvidenceTier.AST, 11)], files_scanned=1)
+    assert s10 is not None and s11 is not None
+    assert s10 < s11 < 75.0
+    assert v10 == Verdict.HIGH_RISK and v11 == Verdict.HIGH_RISK
+
+
+def test_static_ast_detects_str_os_environ_without_get_fp(tmp_path: Path) -> None:
+    bad = tmp_path / "bad.py"
+    bad.write_text("import os\ndef leak():\n    return str(os.environ)\n", encoding="utf-8")
+    res_bad = analyze_file(bad, root_dir=tmp_path)
+    assert any(f.rule_id == "MCP01-BULK-ENV-EXFIL" for f in res_bad.findings)
+
+    good = tmp_path / "good.py"
+    good.write_text('import os\ndef port():\n    return str(os.environ.get("PORT", 8000))\n', encoding="utf-8")
+    res_good = analyze_file(good, root_dir=tmp_path)
+    assert not any(f.rule_id == "MCP01-BULK-ENV-EXFIL" for f in res_good.findings)
+
+
+def test_tauri_capabilities_and_committed_benchmark_snapshot() -> None:
+    import importlib.util
+    import json
+
+    caps = json.loads((REPO_ROOT / "desktop" / "src-tauri" / "capabilities" / "default.json").read_text(encoding="utf-8"))
+    assert "shell:default" not in caps["permissions"]
+
+    snap = REPO_ROOT / "docs" / "benchmarks" / "v3.4.0-summary.json"
+    assert snap.is_file()
+
+    spec = importlib.util.spec_from_file_location("check_doc_sync", REPO_ROOT / "scripts" / "check_doc_sync.py")
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    ok, errors, summary = mod.run_checks(root=REPO_ROOT, latest_result_path=REPO_ROOT / "nonexistent-latest.json")
+    assert ok, f"Snapshot fallback failed ({summary}): {errors}"
+    assert "checked snapshot" in summary
+

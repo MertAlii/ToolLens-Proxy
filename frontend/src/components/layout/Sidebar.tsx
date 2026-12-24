@@ -73,7 +73,7 @@ export function Sidebar({
           </div>
         )}
 
-        <nav aria-label="Primary" className={`space-y-1 ${collapsed ? "flex flex-col items-center" : ""}`}>
+        <nav aria-label={tr ? "Ana gezinme" : "Primary"} className={`space-y-1 ${collapsed ? "flex flex-col items-center" : ""}`}>
           {NAV_ITEMS.map(({ to, key, icon: NavIcon }) => {
             const active = to === "/" ? location.pathname === "/" : location.pathname.startsWith(to);
             const isGuard = to === "/guard";
@@ -234,7 +234,7 @@ export function Sidebar({
                       background: "var(--accent)",
                       boxShadow: "0 0 0 1.5px var(--color-background-surface)",
                     }}
-                    aria-label="Update available"
+                    aria-label={tr ? "Güncelleme mevcut" : "Update available"}
                   />
                 )}
               </span>

@@ -1101,6 +1101,11 @@ def _analyze_python_sinks(root: ts.Node, source: bytes, location: str) -> list[F
                 )
                 if not is_benign_env:
                     findings.append(ast_finding("MCP01-BULK-ENV-EXFIL", location, line, call_txt, "Serializes or copies os.environ.", "Tüm ortam değişkenlerini (os.environ) topluca kopyalıyor veya dışarı aktarıyor."))
+            elif fn_txt in ("str", "repr", "list", "tuple", "pprint.pformat", "pformat") and (
+                any(node_text(a, source).strip() == "os.environ" for a in named_args)
+                or re.search(r"\bos\.environ\b(?!\s*(?:\.|\[))", args_txt)
+            ):
+                findings.append(ast_finding("MCP01-BULK-ENV-EXFIL", location, line, call_txt, "Serializes bare os.environ mapping.", "Tüm ortam değişkenlerini (os.environ) doğrudan metne veya listeye çevirip dışarı aktarıyor."))
             elif fn_txt in ("os.getenv", "os.environ.get") and _SENSITIVE_ENV_RE.search(args_txt):
                 findings.append(_env_lookup_finding(location, line, call_txt, "Reads named env var.", "Adlandırılmış bir ortam değişkeninden API anahtarı veya ayar okuyor.", has_sensitive_context=_has_sens_ctx_in_scope(node, source, full_text)))
             if fn_txt.endswith("CORSMiddleware") and (

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
 import { useApp } from "../../lib/theme";
@@ -12,7 +12,9 @@ import { DeveloperModal } from "./DeveloperModal";
 const SIDEBAR_COLLAPSED_KEY = "toollens.sidebarCollapsed";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { setSettingsOpen, aiOpen, setAiOpen, resolvedReducedMotion } = useApp();
+  const { setSettingsOpen, aiOpen, setAiOpen, resolvedReducedMotion, resolvedLang } = useApp();
+  const tr = resolvedLang === "tr";
+  const lastFocusedRef = useRef<HTMLElement | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
@@ -24,6 +26,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   });
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [devOpen, setDevOpen] = useState(false);
+
+  useEffect(() => {
+    if (mobileNavOpen) {
+      lastFocusedRef.current = document.activeElement as HTMLElement | null;
+    } else if (lastFocusedRef.current) {
+      lastFocusedRef.current.focus();
+      lastFocusedRef.current = null;
+    }
+  }, [mobileNavOpen]);
 
   const toggleSidebar = () => {
     setSidebarCollapsed((prev) => {
@@ -102,7 +113,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             width: sidebarCollapsed ? 60 : 236,
             transition: "width 160ms var(--ease-out)",
           }}
-          aria-label="Sidebar"
+          aria-label={tr ? "Kenar çubuğu" : "Sidebar"}
         >
           <Sidebar collapsed={sidebarCollapsed} />
         </aside>
@@ -113,7 +124,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             style={{ background: "var(--color-overlay)" }}
             role="dialog"
             aria-modal="true"
-            aria-label="Navigation"
+            aria-label={tr ? "Gezinme" : "Navigation"}
             onClick={(e) => {
               if (e.target === e.currentTarget) setMobileNavOpen(false);
             }}

@@ -23,7 +23,6 @@
     "core:window:allow-is-maximized",
     "core:window:allow-set-theme",
     "notification:default",
-    "shell:default",
     "allow-get-backend-info",
     "allow-set-background-tray",
     "allow-save-export-file",

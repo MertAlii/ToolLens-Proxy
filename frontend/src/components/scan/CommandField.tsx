@@ -185,7 +185,7 @@ export function CommandField({
           <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
             <div className="flex-1 min-w-0">
               <InputGroup
-                label={tr ? "Tarama hedefi" : "Scan target"}
+                label={tr ? "Tarama komutu" : "Scan command"}
                 isLabelHidden
                 size="lg"
                 isDisabled={scanning}

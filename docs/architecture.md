@@ -108,11 +108,15 @@ sequenceDiagram
 ToolLens avoids arbitrary additive point caps and false `0/100 Safe` verdicts on unscanned targets:
 
 1. **Deduplication & Per-Rule Diminishing Returns:** Findings are deduplicated by `(rule_id, location, line, tool_name)` keeping the highest weighted `EvidenceTier`, and repeated instances of the same rule decay geometrically so noisy medium/low patterns cannot inflate benign developer servers to `100/100 Critical`.
-2. **Bounded Per-Finding Probability:**
-   $$p_i = \min\!\left(\max\!\left(w_{\text{severity}}(f_i) \cdot w_{\text{tier}}(f_i),\; 0.001\right),\; 0.95\right)$$
-3. **Strictly Monotonic Noisy-OR Aggregation:**
-   $$S = 100 \cdot \left(1 - \prod_{i=1}^{k} (1 - p_i)\right) \in [0, 100)$$
-   Scores without any `CRITICAL` finding are calibrated below the `CRITICAL_RISK` threshold while preserving strict monotonicity.
+2. **Bounded Per-Finding Probability & Noisy-OR Combination:**
+   $$p_i = \min\!\left(\max\!\left(w_{\text{severity}}(f_i) \cdot w_{\text{tier}}(f_i),\; 0.001\right),\; 0.95\right), \qquad p = 1 - \prod_{i=1}^{k} (1 - p_i)$$
+3. **Smooth Strictly-Monotonic Severity-Band Compression (`0–100`):**
+   Instead of a flat clamp, `p` maps smoothly into severity-aligned bands keyed by the highest severity present in `unique`:
+   - `CRITICAL`: $S = 75.0 + 24.9\,p \in (75.0, 99.9)$ (any single `CRITICAL` finding yields `CRITICAL_RISK`)
+   - `HIGH`: $S = 74.0 \cdot (1 - (1 - p)^{2.0}) \in (0, 74.0)$
+   - `MEDIUM`: $S = 44.5 \cdot (1 - (1 - p)^{1.8}) \in (0, 44.5)$
+   - `LOW` / `INFO`: $S = 28.0\,p \in (0, 28.0)$ (pure low/info findings never inflate to `HIGH_RISK`)
+   Every band sits strictly above the previous one for all $p \in (0, 1)$, so adding any finding strictly increases $S$.
 4. **Honest Epistemic Guard:** When `files_scanned == 0` and `tools_inspected == 0` and `findings == []`, ToolLens returns `score = None` and `Verdict.INSUFFICIENT_EVIDENCE` rather than `0.0 Safe`.
 
 ## 5. Key Engineering Invariants

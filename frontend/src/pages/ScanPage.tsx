@@ -232,7 +232,7 @@ export function ScanPage() {
     }
   };
 
-  const totalClientsCount = Math.max(7, guardClients.length);
+  const detectedClientsCount = guardClients.length;
   const totalDiscoveredServers =
     guardServers.length > 0
       ? guardServers.length
@@ -373,11 +373,15 @@ export function ScanPage() {
                 <Text type="supporting" color="secondary" className="truncate">
                   {remoteServersCount > 0
                     ? tr
-                      ? `${totalDiscoveredServers} toplam · ${remoteServersCount} uzak HTTP`
-                      : `${totalDiscoveredServers} total · ${remoteServersCount} remote HTTP`
-                    : tr
-                      ? `${totalClientsCount} istemci destekli`
-                      : `${totalClientsCount} clients supported`}
+                      ? `${wrappableServersCount} yerel · ${remoteServersCount} uzak HTTP`
+                      : `${wrappableServersCount} local · ${remoteServersCount} remote HTTP`
+                    : detectedClientsCount > 0
+                      ? tr
+                        ? `${detectedClientsCount} istemci algılandı`
+                        : `${detectedClientsCount} clients detected`
+                      : tr
+                        ? "7 istemci destekli"
+                        : "7 clients supported"}
                 </Text>
               </div>
               <div className="px-4 py-4 flex flex-col justify-center gap-1 min-w-0 border-l border-[var(--border)]">

@@ -2,7 +2,7 @@
 
 > **Canonical Measurement Date:** `2026-12-23`  
 > **Version:** `v3.4.0`  
-> **Single Source of Truth:** `~/.toollens/benchmarks/latest_result.json`, `latest_ablation.json`, `latest_latency.json`  
+> **Single Source of Truth:** [`docs/benchmarks/v3.4.0-summary.json`](benchmarks/v3.4.0-summary.json) (committed snapshot checked in CI) and local `~/.toollens/benchmarks/{latest_result,latest_ablation,latest_latency}.json`  
 > **Principles:** Zero brand/repo whitelisting, no `demo`/`demos` exclusions, deterministic offline execution (`TOOLLENS_DISABLE_SCAN_AI_TRIAGE=1`). *Methodological note:* no separate held-out repository split exists yet; rules were iteratively refined against these 54 active repositories (7 empty `.git`-only directories from the original 61 clones were excluded).
 
 ## 1. Canonical Evaluation Corpus (`N = 207` Real MCP Cases Across 54 Repos, `0` Skipped)
@@ -10,7 +10,7 @@
 ToolLens evaluates against **54 unmodified active public GitHub repositories** cached under `~/.toollens/benchmarks/`, yielding **207 real MCP cases** (`157` benign, `50` vulnerable; `Py: 112, TS: 73, Go: 13, JS: 9`) with `0` `INSUFFICIENT_EVIDENCE` outcomes.
 
 **Corpus & Reporting Caveats:**
-- **Repo-level benign FPR:** `16/47 (34.0%)` across non-empty benign repositories, because `113/157` benign cases originate from 4 large multi-server monorepos (`awslabs_mcp` 60, `official_servers` 35, `servers_archived` 14, `neo4j_mcp` 4). Case-level FPR (`8.9%`) weights every extracted subcase equally.
+- **Repo-level benign FPR:** `16/47 (34.0%)` `[20.9%, 49.3%]` across non-empty benign repositories, because `113/157` benign cases originate from 4 large multi-server monorepos (`awslabs_mcp` 60, `official_servers` 35, `servers_archived` 14, `neo4j_mcp` 4). Case-level FPR (`8.9%`) weights every extracted subcase equally; because Clopper–Pearson assumes independent samples, case-level CIs are narrower than repo-level CIs.
 - **Granularity:** `42/207` cases are whole-repo root scans and `87/207` cases had `tools_inspected == 0` (evaluated purely via source AST/rules).
 - **Dataset-level labeling:** `expected_vuln` is assigned at the dataset level, so helper/template subcases inside `master_mcp` (such as prompt/resource templates) are counted as vulnerable in FN.
 
@@ -72,7 +72,7 @@ where $\alpha = 0.05$ yields exact $95\%$ coverage without normal-approximation 
 | Rules + Norm + Multi-Lang AST & Metadata (`rules_norm_ast`) | `40 / 10 / 147 / 10` | **80.0%** | **80.0%** | **80.0%** | **6.4%** | 400.34 |
 | Full Pipeline: AST + Metadata + SCA (`full_static_sca`) | `40 / 14 / 143 / 10` | 74.1% | 80.0% | 76.9% | 8.9% | 610.48 |
 
-Note: Adding SCA flags 4 additional legitimate unpinned `mcp.json` / dependency hygiene warnings (+4 FP), explaining the intentional precision trade-off between `rules_norm_ast` (`80.0%` F1) and `full_static_sca` (`76.9%` F1).
+Note: `rules_raw` and `rules_norm` tie (`28/56/101/22`) on this corpus because text canonicalization targets zero-width/BiDi/Unicode-Tag/homoglyph evasion (covered by unit and Skill benchmark tests) that rarely appears in un-obfuscated public repositories. Adding SCA flags 4 additional legitimate unpinned `mcp.json` / dependency hygiene warnings (+4 FP), explaining the intentional precision trade-off between `rules_norm_ast` (`80.0%` F1) and `full_static_sca` (`76.9%` F1).
 
 ## 5. In-Process Guardrails Latency Micro-Benchmark (`N = 400` Frames, `latest_latency.json`)
 

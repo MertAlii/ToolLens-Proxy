@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { MotionConfig } from "motion/react";
 import { Theme } from "@astryxdesign/core/theme";
@@ -9,13 +9,21 @@ import { api } from "./lib/api";
 import { AppProvider, useApp } from "./lib/theme";
 import { DataCacheProvider } from "./lib/dataCache";
 import { AppShell } from "./components/layout/AppShell";
+import { ErrorBoundary } from "./components/layout/ErrorBoundary";
 import { SettingsModal } from "./components/layout/SettingsModal";
-import { OnboardingScreen } from "./components/onboarding/SplashWelcome";
-import { ScanPage } from "./pages/ScanPage";
-import { GuardPage } from "./pages/GuardPage";
-import { SkillsPage } from "./pages/SkillsPage";
-import { BenchmarkPage } from "./pages/BenchmarkPage";
-import { TerminalPage } from "./pages/TerminalPage";
+
+const OnboardingScreen = lazy(() =>
+  import("./components/onboarding/SplashWelcome").then((m) => ({ default: m.OnboardingScreen })),
+);
+const ScanPage = lazy(() => import("./pages/ScanPage").then((m) => ({ default: m.ScanPage })));
+const GuardPage = lazy(() => import("./pages/GuardPage").then((m) => ({ default: m.GuardPage })));
+const SkillsPage = lazy(() => import("./pages/SkillsPage").then((m) => ({ default: m.SkillsPage })));
+const BenchmarkPage = lazy(() =>
+  import("./pages/BenchmarkPage").then((m) => ({ default: m.BenchmarkPage })),
+);
+const TerminalPage = lazy(() =>
+  import("./pages/TerminalPage").then((m) => ({ default: m.TerminalPage })),
+);
 
 const ASTRYX_MESSAGES = { "tr-TR": trTRMessages };
 
@@ -117,17 +125,41 @@ function AppContent() {
               />
             </div>
           ) : needsOnboarding ? (
-            <OnboardingScreen />
+            <Suspense
+              fallback={
+                <div
+                  className="h-screen w-screen flex items-center justify-center"
+                  style={{ background: "var(--color-background-body)" }}
+                />
+              }
+            >
+              <OnboardingScreen />
+            </Suspense>
           ) : (
             <AppShell>
-              <Routes>
-                <Route path="/" element={<ScanPage />} />
-                <Route path="/guard" element={<GuardPage />} />
-                <Route path="/skills" element={<SkillsPage />} />
-                <Route path="/benchmark" element={<BenchmarkPage />} />
-                <Route path="/terminal" element={<TerminalPage />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
+              <Suspense
+                fallback={
+                  <div className="space-y-4 animate-pulse" aria-busy="true">
+                    <div
+                      className="h-14 rounded-2xl"
+                      style={{ background: "var(--color-background-surface)" }}
+                    />
+                    <div
+                      className="h-36 rounded-2xl"
+                      style={{ background: "var(--color-background-surface)" }}
+                    />
+                  </div>
+                }
+              >
+                <Routes>
+                  <Route path="/" element={<ScanPage />} />
+                  <Route path="/guard" element={<GuardPage />} />
+                  <Route path="/skills" element={<SkillsPage />} />
+                  <Route path="/benchmark" element={<BenchmarkPage />} />
+                  <Route path="/terminal" element={<TerminalPage />} />
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
+              </Suspense>
             </AppShell>
           )}
           <SettingsModal />
@@ -139,12 +171,14 @@ function AppContent() {
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <AppProvider>
-        <DataCacheProvider>
-          <AppContent />
-        </DataCacheProvider>
-      </AppProvider>
-    </BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <AppProvider>
+          <DataCacheProvider>
+            <AppContent />
+          </DataCacheProvider>
+        </AppProvider>
+      </BrowserRouter>
+    </ErrorBoundary>
   );
 }

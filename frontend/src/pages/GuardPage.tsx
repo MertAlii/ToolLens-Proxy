@@ -19,7 +19,7 @@ import { HitlApprovalBanner } from "../components/guard/HitlApprovalBanner";
 export function GuardPage() {
   const { resolvedLang, updateSettings, t } = useApp();
   const {
-    guardStatus, setGuardStatus, guardClients, guardServers, guardPins, setGuardPins,
+    guardStatus, setGuardStatus, guardLoaded, guardClients, guardServers, guardPins, setGuardPins,
     guardEvents, setGuardEvents, trifecta, shadowing, sseConnected, refreshGuard,
   } = useDataCache();
 
@@ -253,6 +253,31 @@ export function GuardPage() {
     { id: "toxic", label: t("guard.tab.toxic"), count: trifecta.length + shadowing.length },
     { id: "mcp_server", label: "AI MCP" },
   ];
+
+  if (!guardLoaded && !guardStatus) {
+    return (
+      <div className="space-y-5 min-w-0 max-w-full" aria-busy="true" data-testid="guard-loading-skeleton">
+        <PageHeader title={t("guard.title")} subtitle={t("guard.subtitle")} />
+        <Card padding={4} className="animate-pulse space-y-3">
+          <div className="h-5 w-48 rounded-md" style={{ background: "var(--border)" }} />
+          <div className="h-4 w-3/4 rounded-md" style={{ background: "var(--border)" }} />
+          <div className="flex gap-2 pt-1">
+            <div className="h-6 w-24 rounded-full" style={{ background: "var(--border)" }} />
+            <div className="h-6 w-28 rounded-full" style={{ background: "var(--border)" }} />
+          </div>
+        </Card>
+        <Card padding={4} className="animate-pulse space-y-3">
+          <div className="h-4 w-40 rounded-md" style={{ background: "var(--border)" }} />
+          <div className="h-40 w-full rounded-xl" style={{ background: "var(--border)" }} />
+        </Card>
+        <Card padding={4} className="animate-pulse space-y-3">
+          <div className="h-10 w-full rounded-lg" style={{ background: "var(--border)" }} />
+          <div className="h-10 w-full rounded-lg" style={{ background: "var(--border)" }} />
+          <div className="h-10 w-full rounded-lg" style={{ background: "var(--border)" }} />
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5 min-w-0 max-w-full">

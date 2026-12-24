@@ -112,8 +112,30 @@ def compute_risk_score(
             eff_weight = max(finding_weight(item) * (group_factor**idx), 1e-6)
             survival_prob *= 1.0 - eff_weight
 
-    raw_score = min(100.0, max(0.0, (1.0 - survival_prob) * 100.0))
-    # Without at least one CRITICAL finding, pure static/heuristic/medium findings never inflate to CRITICAL_RISK.
-    has_critical = any(item.severity == Severity.CRITICAL for item in unique)
-    score = raw_score if has_critical else min(raw_score, 72.0)
+    raw_prob = min(0.9999, max(0.0001, 1.0 - survival_prob))
+    sev_rank = {
+        Severity.INFO: 0,
+        Severity.LOW: 1,
+        Severity.MEDIUM: 2,
+        Severity.HIGH: 3,
+        Severity.CRITICAL: 4,
+    }
+    max_sev = max((item.severity for item in unique), key=lambda s: sev_rank[s])
+
+    # Smooth strictly-monotonic severity-band compression over raw_prob in (0, 1):
+    #   LOW/INFO: 28.0 * p                                  (in (0, 28))
+    #   MEDIUM:   44.5 * (1 - (1 - p)^1.8)                  (in (0, 44.5))
+    #   HIGH:     74.0 * (1 - (1 - p)^2.0)                  (in (0, 74.0))
+    #   CRITICAL: 75.0 + 24.9 * p                           (in (75.0, 99.9))
+    # Strictly monotonic everywhere: adding any finding increases score;
+    # 1 CRITICAL -> CRITICAL_RISK (>=75); pure LOW/INFO never inflates to HIGH_RISK.
+    if max_sev == Severity.CRITICAL:
+        score = 75.0 + 24.9 * raw_prob
+    elif max_sev == Severity.HIGH:
+        score = 74.0 * (1.0 - ((1.0 - raw_prob) ** 2.0))
+    elif max_sev == Severity.MEDIUM:
+        score = 44.5 * (1.0 - ((1.0 - raw_prob) ** 1.8))
+    else:
+        score = 28.0 * raw_prob
+    score = min(100.0, max(0.0, score))
     return score, score_to_verdict(score)
