@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-# Stage 1: Build the React/Vite Liquid Glass frontend bundle
+# Stage 1: Build the React/Vite frontend bundle
 FROM node:22-slim AS frontend-builder
 WORKDIR /build/frontend
 
@@ -17,8 +17,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     TOOLLENS_HOME=/home/toollens/.toollens \
-    TOOLLENS_ALLOWED_HOSTS="*"
-# Set TOOLLENS_IPC_TOKEN=<secret> at container runtime to enforce X-ToolLens-Token on /api/*.
+    TOOLLENS_ALLOWED_HOSTS="127.0.0.1,localhost"
+# Recommended run (local-only with IPC token):
+#   docker run --rm -p 127.0.0.1:8765:8765 -e TOOLLENS_IPC_TOKEN=<secret> toollens
+# Override TOOLLENS_ALLOWED_HOSTS only when placing ToolLens behind a trusted reverse proxy.
 
 WORKDIR /app
 
@@ -39,7 +41,7 @@ WORKDIR /home/toollens
 EXPOSE 8765
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/api/system/health', timeout=3)" || exit 1
+    CMD python -c "import os, urllib.request; tok = os.environ.get('TOOLLENS_IPC_TOKEN', ''); req = urllib.request.Request('http://127.0.0.1:8765/api/system/health', headers={'X-ToolLens-Token': tok} if tok else {}); urllib.request.urlopen(req, timeout=3)" || exit 1
 
 ENTRYPOINT ["toollens"]
 CMD ["serve", "--host", "0.0.0.0", "--port", "8765"]

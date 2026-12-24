@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import os
 import shutil
@@ -16,6 +17,7 @@ import httpx
 from toollens.analyzers.archive import is_zip_path, safe_extract_zip
 from toollens.analyzers.honeypot import check_docker_status, run_honeypot_scan
 from toollens.analyzers.llm_judge import LLMJudgeConfig, JudgeBackend, run_llm_judge
+from toollens.analyzers.metadata import inspect_text
 from toollens.analyzers.prober import ProbeResult, probe_http_mcp, probe_stdio_mcp
 from toollens.analyzers.protocol import clone_github_repo, detect_target
 from toollens.analyzers.sca import scan_sca
@@ -150,6 +152,84 @@ def _static_contract_hash(tools: list[ToolContract], instructions: list[str]) ->
     )
 
 
+_SINGLE_FILE_FALLBACK_MAX_BYTES = 2 * 1024 * 1024
+
+
+def _run_static_scan_phases(
+    scan_root: Path,
+    *,
+    custom_rules: tuple[CompiledRule, ...],
+    yara_rules: Any,
+    yara_path: Path | None,
+    include_sca: bool,
+    include_skills: bool,
+    osv_check: bool,
+    resolver: ResolverFn | None,
+    http_transport: httpx.BaseTransport | None,
+    should_cache_workspace: bool,
+    cache_key: str | None,
+) -> tuple[list[Finding], list[SkillFinding], list[ToolContract], list[str], int, int, str, bool]:
+    """Run synchronous CPU-bound static/YARA/SCA/skills phases off the event loop."""
+    findings: list[Finding] = []
+    skill_findings: list[SkillFinding] = []
+
+    ast_res = analyze_directory(scan_root, custom_rules=custom_rules)
+    findings.extend(ast_res.findings)
+    tools = list(ast_res.tools)
+    base_root = scan_root.parent if scan_root.is_file() else scan_root
+    counted_files: set[str] = {str((base_root / p).resolve()) for p in ast_res.scanned_paths}
+    tools_inspected = len(ast_res.tools)
+    contract_hash = _static_contract_hash(ast_res.tools, ast_res.instructions)
+
+    if yara_rules is not None and scan_root.exists():
+        findings.extend(scan_directory_with_yara(scan_root, yara_rules, excluded_dirs=DEFAULT_EXCLUDED_DIRS))
+
+    sca_paths: set[str] = set()
+    if include_sca:
+        sca_res = scan_sca(scan_root, osv_check=osv_check, resolver=resolver, transport=http_transport)
+        findings.extend(sca_res.findings)
+        sca_paths = set(sca_res.scanned_paths)
+        counted_files.update(sca_paths)
+
+    if include_skills and scan_root.exists():
+        skill_res = scan_skills_and_plugins([scan_root], include_defaults=False, yara_path=yara_path)
+        sca_resolved = {Path(p).resolve().as_posix() for p in sca_paths}
+        for sf in skill_res.skill_findings:
+            if include_sca and Path(sf.skill_path).resolve().as_posix() in sca_resolved:
+                continue
+            skill_findings.append(sf)
+        counted_files.update(str(Path(p).resolve()) for p in skill_res.discovered_paths)
+
+    if scan_root.is_file() and len(counted_files) == 0:
+        try:
+            size = scan_root.stat().st_size
+            if size <= _SINGLE_FILE_FALLBACK_MAX_BYTES:
+                raw = scan_root.read_bytes()
+                if b"\x00" not in raw[:8192]:
+                    text = raw.decode("utf-8", errors="replace")
+                    findings.extend(inspect_text(text, location=scan_root.name, is_tool_metadata=False))
+                    if custom_rules:
+                        findings.extend(scan_text_with_rules(text, location=scan_root.name, rules=custom_rules))
+                    counted_files.add(str(scan_root.resolve()))
+        except OSError:
+            pass
+
+    cached_ok = False
+    if should_cache_workspace and cache_key is not None:
+        cached_ok = _snapshot_github_workspace(scan_root, cache_key) is not None
+
+    return (
+        findings,
+        skill_findings,
+        tools,
+        ast_res.instructions,
+        len(counted_files),
+        tools_inspected,
+        contract_hash,
+        cached_ok,
+    )
+
+
 async def scan_target(
     target: str,
     *,
@@ -219,40 +299,40 @@ async def scan_target(
                     scan_root = spec.local_path
                     local_research_root = scan_root.parent if scan_root.is_file() else scan_root
 
-            ast_res = analyze_directory(scan_root, custom_rules=custom_rules)
-            findings.extend(ast_res.findings)
-            tools.extend(ast_res.tools)
-            base_root = scan_root.parent if scan_root.is_file() else scan_root
-            counted_files: set[str] = {str((base_root / p).resolve()) for p in ast_res.scanned_paths}
-            tools_inspected = len(ast_res.tools)
-            contract_hash = _static_contract_hash(ast_res.tools, ast_res.instructions)
-
-            if yara_rules is not None and scan_root.exists():
-                findings.extend(scan_directory_with_yara(scan_root, yara_rules, excluded_dirs=DEFAULT_EXCLUDED_DIRS))
-
-            sca_paths: set[str] = set()
-            if include_sca:
-                sca_res = scan_sca(scan_root, osv_check=osv_check, resolver=resolver, transport=http_transport)
-                findings.extend(sca_res.findings)
-                sca_paths = set(sca_res.scanned_paths)
-                counted_files.update(sca_paths)
-
-            if include_skills and scan_root.exists():
-                skill_res = scan_skills_and_plugins([scan_root], include_defaults=False, yara_path=yara_path)
-                for sf in skill_res.skill_findings:
-                    if include_sca and Path(sf.skill_path).resolve().as_posix() in {
-                        Path(p).resolve().as_posix() for p in sca_paths
-                    }:
-                        continue
-                    skill_findings.append(sf)
-                counted_files.update(str(Path(p).resolve()) for p in skill_res.discovered_paths)
-
-            files_scanned = len(counted_files)
             should_cache = persist if cache_workspace is None else cache_workspace
-            if spec.target_type == "github_url" and should_cache:
-                cache_key = workspace_cache_key_for_url(spec.clone_url or target)
-                if _snapshot_github_workspace(scan_root, cache_key) is not None:
-                    meta["workspace_cache_key"] = cache_key
+            cache_key = (
+                workspace_cache_key_for_url(spec.clone_url or target)
+                if spec.target_type == "github_url" and should_cache
+                else None
+            )
+            (
+                static_findings,
+                static_skills,
+                static_tools,
+                _instructions,
+                files_scanned,
+                tools_inspected,
+                contract_hash,
+                cached_ok,
+            ) = await asyncio.to_thread(
+                _run_static_scan_phases,
+                scan_root,
+                custom_rules=custom_rules,
+                yara_rules=yara_rules,
+                yara_path=yara_path,
+                include_sca=include_sca,
+                include_skills=include_skills,
+                osv_check=osv_check,
+                resolver=resolver,
+                http_transport=http_transport,
+                should_cache_workspace=(spec.target_type == "github_url" and should_cache),
+                cache_key=cache_key,
+            )
+            findings.extend(static_findings)
+            skill_findings.extend(static_skills)
+            tools.extend(static_tools)
+            if cached_ok and cache_key is not None:
+                meta["workspace_cache_key"] = cache_key
         finally:
             if temp_dir is not None and temp_dir.exists():
                 shutil.rmtree(temp_dir, ignore_errors=True)

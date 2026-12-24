@@ -187,6 +187,7 @@ def scan(
     fail_on: Annotated[Optional[str], typer.Option("--fail-on", help="Exit 1 if verdict >= safe|caution|high|critical.")] = None,
     rules: Annotated[Optional[Path], typer.Option("--rules", help="Custom YAML rules file or directory.")] = None,
     yara: Annotated[Optional[Path], typer.Option("--yara", help="Optional YARA rules file or directory.")] = None,
+    osv: Annotated[bool, typer.Option("--osv", help="Query OSV.dev API for known dependency CVEs (opt-in network call).")] = False,
     llm_judge: Annotated[bool, typer.Option("--llm-judge", help="Enable opt-in LLM semantic security judge.")] = False,
 ) -> None:
     """Scan an MCP server, repository, local directory, or endpoint."""
@@ -204,6 +205,7 @@ def scan(
     scan_kwargs: dict[str, Any] = dict(
         headers=parsed_headers or None, persist=not no_persist,
         include_skills=not no_skills, include_sca=not no_sca,
+        osv_check=osv,
         llm_judge_config=LLMJudgeConfig(enabled=True) if llm_judge else None,
         honeypot=honeypot, research=research, use_browser=browser,
     )
@@ -637,7 +639,7 @@ def _emit_bench_result(ctx: typer.Context, res: Any, *, label: str, latex: bool,
 @app.command()
 def bench(
     ctx: typer.Context,
-    skills: Annotated[bool, typer.Option("--skills", help="Run the 20-case labeled Skill Benchmark.")] = False,
+    skills: Annotated[bool, typer.Option("--skills", help="Run the 40-case labeled Skill Benchmark.")] = False,
     ablation: Annotated[bool, typer.Option("--ablation", help="Run 4-configuration ablation study.")] = False,
     latency: Annotated[bool, typer.Option("--latency", help="Run proxy latency micro-benchmark.")] = False,
     sync_real: Annotated[bool, typer.Option("--sync-real", help="Sync real MCP benchmark repositories.")] = False,
@@ -648,7 +650,7 @@ def bench(
     out: Annotated[Optional[Path], typer.Option("--out", "-o", help="Write report output to file.")] = None,
     json_flag: Annotated[bool, typer.Option("--json", help="Emit JSON benchmark output.")] = False,
 ) -> None:
-    """Run the OWASP MCP, 20-case Skill, Ablation, or Latency Benchmark suite."""
+    """Run the OWASP MCP, 40-case Skill, Ablation, or Latency Benchmark suite."""
     if ablation:
         from toollens.benchmark.ablation import run_ablation_study
 

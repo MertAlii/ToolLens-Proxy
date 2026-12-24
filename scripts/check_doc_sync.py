@@ -43,6 +43,14 @@ CANONICAL_DOCS = (
     "docs/thesis-pack.md",
 )
 
+EXTRA_VERSION_AND_BAN_DOCS = (
+    "docs/architecture.md",
+)
+
+BANNED_SCAN_FILES = (
+    "Dockerfile",
+)
+
 ACTIVE_STALE_PATTERNS = (
     (r"64-case.*0(?:\.0)?%\s*FPR", "active stale 64-case / 0% FPR claim"),
     (r"FPR\s*%?49[.,]0", "stale 49.0% FPR claim"),
@@ -82,7 +90,9 @@ def check_versions(root: Path = REPO_ROOT) -> tuple[str | None, list[str]]:
         return None, errors
 
     version = next(iter(unique))
-    for rel_path in CANONICAL_DOCS:
+    for rel_path in (*CANONICAL_DOCS, *EXTRA_VERSION_AND_BAN_DOCS, f"docs/releases/v{version}.md"):
+        if not (root / rel_path).is_file():
+            continue
         text = _read_text(rel_path, root)
         if f"v{version}" not in text:
             errors.append(f"{rel_path} does not mention canonical version v{version}")
@@ -90,9 +100,16 @@ def check_versions(root: Path = REPO_ROOT) -> tuple[str | None, list[str]]:
     return version, errors
 
 
-def check_banned_and_stale(root: Path = REPO_ROOT) -> list[str]:
+def check_banned_and_stale(root: Path = REPO_ROOT, version: str | None = None) -> list[str]:
     errors: list[str] = []
-    for rel_path in CANONICAL_DOCS:
+    doc_list = list(CANONICAL_DOCS) + list(EXTRA_VERSION_AND_BAN_DOCS)
+    if version:
+        rel_notes = f"docs/releases/v{version}.md"
+        if (root / rel_notes).is_file():
+            doc_list.append(rel_notes)
+    for rel_path in doc_list:
+        if not (root / rel_path).is_file():
+            continue
         text = _read_text(rel_path, root)
         for term in BANNED_TERMS:
             if re.search(rf"\b{re.escape(term)}\b", text, flags=re.IGNORECASE):
@@ -100,6 +117,13 @@ def check_banned_and_stale(root: Path = REPO_ROOT) -> list[str]:
         for pattern, label in ACTIVE_STALE_PATTERNS:
             if re.search(pattern, text, flags=re.IGNORECASE):
                 errors.append(f"Stale metric ({label}) found in {rel_path}")
+    for rel_path in BANNED_SCAN_FILES:
+        if not (root / rel_path).is_file():
+            continue
+        text = _read_text(rel_path, root)
+        for term in BANNED_TERMS:
+            if re.search(rf"\b{re.escape(term)}\b", text, flags=re.IGNORECASE):
+                errors.append(f"Banned term {term!r} found in {rel_path}")
     return errors
 
 
@@ -151,7 +175,7 @@ def run_checks(
     errors: list[str] = []
     version, v_errors = check_versions(root)
     errors.extend(v_errors)
-    errors.extend(check_banned_and_stale(root))
+    errors.extend(check_banned_and_stale(root, version=version))
 
     live_status = "skipped"
     if not skip_live:

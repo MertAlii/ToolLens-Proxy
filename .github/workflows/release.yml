@@ -134,7 +134,7 @@ jobs:
   publish-release:
     name: Publish GitHub Release
     needs: [build-wheel, build-desktop]
-    if: always() && startsWith(github.ref, 'refs/tags/v') && (needs.build-wheel.result == 'success' || needs.build-desktop.result == 'success')
+    if: startsWith(github.ref, 'refs/tags/v') && needs.build-wheel.result == 'success' && needs.build-desktop.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -163,8 +163,6 @@ jobs:
           tag="${GITHUB_REF_NAME}"
           if [ -f "docs/releases/${tag}.md" ]; then
             echo "path=docs/releases/${tag}.md" >> "$GITHUB_OUTPUT"
-          elif [ -f "docs/releases/v3.1.1.md" ]; then
-            echo "path=docs/releases/v3.1.1.md" >> "$GITHUB_OUTPUT"
           else
             echo "ToolLens ${tag}" > dist-release-notes.md
             echo "path=dist-release-notes.md" >> "$GITHUB_OUTPUT"

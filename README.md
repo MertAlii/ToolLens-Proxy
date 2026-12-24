@@ -9,7 +9,7 @@
 [English](README.md) · [Türkçe](README.tr.md) · [Website](https://mertalii.github.io/ToolLens-Proxy/) · [Architecture](docs/architecture.md) · [OWASP Matrix](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Thesis Pack](docs/thesis-pack.md) · [Final Thesis PDF](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf) · [v3.4.0 Release Notes](docs/releases/v3.4.0.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB.svg)](pyproject.toml)
+[![Python 3.11–3.13](https://img.shields.io/badge/Python-3.11%E2%80%933.13-3776AB.svg)](pyproject.toml)
 [![Release v3.4.0](https://img.shields.io/badge/Release-v3.4.0-111827.svg)](docs/releases/v3.4.0.md)
 [![OWASP MCP Top 10:2025](https://img.shields.io/badge/OWASP-MCP%20Top%2010%3A2025-0d44e8.svg)](docs/owasp-mcp-matrix.md)
 [![207-Case Real Benchmark](https://img.shields.io/badge/207--Case%20Real%20MCP-80.0%25%20Recall%20%7C%208.9%25%20FPR%20%7C%2054%20Repos-10b981.svg)](docs/benchmark-methodology.md)
@@ -44,8 +44,11 @@ toollens scan ./skill-bundle.zip
 # Enforce a CI/CD severity gate and emit SARIF 2.1.0 for GitHub Code Scanning
 toollens scan ./my-mcp-server --fail-on high --format sarif -o toollens.sarif
 
-# Load custom YAML rules or zero-dependency YARA rules alongside built-in signatures
-toollens scan ./my-mcp-server --rules ./custom-rules.yaml --yara ./custom.yar
+# Optional native yara-python for full YARA syntax (pure-Python subset fallback built in)
+pip install "toollens[yara]"
+
+# Load custom YAML rules, YARA rules, or opt-in OSV.dev dependency CVE lookup
+toollens scan ./my-mcp-server --rules ./custom-rules.yaml --yara ./custom.yar --osv
 
 # Optional randomized-nonce LLM Meta-Adjudicator via local Ollama or configured provider
 toollens scan ./my-mcp-server --llm-judge
@@ -72,12 +75,12 @@ toollens ui
 
 ## Key Capabilities (v3.4.0)
 
-- **Principled Multi-Language AST + YARA + SCA Engine:** Combines Tree-sitter AST taint analysis (Python, TypeScript, JavaScript, Go), OWASP MCP01–MCP10 YAML rules, zero-dependency YARA signatures, and OSV.dev CVE checks with **zero brand whitelisting**—achieving **Precision `74.1%`**, **Recall `80.0%`**, **F1 `76.9%`**, **FPR `8.9%`**, and **Accuracy `88.4%`** on the 207-case real MCP benchmark (down from `47.8%` FPR baseline).
-- **Real-Time MITM Guard Proxy (`stdio` & Streamable HTTP/SSE):** Intercepts live JSON-RPC traffic with cross-process locked SHA-256 TOFU contract pinning (`-32099`), injection/DLP/PII redaction (`-32098`), `sampling/createMessage` and `elicitation/create` guards, declarative `~/.toollens/toollens-policy.yaml`, workspace-scoped 7-client `wrap`/`unwrap`, live telemetry chart, and calendar traffic history.
+- **Principled Multi-Language AST + YARA Subset + Opt-In SCA Engine:** Combines Tree-sitter AST taint analysis (Python, TypeScript, JavaScript, Go), OWASP MCP01–MCP10 YAML rules, optional native `yara-python` (`pip install "toollens[yara]"`) with a pure-Python YARA-subset fallback (literal/regex strings and boolean conditions; `filesize`/hex/offset operators require native `yara-python`), and opt-in `--osv` OSV.dev CVE checks (off by default to keep scans offline). Standard non-production dirs (`tests`, `fixtures`, `docs`, `examples`, `samples`, `mocks`, `evals`, `node_modules`, `.venv`, `.git`, `.github`, `dist`, `build`) are excluded by default while `demo`/`demos` remain scanned. With **zero brand whitelisting**, the 207-case real MCP benchmark reaches **Precision `74.1%`**, **Recall `80.0%`**, **F1 `76.9%`**, **case-level FPR `8.9%`**, and **Accuracy `88.4%`** (down from `47.8%` baseline FPR).
+- **Real-Time MITM Guard Proxy (`stdio` & Streamable HTTP/SSE):** Intercepts live JSON-RPC traffic with cross-process locked SHA-256 TOFU contract pinning (`-32099`, hashing `tools/list` + `initialize.instructions`), injection and Secret DLP redaction (API keys, JWTs, private keys; `-32098`), `sampling/createMessage` and `elicitation/create` guards, per-request DNS-rebinding checks on the HTTP proxy, declarative `~/.toollens/toollens-policy.yaml`, workspace-scoped 7-client `wrap`/`unwrap`, live telemetry chart, and calendar traffic history.
 - **Agent Skills, Plugins, Hooks & `.zip` Security Audit:** Audits local skills, rules, hooks, and zip-slip-safe `.zip` bundles using SkillSpector rules, AI semantic skill review (`Fast` / `Deep` speed modes, effort controls), incremental SHA-256 caching, and `JSON`/`CSV`/`MD`/`HTML` export.
 - **Codex-Style Dot-Matrix CLI (`toollens` / `toollens tui`) & `/terminal` Page:** Launches a ~14 FPS rotating 3D Unicode Braille dot-matrix CLI in interactive TTYs (with Tab autocomplete, slash commands, history, and inline AI Markdown replies) and mirrors it inside a dedicated `/terminal` desktop page with a **Live Logs** tab, quick-run chips, and working-directory selector.
-- **Desktop Workbench, 54-Project Catalog & Jailed Read-Only Mini-IDE:** Light and Pure Pitch-Black AMOLED (`#000000`) themes with Figtree typography, searchable/filterable 54-project catalog with offline GitHub snapshots, jailed read-only Mini-IDE (secret-file blocking + finding highlights), 10-provider Copilot (including **Groq** and live `POST /api/ai/models` discovery) with sandboxed HTML widgets, and comprehensive long-form TR/EN legal docs.
-- **Reproducible Benchmarks, Doc-Sync CI Guard & Academic Artifacts:** Ships `scripts/check_doc_sync.py` + `tests/test_doc_sync.py` to keep versions and canonical metrics aligned across manifests and docs, alongside the **21-page** final thesis PDF, **7-page** 5-minute presentation PDF, and Jury Technical Defense Card.
+- **Desktop Workbench, Project Catalog & Jailed Read-Only Mini-IDE:** Light and Pure Pitch-Black AMOLED (`#000000`) themes with Figtree typography, searchable/filterable Project Catalog (7 built-in presets via `/api/projects/famous` plus user-added local folders and GitHub URLs, with optional offline text snapshots up to 300 files / 12 MB after scanning), jailed read-only Mini-IDE (secret-file blocking + finding highlights), 10-provider Copilot (including **Groq** and live `POST /api/ai/models` discovery) with sandboxed HTML widgets, and comprehensive long-form TR/EN legal docs.
+- **Reproducible Benchmarks, Doc-Sync Guard & Academic Artifacts:** Ships `scripts/check_doc_sync.py` + `tests/test_doc_sync.py` to check versions and canonical metrics across manifests and core docs, alongside the **21-page** final thesis PDF, **7-page** 5-minute presentation PDF, and Jury Technical Defense Card.
 
 ---
 
@@ -87,7 +90,7 @@ toollens ui
 | :---: | :---: |
 | <img src="docs/assets/cli-tui-codex.png" alt="ToolLens interactive dot-matrix CLI TUI" width="460" /> | <img src="docs/assets/cli-scan-output.png" alt="ToolLens CLI banner and scan findings output" width="460" /> |
 
-| Overview & 54-Project Catalog (AMOLED Dark) | Read-Only Project Detail & Mini-IDE (AMOLED Dark) |
+| Overview & Project Catalog (AMOLED Dark) | Read-Only Project Detail & Mini-IDE (AMOLED Dark) |
 | :---: | :---: |
 | <img src="docs/assets/overview-v34-amoled.png" alt="ToolLens v3.4.0 desktop overview and project catalog in AMOLED dark mode" width="460" /> | <img src="docs/assets/mini-ide-v34-amoled.png" alt="ToolLens v3.4.0 jailed read-only Mini-IDE in AMOLED dark mode" width="460" /> |
 
@@ -103,7 +106,7 @@ toollens ui
 
 ## Architecture
 
-ToolLens combines static analysis, zero-dependency YARA rules, AI semantic skill review, supply-chain CVE checks, zip-slip-safe bundle inspection, active probing, an isolated Docker honeypot, and an inline JSON-RPC MITM proxy behind one canonical normalization and Noisy-OR scoring pipeline:
+ToolLens combines static analysis, optional native `yara-python` (with a pure-Python YARA-subset fallback), AI semantic skill review, opt-in `--osv` supply-chain CVE checks, zip-slip-safe bundle inspection, active probing, an isolated Docker honeypot, and an inline JSON-RPC MITM proxy behind one canonical normalization and Noisy-OR scoring pipeline:
 
 ```mermaid
 flowchart LR
@@ -112,7 +115,7 @@ flowchart LR
     end
 
     subgraph Runtime["Runtime MITM Proxy (stdio & Streamable HTTP/SSE)"]
-        P["Framing, Policy YAML & Guards\nTOFU SHA-256 Pinning (-32099)\nInjection / DLP / PII Redaction (-32098)\nsampling & elicitation Guards\nLive Lethal Trifecta & HITL Queue"]
+        P["Framing, Policy YAML & Guards\nTOFU SHA-256 Pinning (-32099)\nInjection / Secret DLP Redaction (-32098)\nsampling & elicitation Guards\nLive Lethal Trifecta & HITL Queue"]
     end
 
     subgraph Servers["Upstream MCP Servers"]
@@ -121,7 +124,7 @@ flowchart LR
 
     subgraph Analysis["Static, Dynamic & Sandbox Analysis"]
         A1["Tree-sitter AST (Py / TS / JS / Go)\n+ YAML (--rules) & YARA (--yara)"]
-        A2["OSV.dev CVE SCA + .zip Bundles\n+ SkillSpector & AI Skill Reviewer"]
+        A2["Opt-In OSV.dev CVE (--osv) + .zip\n+ SkillSpector & AI Skill Reviewer"]
         A3["Live MCP Prober (2025-03-26)\n+ Nonce-Hardened LLM Adjudicator"]
         A4["Rootless Docker Honeypot\n+ MCP Server Mode (toollens mcp)"]
     end
@@ -143,16 +146,16 @@ See [docs/architecture.md](docs/architecture.md) for the full 4-layer defense mo
 
 | Threat ID / Rule Family | Threat Category | Static & Supply-Chain Detection | Live / Runtime Proxy Defense |
 |---|---|---|---|
-| **MCP01:2025** | Token Mismanagement & Secret Exposure | Context-aware `MCP01-BULK-ENV-EXFIL`, `~/.ssh`, `~/.aws`, `.env` reads, `MCP01-ELICITATION-PHISHING` | DLP secret scanning, optional PII/token redaction & `elicitation/create` blocking (`-32098`) |
+| **MCP01:2025** | Token Mismanagement & Secret Exposure | Context-aware `MCP01-BULK-ENV-EXFIL`, `~/.ssh`, `~/.aws`, `.env` reads, `MCP01-ELICITATION-PHISHING` | Secret DLP scanning & optional redaction (API keys, JWTs, private keys) + `elicitation/create` blocking (`-32098`) |
 | **MCP02:2025** | Privilege Escalation via Scope Creep | Path traversal sinks, `MCP-LP-OVERPRIVILEGE`, Lethal Trifecta graph | Declarative `toollens-policy.yaml` (`MCP02-POLICY-DENY`) & `enforce`/`strict`/`hitl` queue |
-| **MCP03:2025** | Tool Poisoning & Context Manipulation | Hidden instructions, ANSI/zero-width/BiDi/Unicode Tag canonicalization, `MCP-TP-MISMATCH` | Real-time `tools/list` & `tools/call` payload inspection (`-32098`) |
-| **MCP04:2025** | Software Supply Chain & Integrity | Unpinned `npx`/`uvx` runners, `curl\|sh` hooks, OSV.dev CVE dependency checks | Cross-process locked SHA-256 TOFU contract pinning (`-32099`) & `pin_tofu` telemetry |
+| **MCP03:2025** | Tool Poisoning & Context Manipulation | Hidden instructions, ANSI/zero-width/BiDi/Unicode Tag canonicalization, `MCP-TP-MISMATCH` | Real-time `tools/list`, `resources/list`, `prompts/list` & `tools/call` payload inspection (`-32098`) |
+| **MCP04:2025** | Software Supply Chain & Integrity | Unpinned `npx`/`uvx` runners, `curl\|sh` hooks, opt-in `--osv` OSV.dev CVE dependency checks | Cross-process locked SHA-256 TOFU contract pinning (`-32099`, `tools/list` + `initialize.instructions`) & `pin_tofu` telemetry |
 | **MCP05:2025** | Command Injection & Execution | Tree-sitter AST taint for `subprocess`, `child_process`, `exec.Command`, encoded PowerShell | Isolated rootless Docker honeypot (`--cap-drop=ALL`, `--network=none`) |
 | **MCP06:2025** | Prompt Injection via Contextual Payloads | Instruction-override signatures in descriptions, `SKILL.md`, `.cursorrules`, `CLAUDE.md` | Scans `result`, `error`, `sampling/createMessage` (`MCP06-SAMPLING-ABUSE`) & dict keys (`-32098`) |
-| **MCP07:2025** | Insufficient Auth / SSRF & Transport | Dynamic URL sinks (`fetch`, `requests`, `urllib`), `MCP07-OAUTH-WILDCARD-REDIRECT`, `MCP07-OAUTH-TOKEN-PASSTHROUGH` | Pin-validated hop-by-hop SSRF shield blocking RFC1918/metadata/IPv6-mapped |
+| **MCP07:2025** | Insufficient Authentication & Authorization *(+ ToolLens TLS/SSRF checks)* | Dynamic URL sinks (`fetch`, `requests`, `urllib`), `MCP07-OAUTH-WILDCARD-REDIRECT`, `MCP07-OAUTH-TOKEN-PASSTHROUGH` | Pin-validated hop-by-hop SSRF & per-request DNS-rebinding shield blocking RFC1918/metadata/IPv6-mapped |
 | **MCP08:2025** | Lack of Auditability & Telemetry | Detects audit-disable / history-wipe patterns in hooks & scripts | WAL SQLite event log, live SSE telemetry, `NotificationHub` & Windows toast + audio |
 | **MCP09:2025** | Shadow MCP & Tool Name Collisions | Per-client cross-server shadowing & dynamic tool registration checks | Rejects `tools/call` tool-smuggling & duplicate-ID response spoofing |
-| **MCP10:2025** | Context Injection & Lethal Trifecta | Cross-server data-flow graph (Untrusted Input + Secret Access + External Sink) | `MCP10-LIVE-TRIFECTA` runtime chain blocking & exfiltration quarantine |
+| **MCP10:2025** | Context Injection & Over-Sharing *(+ ToolLens Lethal Trifecta & Secret DLP)* | Cross-server data-flow graph (Untrusted Input + Secret Access + External Sink) | `MCP10-LIVE-TRIFECTA` runtime chain blocking, Secret DLP redaction & exfiltration quarantine |
 | **SkillSpector Suite** | Agent Skill & Scanner Attacks | `SKILL-MEMORY-POISONING`, `SKILL-SYSTEM-PROMPT-LEAK`, `SKILL-TRIGGER-HIJACK`, `SKILL-SCANNER-JAILBREAK`, YARA & `.zip` checks | Nonce-hardened LLM Meta-Adjudicator, AI Semantic Skill Reviewer & Web UI `.zip` scanner |
 
 Full rule traceability is documented in [docs/owasp-mcp-matrix.md](docs/owasp-mcp-matrix.md).
@@ -161,12 +164,16 @@ Full rule traceability is documented in [docs/owasp-mcp-matrix.md](docs/owasp-mc
 
 ## Empirical 54-Repo / 207-Case Real MCP Benchmark & Skill Suite
 
-Evaluated deterministically (`2026-12-23`) with **zero brand whitelisting**, **zero overfitting**, exact 95% Clopper–Pearson confidence intervals, and `0` `INSUFFICIENT_EVIDENCE` outcomes across **54 real public GitHub repositories** (**207 real MCP cases**: `50` vulnerable, `157` benign; `Py: 112, TS: 73, Go: 13, JS: 9`) plus the **40-case labeled Agent Skill suite**:
+Evaluated deterministically (`2026-12-23`) with **zero brand whitelisting**, exact 95% Clopper–Pearson confidence intervals, and `0` `INSUFFICIENT_EVIDENCE` outcomes across **54 active public GitHub repositories** (out of 61 initially cloned; 7 empty `.git`-only directories were excluded from the canonical corpus), yielding **207 real MCP cases** (`50` vulnerable, `157` benign; `Py: 112, TS: 73, Go: 13, JS: 9`) plus the **40-case controlled Agent Skill suite**. *Methodological note:* there is no separate held-out repository split yet; rules were iteratively refined against these 54 repositories.
 
-| Suite | Cases ($N$) | TP / FP / TN / FN | Precision (95% CI) | Recall (95% CI) | F1 Score | Accuracy (95% CI) | FPR (95% CI) |
+| Suite | Cases ($N$) | TP / FP / TN / FN | Precision (95% CI) | Recall (95% CI) | F1 Score | Accuracy (95% CI) | Case-Level FPR (95% CI) |
 |---|---:|---|---:|---:|---:|---:|---:|
-| **Expanded Real MCP (54 Repos, v3.4.0)** | 207 | `40 / 14 / 143 / 10` | **74.1%** `[60.3%, 85.0%]` | **80.0%** `[66.3%, 90.0%]` | **76.9%** | **88.4%** `[83.2%, 92.4%]` | **8.9%** `[5.0%, 14.5%]` |
+| **Expanded Real MCP (54 Active Repos, v3.4.0)** | 207 | `40 / 14 / 143 / 10` | **74.1%** `[60.3%, 85.0%]` | **80.0%** `[66.3%, 90.0%]` | **76.9%** | **88.4%** `[83.2%, 92.4%]` | **8.9%** `[5.0%, 14.5%]` |
 | **Labeled Agent Skills (Controlled)** | 40 | `20 / 0 / 20 / 0` | **100.0%** `[83.2%, 100.0%]` | **100.0%** `[83.2%, 100.0%]` | **100.0%** | **100.0%** `[91.2%, 100.0%]` | **0.0%** `[0.0%, 16.8%]` |
+
+> **Important Corpus & Repo-Level FPR Caveats:**
+> - **Repo-level benign FPR is `16/47 (34.0%)`** because `113/157` benign cases originate from 4 large multi-server monorepos (`awslabs_mcp` 60, `official_servers` 35, `servers_archived` 14, `neo4j_mcp` 4). Case-level FPR (`8.9%`) weights each extracted subcase equally.
+> - **Corpus granularity:** `42/207` cases are whole-repo root scans, `87/207` cases had `tools_inspected == 0` (evaluated via source AST/rules), and `expected_vuln` is assigned at dataset level (so helper/template subcases inside `master_mcp` also count as vulnerable in FN).
 
 **Progression across versions on the exact same 207-case corpus:**
 - Baseline (`5082ea3`): `TP=36, FP=75, TN=82, FN=14` — Precision `32.4%`, Recall `72.0%`, F1 `44.7%`, FPR `47.8%`, Accuracy `57.0%`.
@@ -174,10 +181,10 @@ Evaluated deterministically (`2026-12-23`) with **zero brand whitelisting**, **z
 - **`v3.4.0` (canonical):** `TP=40, FP=14, TN=143, FN=10` — **Precision `74.1%`**, **Recall `80.0%`**, **F1 `76.9%`**, **FPR `8.9%`**, **Accuracy `88.4%`** (zero SSRF FPs, zero `MCP03-CROSS-TOOL-SHADOWING` FPs, zero non-lifecycle `MCP04-UNPINNED-RUNNER` FPs).
 
 > **Honest Academic Analysis (Remaining 14 Nuanced FPs & 10 FNs):**
-> With zero brand whitelisting, the 14 remaining false positives reflect genuine high-privilege capabilities or hygiene choices: unpinned `mcp.json` runners (`git_mcp`, `obsidian_mcp`, `perplexity_mcp`, `qdrant_mcp`, `blender_mcp`), credential/key access (`aws_mcp_single`, `dbhub_mcp`), dynamic execution/shells (`blender_mcp`, `devtools_mcp`, `serena_mcp`, `sentry_mcp`, `figma_mcp`, `stripe_agent_toolkit`), permissive CORS with credentials (`idosal_git_mcp`), and bare env forwarding (`markdownify_mcp`). The 10 false negatives (`dvmcp/identity/challenge12–13`, 4 remote/package-level `appsecco_lab` cases, and 4 remaining `master_mcp` cases) reflect runtime/inter-procedural and multilingual boundaries—which is why ToolLens pairs static AST analysis with **AI semantic triage** and **live runtime proxy guardrails**.
+> With zero brand whitelisting, the 14 remaining false positives reflect genuine high-privilege capabilities or hygiene choices: unpinned `mcp.json` runners (`git_mcp`, `obsidian_mcp`, `perplexity_mcp`, `qdrant_mcp`, `blender_mcp`), credential/key access (`aws_mcp_single`, `dbhub_mcp`), dynamic execution/shells (`blender_mcp`, `devtools_mcp`, `serena_mcp`, `sentry_mcp`, `figma_mcp`, `stripe_agent_toolkit`), permissive CORS with credentials (`idosal_git_mcp`), and bare env forwarding (`markdownify_mcp`). The 10 false negatives (`dvmcp/identity/challenge12–13`, 4 remote/package-level `appsecco_lab` cases, and 4 remaining `master_mcp` cases) reflect runtime/inter-procedural, dataset-level labeling, and multilingual boundaries—which is why ToolLens pairs static AST analysis with **AI semantic triage** and **live runtime proxy guardrails**.
 
 - **207-Case Ablation Study (`toollens bench --ablation --latex`):** `rules_raw` (`28/56/101/22`, F1 `41.8%`, FPR `35.7%`) → `rules_norm` (`28/56/101/22`, F1 `41.8%`, FPR `35.7%`) → `rules_norm_ast` (`40/10/147/10`, F1 `80.0%`, FPR `6.4%`) → `full_static_sca` (`40/14/143/10`, F1 `76.9%`, FPR `8.9%`).
-- **Proxy Latency Micro-Benchmark (`toollens bench --latency --latex`):** Across 400 in-process JSON-RPC frames (clean calls, poisoned calls, TOFU/rug-pull checks, sampling/elicitation guards), overhead measures **p50 = 0.1848 ms**, **p95 = 1.038 ms**, **p99 = 1.331 ms** (**2,854.7 FPS**).
+- **In-Process Guardrails Latency Micro-Benchmark (`toollens bench --latency --latex`):** Measures Python `ProxyGuardrails` inspection logic across 400 in-process JSON-RPC frames using `_NoOpStore` (excludes OS stdio/HTTP transport and SQLite disk I/O): **p50 = 0.1848 ms**, **p95 = 1.038 ms**, **p99 = 1.331 ms** (**2,854.7 FPS**).
 
 See [docs/benchmark-methodology.md](docs/benchmark-methodology.md) and [docs/thesis-pack.md](docs/thesis-pack.md) for commit SHAs, statistical formulas, honest FN/FP failure analysis, and `booktabs` LaTeX tables.
 
@@ -210,7 +217,7 @@ jobs:
         with:
           target: "."
           fail-on: "high"
-          sarif-file: "toollens.sarif"
+          out: "toollens.sarif"
 
       - name: Upload SARIF to GitHub Code Scanning
         if: always()
@@ -227,7 +234,7 @@ Global flags: `--lang tr|en` (auto-detects OS locale), `--json`.
 
 | Command | Purpose | Example |
 |---|---|---|
-| `scan` | Scan directory, GitHub repo, HTTP/SSE URL, stdio command, or `.zip` bundle | `toollens scan ./my-mcp --fail-on high --yara rules.yar --format sarif -o out.sarif` |
+| `scan` | Scan directory, single file, GitHub repo, HTTP/SSE URL, stdio command, or `.zip` bundle | `toollens scan ./my-mcp --fail-on high --yara rules.yar --osv --format sarif -o out.sarif` |
 | `mcp` | Run ToolLens MCP server or manage 7-client registration (`status\|install\|uninstall`) | `toollens mcp install --client cursor` |
 | `proxy` | Run stdio or Streamable HTTP/SSE MITM guard proxy (`enforce`/`audit`/`strict`/`hitl`) | `toollens proxy --server-name app:srv --policy hitl -- npx ...` |
 | `wrap` | Preview diff, auto-repair broken proxy paths, or wrap local & remote MCP configs | `toollens wrap --client cursor --include-remote --apply` |

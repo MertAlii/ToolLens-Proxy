@@ -223,11 +223,14 @@ def create_app(
 
     @app.get("/{full_path:path}", include_in_schema=False)
     async def serve_spa(full_path: str) -> Response:
+        rel = full_path.lstrip("/")
+        if rel == "api" or rel.startswith("api/"):
+            return JSONResponse({"detail": "Not found"}, status_code=404)
+
         index_file = resolved_static / "index.html"
         if not index_file.is_file():
             return HTMLResponse(_FALLBACK_HTML, status_code=200)
 
-        rel = full_path.lstrip("/")
         if rel:
             try:
                 base_resolved = resolved_static.resolve()

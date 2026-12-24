@@ -286,10 +286,21 @@ def register_phase5_commands(
         ipc_token: Annotated[Optional[str], typer.Option("--ipc-token", help="Optional X-ToolLens-Token secret.")] = None,
     ) -> None:
         """Start the local ToolLens FastAPI server."""
+        import os
         import uvicorn
 
         from toollens.web.app import create_app
 
+        has_token = bool(
+            ipc_token
+            or os.environ.get("TOOLLENS_IPC_TOKEN", "").strip()
+            or os.environ.get("TOLLENS_IPC_TOKEN", "").strip()
+        )
+        if host not in ("127.0.0.1", "localhost", "::1") and not has_token:
+            console.print(
+                "[yellow]WARNING:[/yellow] Binding to non-loopback host "
+                f"'{host}' without TOOLLENS_IPC_TOKEN exposes /api/* without authentication."
+            )
         console.print(f"[green]ToolLens API listening on[/green] http://{host}:{port}")
         uvicorn.run(create_app(ipc_token=ipc_token), host=host, port=port, log_level="info")
 

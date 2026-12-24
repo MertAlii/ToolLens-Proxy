@@ -48,6 +48,7 @@ class ScanCreateRequest(BaseModel):
     use_browser: bool | None = None
     include_skills: bool = True
     include_sca: bool = True
+    osv_check: bool = False
     ai_triage: bool = True
     yara_path: str | None = None
 
@@ -194,6 +195,7 @@ async def create_scan(req: ScanCreateRequest, request: Request) -> dict[str, Any
                     persist=False,
                     include_skills=req.include_skills,
                     include_sca=req.include_sca,
+                    osv_check=req.osv_check,
                     honeypot=req.honeypot,
                     research=req.research,
                     use_browser=use_browser,
@@ -295,6 +297,7 @@ async def stream_scan(req: ScanCreateRequest, request: Request) -> StreamingResp
                 persist=False,
                 include_skills=req.include_skills,
                 include_sca=req.include_sca,
+                osv_check=req.osv_check,
                 honeypot=req.honeypot,
                 research=req.research,
                 use_browser=use_browser,

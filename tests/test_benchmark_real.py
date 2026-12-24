@@ -138,11 +138,11 @@ async def test_run_real_benchmark_and_exports(tmp_path: Path) -> None:
     # Run against real cached datasets and persist latest_result.json into real benchmarks dir
     report = await run_benchmark(real_dir, persist=True)
     assert report.summary.total_cases >= 120
-    # Honest empirical CI-safe thresholds for the un-tuned 54-dataset / 207-case corpus
-    # (baseline observed: TP=36, FP=77, TN=80, FN=14 -> P=0.3186, R=0.7200, FPR=0.4904).
-    assert report.metrics.precision >= 0.25
-    assert report.metrics.recall >= 0.65
-    assert report.metrics.fpr <= 0.55
+    # Regression thresholds for the 54-dataset / 207-case corpus
+    # (v3.4.0 baseline: TP=40, FP=14, TN=143, FN=10 -> P=0.7407, R=0.8000, FPR=0.0892).
+    assert report.metrics.precision >= 0.65
+    assert report.metrics.recall >= 0.75
+    assert report.metrics.fpr <= 0.15
     assert report.summary.failed_cases >= 0
     assert (real_dir / "latest_result.json").is_file()
 

@@ -21,10 +21,22 @@ inputs:
     description: "Output report path."
     required: false
     default: "toollens-report.sarif"
+  sarif-file:
+    description: "Optional alias for 'out' (overrides 'out' when set)."
+    required: false
+    default: ""
   rules:
     description: "Optional path to custom YAML rule file or directory."
     required: false
     default: ""
+  yara:
+    description: "Optional path to YARA rule file or directory."
+    required: false
+    default: ""
+  osv-check:
+    description: "Enable opt-in OSV.dev CVE dependency lookups (true/false)."
+    required: false
+    default: "false"
   llm-judge:
     description: "Enable optional LLM security second-opinion judge (true/false)."
     required: false
@@ -37,7 +49,7 @@ inputs:
 outputs:
   report-path:
     description: "Path to the generated security report."
-    value: ${{ inputs.out }}
+    value: ${{ steps.scan.outputs.report-path }}
 
 runs:
   using: "composite"
@@ -49,18 +61,24 @@ runs:
 
     - name: Sync ToolLens environment
       shell: bash
-      run: uv sync --python "${{ inputs.python-version }}"
+      run: uv sync --project "${{ github.action_path }}" --python "${{ inputs.python-version }}"
 
     - name: Run ToolLens security scan
+      id: scan
       shell: bash
       env:
         TL_TARGET: ${{ inputs.target }}
         TL_FAIL_ON: ${{ inputs.fail-on }}
         TL_FORMAT: ${{ inputs.format }}
         TL_OUT: ${{ inputs.out }}
+        TL_SARIF_FILE: ${{ inputs.sarif-file }}
         TL_RULES: ${{ inputs.rules }}
+        TL_YARA: ${{ inputs.yara }}
+        TL_OSV_CHECK: ${{ inputs.osv-check }}
         TL_LLM_JUDGE: ${{ inputs.llm-judge }}
       run: |
+        EFFECTIVE_OUT="${TL_SARIF_FILE:-$TL_OUT}"
+        echo "report-path=$EFFECTIVE_OUT" >> "$GITHUB_OUTPUT"
         args=(scan "$TL_TARGET" --no-persist)
         case "$TL_FORMAT" in
           sarif) args+=(--sarif) ;;
@@ -69,8 +87,8 @@ runs:
           text) ;;
           *) echo "Unsupported format: $TL_FORMAT" >&2; exit 2 ;;
         esac
-        if [ -n "$TL_OUT" ] && [ "$TL_FORMAT" != "text" ]; then
-          args+=(--out "$TL_OUT")
+        if [ -n "$EFFECTIVE_OUT" ] && [ "$TL_FORMAT" != "text" ]; then
+          args+=(--out "$EFFECTIVE_OUT")
         fi
         if [ -n "$TL_FAIL_ON" ]; then
           args+=(--fail-on "$TL_FAIL_ON")
@@ -78,7 +96,13 @@ runs:
         if [ -n "$TL_RULES" ]; then
           args+=(--rules "$TL_RULES")
         fi
+        if [ -n "$TL_YARA" ]; then
+          args+=(--yara "$TL_YARA")
+        fi
+        if [ "$TL_OSV_CHECK" = "true" ]; then
+          args+=(--osv)
+        fi
         if [ "$TL_LLM_JUDGE" = "true" ]; then
           args+=(--llm-judge)
         fi
-        uv run --python "${{ inputs.python-version }}" toollens "${args[@]}"
+        uv run --project "${{ github.action_path }}" --python "${{ inputs.python-version }}" toollens "${args[@]}"

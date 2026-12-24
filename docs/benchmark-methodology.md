@@ -3,11 +3,16 @@
 > **Canonical Measurement Date:** `2026-12-23`  
 > **Version:** `v3.4.0`  
 > **Single Source of Truth:** `~/.toollens/benchmarks/latest_result.json`, `latest_ablation.json`, `latest_latency.json`  
-> **Principles:** Zero brand/repo whitelisting, zero `demo`/`demos` exclusions, deterministic offline execution (`TOOLLENS_DISABLE_SCAN_AI_TRIAGE=1`).
+> **Principles:** Zero brand/repo whitelisting, no `demo`/`demos` exclusions, deterministic offline execution (`TOOLLENS_DISABLE_SCAN_AI_TRIAGE=1`). *Methodological note:* no separate held-out repository split exists yet; rules were iteratively refined against these 54 active repositories (7 empty `.git`-only directories from the original 61 clones were excluded).
 
 ## 1. Canonical Evaluation Corpus (`N = 207` Real MCP Cases Across 54 Repos, `0` Skipped)
 
-ToolLens evaluates against **54 unmodified public GitHub repositories** cached under `~/.toollens/benchmarks/`, yielding **207 real MCP cases** (`157` benign, `50` vulnerable; `Py: 112, TS: 73, Go: 13, JS: 9`) with `0` `INSUFFICIENT_EVIDENCE` outcomes.
+ToolLens evaluates against **54 unmodified active public GitHub repositories** cached under `~/.toollens/benchmarks/`, yielding **207 real MCP cases** (`157` benign, `50` vulnerable; `Py: 112, TS: 73, Go: 13, JS: 9`) with `0` `INSUFFICIENT_EVIDENCE` outcomes.
+
+**Corpus & Reporting Caveats:**
+- **Repo-level benign FPR:** `16/47 (34.0%)` across non-empty benign repositories, because `113/157` benign cases originate from 4 large multi-server monorepos (`awslabs_mcp` 60, `official_servers` 35, `servers_archived` 14, `neo4j_mcp` 4). Case-level FPR (`8.9%`) weights every extracted subcase equally.
+- **Granularity:** `42/207` cases are whole-repo root scans and `87/207` cases had `tools_inspected == 0` (evaluated purely via source AST/rules).
+- **Dataset-level labeling:** `expected_vuln` is assigned at the dataset level, so helper/template subcases inside `master_mcp` (such as prompt/resource templates) are counted as vulnerable in FN.
 
 Positive detection threshold: `verdict != safe` (`score >= 10.0`).
 
@@ -69,7 +74,9 @@ where $\alpha = 0.05$ yields exact $95\%$ coverage without normal-approximation 
 
 Note: Adding SCA flags 4 additional legitimate unpinned `mcp.json` / dependency hygiene warnings (+4 FP), explaining the intentional precision trade-off between `rules_norm_ast` (`80.0%` F1) and `full_static_sca` (`76.9%` F1).
 
-## 5. Proxy Latency Micro-Benchmark (`N = 400` Frames, `latest_latency.json`)
+## 5. In-Process Guardrails Latency Micro-Benchmark (`N = 400` Frames, `latest_latency.json`)
+
+> Measures Python `ProxyGuardrails` inspection logic directly with `_NoOpStore` (excludes OS stdio/HTTP transport framing, IPC I/O, and SQLite disk writes).
 
 | Category | N | p50 (ms) | p95 (ms) | p99 (ms) | Mean (ms) | Throughput (FPS) |
 |---|---:|---:|---:|---:|---:|---:|

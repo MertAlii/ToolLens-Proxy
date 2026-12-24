@@ -52,7 +52,7 @@ class LoadedYaraRules:
     def count(self) -> int:
         if self.fallback_rules:
             return len(self.fallback_rules)
-        return len(self.source_files)
+        return len(self.source_files) if self.native_compiled is not None else 0
 
 
 def _strip_yara_comments(text: str) -> str:

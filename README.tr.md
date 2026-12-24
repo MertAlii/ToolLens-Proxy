@@ -9,10 +9,10 @@
 [English](README.md) · [Türkçe](README.tr.md) · [Web Sitesi](https://mertalii.github.io/ToolLens-Proxy/) · [Mimari](docs/architecture.md) · [OWASP Matrisi](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Tez Paketi](docs/thesis-pack.md) · [Final Tez PDF](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf) · [v3.4.0 Sürüm Notları](docs/releases/v3.4.0.md)
 
 [![Lisans: MIT](https://img.shields.io/badge/Lisans-MIT-blue.svg)](LICENSE)
-[![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB.svg)](pyproject.toml)
+[![Python 3.11–3.13](https://img.shields.io/badge/Python-3.11%E2%80%933.13-3776AB.svg)](pyproject.toml)
 [![Sürüm v3.4.0](https://img.shields.io/badge/Sürüm-v3.4.0-111827.svg)](docs/releases/v3.4.0.md)
 [![OWASP MCP Top 10:2025](https://img.shields.io/badge/OWASP-MCP%20Top%2010%3A2025-0d44e8.svg)](docs/owasp-mcp-matrix.md)
-[![207 Vakalık Gerçek Benchmark](https://img.shields.io/badge/207%20Vaka%20Gerçek%20MCP-%2580.0%20Duyarlılık%20%7C%20%258.9%20FPR%20%7C%2054%20Depo-10b981.svg)](docs/benchmark-methodology.md)
+[![207 Vakalık Gerçek Benchmark](https://img.shields.io/badge/207%20Vaka%20Gerçek%20MCP-80.0%25%20Duyarlılık%20%7C%208.9%25%20FPR%20%7C%2054%20Depo-10b981.svg)](docs/benchmark-methodology.md)
 
 </div>
 
@@ -44,8 +44,11 @@ toollens scan ./skill-paketi.zip
 # CI/CD güvenlik kapısı uygulayın ve GitHub Code Scanning için SARIF 2.1.0 üretin
 toollens scan ./mcp-sunucum --fail-on high --format sarif -o toollens.sarif
 
-# Yerleşik imzaların yanında özel YAML veya bağımsız YARA kurallarını yükleyin
-toollens scan ./mcp-sunucum --rules ./ozel-kurallar.yaml --yara ./ozel.yar
+# Tam YARA sözdizimi için isteğe bağlı yerel yara-python (saf Python alt kümesi dahildir)
+pip install "toollens[yara]"
+
+# Yerleşik imzaların yanında özel YAML, YARA kuralları veya isteğe bağlı OSV.dev CVE sorgusu
+toollens scan ./mcp-sunucum --rules ./ozel-kurallar.yaml --yara ./ozel.yar --osv
 
 # İsteğe bağlı rastgele nonce korumalı LLM Meta-Adjudicator ikinci görüşü
 toollens scan ./mcp-sunucum --llm-judge
@@ -72,12 +75,12 @@ toollens ui
 
 ## Öne Çıkan Özellikler (v3.4.0)
 
-- **İlkesel Çok Dilli AST + YARA + SCA Motoru:** Tree-sitter AST veri akışı analizi (Python, TypeScript, JavaScript, Go), OWASP MCP01–MCP10 YAML kuralları, bağımsız YARA imzaları ve OSV.dev CVE kontrollerini **sıfır marka beyaz listesi** ile birleştirir; 207 vakalık gerçek MCP benchmark'ında **Kesinlik `%74.1`**, **Duyarlılık `%80.0`**, **F1 `%76.9`**, **FPR `%8.9`** ve **Doğruluk `%88.4`** değerlerine ulaşır (başlangıç `%47.8` FPR'den düşüş).
-- **Gerçek Zamanlı MITM Koruma Proxy'si (`stdio` ve Streamable HTTP/SSE):** Süreçler arası kilitli SHA-256 TOFU sözleşme sabitleme (`-32099`), enjeksiyon/DLP/PII maskeleme (`-32098`), `sampling/createMessage` ve `elicitation/create` korumaları, bildirimsel `~/.toollens/toollens-policy.yaml`, çalışma alanı kapsamlı 7 istemci `wrap`/`unwrap`, canlı telemetri grafiği ve takvimli trafik geçmişi sunar.
+- **İlkesel Çok Dilli AST + YARA Alt Kümesi + İsteğe Bağlı SCA Motoru:** Tree-sitter AST veri akışı analizi (Python, TypeScript, JavaScript, Go), OWASP MCP01–MCP10 YAML kuralları, isteğe bağlı yerel `yara-python` (`pip install "toollens[yara]"`) ile saf Python YARA alt kümesi yedeği (dize/regex ve mantıksal koşullar; `filesize`/hex/offset operatörleri yerel `yara-python` gerektirir) ve isteğe bağlı `--osv` OSV.dev CVE kontrollerini (varsayılan kapalı; çevrimdışı çalışma korunur) birleştirir. Standart üretim dışı dizinler (`tests`, `fixtures`, `docs`, `examples`, `samples`, `mocks`, `evals`, `node_modules`, `.venv`, `.git`, `.github`, `dist`, `build`) gürültüyü azaltmak için hariç tutulur; `demo`/`demos` taranır. **Sıfır marka beyaz listesi** ile 207 vakalık gerçek MCP benchmark'ında **Kesinlik `%74.1`**, **Duyarlılık `%80.0`**, **F1 `%76.9`**, **vaka bazlı FPR `%8.9`** ve **Doğruluk `%88.4`** değerlerine ulaşır (başlangıç `%47.8` FPR'den düşüş).
+- **Gerçek Zamanlı MITM Koruma Proxy'si (`stdio` ve Streamable HTTP/SSE):** Süreçler arası kilitli SHA-256 TOFU sözleşme sabitleme (`-32099`, `tools/list` + `initialize.instructions` özetler), enjeksiyon ve Gizli Anahtar DLP maskeleme (API anahtarları, JWT, özel anahtarlar; `-32098`), `sampling/createMessage` ve `elicitation/create` korumaları, HTTP proxy'de istek bazlı DNS-rebinding kontrolü, bildirimsel `~/.toollens/toollens-policy.yaml`, çalışma alanı kapsamlı 7 istemci `wrap`/`unwrap`, canlı telemetri grafiği ve takvimli trafik geçmişi sunar.
 - **Ajan Skill, Eklenti, Hook ve `.zip` Güvenlik Denetimi:** Yerel becerileri, kuralları, hook'ları ve zip-slip güvenli `.zip` paketlerini SkillSpector kuralları, AI anlamsal skill incelemesi (`Hızlı` / `Derin` modları, efor ayarları), artımlı SHA-256 önbelleği ve `JSON`/`CSV`/`MD`/`HTML` dışa aktarım desteğiyle denetler.
 - **Codex Tarzı Nokta Matrisli CLI (`toollens` / `toollens tui`) ve `/terminal` Sayfası:** Etkileşimli TTY'lerde ~14 FPS dönen 3B Unicode Braille nokta matrisli CLI açar (Tab otomatik tamamlama, eğik çizgi komutları, geçmiş ve satır içi AI Markdown yanıtları) ve bunu **Canlı Kayıtlar (Live Logs)** sekmesi, hızlı komut çipleri ve çalışma dizini seçici içeren bağımsız `/terminal` masaüstü sayfasında yansıtır.
-- **Masaüstü Çalışma Alanı, 54 Projelik Katalog ve Salt Okunur Mini-IDE:** Figtree tipografili Açık ve Saf AMOLED Siyah (`#000000`) temalar, çevrimdışı GitHub anlık görüntülü aranabilir/filtrelenebilir 54 projelik katalog, gizli dosya engelli ve bulgu vurgulu salt okunur Mini-IDE, **Groq** ve canlı `POST /api/ai/models` keşfi içeren 10 sağlayıcılı Copilot (korumalı HTML widget'larıyla) ve kapsamlı TR/EN yasal belgeler içerir.
-- **Tekrarlanabilir Benchmark, Belge Senkronizasyon CI Koruması ve Akademik Çıktılar:** Sürüm ve kanonik metrikleri manifestolarla belgeler arasında eşit tutan `scripts/check_doc_sync.py` + `tests/test_doc_sync.py` denetçisini, **21 sayfalık** final tez PDF'ini, **7 sayfalık** 5 dakikalık sunum PDF'ini ve Jüri Teknik Savunma Kartını birlikte sunar.
+- **Masaüstü Çalışma Alanı, Proje Kataloğu ve Salt Okunur Mini-IDE:** Figtree tipografili Açık ve Saf AMOLED Siyah (`#000000`) temalar, aranabilir/filtrelenebilir Proje Kataloğu (`/api/projects/famous` üzerinden 7 hazır örnek + kullanıcının eklediği yerel klasörler ve tarama sonrası 300 dosya / 12 MB'a kadar isteğe bağlı çevrimdışı metin önbellekli GitHub bağlantıları), gizli dosya engelli ve bulgu vurgulu salt okunur Mini-IDE, **Groq** ve canlı `POST /api/ai/models` keşfi içeren 10 sağlayıcılı Copilot (korumalı HTML widget'larıyla) ve kapsamlı TR/EN yasal belgeler içerir.
+- **Tekrarlanabilir Benchmark, Belge Senkronizasyon Denetçisi ve Akademik Çıktılar:** Sürüm ve kanonik metrikleri manifestolarla temel belgeler arasında kontrol eden `scripts/check_doc_sync.py` + `tests/test_doc_sync.py` denetçisini, **21 sayfalık** final tez PDF'ini, **7 sayfalık** 5 dakikalık sunum PDF'ini ve Jüri Teknik Savunma Kartını birlikte sunar.
 
 ---
 
@@ -87,7 +90,7 @@ toollens ui
 | :---: | :---: |
 | <img src="docs/assets/cli-tui-codex.png" alt="ToolLens nokta matrisli etkileşimli CLI TUI" width="460" /> | <img src="docs/assets/cli-scan-output.png" alt="ToolLens CLI başlık ve tarama bulguları çıktısı" width="460" /> |
 
-| Genel Bakış ve 54 Projelik Katalog (AMOLED Koyu) | Salt Okunur Proje Detayı ve Mini-IDE (AMOLED Koyu) |
+| Genel Bakış ve Proje Kataloğu (AMOLED Koyu) | Salt Okunur Proje Detayı ve Mini-IDE (AMOLED Koyu) |
 | :---: | :---: |
 | <img src="docs/assets/overview-v34-amoled.png" alt="ToolLens v3.4.0 AMOLED koyu tema genel bakış ve proje kataloğu" width="460" /> | <img src="docs/assets/mini-ide-v34-amoled.png" alt="ToolLens v3.4.0 AMOLED koyu tema salt okunur Mini-IDE" width="460" /> |
 
@@ -103,7 +106,7 @@ toollens ui
 
 ## Mimari
 
-ToolLens; statik analiz, bağımsız YARA kuralları, AI anlamsal skill incelemesi, tedarik zinciri CVE kontrolü, zip-slip güvenli paket incelemesi, canlı yoklama, izole Docker honeypot ve satır içi JSON-RPC MITM proxy'sini tek kanonik normalizasyon ve Noisy-OR skorlama boru hattında birleştirir:
+ToolLens; statik analiz, isteğe bağlı yerel `yara-python` (saf Python YARA alt kümesi yedeğiyle), AI anlamsal skill incelemesi, isteğe bağlı `--osv` tedarik zinciri CVE kontrolü, zip-slip güvenli paket incelemesi, canlı yoklama, izole Docker honeypot ve satır içi JSON-RPC MITM proxy'sini tek kanonik normalizasyon ve Noisy-OR skorlama boru hattında birleştirir:
 
 ```mermaid
 flowchart LR
@@ -112,7 +115,7 @@ flowchart LR
     end
 
     subgraph Runtime["Çalışma Zamanı MITM Proxy (stdio & Streamable HTTP/SSE)"]
-        P["Çerçeveleme, Politika YAML ve Korumalar\nTOFU SHA-256 Sabitleme (-32099)\nEnjeksiyon / DLP / PII Maskeleme (-32098)\nsampling ve elicitation Korumaları\nCanlı Lethal Trifecta & HITL Kuyruğu"]
+        P["Çerçeveleme, Politika YAML ve Korumalar\nTOFU SHA-256 Sabitleme (-32099)\nEnjeksiyon / Gizli Anahtar DLP (-32098)\nsampling ve elicitation Korumaları\nCanlı Lethal Trifecta & HITL Kuyruğu"]
     end
 
     subgraph Servers["Üst MCP Sunucuları"]
@@ -121,7 +124,7 @@ flowchart LR
 
     subgraph Analysis["Statik, Dinamik ve Sandbox Analizi"]
         A1["Tree-sitter AST (Py / TS / JS / Go)\n+ YAML (--rules) & YARA (--yara)"]
-        A2["OSV.dev CVE SCA + .zip Paketleri\n+ SkillSpector ve AI Skill İnceleyici"]
+        A2["İsteğe Bağlı OSV.dev (--osv) + .zip\n+ SkillSpector ve AI Skill İnceleyici"]
         A3["Canlı MCP Prober (2025-03-26)\n+ Nonce Korumalı LLM Adjudicator"]
         A4["Kök Yetkisiz Docker Honeypot\n+ MCP Sunucu Modu (toollens mcp)"]
     end
@@ -143,16 +146,16 @@ Ayrıntılı 4 katmanlı savunma modeli, dizi diyagramları ve skorlama denkleml
 
 | Tehdit / Kural Ailesi | Tehdit Kategorisi | Statik ve Tedarik Zinciri Tespiti | Canlı / Çalışma Zamanı Proxy Savunması |
 |---|---|---|---|
-| **MCP01:2025** | Token Yönetimi ve Gizli Veri İfşası | Bağlam duyarlı `MCP01-BULK-ENV-EXFIL`, `~/.ssh`, `~/.aws`, `.env` okumaları, `MCP01-ELICITATION-PHISHING` | DLP gizli veri taraması, isteğe bağlı PII/token maskeleme ve `elicitation/create` engelleme (`-32098`) |
+| **MCP01:2025** | Token Yönetimi ve Gizli Veri İfşası | Bağlam duyarlı `MCP01-BULK-ENV-EXFIL`, `~/.ssh`, `~/.aws`, `.env` okumaları, `MCP01-ELICITATION-PHISHING` | Gizli Anahtar DLP taraması ve isteğe bağlı maskeleme (API anahtarları, JWT, özel anahtarlar) + `elicitation/create` engelleme (`-32098`) |
 | **MCP02:2025** | Kapsam Genişlemesiyle Yetki Yükseltme | Yol geçişi (`path traversal`), `MCP-LP-OVERPRIVILEGE`, Lethal Trifecta grafiği | Bildirimsel `toollens-policy.yaml` (`MCP02-POLICY-DENY`) ve `enforce`/`strict`/`hitl` kuyruğu |
-| **MCP03:2025** | Araç Zehirlenmesi ve Bağlam Manipülasyonu | Gizli talimatlar, ANSI/sıfır genişlikli/BiDi/Unicode Tag normalizasyonu, `MCP-TP-MISMATCH` | Gerçek zamanlı `tools/list` ve `tools/call` yük incelemesi (`-32098`) |
-| **MCP04:2025** | Yazılım Tedarik Zinciri ve Bütünlük | Sabitlenmemiş `npx`/`uvx` çalıştırıcıları, `curl\|sh` hook'ları, OSV.dev CVE taraması | Süreçler arası kilitli SHA-256 TOFU sabitleme (`-32099`) ve `pin_tofu` telemetrisi |
+| **MCP03:2025** | Araç Zehirlenmesi ve Bağlam Manipülasyonu | Gizli talimatlar, ANSI/sıfır genişlikli/BiDi/Unicode Tag normalizasyonu, `MCP-TP-MISMATCH` | Gerçek zamanlı `tools/list`, `resources/list`, `prompts/list` ve `tools/call` yük incelemesi (`-32098`) |
+| **MCP04:2025** | Yazılım Tedarik Zinciri ve Bütünlük | Sabitlenmemiş `npx`/`uvx` çalıştırıcıları, `curl\|sh` hook'ları, isteğe bağlı `--osv` OSV.dev CVE taraması | Süreçler arası kilitli SHA-256 TOFU sabitleme (`-32099`, `tools/list` + `initialize.instructions`) ve `pin_tofu` telemetrisi |
 | **MCP05:2025** | Komut Enjeksiyonu ve Kod Çalıştırma | `subprocess`, `child_process`, `exec.Command`, kodlanmış PowerShell için Tree-sitter AST | İzole kök yetkisiz Docker honeypot (`--cap-drop=ALL`, `--network=none`) |
 | **MCP06:2025** | Bağlamsal Yüklerle İstem Enjeksiyonu | Açıklama, `SKILL.md`, `.cursorrules`, `CLAUDE.md` içinde kural geçersiz kılma imzaları | `result`, `error`, `sampling/createMessage` (`MCP06-SAMPLING-ABUSE`) ve sözlük anahtarları (`-32098`) |
-| **MCP07:2025** | Yetersiz Doğrulama / SSRF ve Aktarım | Dinamik URL çağrıları (`fetch`, `requests`, `urllib`), `MCP07-OAUTH-WILDCARD-REDIRECT`, `MCP07-OAUTH-TOKEN-PASSTHROUGH` | RFC1918/metadata/IPv6-mapped hedefleri engelleyen adım adım SSRF kalkanı |
+| **MCP07:2025** | Yetersiz Kimlik Doğrulama ve Yetkilendirme *(+ ToolLens TLS/SSRF kontrolleri)* | Dinamik URL çağrıları (`fetch`, `requests`, `urllib`), `MCP07-OAUTH-WILDCARD-REDIRECT`, `MCP07-OAUTH-TOKEN-PASSTHROUGH` | RFC1918/metadata/IPv6-mapped hedefleri ve istek bazlı DNS-rebinding engelleyen SSRF kalkanı |
 | **MCP08:2025** | Denetlenebilirlik ve Telemetri Eksikliği | Hook ve betiklerde denetim kapatma / geçmiş silme kalıplarını tespit eder | WAL SQLite olay kaydı, canlı SSE telemetrisi, `NotificationHub` ve Windows toast + ses |
 | **MCP09:2025** | Gölge MCP ve Araç Adı Çakışmaları | İstemci başına çapraz sunucu gölgeleme ve dinamik araç kaydı denetimi | `tools/call` araç kaçakçılığı ve yinelenen ID yanıt taklidini reddeder |
-| **MCP10:2025** | Bağlam Enjeksiyonu ve Lethal Trifecta | Çapraz sunucu veri akış grafiği (Güvenilmeyen Girdi + Gizli Erişim + Dış Çıkış) | `MCP10-LIVE-TRIFECTA` çalışma zamanı zincir engelleme ve karantina |
+| **MCP10:2025** | Bağlam Enjeksiyonu ve Aşırı Paylaşım *(+ ToolLens Lethal Trifecta & Gizli Anahtar DLP)* | Çapraz sunucu veri akış grafiği (Güvenilmeyen Girdi + Gizli Erişim + Dış Çıkış) | `MCP10-LIVE-TRIFECTA` çalışma zamanı zincir engelleme, Gizli Anahtar DLP maskeleme ve karantina |
 | **SkillSpector Paketi** | Ajan Skill ve Tarayıcı Saldırıları | `SKILL-MEMORY-POISONING`, `SKILL-SYSTEM-PROMPT-LEAK`, `SKILL-TRIGGER-HIJACK`, `SKILL-SCANNER-JAILBREAK`, YARA ve `.zip` | Nonce korumalı LLM Meta-Adjudicator, AI Anlamsal Skill İnceleyici ve Web UI `.zip` tarayıcısı |
 
 Tam kural izlenebilirliği [docs/owasp-mcp-matrix.md](docs/owasp-mcp-matrix.md) dosyasında yer alır.
@@ -161,12 +164,16 @@ Tam kural izlenebilirliği [docs/owasp-mcp-matrix.md](docs/owasp-mcp-matrix.md) 
 
 ## 54 Depo / 207 Vakalık Gerçek MCP Benchmark'ı ve Skill Kümesi
 
-`2026-12-23` tarihinde **sıfır marka beyaz listesi**, **sıfır aşırı uyum (overfitting)**, kesin %95 Clopper–Pearson güven aralıkları ve `0` `INSUFFICIENT_EVIDENCE` sonucuyla **54 gerçek açık kaynak GitHub deposu** (**207 gerçek MCP vakası**: `50` zafiyetli, `157` temiz; `Py: 112, TS: 73, Go: 13, JS: 9`) ile **40 vakalık etiketli Ajan Skill kümesi** üzerinde deterministik olarak ölçülmüştür:
+`2026-12-23` tarihinde **sıfır marka beyaz listesi**, kesin %95 Clopper–Pearson güven aralıkları ve `0` `INSUFFICIENT_EVIDENCE` sonucuyla **54 aktif açık kaynak GitHub deposu** (başlangıçta klonlanan 61 deponun 7'si boş `.git` klasörü olduğundan kanonik kümeden çıkarılmıştır; **207 gerçek MCP vakası**: `50` zafiyetli, `157` temiz; `Py: 112, TS: 73, Go: 13, JS: 9`) ile **40 vakalık kontrollü Ajan Skill kümesi** üzerinde deterministik olarak ölçülmüştür. *Metodolojik not:* ayrı bir ayrılmış (held-out) depo kümesi henüz yoktur; kurallar bu 54 depo üzerinde yinelemeli olarak iyileştirilmiştir.
 
-| Küme | Vaka ($N$) | TP / FP / TN / FN | Kesinlik (%95 GA) | Duyarlılık (%95 GA) | F1 Skoru | Doğruluk (%95 GA) | FPR (%95 GA) |
+| Küme | Vaka ($N$) | TP / FP / TN / FN | Kesinlik (%95 GA) | Duyarlılık (%95 GA) | F1 Skoru | Doğruluk (%95 GA) | Vaka Bazlı FPR (%95 GA) |
 |---|---:|---|---:|---:|---:|---:|---:|
-| **Genişletilmiş Gerçek MCP (54 Depo, v3.4.0)** | 207 | `40 / 14 / 143 / 10` | **%74.1** `[%60.3, %85.0]` | **%80.0** `[%66.3, %90.0]` | **%76.9** | **%88.4** `[%83.2, %92.4]` | **%8.9** `[%5.0, %14.5]` |
+| **Genişletilmiş Gerçek MCP (54 Aktif Depo, v3.4.0)** | 207 | `40 / 14 / 143 / 10` | **%74.1** `[%60.3, %85.0]` | **%80.0** `[%66.3, %90.0]` | **%76.9** | **%88.4** `[%83.2, %92.4]` | **%8.9** `[%5.0, %14.5]` |
 | **Etiketli Ajan Skills (Kontrollü)** | 40 | `20 / 0 / 20 / 0` | **%100.0** `[%83.2, %100.0]` | **%100.0** `[%83.2, %100.0]` | **%100.0** | **%100.0** `[%91.2, %100.0]` | **%0.0** `[%0.0, %16.8]` |
+
+> **Önemli Küme ve Depo Bazlı FPR Notları:**
+> - **Depo bazlı zararsız FPR `16/47 (%34.0)` düzeyindedir**, çünkü `113/157` temiz vaka 4 büyük çoklu-sunuculu monorepodan (`awslabs_mcp` 60, `official_servers` 35, `servers_archived` 14, `neo4j_mcp` 4) gelir. Vaka bazlı FPR (`%8.9`) her alt vakayı eşit ağırlıklandırır.
+> - **Küme tanecikliliği:** `42/207` vaka tüm depo kökü taramasıdır, `87/207` vakada `tools_inspected == 0` çıkmıştır (yalnız kaynak AST/kural taraması) ve `expected_vuln` etiketlemesi veri kümesi düzeyindedir (`master_mcp` içindeki yardımcı/şablon alt vakaları FN sayımına dahildir).
 
 **Aynı 207 vakalık kümede sürümler arası ilerleme:**
 - Başlangıç (`5082ea3`): `TP=36, FP=75, TN=82, FN=14` — Kesinlik `%32.4`, Duyarlılık `%72.0`, F1 `%44.7`, FPR `%47.8`, Doğruluk `%57.0`.
@@ -174,10 +181,10 @@ Tam kural izlenebilirliği [docs/owasp-mcp-matrix.md](docs/owasp-mcp-matrix.md) 
 - **`v3.4.0` (kanonik):** `TP=40, FP=14, TN=143, FN=10` — **Kesinlik `%74.1`**, **Duyarlılık `%80.0`**, **F1 `%76.9`**, **FPR `%8.9`**, **Doğruluk `%88.4`** (sıfır SSRF FP, sıfır `MCP03-CROSS-TOOL-SHADOWING` FP, sıfır yaşam döngüsü dışı `MCP04-UNPINNED-RUNNER` FP).
 
 > **Dürüst Akademik Değerlendirme (Kalan 14 Nüanslı FP ve 10 FN):**
-> Sıfır marka beyaz listesi ilkesi altında kalan 14 yanlış pozitif, gerçek yüksek yetkili yetenekler veya hijyen tercihleridir: sabitlenmemiş `mcp.json` çalıştırıcıları (`git_mcp`, `obsidian_mcp`, `perplexity_mcp`, `qdrant_mcp`, `blender_mcp`), kimlik bilgisi erişimi (`aws_mcp_single`, `dbhub_mcp`), dinamik kod/kabuk çalıştırma (`blender_mcp`, `devtools_mcp`, `serena_mcp`, `sentry_mcp`, `figma_mcp`, `stripe_agent_toolkit`), kimlik bilgili açık CORS (`idosal_git_mcp`) ve çıplak `process.env` aktarımı (`markdownify_mcp`). Kalan 10 yanlış negatif (`dvmcp/identity/challenge12–13`, 4 uzak/paket tabanlı `appsecco_lab` vakası ve 4 kalan `master_mcp` vakası) ise çalışma zamanı ve çok dilli analiz sınırlarını yansıtır; ToolLens'in statik AST'yi **AI anlamsal triyajı** ve **canlı çalışma zamanı proxy korumalarıyla** birleştirmesinin temel nedeni budur.
+> Sıfır marka beyaz listesi ilkesi altında kalan 14 yanlış pozitif, gerçek yüksek yetkili yetenekler veya hijyen tercihleridir: sabitlenmemiş `mcp.json` çalıştırıcıları (`git_mcp`, `obsidian_mcp`, `perplexity_mcp`, `qdrant_mcp`, `blender_mcp`), kimlik bilgisi erişimi (`aws_mcp_single`, `dbhub_mcp`), dinamik kod/kabuk çalıştırma (`blender_mcp`, `devtools_mcp`, `serena_mcp`, `sentry_mcp`, `figma_mcp`, `stripe_agent_toolkit`), kimlik bilgili açık CORS (`idosal_git_mcp`) ve çıplak `process.env` aktarımı (`markdownify_mcp`). Kalan 10 yanlış negatif (`dvmcp/identity/challenge12–13`, 4 uzak/paket tabanlı `appsecco_lab` vakası ve 4 kalan `master_mcp` vakası) ise çalışma zamanı, veri kümesi düzeyi etiketleme ve çok dilli analiz sınırlarını yansıtır; ToolLens'in statik AST'yi **AI anlamsal triyajı** ve **canlı çalışma zamanı proxy korumalarıyla** birleştirmesinin temel nedeni budur.
 
 - **207 Vakalık Ablasyon Çalışması (`toollens bench --ablation --latex`):** `rules_raw` (`28/56/101/22`, F1 `%41.8`, FPR `%35.7`) → `rules_norm` (`28/56/101/22`, F1 `%41.8`, FPR `%35.7`) → `rules_norm_ast` (`40/10/147/10`, F1 `%80.0`, FPR `%6.4`) → `full_static_sca` (`40/14/143/10`, F1 `%76.9`, FPR `%8.9`).
-- **Proxy Gecikme Mikro-Benchmark'ı (`toollens bench --latency --latex`):** 400 süreç içi JSON-RPC çerçevesinde (temiz çağrılar, zehirli çağrılar, TOFU/rug-pull kontrolleri, sampling/elicitation korumaları) ek yük **p50 = 0.1848 ms**, **p95 = 1.038 ms**, **p99 = 1.331 ms** (**2,854.7 FPS**).
+- **Süreç İçi Guardrails Gecikme Mikro-Benchmark'ı (`toollens bench --latency --latex`):** `_NoOpStore` kullanarak 400 süreç içi JSON-RPC çerçevesinde Python `ProxyGuardrails` denetim mantığını ölçer (işletim sistemi stdio/HTTP taşıması ve SQLite disk G/Ç'si hariç): **p50 = 0.1848 ms**, **p95 = 1.038 ms**, **p99 = 1.331 ms** (**2,854.7 FPS**).
 
 Commit SHA değerleri, istatistiksel formüller, dürüst FN/FP hata analizi ve `booktabs` LaTeX tabloları için [docs/benchmark-methodology.md](docs/benchmark-methodology.md) ve [docs/thesis-pack.md](docs/thesis-pack.md) belgelerine bakın.
 
@@ -210,7 +217,7 @@ jobs:
         with:
           target: "."
           fail-on: "high"
-          sarif-file: "toollens.sarif"
+          out: "toollens.sarif"
 
       - name: Upload SARIF to GitHub Code Scanning
         if: always()
@@ -227,7 +234,7 @@ Genel seçenekler: `--lang tr|en` (işletim sistemi dilini otomatik algılar), `
 
 | Komut | Amaç | Örnek |
 |---|---|---|
-| `scan` | Klasör, GitHub deposu, HTTP/SSE URL, stdio komutu veya `.zip` paketi tarar | `toollens scan ./my-mcp --fail-on high --yara rules.yar --format sarif -o out.sarif` |
+| `scan` | Klasör, tek dosya, GitHub deposu, HTTP/SSE URL, stdio komutu veya `.zip` paketi tarar | `toollens scan ./my-mcp --fail-on high --yara rules.yar --osv --format sarif -o out.sarif` |
 | `mcp` | ToolLens MCP sunucusunu çalıştırır veya 7 istemcide kurulum yönetir (`status\|install\|uninstall`) | `toollens mcp install --client cursor` |
 | `proxy` | stdio veya Streamable HTTP/SSE MITM koruma proxy'sini çalıştırır (`enforce`/`audit`/`strict`/`hitl`) | `toollens proxy --server-name app:srv --policy hitl -- npx ...` |
 | `wrap` | Fark önizler, bozuk proxy yollarını onarır veya yerel + uzak MCP'leri sarar | `toollens wrap --client cursor --include-remote --apply` |

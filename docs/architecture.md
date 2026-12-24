@@ -1,6 +1,6 @@
-# ToolLens v3.1.0 Architecture
+# ToolLens v3.4.0 Architecture
 
-ToolLens is a local-first MCP (Model Context Protocol) and Agent Skill security workbench, multi-language Tree-sitter AST & zero-dependency YARA analyzer, OSV.dev dependency auditor, hardened Docker honeypot sandbox, and real-time JSON-RPC MITM runtime proxy.
+ToolLens is a local-first MCP (Model Context Protocol) and Agent Skill security workbench, multi-language Tree-sitter AST analyzer with optional native `yara-python` (and pure-Python YARA-subset fallback), opt-in `--osv` OSV.dev dependency auditor, hardened Docker honeypot sandbox, and real-time JSON-RPC MITM runtime proxy.
 
 *Developed as a graduation thesis project at Sivas Cumhuriyet University.*
 
@@ -21,8 +21,8 @@ flowchart TB
     subgraph Backend["ToolLens Core & FastAPI Local API (127.0.0.1)"]
         API["FastAPI App (TrustedHost + Localhost Origin + TOOLLENS_IPC_TOKEN)"]
         ORCH["Scan Orchestrator (analyzers/orchestrator.py)"]
-        AST["Tree-sitter AST (Py, TS, JS, Go) + Custom YAML & YARA Rules"]
-        SCA["OSV.dev Dependency CVE Auditor & Zip-Slip-Safe .zip Scanner"]
+        AST["Tree-sitter AST (Py, TS, JS, Go) + Custom YAML & YARA Subset"]
+        SCA["Opt-In OSV.dev CVE (--osv) & Zip-Slip-Safe .zip Scanner"]
         META["Metadata & Surface Inspector (Static == Live == Proxy)"]
         PROBE["Live MCP Prober (2025-03-26) & MCP Server Mode (toollens mcp)"]
         SKILLS["Skills, Plugins & Hooks Scanner (SkillSpector Taxonomy)"]
@@ -34,7 +34,7 @@ flowchart TB
 
     subgraph Proxy["Runtime MITM Guard Proxy"]
         FRAMING["JSON-RPC Framing (Single/Batch, 16 MiB, Duplicate-ID Guard)"]
-        GUARD["Guardrails (-32099 Rug-Pull / -32098 Injection, DLP, Live Trifecta & HITL)"]
+        GUARD["Guardrails (-32099 Rug-Pull / -32098 Injection, Secret DLP, Live Trifecta & HITL)"]
         PINS["Cross-Process Locked TOFU PinStore (~/.toollens/pins.json)"]
         SSE["Live Cross-Process SSE Stream (/api/guard/events/stream)"]
     end
@@ -65,9 +65,9 @@ flowchart TB
 | Layer | Component | Verification Boundary | Output Evidence Tier |
 |---|---|---|---|
 | **Layer 1: Canonicalization & Signatures** | `core/text_norm.py`, `core/rules.py`, `core/owasp_mcp.yaml` | Strips ANSI, zero-width, BiDi, Unicode Tag block (`U+E0000..U+E007F`), applies NFKC + Cyrillic/Greek homoglyph folding, runs built-in + custom `--rules` YAML via `.finditer()` | `SIGNATURE` / `HEURISTIC` / `CONFIRMED` (DLP) |
-| **Layer 2: Structural AST, SCA & Skills** | `analyzers/static_ast.py`, `analyzers/metadata.py`, `analyzers/sca.py`, `analyzers/graph.py`, `analyzers/skills_plugins.py` | Thread-safe Tree-sitter (Python, TypeScript, JavaScript, Go), OSV.dev dependency CVEs, Agent Skills/Plugins/Hooks, and per-client cross-server Lethal Trifecta & shadowing | `AST` / `SIGNATURE` |
+| **Layer 2: Structural AST, SCA & Skills** | `analyzers/static_ast.py`, `analyzers/metadata.py`, `analyzers/sca.py`, `analyzers/graph.py`, `analyzers/skills_plugins.py` | Thread-safe Tree-sitter (Python, TypeScript, JavaScript, Go), opt-in `--osv` OSV.dev dependency CVEs, Agent Skills/Plugins/Hooks, and per-client cross-server Lethal Trifecta & shadowing | `AST` / `SIGNATURE` |
 | **Layer 3: Active Probing, Sandbox & Judge** | `analyzers/prober.py`, `analyzers/honeypot.py`, `analyzers/llm_judge.py`, `analyzers/web_research.py` | Live `stdio` / `HTTP+SSE` MCP `2025-03-26` probing, hardened rootless Docker honeypot (`--cap-drop=ALL`, `--read-only`, `--network=none`), opt-in offline LLM judge, pin-validated SSRF shield | `CONFIRMED` (`sandbox_observed`) / `HEURISTIC` |
-| **Layer 4: Runtime MITM Guard Proxy** | `proxy/framing.py`, `proxy/pins.py`, `proxy/guardrails.py`, `proxy/stdio.py`, `proxy/http_proxy.py` | Real-time JSON-RPC inspection across `result`, `error`, server `params`, and dict keys; `enforce` / `audit` / `strict` policies; cross-process locked TOFU pinning (`-32099`); injection/DLP/PII redaction (`-32098`); Streamable HTTP `GET`/`DELETE` | `CONFIRMED` |
+| **Layer 4: Runtime MITM Guard Proxy** | `proxy/framing.py`, `proxy/pins.py`, `proxy/guardrails.py`, `proxy/stdio.py`, `proxy/http_proxy.py` | Real-time JSON-RPC inspection across `result`, `error`, server `params`, and dict keys; `enforce` / `audit` / `strict` / `hitl` policies; cross-process locked TOFU pinning (`-32099`, `tools/list` + `initialize.instructions`); injection & Secret DLP redaction (`-32098`, API keys/JWTs/private keys); Streamable HTTP `GET`/`DELETE` with per-request DNS-rebinding check | `CONFIRMED` |
 
 ## 3. Runtime MITM Proxy Sequence (`-32099` & `-32098`)
 
@@ -81,7 +81,7 @@ sequenceDiagram
 
     Client->>Proxy: tools/list (JSON-RPC id=1)
     Proxy->>Server: Forward tools/list
-    Server-->>Proxy: Tool contracts (tools, outputSchema, instructions)
+    Server-->>Proxy: Tool contracts (tools/list + initialize.instructions)
     Proxy->>Proxy: canonicalize_text() + scan_text_with_rules()
     Proxy->>Pins: canonical_hash() TOFU verify/pin (cross-process locked)
     alt Contract mutated mid-session (Rug-Pull)
@@ -96,7 +96,7 @@ sequenceDiagram
     Server-->>Proxy: Tool output / JSON-RPC error / server params
     Proxy->>Proxy: Strip smuggled tools + scan keys & values for Injection/DLP
     alt Prompt Injection or DLP secret detected
-        Proxy-->>Client: JSON-RPC Error -32098 (Blocked or PII-Redacted)
+        Proxy-->>Client: JSON-RPC Error -32098 (Blocked or Secret-DLP Redacted)
         Proxy->>UI: SSE proxy_event + Async OS Notification
     else Safe response
         Proxy-->>Client: Forward clean response

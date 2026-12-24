@@ -40,7 +40,7 @@ _JS_LEADING_TMPL_IDENT_RE = re.compile(r"^`\$\{([A-Za-z_][A-Za-z0-9_]*)(?:\.(?:r
 _OAUTH_HELPER_HINT_RE = re.compile(r"(?:^|[/\\._-])(?:oauth|cognito_auth|token[-_]?exchange|auth)(?:$|[/\\._-])|\btoken_(?:endpoint|url)\b|\btokenUrl\b", re.IGNORECASE)
 _SDK_BASE_URL_ARG_RE = re.compile(r"\b(?:self|this)\.(?:_?base_?url|_?api_?url)\b", re.IGNORECASE)
 _GENERIC_HTTP_WRAPPER_NAME_RE = re.compile(
-    r"^(?:_)?(?:fetch|request|doRequest|makeRequest|MakeRequest\w*|httpRequest|apiFetch|safeFetch|rawFetch|cloudflareFetch|fetchWith\w*|fetchJson|fetchFile)$",
+    r"^(?:_)?(?:fetch|request|doRequest|makeRequest|MakeRequest\w*|httpRequest|apiFetch|safeFetch|rawFetch|[a-z]+Fetch|fetchWith\w*|fetchJson|fetchFile)$",
     re.IGNORECASE,
 )
 _B64_ENTRY_RE = re.compile(r"^[A-Za-z0-9+/]{4,}={0,2}$")
@@ -1477,6 +1477,27 @@ def _is_example_dlp_token_in_source(line_text: str, evidence: str) -> bool:
     return False
 
 
+_MINIFIED_JS_SUFFIXES = (".min.js", ".min.mjs", ".min.cjs")
+_MINIFIED_JS_BYTES_THRESHOLD = 100_000
+_MINIFIED_AVG_LINE_LEN = 500
+_MINIFIED_MAX_LINE_LEN = 20_000
+
+
+def _is_minified_js_bundle(path: Path, source: bytes, text_lines: list[str]) -> bool:
+    """Return True for minified or compiled JS bundles to prevent multi-minute hangs."""
+    name_low = path.name.lower()
+    if name_low.endswith(_MINIFIED_JS_SUFFIXES):
+        return True
+    if path.suffix.lower() not in _BUNDLED_JS_SUFFIXES:
+        return False
+    if len(source) <= _MINIFIED_JS_BYTES_THRESHOLD:
+        return False
+    avg_len = len(source) / max(1, len(text_lines))
+    if avg_len > _MINIFIED_AVG_LINE_LEN:
+        return True
+    return max((len(ln) for ln in text_lines), default=0) > _MINIFIED_MAX_LINE_LEN
+
+
 def analyze_file(path: Path, *, root_dir: Path | None = None, custom_rules: tuple[CompiledRule, ...] = ()) -> StaticAnalysisResult:
     """Analyze a single source file using Tree-sitter AST + metadata inspection."""
     lang_name = _LANG_BY_SUFFIX.get(path.suffix.lower())
@@ -1487,8 +1508,17 @@ def analyze_file(path: Path, *, root_dir: Path | None = None, custom_rules: tupl
     text_lines = text.splitlines()
     raw_has_stego = bool(_UNICODE_STEGO_RAW_RE.search(text))
     source = text.encode("utf-8", errors="replace")
-    root = _get_parser(lang_name).parse(source).root_node
     rel_loc = str(path.relative_to(root_dir)) if root_dir else str(path)
+    if _is_minified_js_bundle(path, source, text_lines):
+        bundle_findings: list[Finding] = []
+        if custom_rules and len(source) <= _MINIFIED_JS_BYTES_THRESHOLD:
+            bundle_findings = list(scan_text_with_rules(text, location=rel_loc, rules=custom_rules))
+        return StaticAnalysisResult(
+            findings=bundle_findings,
+            files_scanned=1,
+            scanned_paths=[rel_loc],
+        )
+    root = _get_parser(lang_name).parse(source).root_node
 
     if lang_name == "python":
         surface, sink_findings = collect_python_surface(root, source), _analyze_python_sinks(root, source, rel_loc)

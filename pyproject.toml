@@ -53,6 +53,9 @@ dependencies = [
 browser = [
     "playwright>=1.49",
 ]
+yara = [
+    "yara-python>=4.5",
+]
 dev = [
     "pytest>=8.3",
     "pytest-asyncio>=0.24",

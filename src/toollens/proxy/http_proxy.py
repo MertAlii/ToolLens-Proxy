@@ -11,9 +11,16 @@ import httpx
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from toollens.core.ssrf import ResolverFn, safe_http_client, validate_url
+from toollens.core.ssrf import (
+    ResolverFn,
+    SSRFError,
+    _verify_response_peer_ip,
+    safe_http_client,
+    validate_url,
+    validate_url_with_ips,
+)
 from toollens.proxy.framing import MAX_FRAME_BYTES
-from toollens.proxy.guardrails import ERR_INVALID_FRAME, ProxyGuardrails
+from toollens.proxy.guardrails import ERR_INVALID_FRAME, ERR_SECURITY_BLOCK, ProxyGuardrails
 
 _HOP_BY_HOP_HEADERS = frozenset(
     {
@@ -69,8 +76,11 @@ def _read_bounded_sync_response(
     body: bytes | None,
     headers: dict[str, str],
     max_bytes: int,
+    expected_ips: tuple[str, ...] = (),
 ) -> tuple[int, dict[str, str], bytes]:
     with client.stream(method, url, content=body, headers=headers) as resp:
+        if expected_ips:
+            _verify_response_peer_ip(resp, expected_ips)
         chunks: list[bytes] = []
         total = 0
         for part in resp.iter_bytes():
@@ -88,8 +98,11 @@ async def _read_bounded_async_response(
     body: bytes | None,
     headers: dict[str, str],
     max_bytes: int,
+    expected_ips: tuple[str, ...] = (),
 ) -> tuple[int, dict[str, str], bytes]:
     async with client.stream(method, url, content=body, headers=headers) as resp:
+        if expected_ips:
+            _verify_response_peer_ip(resp, expected_ips)
         chunks: list[bytes] = []
         total = 0
         async for part in resp.aiter_bytes():
@@ -146,6 +159,20 @@ def _bad_gateway(exc: Exception) -> JSONResponse:
     )
 
 
+def _ssrf_blocked(exc: SSRFError) -> JSONResponse:
+    return JSONResponse(
+        {
+            "jsonrpc": "2.0",
+            "id": None,
+            "error": {
+                "code": ERR_SECURITY_BLOCK,
+                "message": f"Blocked by SSRF/DNS-rebinding policy: {exc}",
+            },
+        },
+        status_code=403,
+    )
+
+
 def create_http_proxy_app(
     upstream_url: str,
     *,
@@ -166,17 +193,30 @@ def create_http_proxy_app(
     active_guardrails = guardrails or ProxyGuardrails(server_name=validated_url, dlp_mode=dlp_mode)
     app = FastAPI(title="ToolLens HTTP/SSE MCP Proxy")
 
+    def _validate_upstream_per_request() -> tuple[str, ...]:
+        if allow_private_upstream or (transport is not None and resolver is None):
+            return ()
+        _, ips = validate_url_with_ips(validated_url, resolver=resolver)
+        return ips
+
     async def _forward_upstream(
         method: str,
         fwd_bytes: bytes | None,
         req_headers: dict[str, str],
     ) -> tuple[int, dict[str, str], bytes]:
+        expected_ips = _validate_upstream_per_request()
         if isinstance(transport, httpx.AsyncBaseTransport):
             async with httpx.AsyncClient(
                 follow_redirects=False, timeout=timeout, transport=transport
             ) as async_client:
                 return await _read_bounded_async_response(
-                    async_client, method, validated_url, fwd_bytes, req_headers, max_frame_bytes
+                    async_client,
+                    method,
+                    validated_url,
+                    fwd_bytes,
+                    req_headers,
+                    max_frame_bytes,
+                    expected_ips=expected_ips,
                 )
 
         def _sync_call() -> tuple[int, dict[str, str], bytes]:
@@ -184,19 +224,42 @@ def create_http_proxy_app(
                 follow_redirects=False, timeout=timeout, transport=transport
             ) as sync_client:
                 return _read_bounded_sync_response(
-                    sync_client, method, validated_url, fwd_bytes, req_headers, max_frame_bytes
+                    sync_client,
+                    method,
+                    validated_url,
+                    fwd_bytes,
+                    req_headers,
+                    max_frame_bytes,
+                    expected_ips=expected_ips,
                 )
 
         return await asyncio.to_thread(_sync_call)
 
     async def _stream_upstream_sse(req_headers: dict[str, str]) -> AsyncIterator[bytes]:
         buf = ""
+        try:
+            expected_ips = _validate_upstream_per_request()
+        except SSRFError as exc:
+            err_json = json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "id": None,
+                    "error": {
+                        "code": ERR_SECURITY_BLOCK,
+                        "message": f"Blocked by SSRF/DNS-rebinding policy: {exc}",
+                    },
+                }
+            )
+            yield f"event: error\ndata: {err_json}\n\n".encode("utf-8")
+            return
         if isinstance(transport, httpx.AsyncBaseTransport):
             try:
                 async with httpx.AsyncClient(
                     follow_redirects=False, timeout=timeout, transport=transport
                 ) as async_client:
                     async with async_client.stream("GET", validated_url, headers=req_headers) as resp:
+                        if expected_ips:
+                            _verify_response_peer_ip(resp, expected_ips)
                         async for text_chunk in resp.aiter_text():
                             buf += text_chunk.replace("\r\n", "\n")
                             while "\n\n" in buf:
@@ -210,6 +273,18 @@ def create_http_proxy_app(
                             inspected = _inspect_sse_event_block(buf, active_guardrails)
                             if inspected:
                                 yield inspected.encode("utf-8")
+            except SSRFError as exc:
+                err_json = json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": None,
+                        "error": {
+                            "code": ERR_SECURITY_BLOCK,
+                            "message": f"Blocked by SSRF/DNS-rebinding policy: {exc}",
+                        },
+                    }
+                )
+                yield f"event: error\ndata: {err_json}\n\n".encode("utf-8")
             except httpx.HTTPError as exc:
                 err_json = json.dumps(
                     {"jsonrpc": "2.0", "id": None, "error": {"code": ERR_INVALID_FRAME, "message": str(exc)}}
@@ -228,6 +303,8 @@ def create_http_proxy_app(
                     follow_redirects=False, timeout=timeout, transport=transport
                 ) as sync_client:
                     with sync_client.stream("GET", validated_url, headers=req_headers) as resp:
+                        if expected_ips:
+                            _verify_response_peer_ip(resp, expected_ips)
                         for text_chunk in resp.iter_text():
                             local_buf += text_chunk.replace("\r\n", "\n")
                             while "\n\n" in local_buf:
@@ -245,6 +322,20 @@ def create_http_proxy_app(
                                 asyncio.run_coroutine_threadsafe(
                                     q.put(inspected.encode("utf-8")), loop
                                 ).result(timeout=5.0)
+            except SSRFError as exc:
+                err_json = json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": None,
+                        "error": {
+                            "code": ERR_SECURITY_BLOCK,
+                            "message": f"Blocked by SSRF/DNS-rebinding policy: {exc}",
+                        },
+                    }
+                )
+                asyncio.run_coroutine_threadsafe(
+                    q.put(f"event: error\ndata: {err_json}\n\n".encode("utf-8")), loop
+                ).result(timeout=5.0)
             except httpx.HTTPError as exc:
                 err_json = json.dumps(
                     {"jsonrpc": "2.0", "id": None, "error": {"code": ERR_INVALID_FRAME, "message": str(exc)}}
@@ -301,6 +392,8 @@ def create_http_proxy_app(
             status_code, resp_headers, resp_bytes = await _forward_upstream(
                 "DELETE", None, _forward_headers(request.headers, default_ct=None)
             )
+        except SSRFError as exc:
+            return _ssrf_blocked(exc)
         except (ValueError, httpx.HTTPError) as exc:
             return _bad_gateway(exc)
         session_header = resp_headers.get("mcp-session-id")
@@ -333,6 +426,8 @@ def create_http_proxy_app(
             status_code, resp_headers, resp_bytes = await _forward_upstream(
                 "POST", fwd_bytes, _forward_headers(request.headers)
             )
+        except SSRFError as exc:
+            return _ssrf_blocked(exc)
         except (ValueError, httpx.HTTPError) as exc:
             return _bad_gateway(exc)
 
