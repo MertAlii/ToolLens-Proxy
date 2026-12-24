@@ -19,7 +19,7 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_LATEST_RESULT = Path.home() / ".toollens" / "benchmarks" / "latest_result.json"
-REPO_BENCHMARK_SUMMARY = REPO_ROOT / "docs" / "benchmarks" / "v3.4.0-summary.json"
+REPO_BENCHMARK_SUMMARY = REPO_ROOT / "docs" / "benchmarks" / "v3.4.2-summary.json"
 
 
 def _resolve_repo_benchmark_summary(root: Path, version: str | None) -> Path | None:
@@ -27,7 +27,7 @@ def _resolve_repo_benchmark_summary(root: Path, version: str | None) -> Path | N
         candidate = root / "docs" / "benchmarks" / f"v{version}-summary.json"
         if candidate.is_file():
             return candidate
-    fallback = root / "docs" / "benchmarks" / "v3.4.0-summary.json"
+    fallback = root / "docs" / "benchmarks" / "v3.4.2-summary.json"
     return fallback if fallback.is_file() else None
 
 BANNED_TERMS = (

@@ -6,8 +6,8 @@ export function BottomHorizonAura() {
   const isDark = resolvedTheme === "dark";
 
   const baseGradient = isDark
-    ? "radial-gradient(125% 125% at 50% 10%, #000000 46%, rgba(102, 51, 238, 0.42) 86%, rgba(102, 51, 238, 0.72) 100%)"
-    : "radial-gradient(125% 125% at 50% 10%, #ffffff 48%, rgba(102, 51, 238, 0.14) 86%, rgba(102, 51, 238, 0.28) 100%)";
+    ? "radial-gradient(125% 125% at 50% 10%, var(--color-background-body) 46%, rgba(102, 51, 238, 0.42) 86%, rgba(102, 51, 238, 0.72) 100%)"
+    : "radial-gradient(125% 125% at 50% 10%, var(--color-background-body) 48%, rgba(102, 51, 238, 0.14) 86%, rgba(102, 51, 238, 0.28) 100%)";
 
   const rimGradient = isDark
     ? "radial-gradient(ellipse 90% 48% at 50% 106%, rgba(132, 94, 247, 0.45) 0%, rgba(102, 51, 238, 0.22) 45%, transparent 78%)"

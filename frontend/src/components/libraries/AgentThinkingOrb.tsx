@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { ThinkingOrb, type OrbSize, type OrbState } from "thinking-orbs";
 import { useApp } from "../../lib/theme";
 
@@ -26,7 +27,20 @@ export function AgentThinkingOrb({
 }) {
   const { resolvedTheme, resolvedReducedMotion } = useApp();
   const resolvedState = state ?? MODE_TO_ORB_STATE[mode];
-  const resolvedColor = color ?? (mode === "error" ? (resolvedTheme === "dark" ? "#ff453a" : "#ff3b30") : undefined);
+  const [criticalColor, setCriticalColor] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (color || mode !== "error" || typeof document === "undefined") {
+      setCriticalColor(undefined);
+      return;
+    }
+    const token = getComputedStyle(document.documentElement)
+      .getPropertyValue("--critical")
+      .trim();
+    setCriticalColor(token || undefined);
+  }, [color, mode, resolvedTheme]);
+
+  const resolvedColor = color ?? (mode === "error" ? criticalColor : undefined);
 
   return (
     <ThinkingOrb

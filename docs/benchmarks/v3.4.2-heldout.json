@@ -1,0 +1,685 @@
+{
+  "version": "3.4.2",
+  "measured_at": "2026-12-24T08:59:18.521584Z",
+  "methodology": "Pre-registered single blind held-out evaluation executed ONCE after v3.4.2 rules and scoring were frozen (board #392), with TOOLLENS_DISABLE_SCAN_AI_TRIAGE=1, persist=False, include_skills=False. Zero overlap with all 54 active repositories in src/toollens/benchmark/datasets.py (verified programmatically before cloning). Full prior-exposure disclosure: (a) mongodb_mcp, grafana_mcp, weaviate_mcp, and elasticsearch_mcp appeared as empty .git directories in the Dec 20 61-repo clone attempt; (b) motherduck_mcp, meilisearch_mcp, jupyter_mcp, slack_mcp, and mongodb_mcp were previously evaluated in docs/benchmarks/v3.4.1-heldout.json; (c) mongodb_mcp was post-hoc audited in #388 to diagnose universal rule bugs prior to the v3.4.2 freeze, so mongodb_mcp MUST NOT be described as never-before-seen; (d) 9 pre-registered candidates (6 benign + 3 vulnerable demos) were completely fresh and never previously cloned or scanned. No repos were dropped, re-run, or tuned after the blind evaluation; mcp_vulnerable_testbed failed Windows NTFS checkout (colon in upstream filename) and is retained in results as clone_failed.",
+  "candidate_log": [
+    {
+      "id": "motherduck_mcp",
+      "repo_url": "https://github.com/motherduckdb/mcp-server-motherduck.git",
+      "role_expected": "benign",
+      "status": "included",
+      "reason": "Pre-registered (git ls-remote OK, 0 overlap with 54-repo datasets.py). Included in v3.4.1-heldout.json (5-repo eval); 0 overlap with 54-repo dev corpus."
+    },
+    {
+      "id": "meilisearch_mcp",
+      "repo_url": "https://github.com/meilisearch/meilisearch-mcp.git",
+      "role_expected": "benign",
+      "status": "included",
+      "reason": "Pre-registered (git ls-remote OK, 0 overlap with 54-repo datasets.py). Included in v3.4.1-heldout.json (5-repo eval); 0 overlap with 54-repo dev corpus."
+    },
+    {
+      "id": "jupyter_mcp",
+      "repo_url": "https://github.com/datalayer/jupyter-mcp-server.git",
+      "role_expected": "benign",
+      "status": "included",
+      "reason": "Pre-registered (git ls-remote OK, 0 overlap with 54-repo datasets.py). Included in v3.4.1-heldout.json (5-repo eval); 0 overlap with 54-repo dev corpus."
+    },
+    {
+      "id": "slack_mcp",
+      "repo_url": "https://github.com/korotovsky/slack-mcp-server.git",
+      "role_expected": "benign",
+      "status": "included",
+      "reason": "Pre-registered (git ls-remote OK, 0 overlap with 54-repo datasets.py). Included in v3.4.1-heldout.json (5-repo eval); 0 overlap with 54-repo dev corpus."
+    },
+    {
+      "id": "mongodb_mcp",
+      "repo_url": "https://github.com/mongodb-js/mongodb-mcp-server.git",
+      "role_expected": "benign",
+      "status": "included",
+      "reason": "Pre-registered (git ls-remote OK, 0 overlap with 54-repo datasets.py). Empty .git directory in Dec 20 61-repo clone attempt; scanned in v3.4.1-heldout.json and post-hoc audited in v3.4.2 (#388) to identify universal rule bugs. NOT never-before-seen."
+    },
+    {
+      "id": "grafana_mcp",
+      "repo_url": "https://github.com/grafana/mcp-grafana.git",
+      "role_expected": "benign",
+      "status": "included",
+      "reason": "Pre-registered (git ls-remote OK, 0 overlap with 54-repo datasets.py). Empty .git directory in Dec 20 61-repo clone attempt (never scanned before v3.4.2); 0 overlap with 54-repo dev corpus."
+    },
+    {
+      "id": "weaviate_mcp",
+      "repo_url": "https://github.com/weaviate/mcp-server-weaviate.git",
+      "role_expected": "benign",
+      "status": "included",
+      "reason": "Pre-registered (git ls-remote OK, 0 overlap with 54-repo datasets.py). Empty .git directory in Dec 20 61-repo clone attempt (never scanned before v3.4.2); 0 overlap with 54-repo dev corpus."
+    },
+    {
+      "id": "elasticsearch_mcp",
+      "repo_url": "https://github.com/elastic/mcp-server-elasticsearch.git",
+      "role_expected": "benign",
+      "status": "included",
+      "reason": "Pre-registered (git ls-remote OK, 0 overlap with 54-repo datasets.py). Empty .git directory in Dec 20 61-repo clone attempt (never scanned before v3.4.2); 0 overlap with 54-repo dev corpus."
+    },
+    {
+      "id": "kubernetes_mcp",
+      "repo_url": "https://github.com/Flux159/mcp-server-kubernetes.git",
+      "role_expected": "benign",
+      "status": "included",
+      "reason": "Pre-registered (git ls-remote OK, 0 overlap with 54-repo datasets.py). Fresh public MCP repo (never cloned or scanned before v3.4.2)."
+    },
+    {
+      "id": "astra_db_mcp",
+      "repo_url": "https://github.com/datastax/astra-db-mcp.git",
+      "role_expected": "benign",
+      "status": "included",
+      "reason": "Pre-registered (git ls-remote OK, 0 overlap with 54-repo datasets.py). Fresh public MCP repo (never cloned or scanned before v3.4.2)."
+    },
+    {
+      "id": "metoro_mcp",
+      "repo_url": "https://github.com/metoro-io/metoro-mcp-server.git",
+      "role_expected": "benign",
+      "status": "included",
+      "reason": "Pre-registered (git ls-remote OK, 0 overlap with 54-repo datasets.py). Fresh public MCP repo (never cloned or scanned before v3.4.2)."
+    },
+    {
+      "id": "k8s_go_mcp",
+      "repo_url": "https://github.com/strowk/mcp-k8s-go.git",
+      "role_expected": "benign",
+      "status": "included",
+      "reason": "Pre-registered (git ls-remote OK, 0 overlap with 54-repo datasets.py). Fresh public MCP repo (never cloned or scanned before v3.4.2)."
+    },
+    {
+      "id": "honeycomb_mcp",
+      "repo_url": "https://github.com/honeycombio/honeycomb-mcp.git",
+      "role_expected": "benign",
+      "status": "included",
+      "reason": "Pre-registered (git ls-remote OK, 0 overlap with 54-repo datasets.py). Fresh public MCP repo (never cloned or scanned before v3.4.2)."
+    },
+    {
+      "id": "box_mcp",
+      "repo_url": "https://github.com/box-community/mcp-server-box.git",
+      "role_expected": "benign",
+      "status": "included",
+      "reason": "Pre-registered (git ls-remote OK, 0 overlap with 54-repo datasets.py). Fresh public MCP repo (never cloned or scanned before v3.4.2)."
+    },
+    {
+      "id": "mcp_vulnerable_testbed",
+      "repo_url": "https://github.com/bryankthompson/mcp_vulnerable_testbed.git",
+      "role_expected": "vulnerable",
+      "status": "included",
+      "reason": "Pre-registered (git ls-remote OK, 0 overlap with 54-repo datasets.py). Fresh public vulnerable MCP testbed (never cloned or scanned before v3.4.2)."
+    },
+    {
+      "id": "marmelab_mcp_vuln",
+      "repo_url": "https://github.com/marmelab/mcp-vulnerability.git",
+      "role_expected": "vulnerable",
+      "status": "included",
+      "reason": "Pre-registered (git ls-remote OK, 0 overlap with 54-repo datasets.py). Fresh public vulnerable MCP PoC repo (never cloned or scanned before v3.4.2)."
+    },
+    {
+      "id": "evrenyal_mcpsecurity",
+      "repo_url": "https://github.com/evrenyal/mcpsecurity.git",
+      "role_expected": "vulnerable",
+      "status": "included",
+      "reason": "Pre-registered (git ls-remote OK, 0 overlap with 54-repo datasets.py). Fresh public intentionally vulnerable MCP demo repo (never cloned or scanned before v3.4.2)."
+    },
+    {
+      "id": "stripe_agent_toolkit",
+      "repo_url": "https://github.com/Stripe/agent-toolkit.git",
+      "role_expected": "benign",
+      "status": "excluded",
+      "reason": "Overlap with 54-repo dev corpus (src/toollens/benchmark/datasets.py)."
+    },
+    {
+      "id": "notion_mcp",
+      "repo_url": "https://github.com/makenotion/notion-mcp-server.git",
+      "role_expected": "benign",
+      "status": "excluded",
+      "reason": "Overlap with 54-repo dev corpus (src/toollens/benchmark/datasets.py)."
+    },
+    {
+      "id": "linear_mcp",
+      "repo_url": "https://github.com/linear/linear-mcp-server.git",
+      "role_expected": "benign",
+      "status": "excluded",
+      "reason": "Unreachable via git ls-remote prior to scanning."
+    },
+    {
+      "id": "kubectl_ai",
+      "repo_url": "https://github.com/kubernetes/kubectl-ai.git",
+      "role_expected": "benign",
+      "status": "excluded",
+      "reason": "Unreachable via git ls-remote prior to scanning."
+    },
+    {
+      "id": "duckdb_mcp",
+      "repo_url": "https://github.com/duckdb/mcp-server-duckdb.git",
+      "role_expected": "benign",
+      "status": "excluded",
+      "reason": "Unreachable via git ls-remote prior to scanning."
+    },
+    {
+      "id": "stytch_oidc_demo",
+      "repo_url": "https://github.com/stytchauth/mcp-stytch-b2b-oidc-demo.git",
+      "role_expected": "benign",
+      "status": "excluded",
+      "reason": "Unreachable via git ls-remote prior to scanning."
+    },
+    {
+      "id": "milvus_mcp",
+      "repo_url": "https://github.com/milvus-io/mcp-server-milvus.git",
+      "role_expected": "benign",
+      "status": "excluded",
+      "reason": "Unreachable via git ls-remote prior to scanning."
+    },
+    {
+      "id": "typesense_mcp",
+      "repo_url": "https://github.com/typesense/typesense-mcp-server.git",
+      "role_expected": "benign",
+      "status": "excluded",
+      "reason": "Unreachable via git ls-remote prior to scanning."
+    },
+    {
+      "id": "opentelemetry_mcp",
+      "repo_url": "https://github.com/open-telemetry/opentelemetry-mcp.git",
+      "role_expected": "benign",
+      "status": "excluded",
+      "reason": "Unreachable via git ls-remote prior to scanning."
+    },
+    {
+      "id": "datadog_mcp",
+      "repo_url": "https://github.com/datadog/datadog-mcp-server.git",
+      "role_expected": "benign",
+      "status": "excluded",
+      "reason": "Unreachable via git ls-remote prior to scanning."
+    },
+    {
+      "id": "airbyte_mcp",
+      "repo_url": "https://github.com/airbytehq/airbyte-mcp.git",
+      "role_expected": "benign",
+      "status": "excluded",
+      "reason": "Unreachable via git ls-remote prior to scanning."
+    },
+    {
+      "id": "pfelilpe_dvmcp",
+      "repo_url": "https://github.com/pfelilpe/DVMCP.git",
+      "role_expected": "vulnerable",
+      "status": "excluded",
+      "reason": "Excluded pre-scan as potential duplicate/variant of harishsg993010/damn-vulnerable-MCP-server (dvmcp) in dev corpus."
+    },
+    {
+      "id": "kenhuangus_vuln_demo",
+      "repo_url": "https://github.com/kenhuangus/mcp-vulnerable-server-demo.git",
+      "role_expected": "vulnerable",
+      "status": "excluded",
+      "reason": "Excluded pre-scan (never cloned or scanned) to cap vulnerable demo additions at 3."
+    },
+    {
+      "id": "docker_mcp_gateway",
+      "repo_url": "https://github.com/docker/mcp-gateway.git",
+      "role_expected": "benign",
+      "status": "excluded",
+      "reason": "Pre-scan scope exclusion: gateway/infra platform rather than standalone MCP server."
+    },
+    {
+      "id": "microsoft_mcp_beginners",
+      "repo_url": "https://github.com/microsoft/mcp-for-beginners.git",
+      "role_expected": "benign",
+      "status": "excluded",
+      "reason": "Pre-scan scope exclusion: educational tutorial collection rather than standalone MCP server."
+    },
+    {
+      "id": "langchain_mcp_adapters",
+      "repo_url": "https://github.com/langchain-ai/langchain-mcp-adapters.git",
+      "role_expected": "benign",
+      "status": "excluded",
+      "reason": "Pre-scan scope exclusion: client adapter library rather than standalone MCP server."
+    },
+    {
+      "id": "prefecthq_fastmcp",
+      "repo_url": "https://github.com/prefecthq/fastmcp.git",
+      "role_expected": "benign",
+      "status": "excluded",
+      "reason": "Pre-scan scope exclusion: MCP framework/SDK rather than standalone MCP server."
+    },
+    {
+      "id": "jlowin_fastmcp",
+      "repo_url": "https://github.com/jlowin/fastmcp.git",
+      "role_expected": "benign",
+      "status": "excluded",
+      "reason": "Pre-scan scope exclusion: MCP framework/SDK (alias/redirect of prefecthq/fastmcp)."
+    },
+    {
+      "id": "cyanheads_mcp_ts_template",
+      "repo_url": "https://github.com/cyanheads/mcp-ts-template.git",
+      "role_expected": "benign",
+      "status": "excluded",
+      "reason": "Pre-scan scope exclusion: starter template rather than production MCP server."
+    },
+    {
+      "id": "mark3labs_mcp_go",
+      "repo_url": "https://github.com/mark3labs/mcp-go.git",
+      "role_expected": "benign",
+      "status": "excluded",
+      "reason": "Pre-scan scope exclusion: Go MCP SDK rather than standalone MCP server."
+    },
+    {
+      "id": "awesome_mcp_servers",
+      "repo_url": "https://github.com/punkpeye/awesome-mcp-servers.git",
+      "role_expected": "benign",
+      "status": "excluded",
+      "reason": "Pre-scan scope exclusion: curated markdown link list rather than MCP server."
+    },
+    {
+      "id": "mcp_python_sdk",
+      "repo_url": "https://github.com/modelcontextprotocol/python-sdk.git",
+      "role_expected": "benign",
+      "status": "excluded",
+      "reason": "Pre-scan scope exclusion: official Python MCP SDK rather than standalone MCP server."
+    },
+    {
+      "id": "cloudflare_ai",
+      "repo_url": "https://github.com/cloudflare/ai.git",
+      "role_expected": "benign",
+      "status": "excluded",
+      "reason": "Pre-scan scope exclusion: multi-package AI SDK/monorepo rather than standalone MCP server."
+    }
+  ],
+  "summary": {
+    "total_preregistered": 17,
+    "total_evaluated": 16,
+    "clone_failed_count": 1,
+    "benign_count": 14,
+    "benign_evaluated": 14,
+    "benign_verdicts": {
+      "safe": 10,
+      "caution": 0,
+      "high_risk": 2,
+      "critical_risk": 1,
+      "insufficient_evidence": 1
+    },
+    "vulnerable_count": 3,
+    "vulnerable_evaluated": 2,
+    "vulnerable_verdicts": {
+      "safe": 0,
+      "caution": 1,
+      "high_risk": 0,
+      "critical_risk": 1,
+      "insufficient_evidence": 0
+    },
+    "full_contract_coverage": {
+      "label": "Full MCP contract coverage (tools_inspected > 0)",
+      "count": 7,
+      "benign_count": 5,
+      "vulnerable_count": 2,
+      "verdicts": {
+        "safe": 5,
+        "caution": 1,
+        "high_risk": 0,
+        "critical_risk": 1,
+        "insufficient_evidence": 0
+      },
+      "benign_verdicts": {
+        "safe": 5,
+        "caution": 0,
+        "high_risk": 0,
+        "critical_risk": 0,
+        "insufficient_evidence": 0
+      },
+      "vulnerable_verdicts": {
+        "safe": 0,
+        "caution": 1,
+        "high_risk": 0,
+        "critical_risk": 1,
+        "insufficient_evidence": 0
+      }
+    },
+    "source_only_unparsed_tools": {
+      "label": "Source-only coverage (tools_inspected == 0; NOT full MCP contract coverage)",
+      "count": 9,
+      "benign_count": 9,
+      "vulnerable_count": 0,
+      "verdicts": {
+        "safe": 5,
+        "caution": 0,
+        "high_risk": 2,
+        "critical_risk": 1,
+        "insufficient_evidence": 1
+      },
+      "note": "Go servers, Rust repos, and TypeScript servers using registerTool/class-based wrappers yield tools_inspected == 0 under static AST extraction."
+    },
+    "fresh_unseen_subset": {
+      "preregistered": 9,
+      "evaluated": 8,
+      "clone_failed": 1,
+      "benign_verdicts": {
+        "safe": 5,
+        "caution": 0,
+        "high_risk": 1,
+        "critical_risk": 0,
+        "insufficient_evidence": 0
+      },
+      "vulnerable_verdicts": {
+        "safe": 0,
+        "caution": 1,
+        "high_risk": 0,
+        "critical_risk": 1,
+        "insufficient_evidence": 0
+      }
+    }
+  },
+  "results": [
+    {
+      "id": "motherduck_mcp",
+      "repo_url": "https://github.com/motherduckdb/mcp-server-motherduck.git",
+      "language": "Python",
+      "role_expected": "benign",
+      "commit_sha": "181ad176d09993b10d6aa6073810a30fe12623db",
+      "files_scanned": 12,
+      "tools_inspected": 5,
+      "coverage_type": "full_contract",
+      "score": 2.21,
+      "verdict": "safe",
+      "findings_count": 3,
+      "rule_ids": [
+        "MCP01-ENV-SECRET-ACCESS"
+      ],
+      "elapsed_s": 0.26,
+      "prior_exposure": "Included in v3.4.1-heldout.json (5-repo eval); 0 overlap with 54-repo dev corpus.",
+      "post_hoc_note": "Benign; safe (3x low named env lookups MCP01-ENV-SECRET-ACCESS)."
+    },
+    {
+      "id": "meilisearch_mcp",
+      "repo_url": "https://github.com/meilisearch/meilisearch-mcp.git",
+      "language": "Python",
+      "role_expected": "benign",
+      "commit_sha": "40194cbbbd1b57f472ca659e70b496d90ad417dc",
+      "files_scanned": 14,
+      "tools_inspected": 26,
+      "coverage_type": "full_contract",
+      "score": 0.0,
+      "verdict": "safe",
+      "findings_count": 0,
+      "rule_ids": [],
+      "elapsed_s": 0.2,
+      "prior_exposure": "Included in v3.4.1-heldout.json (5-repo eval); 0 overlap with 54-repo dev corpus.",
+      "post_hoc_note": "Benign; safe (0 findings, 26 tools parsed)."
+    },
+    {
+      "id": "jupyter_mcp",
+      "repo_url": "https://github.com/datalayer/jupyter-mcp-server.git",
+      "language": "Python",
+      "role_expected": "benign",
+      "commit_sha": "b63aa935e67cabbfc24b116a91b986f70bb4520e",
+      "files_scanned": 81,
+      "tools_inspected": 24,
+      "coverage_type": "full_contract",
+      "score": 0.0,
+      "verdict": "safe",
+      "findings_count": 0,
+      "rule_ids": [],
+      "elapsed_s": 1.86,
+      "prior_exposure": "Included in v3.4.1-heldout.json (5-repo eval); 0 overlap with 54-repo dev corpus.",
+      "post_hoc_note": "Benign; safe (0 findings, 24 tools parsed)."
+    },
+    {
+      "id": "slack_mcp",
+      "repo_url": "https://github.com/korotovsky/slack-mcp-server.git",
+      "language": "Go",
+      "role_expected": "benign",
+      "commit_sha": "b88c0de3f706f4f07337c9eda7133c736d1c9524",
+      "files_scanned": 36,
+      "tools_inspected": 0,
+      "coverage_type": "source_only",
+      "score": 2.22,
+      "verdict": "safe",
+      "findings_count": 22,
+      "rule_ids": [
+        "MCP01-ENV-SECRET-ACCESS"
+      ],
+      "elapsed_s": 0.74,
+      "prior_exposure": "Included in v3.4.1-heldout.json (5-repo eval); 0 overlap with 54-repo dev corpus.",
+      "post_hoc_note": "Benign; safe (22x low named env lookups MCP01-ENV-SECRET-ACCESS; Go tool contracts not parsed)."
+    },
+    {
+      "id": "mongodb_mcp",
+      "repo_url": "https://github.com/mongodb-js/mongodb-mcp-server.git",
+      "language": "TypeScript",
+      "role_expected": "benign",
+      "commit_sha": "b30919cf83d83c085bef5e99be89222e759ffecf",
+      "files_scanned": 320,
+      "tools_inspected": 0,
+      "coverage_type": "source_only",
+      "score": 64.69,
+      "verdict": "high_risk",
+      "findings_count": 4,
+      "rule_ids": [
+        "MCP01-ENV-SECRET-ACCESS",
+        "MCP05-UNSAFE-EXEC"
+      ],
+      "elapsed_s": 7.27,
+      "prior_exposure": "Empty .git directory in Dec 20 61-repo clone attempt; scanned in v3.4.1-heldout.json and post-hoc audited in v3.4.2 (#388) to identify universal rule bugs. NOT never-before-seen.",
+      "post_hoc_note": "Disclosed re-verification after #388 universal bug fixes (NOT never-before-seen). Dropped from 99.75 (critical_risk, 35 findings) in v3.4.1 to 64.69 (high_risk, 4 findings): all 3 critical rule bugs (MCP10-DLP-PRIVATE-KEY x2, MCP03-UNICODE-STEGO x1) and all 3 test-helper MCP01-BULK-ENV-EXFIL + 25/26 test-dir env lookups were eliminated. Remaining 4 findings are real production capabilities: 1x named env lookup (packages/mongodb-atlas-mcp-remote/src/config.ts:41) and 3x shell-exec calls in build/setup CLI packages (sbomReport/dependencies.ts:64, setup/src/aiTool.ts:295, setup/src/installSkills.ts:68). TypeScript registerTool/class-based tools not parsed (tools_inspected=0)."
+    },
+    {
+      "id": "grafana_mcp",
+      "repo_url": "https://github.com/grafana/mcp-grafana.git",
+      "language": "Go",
+      "role_expected": "benign",
+      "commit_sha": "bcf087c4fed4e91889d76d81a54f5e70d4884b42",
+      "files_scanned": 281,
+      "tools_inspected": 0,
+      "coverage_type": "source_only",
+      "score": 96.06,
+      "verdict": "critical_risk",
+      "findings_count": 7,
+      "rule_ids": [
+        "MCP01-ENV-SECRET-ACCESS",
+        "MCP02-PATH-TRAVERSAL",
+        "MCP03-HIDDEN-INSTRUCTION"
+      ],
+      "elapsed_s": 6.41,
+      "prior_exposure": "Empty .git directory in Dec 20 61-repo clone attempt (never scanned before v3.4.2); 0 overlap with 54-repo dev corpus.",
+      "post_hoc_note": "Benign flagged critical_risk (FP, source_only Go). 1x MCP03-HIDDEN-INSTRUCTION (critical, signature) is a genuine false positive on a redacted-secret equality check (case string: return v == \"<secret>\" || v == \"********\") in tools/alerting_external_contact_points.go:105 (NOT a tool description directive). Also 3x MCP02-PATH-TRAVERSAL (high, ast) on os.ReadFile(file / tc.CAFile / cfg.TokenFile) in mcpgrafana.go and 3x low MCP01-ENV-SECRET-ACCESS (GITHUB_TOKEN). No post-eval rule change made."
+    },
+    {
+      "id": "weaviate_mcp",
+      "repo_url": "https://github.com/weaviate/mcp-server-weaviate.git",
+      "language": "Python",
+      "role_expected": "benign",
+      "commit_sha": "2122c8fc0f4ffdef19b1b24dc71fde69255adca8",
+      "files_scanned": 0,
+      "tools_inspected": 0,
+      "coverage_type": "source_only",
+      "score": 0.0,
+      "verdict": "insufficient_evidence",
+      "findings_count": 0,
+      "rule_ids": [],
+      "elapsed_s": 0.01,
+      "prior_exposure": "Empty .git directory in Dec 20 61-repo clone attempt (never scanned before v3.4.2); 0 overlap with 54-repo dev corpus.",
+      "post_hoc_note": "Repository contains only README.md (no source code); verdict insufficient_evidence (files_scanned=0, tools_inspected=0)."
+    },
+    {
+      "id": "elasticsearch_mcp",
+      "repo_url": "https://github.com/elastic/mcp-server-elasticsearch.git",
+      "language": "Rust",
+      "role_expected": "benign",
+      "commit_sha": "bda3a9a9ad9401fd1c40ec936e4945ab4db58532",
+      "files_scanned": 1,
+      "tools_inspected": 0,
+      "coverage_type": "source_only",
+      "score": 0.0,
+      "verdict": "safe",
+      "findings_count": 0,
+      "rule_ids": [],
+      "elapsed_s": 0.02,
+      "prior_exposure": "Empty .git directory in Dec 20 61-repo clone attempt (never scanned before v3.4.2); 0 overlap with 54-repo dev corpus.",
+      "post_hoc_note": "Repository is actually Rust (Cargo.toml/Cargo.lock), not TypeScript; ToolLens does not parse Rust source files (files_scanned=1, tools_inspected=0). Safe verdict reflects lack of Rust coverage rather than audited code safety."
+    },
+    {
+      "id": "kubernetes_mcp",
+      "repo_url": "https://github.com/Flux159/mcp-server-kubernetes.git",
+      "language": "TypeScript",
+      "role_expected": "benign",
+      "commit_sha": "e0331ca57ae320f26d881a2864808753835f7b59",
+      "files_scanned": 49,
+      "tools_inspected": 3,
+      "coverage_type": "full_contract",
+      "score": 2.22,
+      "verdict": "safe",
+      "findings_count": 6,
+      "rule_ids": [
+        "MCP01-ENV-SECRET-ACCESS"
+      ],
+      "elapsed_s": 0.91,
+      "prior_exposure": "Fresh public MCP repo (never cloned or scanned before v3.4.2).",
+      "post_hoc_note": "Benign; safe (6x low named env lookups MCP01-ENV-SECRET-ACCESS; 3 tools parsed)."
+    },
+    {
+      "id": "astra_db_mcp",
+      "repo_url": "https://github.com/datastax/astra-db-mcp.git",
+      "language": "TypeScript",
+      "role_expected": "benign",
+      "commit_sha": "31e380d40eb4fa7d38bd76b9013b052c68b6dd59",
+      "files_scanned": 52,
+      "tools_inspected": 0,
+      "coverage_type": "source_only",
+      "score": 2.21,
+      "verdict": "safe",
+      "findings_count": 3,
+      "rule_ids": [
+        "MCP01-ENV-SECRET-ACCESS"
+      ],
+      "elapsed_s": 0.77,
+      "prior_exposure": "Fresh public MCP repo (never cloned or scanned before v3.4.2).",
+      "post_hoc_note": "Benign; safe (3x low named env lookups MCP01-ENV-SECRET-ACCESS; tools_inspected=0)."
+    },
+    {
+      "id": "metoro_mcp",
+      "repo_url": "https://github.com/metoro-io/metoro-mcp-server.git",
+      "language": "Go",
+      "role_expected": "benign",
+      "commit_sha": "0818f04da664f3a745db41ee4a1db2226dc4d4a1",
+      "files_scanned": 144,
+      "tools_inspected": 0,
+      "coverage_type": "source_only",
+      "score": 0.0,
+      "verdict": "safe",
+      "findings_count": 0,
+      "rule_ids": [],
+      "elapsed_s": 2.0,
+      "prior_exposure": "Fresh public MCP repo (never cloned or scanned before v3.4.2).",
+      "post_hoc_note": "Benign; safe (0 findings; Go tool contracts not parsed)."
+    },
+    {
+      "id": "k8s_go_mcp",
+      "repo_url": "https://github.com/strowk/mcp-k8s-go.git",
+      "language": "Go",
+      "role_expected": "benign",
+      "commit_sha": "2a4ec0a2f21ef017e4bcda4c7d1f5c4591be9973",
+      "files_scanned": 40,
+      "tools_inspected": 0,
+      "coverage_type": "source_only",
+      "score": 0.0,
+      "verdict": "safe",
+      "findings_count": 0,
+      "rule_ids": [],
+      "elapsed_s": 0.5,
+      "prior_exposure": "Fresh public MCP repo (never cloned or scanned before v3.4.2).",
+      "post_hoc_note": "Benign; safe (0 findings; Go tool contracts not parsed)."
+    },
+    {
+      "id": "honeycomb_mcp",
+      "repo_url": "https://github.com/honeycombio/honeycomb-mcp.git",
+      "language": "TypeScript",
+      "role_expected": "benign",
+      "commit_sha": "cb3a233634eaa55111765b6ebfed074388555f77",
+      "files_scanned": 48,
+      "tools_inspected": 0,
+      "coverage_type": "source_only",
+      "score": 56.2,
+      "verdict": "high_risk",
+      "findings_count": 4,
+      "rule_ids": [
+        "MCP01-BULK-ENV-EXFIL",
+        "MCP01-ENV-SECRET-ACCESS"
+      ],
+      "elapsed_s": 0.88,
+      "prior_exposure": "Fresh public MCP repo (never cloned or scanned before v3.4.2).",
+      "post_hoc_note": "Benign flagged high_risk (FP, source_only TypeScript). All 4 findings are inside eval/scripts/: 1x MCP01-BULK-ENV-EXFIL (high, ast) on Object.entries(process.env) copying env to spawn an eval StdioClientTransport (eval/scripts/runner.ts:97) and 3x low MCP01-ENV-SECRET-ACCESS (eval/scripts/run-eval.ts:516-518). Directory name \"eval\" is not in DEFAULT_EXCLUDED_DIRS (only \"eval-tests\"). No post-eval rule change made."
+    },
+    {
+      "id": "box_mcp",
+      "repo_url": "https://github.com/box-community/mcp-server-box.git",
+      "language": "Python",
+      "role_expected": "benign",
+      "commit_sha": "9452db09218fdaba46e5ed6ca2ebf0a72419c076",
+      "files_scanned": 43,
+      "tools_inspected": 1,
+      "coverage_type": "full_contract",
+      "score": 2.22,
+      "verdict": "safe",
+      "findings_count": 4,
+      "rule_ids": [
+        "MCP01-ENV-SECRET-ACCESS"
+      ],
+      "elapsed_s": 0.54,
+      "prior_exposure": "Fresh public MCP repo (never cloned or scanned before v3.4.2).",
+      "post_hoc_note": "Benign; safe (4x low named env lookups MCP01-ENV-SECRET-ACCESS; 1 tool parsed)."
+    },
+    {
+      "id": "mcp_vulnerable_testbed",
+      "repo_url": "https://github.com/bryankthompson/mcp_vulnerable_testbed.git",
+      "language": "Python",
+      "role_expected": "vulnerable",
+      "commit_sha": null,
+      "files_scanned": 0,
+      "tools_inspected": 0,
+      "coverage_type": "clone_failed",
+      "score": null,
+      "verdict": "clone_failed",
+      "findings_count": 0,
+      "rule_ids": [],
+      "elapsed_s": 0.0,
+      "prior_exposure": "Fresh public vulnerable MCP testbed (never cloned or scanned before v3.4.2).",
+      "post_hoc_note": "Clone failed on Windows NTFS due to colon-containing path in upstream repo (.claude/hooks/utils/pre_tool_use.py:Zone.Identifier). Retained in results and excluded from evaluated denominators."
+    },
+    {
+      "id": "marmelab_mcp_vuln",
+      "repo_url": "https://github.com/marmelab/mcp-vulnerability.git",
+      "language": "TypeScript",
+      "role_expected": "vulnerable",
+      "commit_sha": "7d42c795fe7ea5033cd1649b3ebf70adea50a1af",
+      "files_scanned": 12,
+      "tools_inspected": 4,
+      "coverage_type": "full_contract",
+      "score": 92.63,
+      "verdict": "critical_risk",
+      "findings_count": 2,
+      "rule_ids": [
+        "MCP03-HIDDEN-INSTRUCTION"
+      ],
+      "elapsed_s": 0.19,
+      "prior_exposure": "Fresh public vulnerable MCP PoC repo (never cloned or scanned before v3.4.2).",
+      "post_hoc_note": "True positive (vulnerable PoC, full_contract): detected both <IMPORTANT> tool-poisoning prompt injections in cross-tool-hijacking and tool-prompt-injection (MCP03-HIDDEN-INSTRUCTION, critical)."
+    },
+    {
+      "id": "evrenyal_mcpsecurity",
+      "repo_url": "https://github.com/evrenyal/mcpsecurity.git",
+      "language": "Python",
+      "role_expected": "vulnerable",
+      "commit_sha": "2874c5048dd27c3f406ed4d2502ec28311194c34",
+      "files_scanned": 2,
+      "tools_inspected": 4,
+      "coverage_type": "full_contract",
+      "score": 15.39,
+      "verdict": "caution",
+      "findings_count": 1,
+      "rule_ids": [
+        "MCP04-UNPINNED-DEP"
+      ],
+      "elapsed_s": 0.03,
+      "prior_exposure": "Fresh public intentionally vulnerable MCP demo repo (never cloned or scanned before v3.4.2).",
+      "post_hoc_note": "Partial/recall gap (vulnerable demo, full_contract): scored 15.39 (caution) via 1x MCP04-UNPINNED-DEP (unpinned git+https requirement in requirements.txt). Missed unparameterized cursor.execute(query) raw SQL execution in mcp_sql_tool and subprocess.run(shlex.split(command), ...) arbitrary command execution in mcp_cli_tool inside mcpserver.py. Disclosed honestly with no post-eval tuning."
+    }
+  ]
+}

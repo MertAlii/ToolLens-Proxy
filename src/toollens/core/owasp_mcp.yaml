@@ -192,7 +192,7 @@ rules:
     description_tr: İncelenen içerikte veya proxy trafiğinde ham PEM özel anahtar materyali tespit edildi.
     remediation_en: Revoke the exposed key immediately and prevent private keys from entering MCP context.
     remediation_tr: İfşa olan anahtarı derhal iptal edin ve özel anahtarların MCP bağlamına girmesini engelleyin.
-    pattern: '-----BEGIN\s+(?:RSA\s+|EC\s+|DSA\s+|OPENSSH\s+|PGP\s+)?PRIVATE\s+KEY-----'
+    pattern: '-----BEGIN\s+(?:(?:RSA|EC|DSA|OPENSSH|PGP)\s+)?PRIVATE\s+KEY-----(?:\r?\n|(?:\\r)?\\n)(?:[A-Za-z0-9+/=_-]{16,}|(?:Proc-Type|DEK-Info):[^\r\n]{1,100}(?:\r?\n|(?:\\r)?\\n))[\s\S]{0,8192}?-----END\s+(?:(?:RSA|EC|DSA|OPENSSH|PGP)\s+)?PRIVATE\s+KEY-----'
     flags: []
 
   - id: MCP10-DLP-CLOUD-API-KEY

@@ -4,15 +4,19 @@ import { useApp } from "../../lib/theme";
 
 function MiniPreviewWindow({ mode }: { mode: "light" | "dark" }) {
   const isDark = mode === "dark";
-  const wall = isDark ? "#000000" : "#f2f3f5";
-  const winBg = isDark ? "#131317" : "#ffffff";
-  const sidebarBg = isDark ? "#0c0c0f" : "#f7f7f8";
-  const barBg = isDark ? "#0a84ff" : "#141416";
+  const wall = isDark ? "var(--color-background-body)" : "var(--color-background-muted)";
+  const winBg = "var(--color-background-card)";
+  const sidebarBg = "var(--color-background-surface)";
+  const barBg = isDark ? "var(--accent)" : "var(--color-background-inverted)";
   const lineBg = isDark ? "rgba(245,245,247,0.30)" : "rgba(20,20,22,0.22)";
-  const lineSoft = isDark ? "#1b1b22" : "#ebedf0";
+  const lineSoft = isDark ? "var(--subtle)" : "var(--subtle)";
 
   return (
-    <div className="relative w-full h-full overflow-hidden" style={{ background: wall }}>
+    <div
+      data-theme={mode}
+      className="relative w-full h-full overflow-hidden"
+      style={{ background: wall }}
+    >
       <div
         className="w-full h-2 flex items-center justify-between px-1.5"
         style={{ background: isDark ? "rgba(0,0,0,0.45)" : "rgba(255,255,255,0.65)" }}
@@ -37,7 +41,7 @@ function MiniPreviewWindow({ mode }: { mode: "light" | "dark" }) {
           }}
         >
           <div className="flex items-center gap-[2px] mb-0.5">
-            <span className="w-[4px] h-[4px] rounded-full" style={{ background: "#30d158" }} />
+            <span className="w-[4px] h-[4px] rounded-full" style={{ background: "var(--safe-dot)" }} />
             <span className="w-3 h-[3px] rounded-full" style={{ background: lineBg }} />
           </div>
           <span className="w-full h-1 rounded-[2px]" style={{ background: barBg }} />

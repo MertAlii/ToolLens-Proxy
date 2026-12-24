@@ -1,4 +1,4 @@
-"""Strictly monotonic deduplicated Noisy-OR risk scoring (0-100) with per-rule diminishing returns."""
+"""Deduplicated Noisy-OR risk scoring (0-100), monotonic up to saturation (99.9)."""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ def finding_weight(finding: AnyFinding) -> float:
     """Compute bounded per-finding risk probability in (0, 1)."""
     sev_w = SEVERITY_WEIGHTS[finding.severity]
     tier_w = EVIDENCE_TIER_WEIGHTS[finding.evidence_tier]
-    # Keep strictly inside (0, 0.99) so Noisy-OR remains strictly monotonic.
+    # Keep strictly inside (0, 0.99) so Noisy-OR remains monotonic up to saturation.
     return min(max(sev_w * tier_w, 0.001), 0.95)
 
 
@@ -122,15 +122,23 @@ def compute_risk_score(
     }
     max_sev = max((item.severity for item in unique), key=lambda s: sev_rank[s])
 
-    # Smooth strictly-monotonic severity-band compression over raw_prob in (0, 1):
-    #   LOW/INFO: 28.0 * p                                  (in (0, 28))
-    #   MEDIUM:   44.5 * (1 - (1 - p)^1.8)                  (in (0, 44.5))
-    #   HIGH:     74.0 * (1 - (1 - p)^2.0)                  (in (0, 74.0))
-    #   CRITICAL: 75.0 + 24.9 * p                           (in (75.0, 99.9))
-    # Strictly monotonic everywhere: adding any finding increases score;
-    # 1 CRITICAL -> CRITICAL_RISK (>=75); pure LOW/INFO never inflates to HIGH_RISK.
-    if max_sev == Severity.CRITICAL:
+    has_verified_critical = any(
+        item.severity == Severity.CRITICAL and item.evidence_tier != EvidenceTier.HEURISTIC
+        for item in unique
+    )
+
+    # Smooth severity-band compression over raw_prob in (0.0001, 0.9999),
+    # monotonic up to saturation (99.9) over deduplicated findings:
+    #   LOW/INFO:              28.0 * p                 (in (0, 28.0))
+    #   MEDIUM:                44.5 * (1 - (1 - p)^1.8) (in (0, 44.5))
+    #   HIGH:                  74.0 * (1 - (1 - p)^2.0) (in (0, 74.0))
+    #   CRITICAL (HEURISTIC):  74.0 * (1 - (1 - p)^2.5) (in (0, 74.0), 1x -> HIGH_RISK)
+    #   CRITICAL (CONF/AST/SIG): 75.0 + 24.9 * p        (in (75.0, 99.9), 1x -> CRITICAL_RISK)
+    # Purely heuristic CRITICAL findings stay in HIGH_RISK rather than escalating to CRITICAL_RISK.
+    if has_verified_critical:
         score = 75.0 + 24.9 * raw_prob
+    elif max_sev == Severity.CRITICAL:
+        score = 74.0 * (1.0 - ((1.0 - raw_prob) ** 2.5))
     elif max_sev == Severity.HIGH:
         score = 74.0 * (1.0 - ((1.0 - raw_prob) ** 2.0))
     elif max_sev == Severity.MEDIUM:

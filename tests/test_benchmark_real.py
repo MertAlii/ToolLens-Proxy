@@ -137,12 +137,13 @@ async def test_run_real_benchmark_and_exports(tmp_path: Path) -> None:
 
     # Run against real cached datasets WITHOUT overwriting user's latest_result.json
     report = await run_benchmark(real_dir, persist=False)
-    assert report.summary.total_cases >= 120
-    # Regression thresholds for the 54-dataset / 207-case corpus
-    # (v3.4.0 baseline: TP=40, FP=14, TN=143, FN=10 -> P=0.7407, R=0.8000, FPR=0.0892).
-    assert report.metrics.precision >= 0.65
-    assert report.metrics.recall >= 0.75
-    assert report.metrics.fpr <= 0.15
+    assert report.summary.total_cases == 207
+    assert report.metrics.total == 207
+    # Tight regression bounds around v3.4.2 baseline
+    # (TP=40, FP=14, TN=143, FN=10 -> P=0.7407, R=0.8000, FPR=0.0892; +-0.02 margin).
+    assert report.metrics.precision >= 0.7207
+    assert report.metrics.recall >= 0.78
+    assert report.metrics.fpr <= 0.1092
     assert report.summary.failed_cases >= 0
 
     # Zero skipped / zero insufficient_evidence across all real cases

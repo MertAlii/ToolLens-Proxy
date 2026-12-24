@@ -112,6 +112,22 @@
 
 .tl-canvas-container { container-type: inline-size; container-name: tl-canvas; }
 
+/* Lightweight route fade-in without pulling motion-dom into the initial shell */
+@keyframes route-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.route-enter {
+  animation: route-enter 140ms var(--ease-out) both;
+}
+
 /* Global Reduced Motion Guard */
 [data-reduced-motion="on"] *,
 [data-reduced-motion="on"] *::before,

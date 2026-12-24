@@ -80,7 +80,7 @@ export class ErrorBoundary extends React.Component<
             className="px-4 py-2 rounded-lg text-sm font-medium cursor-pointer"
             style={{
               background: "var(--accent, #2563eb)",
-              color: "#ffffff",
+              color: "var(--accent-fg, #ffffff)",
             }}
           >
             {isTr ? "Yeniden Yükle" : "Reload"}

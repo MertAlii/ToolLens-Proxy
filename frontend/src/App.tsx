@@ -3,14 +3,16 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { MotionConfig } from "motion/react";
 import { Theme } from "@astryxdesign/core/theme";
 import { InternationalizationProvider } from "@astryxdesign/core/i18n";
-import trTRMessages from "@astryxdesign/core/locales/tr-TR.generated.js";
 import { neutralTheme } from "@astryxdesign/theme-neutral/built";
 import { api } from "./lib/api";
 import { AppProvider, useApp } from "./lib/theme";
 import { DataCacheProvider } from "./lib/dataCache";
 import { AppShell } from "./components/layout/AppShell";
 import { ErrorBoundary } from "./components/layout/ErrorBoundary";
-import { SettingsModal } from "./components/layout/SettingsModal";
+
+const SettingsModal = lazy(() =>
+  import("./components/layout/SettingsModal").then((m) => ({ default: m.SettingsModal })),
+);
 
 const OnboardingScreen = lazy(() =>
   import("./components/onboarding/SplashWelcome").then((m) => ({ default: m.OnboardingScreen })),
@@ -25,7 +27,9 @@ const TerminalPage = lazy(() =>
   import("./pages/TerminalPage").then((m) => ({ default: m.TerminalPage })),
 );
 
-const ASTRYX_MESSAGES = { "tr-TR": trTRMessages };
+type AstryxMessagesMap = Record<string, Record<string, string>>;
+const EMPTY_ASTRYX_MESSAGES: AstryxMessagesMap = {};
+let cachedTrMessages: AstryxMessagesMap | null = null;
 
 function AppContent() {
   const {
@@ -33,10 +37,32 @@ function AppContent() {
     setShowSplash,
     settings,
     settingsLoaded,
+    settingsOpen,
     resolvedLang,
     resolvedReducedMotion,
     resolvedTheme,
   } = useApp();
+
+  const [astryxMessages, setAstryxMessages] = useState<AstryxMessagesMap>(() =>
+    cachedTrMessages ?? EMPTY_ASTRYX_MESSAGES,
+  );
+  const [settingsMounted, setSettingsMounted] = useState(settingsOpen);
+
+  useEffect(() => {
+    if (settingsOpen) setSettingsMounted(true);
+  }, [settingsOpen]);
+
+  useEffect(() => {
+    if (resolvedLang !== "tr" || cachedTrMessages) return;
+    let active = true;
+    void import("@astryxdesign/core/locales/tr-TR.generated.js").then((mod) => {
+      cachedTrMessages = { "tr-TR": mod.default };
+      if (active) setAstryxMessages(cachedTrMessages);
+    });
+    return () => {
+      active = false;
+    };
+  }, [resolvedLang]);
 
   // Guard against transient startup failures on ephemeral ports where localStorage
   // is empty and theme.tsx's single getSettings() call falls back to showSplash=true.
@@ -107,7 +133,7 @@ function AppContent() {
   return (
     <InternationalizationProvider
       locale={resolvedLang === "tr" ? "tr-TR" : "en-US"}
-      messages={ASTRYX_MESSAGES}
+      messages={resolvedLang === "tr" ? astryxMessages : EMPTY_ASTRYX_MESSAGES}
     >
       <Theme theme={neutralTheme} mode={resolvedTheme}>
         <MotionConfig reducedMotion={resolvedReducedMotion ? "always" : "user"}>
@@ -162,7 +188,11 @@ function AppContent() {
               </Suspense>
             </AppShell>
           )}
-          <SettingsModal />
+          {settingsMounted && (
+            <Suspense fallback={null}>
+              <SettingsModal />
+            </Suspense>
+          )}
         </MotionConfig>
       </Theme>
     </InternationalizationProvider>

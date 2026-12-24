@@ -1,18 +1,26 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { motion } from "motion/react";
 import { useApp } from "../../lib/theme";
+import { useDataCache } from "../../lib/dataCache";
 import { Aurora } from "../reactbits/Aurora";
 import { WindowChrome } from "./WindowChrome";
 import { Sidebar } from "./Sidebar";
-import { AiAssistantDrawer } from "./AiAssistantDrawer";
-import { NotificationToasts } from "./NotificationToasts";
-import { DeveloperModal } from "./DeveloperModal";
+
+const AiAssistantDrawer = lazy(() =>
+  import("./AiAssistantDrawer").then((m) => ({ default: m.AiAssistantDrawer })),
+);
+const DeveloperModal = lazy(() =>
+  import("./DeveloperModal").then((m) => ({ default: m.DeveloperModal })),
+);
+const NotificationToasts = lazy(() =>
+  import("./NotificationToasts").then((m) => ({ default: m.NotificationToasts })),
+);
 
 const SIDEBAR_COLLAPSED_KEY = "toollens.sidebarCollapsed";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { setSettingsOpen, aiOpen, setAiOpen, resolvedReducedMotion, resolvedLang } = useApp();
+  const { notificationToasts } = useDataCache();
   const tr = resolvedLang === "tr";
   const lastFocusedRef = useRef<HTMLElement | null>(null);
   const navigate = useNavigate();
@@ -26,6 +34,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   });
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [devOpen, setDevOpen] = useState(false);
+  const [devMounted, setDevMounted] = useState(false);
+  const [aiMounted, setAiMounted] = useState(aiOpen);
+  const [toastsMounted, setToastsMounted] = useState(notificationToasts.length > 0);
+
+  useEffect(() => {
+    if (aiOpen) setAiMounted(true);
+  }, [aiOpen]);
+
+  useEffect(() => {
+    if (devOpen) setDevMounted(true);
+  }, [devOpen]);
+
+  useEffect(() => {
+    if (notificationToasts.length > 0) setToastsMounted(true);
+  }, [notificationToasts.length]);
 
   useEffect(() => {
     if (mobileNavOpen) {
@@ -144,26 +167,33 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {resolvedReducedMotion ? (
                 <div>{children}</div>
               ) : (
-                <motion.div
-                  key={location.pathname}
-                  initial={{ opacity: 0, y: 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-                >
+                <div key={location.pathname} className="route-enter">
                   {children}
-                </motion.div>
+                </div>
               )}
             </div>
           </main>
         </div>
 
         <div className="tl-copilot-frame shrink-0 h-full">
-          <AiAssistantDrawer />
+          {aiMounted && (
+            <Suspense fallback={null}>
+              <AiAssistantDrawer />
+            </Suspense>
+          )}
         </div>
       </div>
 
-      <DeveloperModal open={devOpen} onClose={() => setDevOpen(false)} />
-      <NotificationToasts />
+      {devMounted && (
+        <Suspense fallback={null}>
+          <DeveloperModal open={devOpen} onClose={() => setDevOpen(false)} />
+        </Suspense>
+      )}
+      {toastsMounted && (
+        <Suspense fallback={null}>
+          <NotificationToasts />
+        </Suspense>
+      )}
     </div>
   );
 }

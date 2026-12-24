@@ -17,15 +17,28 @@ export default defineConfig({
     outDir: "dist",
     emptyOutDir: true,
     sourcemap: false,
+    modulePreload: {
+      resolveDependencies(_filename, deps) {
+        return deps.filter(
+          (dep) =>
+            !dep.includes("vendor-astryx-locale-") &&
+            !dep.includes("AiAssistantDrawer") &&
+            !dep.includes("SettingsModal") &&
+            !dep.includes("DeveloperModal") &&
+            !dep.includes("LegalDocsModal"),
+        );
+      },
+    },
     rollupOptions: {
       output: {
         manualChunks(id) {
+          if (id.includes("vite/preload-helper")) return "vite-preload";
           if (!id.includes("node_modules")) return undefined;
-          if (id.includes("@astryxdesign")) return "vendor-astryx";
-          if (id.includes("lucide-react")) return "vendor-icons";
-          if (id.includes("/motion/") || id.includes("\\motion\\") || id.includes("framer-motion")) {
-            return "vendor-motion";
+          if (id.includes("@astryxdesign/core/dist/i18n/generated-locales/tr-TR")) {
+            return "vendor-astryx-locale-tr";
           }
+          if (id.includes("@astryxdesign")) return undefined;
+          if (id.includes("lucide-react")) return "vendor-icons";
           if (
             id.includes("/react/") ||
             id.includes("\\react\\") ||

@@ -2,15 +2,15 @@
 
 <img src="site/assets/toollens-logo.png" alt="ToolLens Logo" width="84" />
 
-# ToolLens v3.4.1
+# ToolLens v3.4.2
 
 **Local-First MCP & Agent Skill Security Scanner, YARA/AST Analyzer & Real-Time Runtime Guard Proxy**
 
-[English](README.md) · [Türkçe](README.tr.md) · [Website](https://mertalii.github.io/ToolLens-Proxy/) · [Architecture](docs/architecture.md) · [OWASP Matrix](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Thesis Pack](docs/thesis-pack.md) · [Final Thesis PDF](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf) · [v3.4.1 Release Notes](docs/releases/v3.4.1.md)
+[English](README.md) · [Türkçe](README.tr.md) · [Website](https://mertalii.github.io/ToolLens-Proxy/) · [Architecture](docs/architecture.md) · [OWASP Matrix](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Thesis Pack](docs/thesis-pack.md) · [Final Thesis PDF](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf) · [v3.4.2 Release Notes](docs/releases/v3.4.2.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11–3.13](https://img.shields.io/badge/Python-3.11%E2%80%933.13-3776AB.svg)](pyproject.toml)
-[![Release v3.4.1](https://img.shields.io/badge/Release-v3.4.1-111827.svg)](docs/releases/v3.4.1.md)
+[![Release v3.4.2](https://img.shields.io/badge/Release-v3.4.2-111827.svg)](docs/releases/v3.4.2.md)
 [![OWASP MCP Top 10:2025](https://img.shields.io/badge/OWASP-MCP%20Top%2010%3A2025-0d44e8.svg)](docs/owasp-mcp-matrix.md)
 [![207-Case Real Benchmark](https://img.shields.io/badge/207--Case%20Real%20MCP-80.0%25%20Recall%20%7C%208.9%25%20FPR%20%7C%2054%20Repos-10b981.svg)](docs/benchmark-methodology.md)
 
@@ -28,7 +28,7 @@ ToolLens audits Model Context Protocol (MCP) servers, AI agent skills, `.zip` bu
 
 ### Cross-Platform Installers (Zero Python Required)
 
-Download the latest [`ToolLens-Setup-3.4.1-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/latest) (Windows), `.dmg` (macOS), or `.AppImage` (Linux) from GitHub Releases and verify its digest against `SHA256SUMS.txt`. The desktop package bundles the standalone app (Light and Pure Pitch-Black AMOLED themes), local FastAPI backend, and global `toollens` CLI on `PATH`.
+Download the latest [`ToolLens-Setup-3.4.2-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/latest) (Windows), `.dmg` (macOS), or `.AppImage` (Linux) from GitHub Releases and verify its digest against `SHA256SUMS.txt`. The desktop package bundles the standalone app (Light and Pure Pitch-Black AMOLED themes), local FastAPI backend, and global `toollens` CLI on `PATH`.
 
 ### Python CLI & Web Workbench (`uv` / `pip`)
 
@@ -73,7 +73,7 @@ toollens ui
 
 ---
 
-## Key Capabilities (v3.4.1)
+## Key Capabilities (v3.4.2)
 
 - **Principled Multi-Language AST + YARA Subset + Opt-In SCA Engine:** Combines Tree-sitter AST pattern & single-scope heuristic analysis (Python, TypeScript, JavaScript, Go; no inter-procedural taint tracking), OWASP MCP01–MCP10 YAML rules, optional native `yara-python` (`pip install "toollens[yara]"`) with a pure-Python YARA-subset fallback (literal/regex strings and boolean conditions; `filesize`/hex/offset operators require native `yara-python`), and opt-in `--osv` OSV.dev CVE checks (off by default to keep scans offline). Standard non-production dirs (`tests`, `fixtures`, `docs`, `examples`, `samples`, `mocks`, `evals`, `node_modules`, `.venv`, `.git`, `.github`, `dist`, `build`) are excluded by default while `demo`/`demos` remain scanned. With **zero brand whitelisting**, the 207-case real MCP benchmark reaches **Precision `74.1%`**, **Recall `80.0%`**, **F1 `76.9%`**, **case-level FPR `8.9%`**, and **Accuracy `88.4%`** (down from `47.8%` baseline FPR).
 - **Real-Time MITM Guard Proxy (`stdio` & Streamable HTTP/SSE):** Intercepts live JSON-RPC traffic with cross-process locked SHA-256 TOFU contract pinning (`-32099`, hashing `tools/list` + `initialize.instructions`), injection and Secret DLP redaction (API keys, JWTs, private keys; `-32098`), `sampling/createMessage` and `elicitation/create` guards, per-request DNS-rebinding checks on the HTTP proxy, declarative `~/.toollens/toollens-policy.yaml`, workspace-scoped 7-client `wrap`/`unwrap`, live telemetry chart, and calendar traffic history.
@@ -164,29 +164,29 @@ Full rule traceability is documented in [docs/owasp-mcp-matrix.md](docs/owasp-mc
 
 ## Empirical 54-Repo / 207-Case Real MCP Benchmark & Skill Suite
 
-Evaluated deterministically (`2026-12-23`) with **zero brand whitelisting**, exact 95% Clopper–Pearson confidence intervals, and `0` `INSUFFICIENT_EVIDENCE` outcomes across **54 active public GitHub repositories** (out of 61 initially cloned; 7 empty `.git`-only directories were excluded from the canonical corpus), yielding **207 real MCP cases** (`50` vulnerable, `157` benign; `Py: 112, TS: 73, Go: 13, JS: 9`) plus the **40-case controlled Agent Skill suite**. *Methodological note:* there is no separate held-out repository split yet; rules were iteratively refined against these 54 repositories.
+Evaluated deterministically (`2026-12-24`) using a **two-tier evaluation design** with **no repo-name allowlists**, exact 95% Clopper–Pearson confidence intervals, and `0` `INSUFFICIENT_EVIDENCE` outcomes across **54 active public GitHub repositories** (out of 61 initially cloned; 7 empty `.git`-only directories were excluded from the iterative dev corpus), yielding **207 real MCP cases** (`50` vulnerable, `157` benign; `Py: 112, TS: 73, Go: 13, JS: 9`), plus a **separate pre-registered `v3.4.2` held-out corpus** ([`docs/benchmarks/v3.4.2-heldout.json`](docs/benchmarks/v3.4.2-heldout.json)) and the **40-case controlled Agent Skill suite**.
 
 | Suite | Cases ($N$) | TP / FP / TN / FN | Precision (95% CI) | Recall (95% CI) | F1 Score | Accuracy (95% CI) | Case-Level FPR (95% CI) |
 |---|---:|---|---:|---:|---:|---:|---:|
-| **Expanded Real MCP (54 Active Repos, v3.4.0)** | 207 | `40 / 14 / 143 / 10` | **74.1%** `[60.3%, 85.0%]` | **80.0%** `[66.3%, 90.0%]` | **76.9%** | **88.4%** `[83.2%, 92.4%]` | **8.9%** `[5.0%, 14.5%]` |
+| **Expanded Real MCP (54 Active Repos, v3.4.2)** | 207 | `40 / 14 / 143 / 10` | **74.1%** `[60.3%, 85.0%]` | **80.0%** `[66.3%, 90.0%]` | **76.9%** | **88.4%** `[83.2%, 92.4%]` | **8.9%** `[5.0%, 14.5%]` |
 | **Labeled Agent Skills (Controlled)** | 40 | `20 / 0 / 20 / 0` | **100.0%** `[83.2%, 100.0%]` | **100.0%** `[83.2%, 100.0%]` | **100.0%** | **100.0%** `[91.2%, 100.0%]` | **0.0%** `[0.0%, 16.8%]` |
 
 > **Important Corpus & Repo-Level FPR Caveats:**
-> - **Repo-level benign FPR is `16/47 (34.0%)` `[20.9%, 49.3%]`** because `113/157` benign cases originate from 4 large multi-server monorepos (`awslabs_mcp` 60, `official_servers` 35, `servers_archived` 14, `neo4j_mcp` 4). Case-level FPR (`8.9%`) weights each extracted subcase equally, and Clopper–Pearson assumes independent samples so case-level CIs are narrower than repo-level CIs.
+> - **Dynamic repo-level benign FPR is `14/47 (29.8%)` `[17.3%, 44.9%]`** because `115/157` benign cases originate from 5 multi-server monorepos (`awslabs_mcp` 60, `official_servers` 35, `servers_archived` 14, `neo4j_mcp` 4, `context7` 2). Case-level FPR (`8.9%`) weights each extracted subcase equally, and Clopper–Pearson assumes independent samples so case-level CIs are narrower than repo-level CIs.
 > - **Corpus granularity:** `42/207` cases are whole-repo root scans, `87/207` cases had `tools_inspected == 0` (evaluated via source AST/rules), and `expected_vuln` is assigned at dataset level (so helper/template subcases inside `master_mcp` also count as vulnerable in FN).
-> - **Committed reproducible summary:** See [`docs/benchmarks/v3.4.1-summary.json`](docs/benchmarks/v3.4.1-summary.json) (checked in CI by `scripts/check_doc_sync.py`).
-> - **5-Repo Blind Held-Out Evaluation ([`docs/benchmarks/v3.4.1-heldout.json`](docs/benchmarks/v3.4.1-heldout.json), zero rule tuning):** On 5 unseen public MCP repos excluded from the 54-repo dev corpus, ToolLens returned **`4/5 safe`** (`motherduck_mcp` `2.21`, `meilisearch_mcp` `0.0`, `jupyter_mcp` `0.0`, `slack_mcp` `2.22`) and **`1/5 critical_risk`** (`mongodb_mcp` `99.75`, 35 findings across `MCP01`/`MCP03`/`MCP05`/`MCP10`, `tools_inspected=0`).
+> - **Committed reproducible summary:** See [`docs/benchmarks/v3.4.2-summary.json`](docs/benchmarks/v3.4.2-summary.json) (checked in CI by `scripts/check_doc_sync.py`).
+> - **Pre-Registered `v3.4.2` Held-Out Evaluation ([`docs/benchmarks/v3.4.2-heldout.json`](docs/benchmarks/v3.4.2-heldout.json), zero post-eval rule edits):** `17` pre-registered → `16` evaluated, `1` `clone_failed` (`mcp_vulnerable_testbed`, Windows NTFS colon path). Full MCP contract coverage (`tools_inspected > 0`, `7` repos): `5/5` benign `safe` and `2` vulnerable (`1 critical_risk`, `1 caution`). Source-only coverage (`tools_inspected == 0`, `9` benign repos): `5 safe`, `2 high_risk`, `1 critical_risk`, `1 insufficient_evidence`. `mongodb_mcp` is disclosed as a post-`#388` re-verification (dropped `99.75` → `64.69`), not never-before-seen.
 
 **Progression across versions on the exact same 207-case corpus:**
 - Baseline (`5082ea3`): `TP=36, FP=75, TN=82, FN=14` — Precision `32.4%`, Recall `72.0%`, F1 `44.7%`, FPR `47.8%`, Accuracy `57.0%`.
 - `v3.3.4`: `TP=38, FP=44, TN=113, FN=12` — Precision `46.3%`, Recall `76.0%`, F1 `57.6%`, FPR `28.0%`, Accuracy `73.0%`.
-- **`v3.4.0` (canonical):** `TP=40, FP=14, TN=143, FN=10` — **Precision `74.1%`**, **Recall `80.0%`**, **F1 `76.9%`**, **FPR `8.9%`**, **Accuracy `88.4%`** (zero SSRF FPs, zero `MCP03-CROSS-TOOL-SHADOWING` FPs, zero non-lifecycle `MCP04-UNPINNED-RUNNER` FPs).
+- **`v3.4.2` (canonical):** `TP=40, FP=14, TN=143, FN=10` — **Precision `74.1%`**, **Recall `80.0%`**, **F1 `76.9%`**, **FPR `8.9%`**, **Accuracy `88.4%`** (zero SSRF FPs, zero `MCP03-CROSS-TOOL-SHADOWING` FPs, zero non-lifecycle `MCP04-UNPINNED-RUNNER` FPs).
 
 > **Honest Academic Analysis (Remaining 14 Nuanced FPs & 10 FNs):**
 > With zero brand whitelisting, the 14 remaining false positives reflect genuine high-privilege capabilities or hygiene choices: unpinned `mcp.json` runners (`git_mcp`, `obsidian_mcp`, `perplexity_mcp`, `qdrant_mcp`, `blender_mcp`), credential/key access (`aws_mcp_single`, `dbhub_mcp`), dynamic execution/shells (`blender_mcp`, `devtools_mcp`, `serena_mcp`, `sentry_mcp`, `figma_mcp`, `stripe_agent_toolkit`), permissive CORS with credentials (`idosal_git_mcp`), and bare env forwarding (`markdownify_mcp`). The 10 false negatives (`dvmcp/identity/challenge12–13`, 4 remote/package-level `appsecco_lab` cases, and 4 remaining `master_mcp` cases) reflect runtime/inter-procedural, dataset-level labeling, and multilingual boundaries—which is why ToolLens pairs static AST analysis with **AI semantic triage** and **live runtime proxy guardrails**.
 
 - **207-Case Ablation Study (`toollens bench --ablation --latex`):** `rules_raw` (`28/56/101/22`, F1 `41.8%`, FPR `35.7%`) → `rules_norm` (`28/56/101/22`, F1 `41.8%`, FPR `35.7%`) → `rules_norm_ast` (`40/10/147/10`, F1 `80.0%`, FPR `6.4%`) → `full_static_sca` (`40/14/143/10`, F1 `76.9%`, FPR `8.9%`).
-- **In-Process Guardrails Latency Micro-Benchmark (`toollens bench --latency --latex`):** Measures Python `ProxyGuardrails` inspection logic across 400 in-process JSON-RPC frames using `_NoOpStore` (excludes OS stdio/HTTP transport and SQLite disk I/O): **p50 = 0.1848 ms**, **p95 = 1.038 ms**, **p99 = 1.331 ms** (**2,854.7 FPS**).
+- **In-Process Guardrails Latency Micro-Benchmark (`toollens bench --latency --latex`):** Measures Python `ProxyGuardrails` inspection logic across 400 in-process JSON-RPC frames using `_NoOpStore` (excludes OS stdio/HTTP transport and SQLite disk I/O): **p50 = 0.1724 ms**, **p95 = 0.9236 ms**, **p99 = 1.3181 ms** (**3,381.4 FPS**).
 
 See [docs/benchmark-methodology.md](docs/benchmark-methodology.md) and [docs/thesis-pack.md](docs/thesis-pack.md) for commit SHAs, statistical formulas, honest FN/FP failure analysis, and `booktabs` LaTeX tables.
 
@@ -215,7 +215,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Run ToolLens MCP Security Scan
-        uses: MertAlii/ToolLens-Proxy@v3.4.1
+        uses: MertAlii/ToolLens-Proxy@v3.4.2
         with:
           target: "."
           fail-on: "high"
@@ -263,6 +263,6 @@ Global flags: `--lang tr|en` (auto-detects OS locale), `--json`.
 - [Presentation & Jury Defense Guide (TR)](docs/Sunum-ve-Juri-Savunma-Rehberi.md)
 - [Final Graduation Thesis PDF — 21 pages (TR)](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf)
 - [5-Minute Presentation Guide PDF — 7 pages (TR)](docs/ToolLens-5dk-Sunum-Konusmasi.pdf)
-- [ToolLens v3.4.1 Release Notes](docs/releases/v3.4.1.md)
+- [ToolLens v3.4.2 Release Notes](docs/releases/v3.4.2.md)
 
 Licensed under the [MIT License](LICENSE). Developed as a graduation thesis project at **Sivas Cumhuriyet University — Şarkışla School of Applied Sciences**.

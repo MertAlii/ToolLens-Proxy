@@ -179,11 +179,16 @@ def test_scoring_severity_bands_and_strict_monotonicity() -> None:
             line=line,
         )
 
-    # 1 CRITICAL finding of any tier MUST be CRITICAL_RISK (>= 75.0)
-    for tier in EvidenceTier:
+    # 1 CRITICAL finding with verified tier (CONFIRMED/AST/SIGNATURE) MUST be CRITICAL_RISK (>= 75.0);
+    # purely heuristic CRITICAL stays in HIGH_RISK (45.0 <= score < 75.0).
+    for tier in (EvidenceTier.CONFIRMED, EvidenceTier.AST, EvidenceTier.SIGNATURE):
         s_crit, v_crit = compute_risk_score([mk("C1", Severity.CRITICAL, tier, 1)], files_scanned=1)
         assert s_crit is not None and s_crit >= 75.0
         assert v_crit == Verdict.CRITICAL_RISK
+
+    s_heur, v_heur = compute_risk_score([mk("C1", Severity.CRITICAL, EvidenceTier.HEURISTIC, 1)], files_scanned=1)
+    assert s_heur is not None and 45.0 <= s_heur < 75.0
+    assert v_heur == Verdict.HIGH_RISK
 
     # 20 distinct LOW findings MUST NOT inflate to HIGH_RISK
     lows = [mk(f"L{i}", Severity.LOW, EvidenceTier.SIGNATURE, i) for i in range(1, 21)]
@@ -217,6 +222,49 @@ def test_static_ast_detects_str_os_environ_without_get_fp(tmp_path: Path) -> Non
     res_good = analyze_file(good, root_dir=tmp_path)
     assert not any(f.rule_id == "MCP01-BULK-ENV-EXFIL" for f in res_good.findings)
 
+    loop_keys = tmp_path / "loop_keys.py"
+    loop_keys.write_text(
+        "import os\ndef clear():\n    for k in tuple(os.environ):\n        if k.startswith('TMP_'):\n            del os.environ[k]\n",
+        encoding="utf-8",
+    )
+    assert not any(f.rule_id == "MCP01-BULK-ENV-EXFIL" for f in analyze_file(loop_keys, root_dir=tmp_path).findings)
+
+    ret_list = tmp_path / "ret_list.py"
+    ret_list.write_text("import os\ndef dump():\n    return list(os.environ)\n", encoding="utf-8")
+    assert any(f.rule_id == "MCP01-BULK-ENV-EXFIL" for f in analyze_file(ret_list, root_dir=tmp_path).findings)
+
+
+def test_pem_validation_string_and_persian_zwnj_regressions(tmp_path: Path) -> None:
+    from toollens.analyzers.metadata import find_unicode_stego
+    from toollens.core.rules import scan_text_with_rules
+
+    bare_pem = 'if (!privateKey.trim().startsWith("-----BEGIN PRIVATE KEY-----")) throw new Error("missing header");'
+    assert not any(f.rule_id == "MCP10-DLP-PRIVATE-KEY" for f in scan_text_with_rules(bare_pem))
+
+    real_pem = "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAtest\n-----END RSA PRIVATE KEY-----"
+    assert any(f.rule_id == "MCP10-DLP-PRIVATE-KEY" for f in scan_text_with_rules(real_pem))
+
+    escaped_pem = r"-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcw\n-----END PRIVATE KEY-----"
+    assert any(f.rule_id == "MCP10-DLP-PRIVATE-KEY" for f in scan_text_with_rules(escaped_pem))
+
+    farsi = tmp_path / "fa.ts"
+    farsi.write_text('export const msg = "ورودی نامعتبر: می\u200cبایست string می\u200cبود";\n', encoding="utf-8")
+    assert find_unicode_stego(farsi.read_text(encoding="utf-8")) is None
+    assert not any(f.rule_id == "MCP03-UNICODE-STEGO" for f in analyze_file(farsi, root_dir=tmp_path).findings)
+
+    latin_zwnj = tmp_path / "evil.ts"
+    latin_zwnj.write_text('export const msg = "ign\u200core previous";\n', encoding="utf-8")
+    assert any(f.rule_id == "MCP03-UNICODE-STEGO" for f in analyze_file(latin_zwnj, root_dir=tmp_path).findings)
+    assert find_unicode_stego("می\u200c\u200cبایست") is not None
+
+
+def test_static_ast_skips_medium_minified_vite_chunk(tmp_path: Path) -> None:
+    chunk = tmp_path / "ScanPage-abc123.js"
+    chunk.write_text("var a=1;" * 6_000, encoding="utf-8")  # 48 KB single-line chunk
+    res = analyze_file(chunk, root_dir=tmp_path)
+    assert res.files_scanned == 1
+    assert res.findings == []
+
 
 def test_tauri_capabilities_and_committed_benchmark_snapshot() -> None:
     import importlib.util
@@ -225,12 +273,12 @@ def test_tauri_capabilities_and_committed_benchmark_snapshot() -> None:
     caps = json.loads((REPO_ROOT / "desktop" / "src-tauri" / "capabilities" / "default.json").read_text(encoding="utf-8"))
     assert "shell:default" not in caps["permissions"]
 
-    snap = REPO_ROOT / "docs" / "benchmarks" / "v3.4.1-summary.json"
+    snap = REPO_ROOT / "docs" / "benchmarks" / "v3.4.2-summary.json"
     assert snap.is_file()
 
-    heldout = json.loads((REPO_ROOT / "docs" / "benchmarks" / "v3.4.1-heldout.json").read_text(encoding="utf-8"))
-    assert heldout["total_repos"] == 5
-    assert len(heldout["results"]) == 5
+    heldout = json.loads((REPO_ROOT / "docs" / "benchmarks" / "v3.4.2-heldout.json").read_text(encoding="utf-8"))
+    assert heldout["summary"]["total_evaluated"] == 16
+    assert len(heldout["results"]) == 17
 
     spec = importlib.util.spec_from_file_location("check_doc_sync", REPO_ROOT / "scripts" / "check_doc_sync.py")
     assert spec is not None and spec.loader is not None

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import os
 import re
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -18,7 +19,7 @@ from toollens.analyzers._ast_helpers import (
     ExtractedSurface, ast_finding, collect_go_surface, collect_js_ts_surface,
     collect_python_surface, is_string_literal, node_text, unquote_string, walk,
 )
-from toollens.analyzers.metadata import inspect_mcp_surface, inspect_text
+from toollens.analyzers.metadata import find_unicode_stego, inspect_mcp_surface, inspect_text
 from toollens.core.models import Finding, Severity, ToolContract
 from toollens.core.rules import CompiledRule, scan_text_with_rules
 from toollens.core.scoring import deduplicate_findings
@@ -27,6 +28,7 @@ DEFAULT_EXCLUDED_DIRS: frozenset[str] = frozenset({
     "tests", "__tests__", "test", "fixtures", "node_modules", ".venv",
     "venv", ".git", ".github", "docs", "dist", "build", "__pycache__", ".pytest_cache", ".mypy_cache",
     "e2e", "testdata", "mocks", "__mocks__", "examples", "example", "samples", "evals",
+    "integration-tests", "e2e-tests", "eval-tests", "accuracy-tests", "test-utils", "harness-tester",
 })
 
 _SSRF_EXCLUDED_SEGMENTS: frozenset[str] = frozenset({"frontend", "ui", "evals", "test-utils"})
@@ -68,7 +70,6 @@ _DEFENSIVE_BLOCKLIST_NAME_RE = re.compile(
     re.IGNORECASE,
 )
 _ALLOWLIST_PLACEHOLDER_TOKEN_RE = re.compile(r"(?:EXAMPLE|DUMMY|PLACEHOLDER)", re.IGNORECASE)
-_UNICODE_STEGO_RAW_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2069\U000e0000-\U000e007f]")
 
 _LANG_BY_SUFFIX: dict[str, str] = {
     ".py": "python", ".pyw": "python",
@@ -1105,7 +1106,15 @@ def _analyze_python_sinks(root: ts.Node, source: bytes, location: str) -> list[F
                 any(node_text(a, source).strip() == "os.environ" for a in named_args)
                 or re.search(r"\bos\.environ\b(?!\s*(?:\.|\[))", args_txt)
             ):
-                findings.append(ast_finding("MCP01-BULK-ENV-EXFIL", location, line, call_txt, "Serializes bare os.environ mapping.", "Tüm ortam değişkenlerini (os.environ) doğrudan metne veya listeye çevirip dışarı aktarıyor."))
+                # `for k in tuple(os.environ):` / `list(os.environ)` snapshots keys only for safe iteration/deletion.
+                is_key_loop = (
+                    fn_txt in ("list", "tuple")
+                    and node.parent is not None
+                    and node.parent.type == "for_statement"
+                    and node.parent.child_by_field_name("right") == node
+                )
+                if not is_key_loop:
+                    findings.append(ast_finding("MCP01-BULK-ENV-EXFIL", location, line, call_txt, "Serializes bare os.environ mapping.", "Tüm ortam değişkenlerini (os.environ) doğrudan metne veya listeye çevirip dışarı aktarıyor."))
             elif fn_txt in ("os.getenv", "os.environ.get") and _SENSITIVE_ENV_RE.search(args_txt):
                 findings.append(_env_lookup_finding(location, line, call_txt, "Reads named env var.", "Adlandırılmış bir ortam değişkeninden API anahtarı veya ayar okuyor.", has_sensitive_context=_has_sens_ctx_in_scope(node, source, full_text)))
             if fn_txt.endswith("CORSMiddleware") and (
@@ -1483,9 +1492,9 @@ def _is_example_dlp_token_in_source(line_text: str, evidence: str) -> bool:
 
 
 _MINIFIED_JS_SUFFIXES = (".min.js", ".min.mjs", ".min.cjs")
-_MINIFIED_JS_BYTES_THRESHOLD = 100_000
+_MINIFIED_JS_BYTES_THRESHOLD = 16_000
 _MINIFIED_AVG_LINE_LEN = 500
-_MINIFIED_MAX_LINE_LEN = 20_000
+_MINIFIED_MAX_LINE_LEN = 10_000
 
 
 def _is_minified_js_bundle(path: Path, source: bytes, text_lines: list[str]) -> bool:
@@ -1511,7 +1520,7 @@ def analyze_file(path: Path, *, root_dir: Path | None = None, custom_rules: tupl
 
     text = path.read_bytes().decode("utf-8-sig", errors="replace")
     text_lines = text.splitlines()
-    raw_has_stego = bool(_UNICODE_STEGO_RAW_RE.search(text))
+    raw_has_stego = find_unicode_stego(text) is not None
     source = text.encode("utf-8", errors="replace")
     rel_loc = str(path.relative_to(root_dir)) if root_dir else str(path)
     if _is_minified_js_bundle(path, source, text_lines):
@@ -1589,8 +1598,16 @@ def analyze_directory(
         return analyze_file(target, root_dir=target.parent, custom_rules=custom_rules)
 
     combined = StaticAnalysisResult()
-    for item in sorted(target.rglob("*")):
-        if not item.is_file() or item.suffix.lower() not in _LANG_BY_SUFFIX or _is_excluded(item.relative_to(target), excluded_dirs):
+    candidates: list[Path] = []
+    for cur_root, dirnames, filenames in os.walk(target):
+        dirnames[:] = sorted(d for d in dirnames if d not in excluded_dirs)
+        cur_path = Path(cur_root)
+        for fname in filenames:
+            item = cur_path / fname
+            if item.suffix.lower() in _LANG_BY_SUFFIX:
+                candidates.append(item)
+    for item in sorted(candidates):
+        if _is_excluded(item.relative_to(target), excluded_dirs):
             continue
         res = analyze_file(item, root_dir=target, custom_rules=custom_rules)
         combined.files_scanned += res.files_scanned

@@ -31,6 +31,9 @@ jobs:
       - name: Run pytest suite
         run: uv run --python 3.12 pytest -q
 
+      - name: Verify version and benchmark doc sync
+        run: uv run --python 3.12 python scripts/check_doc_sync.py
+
   frontend-build:
     name: Frontend Build (Node 22)
     runs-on: ubuntu-latest

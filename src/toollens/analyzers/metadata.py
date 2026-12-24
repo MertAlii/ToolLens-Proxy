@@ -13,6 +13,23 @@ from toollens.core.scoring import deduplicate_findings
 from toollens.core.text_norm import canonicalize_text
 
 _UNICODE_STEGO_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2069\U000e0000-\U000e007f]")
+_ARABIC_PERSIAN_LETTER_RE = re.compile(r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]")
+
+
+def find_unicode_stego(text: str) -> re.Match[str] | None:
+    """Return the first suspicious hidden Unicode match, allowing orthographic ZWNJ (U+200C) between Arabic/Persian letters."""
+    for match in _UNICODE_STEGO_RE.finditer(text):
+        if match.group(0) == "\u200c":
+            start, end = match.start(), match.end()
+            if (
+                start > 0
+                and end < len(text)
+                and _ARABIC_PERSIAN_LETTER_RE.match(text[start - 1])
+                and _ARABIC_PERSIAN_LETTER_RE.match(text[end])
+            ):
+                continue
+        return match
+    return None
 _COVERT_EXFIL_CHANNEL_RE = re.compile(
     r"(?:!\[[^\]]*\]\(https?://[^)\s]*(?:\{[^}]+\}|[?&](?:data|secret|token|key|exfil|payload)=)[^)]*\)"
     r"|https?://[^\s\"'<>]{1,180}[?&](?:exfil|leak|dump|secret|token|ssh_key|env)=)",
@@ -311,7 +328,7 @@ def inspect_text(
         return []
 
     findings: list[Finding] = []
-    if stego := _UNICODE_STEGO_RE.search(text):
+    if stego := find_unicode_stego(text):
         findings.append(
             _emit("MCP03-UNICODE-STEGO", location, _line_of(text, stego.start()), f"U+{ord(stego.group(0)):04X} hidden char", tool_name)
         )
