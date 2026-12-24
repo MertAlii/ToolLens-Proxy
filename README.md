@@ -26,9 +26,9 @@ ToolLens audits Model Context Protocol (MCP) servers, AI agent skills, `.zip` bu
 
 ## 30-Second Quickstart
 
-### Cross-Platform Installers (Zero Python Required)
+### Windows Desktop Installer (Zero Python Required)
 
-Download the latest [`ToolLens-Setup-3.4.3-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/latest) (Windows), `.dmg` (macOS), or `.AppImage` (Linux) from GitHub Releases and verify its digest against `SHA256SUMS.txt`. The desktop package bundles the standalone app (Light and Pure Pitch-Black AMOLED themes), local FastAPI backend, and global `toollens` CLI on `PATH`.
+Download the latest [`ToolLens-Setup-3.4.3-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/latest) (Windows x64 `.exe` / `.msi`) from GitHub Releases and verify its digest against `SHA256SUMS.txt`. The desktop package bundles the standalone app (Light and Pure Pitch-Black AMOLED themes), local FastAPI backend, and global `toollens` CLI on `PATH`. On macOS and Linux, use the Python CLI & Web Workbench (`uv` / `pip`) below.
 
 ### Python CLI & Web Workbench (`uv` / `pip`)
 

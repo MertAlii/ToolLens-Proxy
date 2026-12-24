@@ -26,9 +26,9 @@ ToolLens, Model Context Protocol (MCP) sunucularını, yapay zeka ajan eklentile
 
 ## 30 Saniyede Hızlı Başlangıç
 
-### Çapraz Platform Kurulum Dosyaları (Python Gerektirmez)
+### Windows Masaüstü Kurulumu (Python Gerektirmez)
 
-GitHub Releases sayfasından en güncel [`ToolLens-Setup-3.4.3-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/latest) (Windows), `.dmg` (macOS) veya `.AppImage` (Linux) dosyasını indirin ve `SHA256SUMS.txt` ile doğrulayın. Masaüstü paketi; bağımsız uygulamayı (Açık ve Saf AMOLED Siyah temalar), yerel FastAPI arka ucunu ve `PATH` üzerinde `toollens` CLI aracını birlikte kurar.
+GitHub Releases sayfasından en güncel [`ToolLens-Setup-3.4.3-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/latest) (Windows x64 `.exe` / `.msi`) dosyasını indirin ve `SHA256SUMS.txt` ile doğrulayın. Masaüstü paketi; bağımsız uygulamayı (Açık ve Saf AMOLED Siyah temalar), yerel FastAPI arka ucunu ve `PATH` üzerinde `toollens` CLI aracını birlikte kurar. macOS ve Linux kullanıcıları aşağıdaki Python CLI ve Web Arayüzünü (`uv` / `pip`) kullanabilir.
 
 ### Python CLI ve Yerel Web Arayüzü (`uv` / `pip`)
 
