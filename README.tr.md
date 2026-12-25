@@ -2,15 +2,15 @@
 
 <img src="site/assets/toollens-logo.png" alt="ToolLens Logo" width="84" />
 
-# ToolLens v3.4.5
+# ToolLens v3.4.6
 
 **Yerel Öncelikli MCP ve Ajan Eklentisi Güvenlik Tarayıcısı, YARA/AST Analizörü ve Gerçek Zamanlı Koruma Proxy'si**
 
-[English](README.md) · [Türkçe](README.tr.md) · [Web Sitesi](https://mertalii.github.io/ToolLens-Proxy/) · [Mimari](docs/architecture.md) · [OWASP Matrisi](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Tez Paketi](docs/thesis-pack.md) · [Final Tez PDF](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf) · [v3.4.5 Sürüm Notları](docs/releases/v3.4.5.md)
+[English](README.md) · [Türkçe](README.tr.md) · [Web Sitesi](https://mertalii.github.io/ToolLens-Proxy/) · [Mimari](docs/architecture.md) · [OWASP Matrisi](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Tez Paketi](docs/thesis-pack.md) · [Final Tez PDF](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf) · [v3.4.6 Sürüm Notları](docs/releases/v3.4.6.md)
 
 [![Lisans: MIT](https://img.shields.io/badge/Lisans-MIT-blue.svg)](LICENSE)
 [![Python 3.11–3.13](https://img.shields.io/badge/Python-3.11%E2%80%933.13-3776AB.svg)](pyproject.toml)
-[![Sürüm v3.4.5](https://img.shields.io/badge/Sürüm-v3.4.5-111827.svg)](docs/releases/v3.4.5.md)
+[![Sürüm v3.4.6](https://img.shields.io/badge/Sürüm-v3.4.6-111827.svg)](docs/releases/v3.4.6.md)
 [![OWASP MCP Top 10:2025](https://img.shields.io/badge/OWASP-MCP%20Top%2010%3A2025-0d44e8.svg)](docs/owasp-mcp-matrix.md)
 [![207 Vakalık Gerçek Benchmark](https://img.shields.io/badge/207%20Vaka%20Gerçek%20MCP-80.0%25%20Duyarlılık%20%7C%208.9%25%20FPR%20%7C%2054%20Depo-10b981.svg)](docs/benchmark-methodology.md)
 
@@ -28,7 +28,7 @@ ToolLens, Model Context Protocol (MCP) sunucularını, yapay zeka ajan eklentile
 
 ### Windows Masaüstü Kurulumu (Python Gerektirmez)
 
-GitHub Releases sayfasından en güncel [`ToolLens-Setup-3.4.5-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/latest) (Windows x64 `.exe` / `.msi`) dosyasını indirin ve `SHA256SUMS.txt` ile doğrulayın. Masaüstü paketi; bağımsız uygulamayı (Açık ve Saf AMOLED Siyah temalar), yerel FastAPI arka ucunu ve `PATH` üzerinde `toollens` CLI aracını birlikte kurar. macOS ve Linux kullanıcıları aşağıdaki Python CLI ve Web Arayüzünü (`uv` / `pip`) kullanabilir.
+GitHub Releases sayfasından en güncel [`ToolLens-Setup-3.4.6-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/latest) (Windows x64 `.exe` / `.msi`) dosyasını indirin ve `SHA256SUMS.txt` ile doğrulayın. Masaüstü paketi; bağımsız uygulamayı (Açık ve Saf AMOLED Siyah temalar), yerel FastAPI arka ucunu ve `PATH` üzerinde `toollens` CLI aracını birlikte kurar. macOS ve Linux kullanıcıları aşağıdaki Python CLI ve Web Arayüzünü (`uv` / `pip`) kullanabilir.
 
 ### Python CLI ve Yerel Web Arayüzü (`uv` / `pip`)
 
@@ -73,7 +73,7 @@ toollens ui
 
 ---
 
-## Öne Çıkan Özellikler (v3.4.5)
+## Öne Çıkan Özellikler (v3.4.6)
 
 - **İlkesel Çok Dilli AST + YARA Alt Kümesi + İsteğe Bağlı SCA Motoru:** Tree-sitter AST desen ve tek-kapsam sezgisel analizini (Python, TypeScript, JavaScript, Go; fonksiyonlar arası taint takibi yoktur), OWASP MCP01–MCP10 YAML kurallarını, isteğe bağlı yerel `yara-python` (`pip install "toollens[yara]"`) ile saf Python YARA alt kümesi yedeğini (dize/regex ve mantıksal koşullar; `filesize`/hex/offset operatörleri yerel `yara-python` gerektirir) ve isteğe bağlı `--osv` OSV.dev CVE kontrollerini (varsayılan kapalı; çevrimdışı çalışma korunur) birleştirir. Standart üretim dışı dizinler (`tests`, `fixtures`, `docs`, `examples`, `samples`, `mocks`, `evals`, `node_modules`, `.venv`, `.git`, `.github`, `dist`, `build`) gürültüyü azaltmak için hariç tutulur; `demo`/`demos` taranır. **Sıfır marka beyaz listesi** ile 207 vakalık gerçek MCP benchmark'ında **Kesinlik `%74.1`**, **Duyarlılık `%80.0`**, **F1 `%76.9`**, **vaka bazlı FPR `%8.9`** ve **Doğruluk `%88.4`** değerlerine ulaşır (başlangıç `%47.8` FPR'den düşüş).
 - **Gerçek Zamanlı MITM Koruma Proxy'si (`stdio` ve Streamable HTTP/SSE):** Süreçler arası kilitli SHA-256 TOFU sözleşme sabitleme (`-32099`, `tools/list` + `initialize.instructions` özetler), enjeksiyon ve Gizli Anahtar DLP maskeleme (API anahtarları, JWT, özel anahtarlar; `-32098`), `sampling/createMessage` ve `elicitation/create` korumaları, HTTP proxy'de istek bazlı DNS-rebinding kontrolü, bildirimsel `~/.toollens/toollens-policy.yaml`, çalışma alanı kapsamlı 7 istemci `wrap`/`unwrap`, canlı telemetri grafiği ve takvimli trafik geçmişi sunar.
@@ -92,15 +92,15 @@ toollens ui
 
 | Genel Bakış ve Proje Kataloğu (AMOLED Koyu) | Salt Okunur Proje Detayı ve Mini-IDE (AMOLED Koyu) |
 | :---: | :---: |
-| <img src="docs/assets/overview-v34-amoled.png" alt="ToolLens v3.4.5 AMOLED koyu tema genel bakış ve proje kataloğu" width="460" /> | <img src="docs/assets/mini-ide-v34-amoled.png" alt="ToolLens v3.4.5 AMOLED koyu tema salt okunur Mini-IDE" width="460" /> |
+| <img src="docs/assets/overview-v34-amoled.png" alt="ToolLens v3.4.6 AMOLED koyu tema genel bakış ve proje kataloğu" width="460" /> | <img src="docs/assets/mini-ide-v34-amoled.png" alt="ToolLens v3.4.6 AMOLED koyu tema salt okunur Mini-IDE" width="460" /> |
 
 | Canlı Koruma ve Telemetri Grafiği (AMOLED Koyu) | Eklentiler, Skills ve Hooks Denetimi (AMOLED Koyu) |
 | :---: | :---: |
-| <img src="docs/assets/guard-v34-amoled.png" alt="ToolLens v3.4.5 AMOLED koyu tema canlı koruma ve telemetri grafiği" width="460" /> | <img src="docs/assets/skills-v34-amoled.png" alt="ToolLens v3.4.5 AMOLED koyu tema eklenti ve skill denetimi" width="460" /> |
+| <img src="docs/assets/guard-v34-amoled.png" alt="ToolLens v3.4.6 AMOLED koyu tema canlı koruma ve telemetri grafiği" width="460" /> | <img src="docs/assets/skills-v34-amoled.png" alt="ToolLens v3.4.6 AMOLED koyu tema eklenti ve skill denetimi" width="460" /> |
 
 | 207 Vakalık Gerçek Benchmark (AMOLED Koyu) | Uygulama İçi Terminal Sayfası (`/terminal`) |
 | :---: | :---: |
-| <img src="docs/assets/benchmark-v34-amoled.png" alt="ToolLens v3.4.5 AMOLED koyu tema gerçek MCP benchmark görünümü" width="460" /> | <img src="docs/assets/app-terminal-amoled.png" alt="ToolLens v3.4.5 nokta matrisli uygulama içi terminal sayfası" width="460" /> |
+| <img src="docs/assets/benchmark-v34-amoled.png" alt="ToolLens v3.4.6 AMOLED koyu tema gerçek MCP benchmark görünümü" width="460" /> | <img src="docs/assets/app-terminal-amoled.png" alt="ToolLens v3.4.6 nokta matrisli uygulama içi terminal sayfası" width="460" /> |
 
 ---
 
@@ -215,7 +215,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Run ToolLens MCP Security Scan
-        uses: MertAlii/ToolLens-Proxy@v3.4.5
+        uses: MertAlii/ToolLens-Proxy@v3.4.6
         with:
           target: "."
           fail-on: "high"
@@ -263,7 +263,7 @@ Genel seçenekler: `--lang tr|en` (işletim sistemi dilini otomatik algılar), `
 - [Sunum ve Jüri Savunma Rehberi (TR)](docs/Sunum-ve-Juri-Savunma-Rehberi.md)
 - [Final Bitirme Projesi PDF Raporu — 19 sayfa (TR)](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf)
 - [5 Dakikalık Sunum Konuşması PDF — 7 sayfa (TR)](docs/ToolLens-5dk-Sunum-Konusmasi.pdf)
-- [ToolLens v3.4.5 Sürüm Notları](docs/releases/v3.4.5.md)
+- [ToolLens v3.4.6 Sürüm Notları](docs/releases/v3.4.6.md)
 - [ToolLens v3.4.4 Sürüm Notları](docs/releases/v3.4.4.md)
 - [ToolLens v3.4.3 Sürüm Notları](docs/releases/v3.4.3.md)
 - [ToolLens v3.4.2 Sürüm Notları](docs/releases/v3.4.2.md)

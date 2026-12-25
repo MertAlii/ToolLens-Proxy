@@ -14,7 +14,7 @@
 #endif
 
 #define MyAppName "ToolLens"
-#define MyAppVersion "3.4.5"
+#define MyAppVersion "3.4.6"
 #define MyAppPublisher "Mert Ali Alkan"
 #define MyAppURL "https://github.com/MertAlii/ToolLens-Proxy"
 #define MyAppExeName "ToolLens.exe"
@@ -181,14 +181,27 @@ begin
   end;
 end;
 
+function GetToolLensUserDataDir(): string;
+var
+  HomeDir: string;
+begin
+  HomeDir := Trim(GetEnv('USERPROFILE'));
+  if HomeDir = '' then
+    HomeDir := Trim(ExpandConstant('{%USERPROFILE}'));
+  if HomeDir <> '' then
+    Result := AddBackslash(HomeDir) + '.toollens'
+  else
+    Result := '';
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   UserDataDir, PromptMsg: string;
 begin
   if (CurUninstallStep = usUninstall) and (not UninstallSilent) then
   begin
-    UserDataDir := ExpandConstant('{userprofile}\.toollens');
-    if DirExists(UserDataDir) then
+    UserDataDir := GetToolLensUserDataDir();
+    if (UserDataDir <> '') and DirExists(UserDataDir) then
     begin
       if ActiveLanguage() = 'turkish' then
         PromptMsg := 'ToolLens kullanıcı verileri (tarama geçmişi, ayarlar, sohbet kayıtları) de silinsin mi?' + #13#10 + #13#10 + UserDataDir

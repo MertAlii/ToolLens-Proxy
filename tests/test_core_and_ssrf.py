@@ -79,8 +79,14 @@ def _make_finding(
 
 
 def test_version_and_models_construction() -> None:
-    assert __version__ == "3.4.5"
+    assert __version__ == "3.4.6"
     assert Verdict.INSUFFICIENT_EVIDENCE == "insufficient_evidence"
+
+
+def test_inno_setup_uses_valid_userprofile_lookup() -> None:
+    iss = (Path(__file__).resolve().parents[1] / "installer" / "ToolLens.iss").read_text(encoding="utf-8")
+    assert "{userprofile}" not in iss.lower()
+    assert "GetEnv('USERPROFILE')" in iss
 
     tool = ToolContract(
         name="read_doc",
