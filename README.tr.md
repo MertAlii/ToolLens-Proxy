@@ -2,15 +2,15 @@
 
 <img src="site/assets/toollens-logo.png" alt="ToolLens Logo" width="84" />
 
-# ToolLens v3.5.0
+# ToolLens v3.5.1
 
 **Yerel Öncelikli MCP ve Ajan Eklentisi Güvenlik Tarayıcısı, YARA/AST Analizörü ve Gerçek Zamanlı Koruma Proxy'si**
 
-[English](README.md) · [Türkçe](README.tr.md) · [Web Sitesi](https://mertalii.github.io/ToolLens-Proxy/) · [Mimari](docs/architecture.md) · [OWASP Matrisi](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Tez Paketi](docs/thesis-pack.md) · [Final Tez PDF](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf) · [v3.5.0 Sürüm Notları](docs/releases/v3.5.0.md)
+[English](README.md) · [Türkçe](README.tr.md) · [Web Sitesi](https://mertalii.github.io/ToolLens-Proxy/) · [Mimari](docs/architecture.md) · [OWASP Matrisi](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Tez Paketi](docs/thesis-pack.md) · [Final Tez PDF](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf) · [v3.5.1 Sürüm Notları](docs/releases/v3.5.1.md)
 
 [![Lisans: MIT](https://img.shields.io/badge/Lisans-MIT-blue.svg)](LICENSE)
 [![Python 3.11–3.13](https://img.shields.io/badge/Python-3.11%E2%80%933.13-3776AB.svg)](pyproject.toml)
-[![Sürüm v3.5.0](https://img.shields.io/badge/Sürüm-v3.5.0-111827.svg)](docs/releases/v3.5.0.md)
+[![Sürüm v3.5.1](https://img.shields.io/badge/Sürüm-v3.5.1-111827.svg)](docs/releases/v3.5.1.md)
 [![OWASP MCP Top 10:2025](https://img.shields.io/badge/OWASP-MCP%20Top%2010%3A2025-0d44e8.svg)](docs/owasp-mcp-matrix.md)
 [![207 Vakalık Gerçek Benchmark](https://img.shields.io/badge/207%20Vaka%20Gerçek%20MCP-80.0%25%20Duyarlılık%20%7C%208.9%25%20FPR%20%7C%2054%20Depo-10b981.svg)](docs/benchmark-methodology.md)
 
@@ -28,7 +28,7 @@ ToolLens, Model Context Protocol (MCP) sunucularını, yapay zeka ajan eklentile
 
 ### Windows Masaüstü Kurulumu (Python Gerektirmez)
 
-GitHub Releases sayfasından en güncel [`ToolLens-Setup-3.5.0-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/latest) (Windows x64 `.exe` / `.msi`) dosyasını indirin ve `SHA256SUMS.txt` ile doğrulayın. Masaüstü paketi; bağımsız uygulamayı (Açık ve Saf AMOLED Siyah temalar), yerel FastAPI arka ucunu ve `PATH` üzerinde `toollens` CLI aracını birlikte kurar. macOS ve Linux kullanıcıları aşağıdaki Python CLI ve Web Arayüzünü (`uv` / `pip`) kullanabilir.
+GitHub Releases sayfasından en güncel [`ToolLens-Setup-3.5.1-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/latest) (Windows x64 `.exe` / `.msi`) dosyasını indirin ve `SHA256SUMS.txt` ile doğrulayın. Masaüstü paketi; bağımsız uygulamayı (Açık ve Saf AMOLED Siyah temalar), yerel FastAPI arka ucunu ve `PATH` üzerinde `toollens` CLI aracını birlikte kurar. macOS ve Linux kullanıcıları aşağıdaki Python CLI ve Web Arayüzünü (`uv` / `pip`) kullanabilir.
 
 ### Python CLI ve Yerel Web Arayüzü (`uv` / `pip`)
 
@@ -73,14 +73,15 @@ toollens ui
 
 ---
 
-## Öne Çıkan Özellikler (v3.5.0)
+## Öne Çıkan Özellikler (v3.5.1)
 
 - **İlkesel Çok Dilli AST + YARA Alt Kümesi + İsteğe Bağlı SCA Motoru:** Tree-sitter AST desen ve tek-kapsam sezgisel analizini (Python, TypeScript, JavaScript, Go; fonksiyonlar arası taint takibi yoktur), OWASP MCP01–MCP10 YAML kurallarını, isteğe bağlı yerel `yara-python` (`pip install "toollens[yara]"`) ile saf Python YARA alt kümesi yedeğini (dize/regex ve mantıksal koşullar; `filesize`/hex/offset operatörleri yerel `yara-python` gerektirir) ve isteğe bağlı `--osv` OSV.dev CVE kontrollerini (varsayılan kapalı; çevrimdışı çalışma korunur) birleştirir. Standart üretim dışı dizinler (`tests`, `fixtures`, `docs`, `examples`, `samples`, `mocks`, `evals`, `node_modules`, `.venv`, `.git`, `.github`, `dist`, `build`) gürültüyü azaltmak için hariç tutulur; `demo`/`demos` taranır. **Sıfır marka beyaz listesi** ile 207 vakalık gerçek MCP benchmark'ında **Kesinlik `%74.1`**, **Duyarlılık `%80.0`**, **F1 `%76.9`**, **vaka bazlı FPR `%8.9`** ve **Doğruluk `%88.4`** değerlerine ulaşır (başlangıç `%47.8` FPR'den düşüş).
-- **Gerçek Zamanlı MITM Koruma Proxy'si (`stdio` ve Streamable HTTP/SSE):** Süreçler arası kilitli SHA-256 TOFU sözleşme sabitleme (`-32099`, `tools/list` + `initialize.instructions` özetler), enjeksiyon ve Gizli Anahtar DLP maskeleme (API anahtarları, JWT, özel anahtarlar; `-32098`), `sampling/createMessage` ve `elicitation/create` korumaları, HTTP proxy'de istek bazlı DNS-rebinding kontrolü, bildirimsel `~/.toollens/toollens-policy.yaml`, çalışma alanı kapsamlı 7 istemci `wrap`/`unwrap`, canlı telemetri grafiği ve takvimli trafik geçmişi sunar.
+- **Gerçek Zamanlı MITM Koruma Proxy'si (`stdio` ve Streamable HTTP/SSE):** Süreçler arası kilitli SHA-256 TOFU sözleşme sabitleme (`-32099`, `tools/list` + `initialize.instructions` özetler) ve **çoklu özet (multi-hash) sözleşme sabitleme onayı** (`approved_hashes`, engellenen `MCP03-RUG-PULL` olayından tek tıkla **Onayla & Sabitle**, v3.4.8), enjeksiyon ve Gizli Anahtar DLP maskeleme (API anahtarları, JWT, özel anahtarlar; `-32098`), `sampling/createMessage` ve `elicitation/create` korumaları, HTTP proxy'de istek bazlı DNS-rebinding kontrolü, bildirimsel `~/.toollens/toollens-policy.yaml`, çalışma alanı kapsamlı 7 istemci `wrap`/`unwrap`, canlı telemetri grafiği ve takvimli trafik geçmişi sunar.
+- **Hibrit AI Triyajı (v3.5.0) ve Benchmark Hibrit AI Kartı (v3.5.1):** Çift kullanımlı `contextual_risk` sınıflandırması (`caution`; asla sahte `0.0 safe` değil), deterministik akış sinyali temellendirmesi (`analyzers/ai_hygiene.py`, `analyzers/scan_ai_triage.py`, `analyzers/skill_ai_reviewer.py`) ve derin 2 geçişli saldırgan yargıç. 74 MCP'lik hibrit benchmark'ta (`47` zararsız, `7` zafiyetli laboratuvar, `20` zararlı örnek) AI triyajı **`333`** statik yanlış alarmı eler ve zararsız depo bazlı FPR'yi **`%40.4 -> %8.5`** seviyesine indirirken **`%100.0` duyarlılığı (`27/27`)** korur. Benchmark sayfasında isteğe bağlı **`AI Triage Dahil`** (`ai_triage`) anahtarlı bir **Hibrit AI Triage** kartı bulunur; ölçüm [`docs/benchmarks/v3.5.0-hybrid-ai-summary.json`](docs/benchmarks/v3.5.0-hybrid-ai-summary.json) olarak depoya eklidir.
 - **Ajan Skill, Eklenti, Hook ve `.zip` Güvenlik Denetimi:** Yerel becerileri, kuralları, hook'ları ve zip-slip güvenli `.zip` paketlerini SkillSpector kuralları, AI anlamsal skill incelemesi (`Hızlı` / `Derin` modları, efor ayarları), artımlı SHA-256 önbelleği ve `JSON`/`CSV`/`MD`/`HTML` dışa aktarım desteğiyle denetler.
 - **Codex Tarzı Nokta Matrisli CLI (`toollens` / `toollens tui`) ve `/terminal` Sayfası:** Etkileşimli TTY'lerde ~14 FPS dönen 3B Unicode Braille nokta matrisli CLI açar (Tab otomatik tamamlama, eğik çizgi komutları, geçmiş ve satır içi AI Markdown yanıtları) ve bunu **Canlı Kayıtlar (Live Logs)** sekmesi, hızlı komut çipleri ve çalışma dizini seçici içeren bağımsız `/terminal` masaüstü sayfasında yansıtır.
 - **Masaüstü Çalışma Alanı, Proje Kataloğu ve Salt Okunur Mini-IDE:** Figtree tipografili Açık ve Saf AMOLED Siyah (`#000000`) temalar, aranabilir/filtrelenebilir Proje Kataloğu (`/api/projects/famous` üzerinden 7 hazır örnek + kullanıcının eklediği yerel klasörler ve tarama sonrası 300 dosya / 12 MB'a kadar isteğe bağlı çevrimdışı metin önbellekli GitHub bağlantıları), gizli dosya engelli ve bulgu vurgulu salt okunur Mini-IDE, **Groq** ve canlı `POST /api/ai/models` keşfi içeren 10 sağlayıcılı Copilot (korumalı HTML widget'larıyla) ve kapsamlı TR/EN yasal belgeler içerir.
-- **Tekrarlanabilir Benchmark, Belge Senkronizasyon Denetçisi ve Akademik Çıktılar:** Sürüm ve kanonik metrikleri manifestolarla temel belgeler arasında kontrol eden `scripts/check_doc_sync.py` + `tests/test_doc_sync.py` denetçisini, **19 sayfalık** final tez PDF'ini, **7 sayfalık** 5 dakikalık sunum PDF'ini ve Jüri Teknik Savunma Kartını birlikte sunar.
+- **Tekrarlanabilir Benchmark, Belge Senkronizasyon Denetçisi ve Akademik Çıktılar:** Sürüm ve kanonik metrikleri manifestolarla temel belgeler arasında kontrol eden `scripts/check_doc_sync.py` + `tests/test_doc_sync.py` denetçisini, **246 testlik `pytest` paketini**, **19 sayfalık** final tez PDF'ini, **7 sayfalık** 5 dakikalık sunum PDF'ini ve Jüri Teknik Savunma Kartını birlikte sunar.
 
 ---
 
@@ -92,15 +93,19 @@ toollens ui
 
 | Genel Bakış ve Proje Kataloğu (AMOLED Koyu) | Salt Okunur Proje Detayı ve Mini-IDE (AMOLED Koyu) |
 | :---: | :---: |
-| <img src="docs/assets/overview-v34-amoled.png" alt="ToolLens v3.5.0 AMOLED koyu tema genel bakış ve proje kataloğu" width="460" /> | <img src="docs/assets/mini-ide-v34-amoled.png" alt="ToolLens v3.5.0 AMOLED koyu tema salt okunur Mini-IDE" width="460" /> |
+| <img src="docs/assets/overview-v34-amoled.png" alt="ToolLens v3.5.1 AMOLED koyu tema genel bakış ve proje kataloğu" width="460" /> | <img src="docs/assets/mini-ide-v34-amoled.png" alt="ToolLens v3.5.1 AMOLED koyu tema salt okunur Mini-IDE" width="460" /> |
 
 | Canlı Koruma ve Telemetri Grafiği (AMOLED Koyu) | Eklentiler, Skills ve Hooks Denetimi (AMOLED Koyu) |
 | :---: | :---: |
-| <img src="docs/assets/guard-v34-amoled.png" alt="ToolLens v3.5.0 AMOLED koyu tema canlı koruma ve telemetri grafiği" width="460" /> | <img src="docs/assets/skills-v34-amoled.png" alt="ToolLens v3.5.0 AMOLED koyu tema eklenti ve skill denetimi" width="460" /> |
+| <img src="docs/assets/guard-v34-amoled.png" alt="ToolLens v3.5.1 AMOLED koyu tema canlı koruma ve telemetri grafiği" width="460" /> | <img src="docs/assets/skills-v34-amoled.png" alt="ToolLens v3.5.1 AMOLED koyu tema eklenti ve skill denetimi" width="460" /> |
 
 | 207 Vakalık Gerçek Benchmark (AMOLED Koyu) | Uygulama İçi Terminal Sayfası (`/terminal`) |
 | :---: | :---: |
-| <img src="docs/assets/benchmark-v34-amoled.png" alt="ToolLens v3.5.0 AMOLED koyu tema gerçek MCP benchmark görünümü" width="460" /> | <img src="docs/assets/app-terminal-amoled.png" alt="ToolLens v3.5.0 nokta matrisli uygulama içi terminal sayfası" width="460" /> |
+| <img src="docs/assets/benchmark-v34-amoled.png" alt="ToolLens v3.5.1 AMOLED koyu tema gerçek MCP benchmark görünümü" width="460" /> | <img src="docs/assets/app-terminal-amoled.png" alt="ToolLens v3.5.1 nokta matrisli uygulama içi terminal sayfası" width="460" /> |
+
+| Benchmark Hibrit AI Triyaj Kartı (`AI Triage Dahil` anahtarı, AMOLED Koyu) |
+| :---: |
+| <img src="docs/assets/benchmark-hybrid-v35-amoled.png" alt="ToolLens v3.5.1 Benchmark Hibrit AI Triyaj kartı: 74 MCP, zararsız depo FPR %40.4 -> %8.5, 333 yanlış alarm elendi, %100 duyarlılık" width="940" /> |
 
 ---
 
@@ -188,6 +193,17 @@ Tam kural izlenebilirliği [docs/owasp-mcp-matrix.md](docs/owasp-mcp-matrix.md) 
 - **207 Vakalık Ablasyon Çalışması (`toollens bench --ablation --latex`):** `rules_raw` (`28/56/101/22`, F1 `%41.8`, FPR `%35.7`) → `rules_norm` (`28/56/101/22`, F1 `%41.8`, FPR `%35.7`) → `rules_norm_ast` (`40/10/147/10`, F1 `%80.0`, FPR `%6.4`) → `full_static_sca` (`40/14/143/10`, F1 `%76.9`, FPR `%8.9`).
 - **Süreç İçi Guardrails Gecikme Mikro-Benchmark'ı (`toollens bench --latency --latex`):** `_NoOpStore` kullanarak 400 süreç içi JSON-RPC çerçevesinde Python `ProxyGuardrails` denetim mantığını ölçer (işletim sistemi stdio/HTTP taşıması ve SQLite disk G/Ç'si hariç): **p50 = 0.1724 ms**, **p95 = 0.9236 ms**, **p99 = 1.3181 ms** (**3,381.4 FPS**).
 
+### Hibrit AI Triyajı — 74 MCP Aynı Koşu Karşılaştırması (`v3.5.0`, `v3.5.1`'de gösterilir)
+
+`2026-12-25` tarihinde (sağlayıcı `agy`, model `gemini-4-neon-high`) `74` MCP (`47` zararsız, `7` zafiyetli laboratuvar, `20` zararlı örnek) üzerinde, aynı koşuda yalnız statik ve statik + AI triyajı karşılaştırılarak ölçülmüştür. Bir depo `verdict in {high_risk, critical_risk}` olduğunda işaretlenir (kanonik statik `score >= 10.0` kuralından farklıdır; iki tablo birbirinin yerine kullanılamaz). Kaynak: [`docs/benchmarks/v3.5.0-hybrid-ai-summary.json`](docs/benchmarks/v3.5.0-hybrid-ai-summary.json).
+
+| Mod | TP / FP / TN / FN | Kesinlik | Duyarlılık | F1 | Zararsız Depo FPR (%95 GA) | Doğruluk |
+|---|---|---:|---:|---:|---:|---:|
+| Yalnız statik | `27 / 19 / 28 / 0` | `%58.7` | `%100.0` | `%74.0` | `%40.4` `[%26.4, %55.7]` | `%74.3` |
+| **Hibrit AI Triyajı** | `27 / 4 / 43 / 0` | **`%87.1`** | **`%100.0`** `[%87.2, %100.0]` (`27/27`) | **`%93.1`** | **`%8.5`** `[%2.4, %20.4]` | **`%94.6`** |
+
+AI triyajı **`333`** statik yanlış alarmı eler; `7/7` zafiyetli laboratuvar ve `20/20` zararlı örnek korunur. Dört zararsız depo hâlâ işaretlidir ve gizlenmeden açıklanır: `cyanheads/git-mcp-server`, `cyanheads/obsidian-mcp-server`, `idosal/git-mcp`, `sammcj/mcp-devtools`. Yukarıdaki kanonik `v3.4.2` 207 vakalık statik sayılar değişmemiştir.
+
 Commit SHA değerleri, istatistiksel formüller, dürüst FN/FP hata analizi ve `booktabs` LaTeX tabloları için [docs/benchmark-methodology.md](docs/benchmark-methodology.md) ve [docs/thesis-pack.md](docs/thesis-pack.md) belgelerine bakın.
 
 ---
@@ -215,7 +231,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Run ToolLens MCP Security Scan
-        uses: MertAlii/ToolLens-Proxy@v3.5.0
+        uses: MertAlii/ToolLens-Proxy@v3.5.1
         with:
           target: "."
           fail-on: "high"
@@ -263,6 +279,7 @@ Genel seçenekler: `--lang tr|en` (işletim sistemi dilini otomatik algılar), `
 - [Sunum ve Jüri Savunma Rehberi (TR)](docs/Sunum-ve-Juri-Savunma-Rehberi.md)
 - [Final Bitirme Projesi PDF Raporu — 19 sayfa (TR)](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf)
 - [5 Dakikalık Sunum Konuşması PDF — 7 sayfa (TR)](docs/ToolLens-5dk-Sunum-Konusmasi.pdf)
+- [ToolLens v3.5.1 Sürüm Notları](docs/releases/v3.5.1.md)
 - [ToolLens v3.5.0 Sürüm Notları](docs/releases/v3.5.0.md)
 - [ToolLens v3.4.4 Sürüm Notları](docs/releases/v3.4.4.md)
 - [ToolLens v3.4.3 Sürüm Notları](docs/releases/v3.4.3.md)

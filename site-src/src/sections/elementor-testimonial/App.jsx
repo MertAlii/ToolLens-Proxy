@@ -29,7 +29,7 @@ export default function App() {
               decoding="async"
               style={{ borderRadius: 6, objectFit: 'contain' }}
             />
-            <span>ToolLens Benchmark v3.4.0</span>
+            <span>ToolLens Benchmark v3.5.1</span>
           </div>
           <blockquote>
             {isTr ? (
@@ -37,13 +37,13 @@ export default function App() {
                 Python, TypeScript, JavaScript ve Go dillerinde{' '}
                 <b>54 gerçek GitHub MCP deposu</b> ve <b>247 etiketli vaka</b> (207 MCP + 40 Agent
                 Skill) üzerinde değerlendirildi — şişirilmiş %100 iddialar yerine gerçek Kesinlik,
-                Duyarlılık, F1 ve FPR sonuçları yayınlandı.
+                Duyarlılık, F1 ve FPR sonuçları yayınlandı. Hibrit AI Triage 74 MCP üzerinde depo FPR'ını %40,4'ten %8,5'e indirdi (27/27 duyarlılık).
               </>
             ) : (
               <>
                 Evaluated across <b>54 real GitHub MCP repositories</b> and <b>247 labeled cases</b>{' '}
                 (207 MCP + 40 Agent Skill) in Python, TypeScript, JavaScript, and Go — reporting
-                honest Precision, Recall, F1, and FPR instead of inflated 100% claims.
+                honest Precision, Recall, F1, and FPR instead of inflated 100% claims. Hybrid AI Triage cut repo FPR from 40.4% to 8.5% on 74 MCPs (27/27 recall).
               </>
             )}
           </blockquote>

@@ -14,7 +14,7 @@
 #endif
 
 #define MyAppName "ToolLens"
-#define MyAppVersion "3.5.0"
+#define MyAppVersion "3.5.1"
 #define MyAppPublisher "Mert Ali Alkan"
 #define MyAppURL "https://github.com/MertAlii/ToolLens-Proxy"
 #define MyAppExeName "ToolLens.exe"

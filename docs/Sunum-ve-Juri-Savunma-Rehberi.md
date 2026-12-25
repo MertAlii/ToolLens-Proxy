@@ -1,6 +1,6 @@
-# ToolLens v3.4.5 — 5–10 Dakikalık Sunum ve Jüri Savunma Rehberi
+# ToolLens v3.5.1 — 5–10 Dakikalık Sunum ve Jüri Savunma Rehberi
 
-Bu rehber, **Sivas Cumhuriyet Üniversitesi / Şarkışla Uygulamalı Bilimler Yüksekokulu** Bitirme Projesi final savunması için **`v3.4.5`** (kanonik benchmark tabanı `24 Aralık 2026 / v3.4.2`) ölçümleriyle hazırlanmıştır. Hem **canlı demo akışı**, hem **14 jüri sorusu**, hem de **kod içi "Bu Kodu Anlat" savunma kartı** tek yerde toplanmıştır.
+Bu rehber, **Sivas Cumhuriyet Üniversitesi / Şarkışla Uygulamalı Bilimler Yüksekokulu** Bitirme Projesi final savunması için **`v3.5.1`** (kanonik benchmark tabanı `24 Aralık 2026 / v3.4.2`) ölçümleriyle hazırlanmıştır. Hem **canlı demo akışı**, hem **16 jüri sorusu**, hem de **kod içi "Bu Kodu Anlat" savunma kartı** tek yerde toplanmıştır.
 
 > **Altın kural:** Hiçbir yerde "%100 kusursuz" iddiası kurmayın. Gerçek veri kümesindeki güçlü tarafları **ve** kalan 14 FP / 10 FN sınırını açıkça sahiplenmek jüri nezdinde en yüksek akademik güveni verir.
 
@@ -10,7 +10,7 @@ Bu rehber, **Sivas Cumhuriyet Üniversitesi / Şarkışla Uygulamalı Bilimler Y
 
 ### 0:00 – 1:00 · Problem ve Vizyon (Sözlü giriş)
 - **Ne söylenir:** "Yapay zekâ asistanları artık MCP (Model Context Protocol) üzerinden dosya sistemine, terminale ve ağa erişiyor. Ancak bir aracın açıklaması ile gerçek kodu her zaman örtüşmüyor — bu Akerlof'un *bilgi asimetrisi* problemidir. Ayrıca 'rug-pull' denilen saldırıda araç ilk gün temiz görünüp ertesi gün tanımını değiştirebiliyor."
-- **Tek cümlelik özet:** "ToolLens `v3.4.5`, tek bir yerel masaüstü ve CLI uygulamasında **statik kod analizi + canlı protokol incelemesi + çalışma zamanı MITM proxy koruması** birleştirir; tüm veriler `127.0.0.1` üzerinde kalır."
+- **Tek cümlelik özet:** "ToolLens `v3.5.1`, tek bir yerel masaüstü ve CLI uygulamasında **statik kod analizi + canlı protokol incelemesi + çalışma zamanı MITM proxy koruması** birleştirir; tüm veriler `127.0.0.1` üzerinde kalır."
 
 ### 1:00 – 2:30 · Genel Bakış & Mini-IDE (`Genel bakış` sekmesi)
 - **Ne yapılır:** Önceden taranmış bir proje veya yerel klasör açılır, risk skoru (Noisy-OR) ve bulgu kartlarından biri genişletilip **Mini-IDE salt okunur kod gezgini** gösterilir.
@@ -21,6 +21,7 @@ Bu rehber, **Sivas Cumhuriyet Üniversitesi / Şarkışla Uygulamalı Bilimler Y
   1. Politika çubuğunu (`Zorla / enforce`) ve gerçek trafik telemetrisini gösterin.
   2. **`Canlı Test`** düğmesine basın.
   - **Vurgu:** "Bu izole test gerçek bir saldırı zincirini taklit eder: araç sözleşmesi değiştiğinde **TOFU SHA-256** kilidi **`-32099`** ile *rug-pull*'ı engeller; gizli enjeksiyon ve DLP/PII sızıntısı **`-32098`** ile bloklanır. Süreç içi denetim gecikmesi ortanca **0,1724 ms** (`p95 = 0,9236 ms`, `p99 = 1,3181 ms`, saniyede **3.381,4 çerçeve**; taşıma/disk G/Ç hariç) olduğu için geliştiriciyi yavaşlatmaz."
+  - **Çoklu özet pin onayı (`v3.4.8`):** "Meşru bir sunucu yükseltmesi `MCP03-RUG-PULL` ile engellendiğinde `Onayla & Sabitle` düğmesi yeni sözleşme özetini `approved_hashes` listesine ekler; onaysız her sapma `-32099` ile engellenmeye devam eder."
 
 ### 4:15 – 5:15 · Eklentiler, Skills & Hooks (`Eklentiler & Skills` sekmesi)
 - **Ne yapılır:** Bilgisayardaki yerel AI ajan skill, hook ve eklenti listesini açın; bir öğeyi genişletip "Neden riskli? / Ne yapmalıyım?" açıklamasını gösterin.
@@ -36,10 +37,11 @@ Bu rehber, **Sivas Cumhuriyet Üniversitesi / Şarkışla Uygulamalı Bilimler Y
   - "Aynı 207 vakalık gerçek üretim kümesinde başlangıçta (`5082ea3`) FPR **%47,8**, Kesinlik **%32,4**, F1 **%44,7** idi. `v3.3.4` sürümünde FPR **%28,0**, Kesinlik **%46,3**, F1 **%57,6** oldu."
   - "**Sıfır marka beyaz listesi** ile yaptığımız kanonik **`v3.4.2`** ölçümüyle **TP=40, FP=14, TN=143, FN=10** sonucuna ulaştık: **Kesinlik %74,1**, **Duyarlılık %80,0**, **F1 %76,9**, **vaka bazlı FPR %8,9**, **Doğruluk %88,4** (depo bazlı zararsız FPR `14/47 = %29,8 [%17,3, %44,9]`). `official_servers` ve `awslabs_mcp` artık **0 FP**; zafiyetli 7 laboratuvarın **7/7'si (%100,0)** yakalanıyor."
   - "Kalan 14 yanlış pozitifin hepsi savunulabilir gerçek yetenekler (`dbhub_mcp` SSH anahtarı, `blender_mcp` `exec`, `mcp.json` sabitlenmemiş `npx`/`uvx`); kalan 10 yanlış negatif ise çalışma zamanı/çok dilli sınırlarımızdır."
+  - **Hibrit AI Triage kartı (`v3.5.1`):** "`Benchmark` sekmesindeki **Hibrit AI Triage** kartında `AI Triage Dahil` anahtarıyla aynı 74 MCP koşusunu statik ve statik + AI olarak karşılaştırıyoruz: zararsız depo FPR **%40,4 → %8,5**, **333 yanlış alarm elendi**, duyarlılık **%100,0 (27/27)**. Kalan 4 zararsız depoyu (`cyanheads/git-mcp-server`, `cyanheads/obsidian-mcp-server`, `idosal/git-mcp`, `sammcj/mcp-devtools`) saklamıyoruz. Bu ölçüm `verdict in {high_risk, critical_risk}` eşiğini kullanır; kanonik 207 vakalık statik ölçüm (`score >= 10.0`) ayrıdır."
 
 ### 7:30 – 8:00 · Kapanış & Canlı Site / Rapor
 - **Kısaca gösterin:** Çift dilli (`TR/EN`) tanıtım ve dokümantasyon sitesi (`https://mertalii.github.io/ToolLens-Proxy/`) ve final bitirme raporu.
-- **Kapanış cümlesi:** "Özetle ToolLens `v3.4.5`, teorik bir tarayıcı prototipinden uçtan uca masaüstü uygulaması, CLI, çalışma zamanı koruması ve `check_doc_sync.py` ile kilitlenmiş tekrarlanabilir ampirik değerlendirmesi olan yerel bir güvenlik platformuna evrildi."
+- **Kapanış cümlesi:** "Özetle ToolLens `v3.5.1`, teorik bir tarayıcı prototipinden uçtan uca masaüstü uygulaması, CLI, çalışma zamanı koruması ve `check_doc_sync.py` ile kilitlenmiş tekrarlanabilir ampirik değerlendirmesi olan yerel bir güvenlik platformuna evrildi."
 
 ### 60 Saniyelik B Planı (İnternet / Docker / AI CLI Yoksa)
 - **İnternet kesikse:** GitHub URL taramak yerine önceden taranmış yerel projeyi ve `calculator-mcp` klasörünü açın. `Canlı Test` (`-32099`/`-32098`), `Terminal` (`doctor`, `proxy status`), `Eklentiler & Skills` önbelleği ve `Benchmark` tamamen çevrimdışı çalışır.
@@ -48,7 +50,7 @@ Bu rehber, **Sivas Cumhuriyet Üniversitesi / Şarkışla Uygulamalı Bilimler Y
 
 ---
 
-## 2. Ek Jüri Hocası İçin 14 Muhtemel Soru ve Net Cevaplar
+## 2. Ek Jüri Hocası İçin 16 Muhtemel Soru ve Net Cevaplar
 
 **1. "Gerçek 207 vakada Kesinlik (Precision) %74,1 ve FPR %8,9 — kalan 14 FP neden var?"**
 > Bu **sıfır marka beyaz listesi** ile kürasyonsuz 54 gerçek üretim deposu üzerinde dürüst bir ölçümdür. Vaka bazlı FPR'ı başlangıçtaki **%47,8**'den önce **%28,0**'e (`v3.3.4`), ardından **`%8,9`**'a (`v3.4.2`) indirdik (depo bazlı zararsız FPR `14/47 = %29,8 [%17,3, %44,9]`); **SSRF FP sayısı 0** ve **`awslabs_mcp` 0/60 FP**. Kalan 14 yanlış pozitifin hepsi gerçek yüksek ayrıcalıklı yetenekler veya hijyen uyarılarıdır: 5 sabitlenmemiş `mcp.json` çalıştırıcısı (`npx`/`uvx`), `~/.aws/credentials` / `~/.ssh/id_*` okumaları (`aws_mcp_single`, `dbhub_mcp`), dinamik kabuk/`exec` çağrıları (`blender_mcp`, `devtools_mcp`, `serena_mcp`, `sentry_mcp`, `figma_mcp`, `stripe_agent_toolkit`), kimlik bilgili CORS `*` (`idosal_git_mcp`) ve çıplak `process.env` aktarımı (`markdownify_mcp`).
@@ -63,7 +65,7 @@ Bu rehber, **Sivas Cumhuriyet Üniversitesi / Şarkışla Uygulamalı Bilimler Y
 > Tek başına TOFU ilk günkü zehirlenmeyi yakalamaz; onun görevi sonradan gerçekleşen **rug-pull** değişimini (`-32099`) durdurmaktır. İlk günkü riski ise **katmanlı savunmayla** azaltıyoruz: proxy önüne geçmeden önce statik AST + sözleşme analizi + canlı probe + isteğe bağlı Docker honeypot çalıştırılır.
 
 **5. "Vizedeki toplamsal skor yerine neden Noisy-OR kullandınız?"**
-> Toplamsal skorda 10 tane düşük önemli uyarı birleşip tek bir kritik komut enjeksiyonuyla aynı puanı üretebiliyordu. Noisy-OR modelinde her bulgunun bağımsız risk katkısı olasılık kuramıyla birleştirilir: $P = 1 - \prod (1 - w_i)$. Üstelik `CRITICAL` bulgu yoksa saf statik skor `72,0` ile sınırlandırılarak sahte `critical_risk` şişmesi önlenir.
+> Toplamsal skorda 10 tane düşük önemli uyarı birleşip tek bir kritik komut enjeksiyonuyla aynı puanı üretebiliyordu. Noisy-OR modelinde her bulgunun bağımsız risk katkısı olasılık kuramıyla birleştirilir: $P = 1 - \prod (1 - w_i)$. Üstelik skor, tekilleştirilmiş bulgular üzerinde doygunluğa (`99,9`) kadar monoton artar: doğrulanmış (`CONFIRMED`/`AST`/`SIGNATURE`) `CRITICAL` bulgu `[75,0, 99,9]` aralığına (`critical_risk`) çıkar, yalnızca sezgisel `CRITICAL` veya `HIGH` bulgular ise `74,0` altında (`high_risk`) kalır; böylece sahte `critical_risk` şişmesi önlenir.
 
 **6. "Neden Clopper–Pearson %95 güven aralığı kullandınız?"**
 > Özellikle Go (`N=13`) ve JS (`N=9`) gibi küçük alt kümelerde tek başına "%100" yazmak yanıltıcı olur. Clopper–Pearson, binom dağılımına dayalı kesin (*exact*) güven aralığı vererek örneklem küçüklüğünden doğan belirsizliği şeffaf biçimde gösterir.
@@ -96,6 +98,12 @@ Bu rehber, **Sivas Cumhuriyet Üniversitesi / Şarkışla Uygulamalı Bilimler Y
 **14. "Bu projede bundan sonraki en önemli mühendislik adımı nedir?"**
 > İki net öncelik var: (1) `dbhub_mcp` / `devtools_mcp` gibi kalan gerçek yüksek yetkili örneklerde bağlamı daha iyi ayırmak için **fonksiyonlar arası veri akışı (inter-procedural taint)** eklemek; (2) `master_mcp` kümesinde kalan 4 karmaşık/çok dilli vakayı yakalamak için çok dilli sınıflandırıcı geliştirmek.
 
+**15. "AI triyajı yanlış alarmları elerken gerçek zafiyetleri de saklamıyor mu?"**
+> Ölçümde saklamadı: 74 MCP'lik aynı koşuda statik `TP=27, FP=19` iken hibrit `TP=27, FP=4`; duyarlılık `27/27 = %100,0` kaldı ve `333` yanlış alarm elendi (`docs/benchmarks/v3.5.0-hybrid-ai-summary.json`). Çift kullanımlı yetenekler sahte `0,0 safe` yerine `contextual_risk` / `caution` olur; gerçek tehditler `high_risk` / `critical_risk` kalır. Kalan 4 zararsız yanlış pozitifi açıkça raporluyoruz. Ölçüm AI sağlayıcısına bağlı tarihli bir anlık görüntüdür; kanonik deterministik sayılar (`v3.4.2`) AI triyajı kapalı ölçülmüştür.
+
+**16. "Meşru bir sunucu araçlarını güncellerse TOFU pin'i kullanıcıyı kilitlemez mi?"**
+> Hayır. `v3.4.8`'den beri `PinEntry.approved_hashes` ile engellenen `MCP03-RUG-PULL` olayından tek tıkla **Onayla & Sabitle** yapılabilir; `verify_or_pin()` ana `contract_hash` veya onaylı özetlerden birini kabul eder. Onaylanmamış her sapma `-32099` ile engellenmeye devam eder.
+
 ---
 
 ## 3. Jüri "Bu Kodu Anlat" Derin Teknik Savunma Kartı
@@ -116,9 +124,9 @@ Jüri herhangi bir dosyayı açıp *"Burası ne yapıyor, nasıl çalışıyor?"
 - **Kritik fonksiyonlar:**
   - `finding_weight()` — Her bulgunun ağırlığını `(0, 0.95]` aralığında hesaplar.
   - `deduplicate_findings()` — Aynı `(rule_id, location, line, tool_name)` anahtarındaki tekrarları en yüksek ağırlıklı örneğe indirger.
-  - `compute_risk_score()` — Kural başına geometrik sönümleme (`group_factor**idx`) ile `1 - ∏(1 - w)` hesabını yapar; 0 dosya/0 araç/0 bulgu varsa sahte `0/100 safe` yerine `insufficient_evidence` döner; `CRITICAL` bulgu yoksa tavanı `72,0` tutar.
+  - `compute_risk_score()` — Kural başına geometrik sönümleme (`group_factor**idx`) ile `1 - ∏(1 - w)` hesabını yapar; 0 dosya/0 araç/0 bulgu varsa sahte `0/100 safe` yerine `insufficient_evidence` döner; skor doygunluğa (`99,9`) kadar monotondur (doğrulanmış `CRITICAL` → `[75,0, 99,9]`; `HIGH` ve sezgisel `CRITICAL` bandı `74,0` altında).
 - **Örnek jüri sorusu & 20 sn cevap:** *"Aynı kuraldan 20 tane düşük uyarı gelirse skor 100 olur mu?"*
-  > "Hayır. `compute_risk_score()` aynı kural içindeki tekrarları geometrik sönümlemeyle (`0,15`–`0,60`) küçültür ve `CRITICAL` bulgu olmadan puanın `72,0` üstüne çıkmasını engeller; böylece `awslabs_mcp` gibi 7 küçük `env` okuması olan üretim reposu `safe` (`7,9`) kalır."
+  > "Hayır. `compute_risk_score()` aynı kural içindeki tekrarları geometrik sönümlemeyle (`0,15`–`0,60`) küçültür ve doğrulanmış `CRITICAL` bulgu olmadan puanın `74,0` bandının üstüne çıkmasını engeller (skor yine de doygunluğa, `99,9`'a kadar monotondur); böylece `awslabs_mcp` gibi 7 küçük `env` okuması olan üretim reposu `safe` (`7,9`) kalır."
 
 ### Kart 3 — `src/toollens/proxy/stdio.py` + `src/toollens/proxy/pins.py`
 - **Dosya ne yapar?** `stdio.py`, AI istemcisi ile MCP sunucusu arasına şeffaf bir JSON-RPC MITM köprüsü kurar; `pins.py` ise onaylanan araç sözleşmelerinin SHA-256 özetlerini süreçler arası dosya kilidiyle atomik biçimde saklayıp *rug-pull* mutasyonlarını durdurur.
@@ -150,9 +158,9 @@ Jüri herhangi bir dosyayı açıp *"Burası ne yapıyor, nasıl çalışıyor?"
 
 ---
 
-## 4. Vize (Bitirme-I) → Final (`v3.4.5`) Evrim Tablosu
+## 4. Vize (Bitirme-I) → Final (`v3.5.1`) Evrim Tablosu
 
-| Alan | Vize / Ara Dönem (`Bitirme Projesi - I`, 02.11.2026) | Final (`v3.4.5`, Aralık 2026) |
+| Alan | Vize / Ara Dönem (`Bitirme Projesi - I`, 02.11.2026) | Final (`v3.5.1`, Aralık 2026) |
 | :--- | :--- | :--- |
 | **Mimari & Dağıtım** | Tarayıcı tabanlı React + FastAPI prototipi; masaüstü paket yok | 3 katmanlı **Tauri v2** masaüstü (`.exe`/Inno Setup + gömülü sidecar) + CLI/TUI + Web + çift dilli GitHub Pages sitesi |
 | **Çalışma Zamanı Koruması** | **Yok** (yalnızca tarama) | **MITM Guard Proxy**: TOFU SHA-256 rug-pull (`-32099`), injection/DLP (`-32098`), `sampling`/`elicitation`, Trifecta, HITL, watchdog |
@@ -160,8 +168,8 @@ Jüri herhangi bir dosyayı açıp *"Burası ne yapıyor, nasıl çalışıyor?"
 | **Dil & AST Kapsamı** | Ağırlıklı Python (Semgrep / MCP-Sentinel) | **Python, TypeScript, JavaScript, Go** (Tree-sitter AST) + OWASP MCP + YARA + OSV.dev SCA |
 | **Skorlama Modeli** | Toplamsal | **Noisy-OR** olasılıksal model + `insufficient_evidence` koruması |
 | **Ampirik Değerlendirme** | 1 canlı HTTP örneği + 1 Docker demosu | **54 repo / 207 MCP vakası** (`P %74,1 · R %80,0 · F1 %76,9 · FPR %8,9 · Acc %88,4`) + **40 skill** + **207 ablasyon** + **400 çerçeve gecikme (`p50 0,1724 ms`, `3.381,4 FPS`)** |
-| **Doğrulama & Tutarlılık** | Sınırlı birim test | **216 pytest** + `scripts/check_doc_sync.py` + `tests/test_doc_sync.py` otomatik belge kilidi |
-| **Web Tanıtım Sitesi** | Yok | 17 bölümlü, `TR/EN` çift dilli canlı GitHub Pages sitesi (`v3.4.5`) |
+| **Doğrulama & Tutarlılık** | Sınırlı birim test | **246 pytest** + `scripts/check_doc_sync.py` + `tests/test_doc_sync.py` otomatik belge kilidi |
+| **Web Tanıtım Sitesi** | Yok | 17 bölümlü, `TR/EN` çift dilli canlı GitHub Pages sitesi (`v3.5.1`) |
 
 ---
 

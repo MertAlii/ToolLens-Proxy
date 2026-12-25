@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useLang } from '../../i18n/LangContext.jsx';
 
 const DOCS = 'https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/architecture.md';
-const RELEASE = 'https://github.com/MertAlii/ToolLens-Proxy/releases/tag/v3.4.0';
+const RELEASE = 'https://github.com/MertAlii/ToolLens-Proxy/releases/tag/v3.5.1';
 
 function Dashboard({ isTr }) {
   return (
@@ -18,7 +18,7 @@ function Dashboard({ isTr }) {
           <div key={x}>{x}</div>
         ))}
         <footer>
-          ● Enforce<small>{isTr ? 'v3.4.0 yerel' : 'v3.4.0 local'}</small>
+          ● Enforce<small>{isTr ? 'v3.5.1 yerel' : 'v3.5.1 local'}</small>
         </footer>
       </aside>
       <article>
@@ -465,7 +465,7 @@ function Portal({ time, isTr }) {
         <b className={section === 'Rules' ? 'selected' : ''}>{navLabel('Rules')}</b>　{' '}
         <b className={section === 'Releases' ? 'selected' : ''}>{navLabel('Releases')}</b>　{' '}
         <b className={section === 'Overview' ? 'selected' : ''}>{navLabel('Overview')}</b>
-        <em>⌕　v3.4.0　MIT</em>
+        <em>⌕　v3.5.1　MIT</em>
       </nav>
       {section === 'Overview' ? (
         <>
@@ -474,7 +474,7 @@ function Portal({ time, isTr }) {
           </div>
           <div className="docs">
             <aside>
-              <div>▧ CLI v3.4.0　⌄</div>
+              <div>▧ CLI v3.5.1　⌄</div>
               <p>{isTr ? 'Hızlı Başlangıç' : 'Quickstart'}</p>
               <b>Proxy Guard</b>
               <p>toollens proxy wrap --all</p>
@@ -550,11 +550,11 @@ function Portal({ time, isTr }) {
           <h2>{navLabel('Releases')}</h2>
           <p>{isTr ? 'GitHub Releases üzerinde yayınlanan son sürümler.' : 'Latest milestones shipped to GitHub Releases.'}</p>
           <hr />
-          <small>v3.4.0</small>
-          <h2>{isTr ? 'Nokta matrisli CLI TUI ve 207 vakalı benchmark' : 'Dot-matrix CLI TUI & 207-case benchmark'}</h2>
+          <small>v3.5.1</small>
+          <h2>{isTr ? 'Hibrit AI Triage ve 74 MCP benchmark' : 'Hybrid AI Triage & 74-MCP benchmark'}</h2>
           <div className="update-art">
             <div>
-              ▦ v3.4.0
+              ▦ v3.5.1
               <br />
               <svg viewBox="0 0 300 100">
                 <path
@@ -568,8 +568,8 @@ function Portal({ time, isTr }) {
           </div>
           <p>
             {isTr
-              ? 'Dönen nokta matrisli CLI, yalıtılmış Mini-IDE gezgini, Skills dışa aktarım ve 54 depolu değerlendirme.'
-              : 'Adds rotating dot-matrix CLI, jailed Mini-IDE explorer, Skills export bar, and expanded 54-repo evaluation.'}
+              ? 'Hibrit AI Triage: 74 MCP üzerinde depo FPR %40,4 → %8,5, 333 FP ayıklandı, 27/27 (%100) duyarlılık; çoklu-hash sözleşme pin onayı ve Benchmark Hibrit AI kartı (AI Triage Dahil).'
+              : 'Hybrid AI Triage: repo FPR 40.4% → 8.5% on 74 MCPs, 333 FPs filtered, 27/27 (100%) recall; multi-hash contract pin approval and a Benchmark Hybrid AI card (Include AI Triage).'}
           </p>
           <button type="button">MIT</button> <button type="button">Windows</button>{' '}
           <button type="button">CLI</button>

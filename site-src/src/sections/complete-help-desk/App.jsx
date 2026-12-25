@@ -362,7 +362,7 @@ function Reports({ t, isTr }) {
         [553, 304, '10 (%20.0)', 'Kaçırılan (FN)'],
         [668, 55, '0 (%0)', 'Yetersiz kanıt'],
         [668, 242, '143 (TN)', 'Temiz geçti'],
-        [668, 362, '14 (FP)', 'AI ile ayıklandı'],
+        [668, 362, '14 FP (statik) → 4 FP', 'Hibrit AI: 333 FP ayıklandı'],
         [668, 429, '%74.1 / %76.9', 'Kesinlik / F1'],
         [668, 482, '+40 vaka', 'Skill benchmark'],
       ]
@@ -374,7 +374,7 @@ function Reports({ t, isTr }) {
         [553, 304, '10 (20.0%)', 'Missed (FN)'],
         [668, 55, '0 (0%)', 'Insufficient evidence'],
         [668, 242, '143 (TN)', 'Clean passed'],
-        [668, 362, '14 (FP)', 'Triaged by AI'],
+        [668, 362, '14 FP (static) → 4 FP', 'Hybrid AI: 333 FPs filtered'],
         [668, 429, '74.1% / 76.9%', 'Precision / F1'],
         [668, 482, '+40 cases', 'Skill benchmark'],
       ];
@@ -382,7 +382,7 @@ function Reports({ t, isTr }) {
     <div className="reports scene">
       <div className="report-title">
         ◉　{isTr ? 'Gerçek MCP benchmark dağılımı (54 depo)' : 'Real MCP benchmark breakdown (54 repos)'}{' '}
-        <span>v3.4.0 ↗</span>
+        <span>v3.5.1 ↗</span>
       </div>
       <svg viewBox="0 0 850 530" role="img" aria-label="207 real MCP benchmark case breakdown">
         <defs>

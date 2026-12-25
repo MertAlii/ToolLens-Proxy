@@ -25,13 +25,17 @@ export default function App() {
         { label: 'Gerçek MCP vakası', to: 207, suffix: '' },
         { label: 'GitHub deposu', to: 54, suffix: '' },
         { label: 'OWASP YAML kuralı', to: 16, suffix: '' },
-        { label: 'Duyarlılık (TP=36)', to: 72.0, decimals: 1, suffix: '%' },
+        { label: 'Duyarlılık (TP=40)', to: 80.0, decimals: 1, suffix: '%' },
+        { label: 'Hibrit AI FPR (74 MCP, 40.4% → 8.5%)', to: 8.5, decimals: 1, suffix: '%' },
+        { label: 'AI ile ayıklanan FP', to: 333, suffix: '' },
       ]
     : [
         { label: 'Real MCP cases', to: 207, suffix: '' },
         { label: 'GitHub repos', to: 54, suffix: '' },
         { label: 'OWASP YAML rules', to: 16, suffix: '' },
-        { label: 'Recall (TP=36)', to: 72.0, decimals: 1, suffix: '%' },
+        { label: 'Recall (TP=40)', to: 80.0, decimals: 1, suffix: '%' },
+        { label: 'Hybrid AI FPR (74 MCPs, 40.4% → 8.5%)', to: 8.5, decimals: 1, suffix: '%' },
+        { label: 'FPs filtered by AI', to: 333, suffix: '' },
       ];
 
   useEffect(() => {

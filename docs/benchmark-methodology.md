@@ -1,7 +1,7 @@
 # ToolLens Benchmark Methodology & Empirical Evaluation (`v3.4.2`)
 
 > **Canonical Measurement Date:** `2026-12-24` (`2026-12-24T08:59:59.727365+00:00`)  
-> **Version:** `v3.5.0` (canonical benchmark baseline measured at `v3.4.2`)  
+> **Version:** `v3.5.1` (canonical static benchmark baseline measured at `v3.4.2`; Hybrid AI Triage comparison measured at `v3.5.0`, see Section 8)  
 > **Single Source of Truth:** [`docs/benchmarks/v3.4.2-summary.json`](benchmarks/v3.4.2-summary.json) (committed snapshot checked in CI), [`docs/benchmarks/v3.4.2-heldout.json`](benchmarks/v3.4.2-heldout.json) (pre-registered `17`-candidate / `16`-evaluated held-out eval), and local `~/.toollens/benchmarks/{latest_result,latest_ablation,latest_latency}.json`  
 > **Two-Tier Evaluation Design:** No repo-name allowlists, no `demo`/`demos` exclusions, deterministic offline execution (`TOOLLENS_DISABLE_SCAN_AI_TRIAGE=1`). Tier 1 is the **54-repo iterative dev corpus (`207` cases)** (7 empty `.git`-only directories from the original 61 clones excluded); Tier 2 is the separate **pre-registered `v3.4.2` held-out corpus** recorded once after rule freeze.
 
@@ -151,3 +151,22 @@ python scripts/check_doc_sync.py
   \end{tabular}
 \end{table}
 ```
+
+## 8. Hybrid AI Triage — 74-MCP Same-Run Comparison (`v3.5.0`)
+
+> **Single Source of Truth:** [`docs/benchmarks/v3.5.0-hybrid-ai-summary.json`](benchmarks/v3.5.0-hybrid-ai-summary.json) (`measured_at: 2026-12-25T16:36:49Z`, provider `agy`, model `gemini-4-neon-high`). Shown in the app as the Benchmark **Hybrid AI Triage** card (optional `ai_triage` flag; UI toggle **AI Triage Dahil / Include AI Triage**, new in `v3.5.1`).
+
+**Corpus:** `74` MCPs (`47` benign, `7` vulnerable labs, `20` malicious samples); `62` triaged, `81` total scans. Every case is scanned twice in the same run: static only, and static followed by AI triage.
+
+**Threshold note (not interchangeable with Section 1):** the hybrid summary flags a repo when `verdict in {high_risk, critical_risk}`. The canonical `v3.4.2` 207-case benchmark above uses the static rule `score >= 10.0` (`verdict != safe`) at case level and runs with `TOOLLENS_DISABLE_SCAN_AI_TRIAGE=1`. The two measurements use different corpora, units (repo vs case) and thresholds and must be quoted separately.
+
+| Mode | TP / FP / TN / FN | Precision | Recall | F1 | Benign Repo FPR (95% CI) | Accuracy (95% CI) |
+|---|---|---:|---:|---:|---:|---:|
+| Static only (same run) | `27 / 19 / 28 / 0` | 58.7% | 100.0% | 74.0% | **40.4%** `[26.4%, 55.7%]` | 74.3% |
+| **Hybrid AI Triage** | `27 / 4 / 43 / 0` | **87.1%** `[70.2%, 96.4%]` | **100.0%** `[87.2%, 100.0%]` (`27/27`: `7/7` vulnerable + `20/20` malicious) | **93.1%** | **8.5%** `[2.4%, 20.4%]` (`19/47 -> 4/47`) | **94.6%** `[86.7%, 98.5%]` |
+
+AI triage dismissed **`333`** static false positives without losing a single true positive.
+
+**Remaining 4 benign false positives (disclosed, not tuned away):** `cyanheads/git-mcp-server` (`93.1`, `critical_risk`), `cyanheads/obsidian-mcp-server` (`93.1`, `critical_risk`), `idosal/git-mcp` (`53.0`, `high_risk`), `sammcj/mcp-devtools` (`57.3`, `high_risk`).
+
+**Caveats:** AI triage is non-deterministic and provider-dependent (`agy` here), so the summary is a dated snapshot rather than a CI-enforced canonical number; the 74-MCP corpus is repo-level and contains monorepo-heavy benign repos; and dual-use capabilities are classified `contextual_risk` (`caution`) instead of a fake `0.0 safe`.

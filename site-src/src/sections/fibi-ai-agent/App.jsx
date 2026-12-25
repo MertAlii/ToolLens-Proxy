@@ -434,12 +434,12 @@ function Recommendations({ isTr }) {
           ? [
               ['Gerçek MCP vakası', '207', '54 GitHub deposu'],
               ['Skill vakası', '40', 'Etiketli benchmark'],
-              ['Duyarlılık', '%72.0', '36 TP · 14 FN'],
+              ['Duyarlılık', '%80.0', '40 TP · 10 FN'],
             ]
           : [
               ['Real MCP cases', '207', '54 GitHub repos'],
               ['Skill cases', '40', 'Labeled benchmark'],
-              ['Recall', '72.0%', '36 TP · 14 FN'],
+              ['Recall', '80.0%', '40 TP · 10 FN'],
             ]
         ).map((v) => (
           <div className="kpi" key={v[0]}>
@@ -559,7 +559,7 @@ export default function App() {
         [
           '“Copilot tamamen mevcut yerel CLI araçlarınız veya BYOK anahtarlarınızla çalışır — özel kodlarınız hiçbir üçüncü taraf SaaS’tan geçmez.”',
           'Yerel Öncelikli AI',
-          'ToolLens v3.4.0 Mimarisi',
+          'ToolLens v3.5.1 Mimarisi',
         ],
         [
           '“Her dinamik Copilot widget’ı connect-src none kuralıyla yalıtılmış bir iframe içinde çalışır ve dış ağ isteği yapamaz.”',
@@ -576,7 +576,7 @@ export default function App() {
         [
           '“Copilot works completely over your existing local CLIs or BYOK keys — so private source code and findings never pass through a third-party SaaS.”',
           'Local-First AI',
-          'ToolLens v3.4.0 Architecture',
+          'ToolLens v3.5.1 Architecture',
         ],
         [
           '“Every dynamic Copilot widget renders in an isolated iframe with connect-src none, preventing untrusted markup from making network requests.”',

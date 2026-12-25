@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import socket
+import tomllib
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -79,7 +80,10 @@ def _make_finding(
 
 
 def test_version_and_models_construction() -> None:
-    assert __version__ == "3.4.7"
+    pyproject = tomllib.loads(
+        (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8")
+    )
+    assert __version__ == pyproject["project"]["version"]
     assert Verdict.INSUFFICIENT_EVIDENCE == "insufficient_evidence"
 
 

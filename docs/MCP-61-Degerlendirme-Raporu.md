@@ -1,10 +1,10 @@
-# ToolLens v3.4.5 — 61 Gerçek MCP Deposu ve 207 Vaka Değerlendirme Raporu
+# ToolLens v3.5.1 — 61 Gerçek MCP Deposu ve 207 Vaka Değerlendirme Raporu
 
 > **Tarih:** `2026-12-24` (kanonik `v3.4.2` benchmark tabanı; ham 61 depo kaydı `2026-12-23` `v3.4.0` taramasından saklanmıştır)  
-> **Sürüm:** `v3.4.5`  
+> **Sürüm:** `v3.5.1`  
 > **Kapsam:** 61 yerel MCP deposu (`47 benign` · `7 vulnerable` · `7 boş .git klasörü`) + 207 vakalık kanonik gerçek MCP benchmark kümesi (`54` depo, `Py/TS/Go/JS`)  
 > **İlkeler:** Sıfır marka/depo beyaz listesi, sıfır `demo`/`demos` dışlaması, `blender_mcp` `exec(code)` tespiti korunmuştur. Yapay zekâ triyajı kapalı (`TOOLLENS_DISABLE_SCAN_AI_TRIAGE=1`), tamamen deterministik çevrimdışı ölçüm.  
-> **Birim/Entegrasyon Testi:** `216 passed, 0 failed` (`v3.4.5` tam `pytest tests/ -q` doğrulaması; `tests/test_doc_sync.py` ve `tests/test_v345_audit_fixes.py` dahil).
+> **Birim/Entegrasyon Testi:** `246` pytest vakası (`pytest tests/ -q`, `v3.5.1`; `tests/test_doc_sync.py` dahil). Önceki `216` değeri `v3.4.5` anındaki durumdu.
 
 ---
 
@@ -12,7 +12,7 @@
 
 İlkesel AST, metadata ve SCA iyileştirmeleri sonunda **hiçbir zafiyetli depo veya TP vakasında duyarlılık kaybı yaşanmadan** yanlış pozitifler büyük ölçüde giderilmiş, **sıfır SSRF FP**, **sıfır `MCP03-CROSS-TOOL-SHADOWING` FP** ve **sıfır yaşam döngüsü dışı `MCP04-UNPINNED-RUNNER` FP** seviyesine inilmiştir. Aynı zamanda `appsecco_lab` (`94,8 → 98,1`) ve `master_mcp` (`64,4 → 72,0`, **4/8 TP**) duyarlılık kazanımları elde edilmiştir.
 
-### 1.1. 207 Vakalık Kanonik Benchmark (`5082ea3` → `v3.3.4` → `v3.4.2` / `v3.4.5`)
+### 1.1. 207 Vakalık Kanonik Benchmark (`5082ea3` → `v3.3.4` → `v3.4.2` / `v3.5.1`)
 
 | Metrik | Başlangıç (`5082ea3`) | `v3.3.4` | **`v3.4.2` (Kanonik)** | Toplam Değişim |
 | :--- | ---: | ---: | ---: | ---: |
@@ -40,6 +40,21 @@
 | Toplam tarama süresi (61 depo) | 178,39 sn | 94,88 sn | 97,01 sn | **— (ham kayıt: 97,01 sn)** |
 
 *(Not: `docs/benchmarks/v3.4.2-repo61.json` içindeki ham `results[]` dizisi `2026-12-23` `v3.4.0` taramasını (`safe=31/47`, `fp=16/47`) değiştirmeden korur; kanonik `v3.4.2` (`docs/benchmarks/v3.4.2-summary.json`, `2026-12-24`) `context7` ve `servers_archived` yanlış pozitiflerini gidererek **`safe=33/47`**, **`fp=14/47 (%29,8) [%17,3, %44,9]`** değerini üretmiştir.)*
+
+---
+
+### 1.2. Hibrit AI Triyajı — 74 MCP Karşılaştırması (`v3.5.0`)
+
+`2026-12-25` tarihinde (sağlayıcı `agy`, model `gemini-4-neon-high`) `74` MCP (`47` zararsız, `7` zafiyetli laboratuvar, `20` zararlı örnek) üzerinde, aynı koşuda yalnız statik ve statik + AI triyajı karşılaştırılmıştır (`62` depo triyajlandı, `81` tarama). **Eşik notu:** Hibrit ölçümde bir depo `verdict in {high_risk, critical_risk}` olduğunda işaretlenir; kanonik 207 vakalık statik kıyas ise `score >= 10.0` kullanır, dolayısıyla iki tablo birbirinin yerine kullanılamaz. Kaynak: `docs/benchmarks/v3.5.0-hybrid-ai-summary.json`.
+
+| Mod | TP / FP / TN / FN | Kesinlik | Duyarlılık | F1 | Zararsız Depo FPR (%95 GA) | Doğruluk |
+|---|---|---:|---:|---:|---:|---:|
+| Yalnız statik (aynı koşu) | `27 / 19 / 28 / 0` | %58,7 | %100,0 | %74,0 | %40,4 `[%26,4, %55,7]` | %74,3 |
+| **Hibrit AI Triyajı** | `27 / 4 / 43 / 0` | **%87,1** `[%70,2, %96,4]` | **%100,0** `[%87,2, %100,0]` (`27/27`) | **%93,1** | **%8,5** `[%2,4, %20,4]` (`19/47 → 4/47`) | **%94,6** `[%86,7, %98,5]` |
+
+AI triyajı toplam **`333`** statik yanlış alarmı eler; `7/7` zafiyetli laboratuvar ve `20/20` zararlı örnek korunur (duyarlılık değişmez). Dürüstlük notu: **4 zararsız depo** hâlâ işaretlidir — `cyanheads/git-mcp-server` (`93,1 critical_risk`), `cyanheads/obsidian-mcp-server` (`93,1 critical_risk`), `idosal/git-mcp` (`53,0 high_risk`) ve `sammcj/mcp-devtools` (`57,3 high_risk`). Çift kullanımlı yetenekler (ör. Blender `execute_blender_code`) sahte `0,0 safe` yerine `contextual_risk` / `caution` olarak sınıflanır; Benchmark sayfasında bu sonuç **Hibrit AI Triage** kartı ve isteğe bağlı **`AI Triage Dahil`** (`ai_triage`) anahtarıyla gösterilir.
+
+> Bu bölüm yukarıdaki deterministik (`TOOLLENS_DISABLE_SCAN_AI_TRIAGE=1`) 207 vakalık kanonik ölçümün yerine geçmez; farklı küme, birim (depo) ve eşikle ayrıca raporlanır.
 
 ---
 

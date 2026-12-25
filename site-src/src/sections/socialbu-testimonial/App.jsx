@@ -7,7 +7,7 @@ const HIGHLIGHTS = {
       quote:
         'Every analyzer — Tree-sitter AST, 16 OWASP MCP01–MCP10 YAML rules, YARA signatures, and the MITM proxy — executes 100% locally with zero telemetry bytes uploaded.',
       name: 'Local-First Engine',
-      source: 'ToolLens v3.4.0 Architecture',
+      source: 'ToolLens v3.5.1 Architecture',
     },
     {
       quote:
@@ -27,7 +27,7 @@ const HIGHLIGHTS = {
       quote:
         'Tree-sitter AST, 16 OWASP MCP01–MCP10 YAML kuralı, YARA imzaları ve MITM proxy dahil tüm analizörler sıfır telemetri yüklemesiyle tamamen yerel çalışır.',
       name: 'Yerel Öncelikli Motor',
-      source: 'ToolLens v3.4.0 Mimarisi',
+      source: 'ToolLens v3.5.1 Mimarisi',
     },
     {
       quote:

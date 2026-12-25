@@ -2,15 +2,15 @@
 
 <img src="site/assets/toollens-logo.png" alt="ToolLens Logo" width="84" />
 
-# ToolLens v3.5.0
+# ToolLens v3.5.1
 
 **Local-First MCP & Agent Skill Security Scanner, YARA/AST Analyzer & Real-Time Runtime Guard Proxy**
 
-[English](README.md) · [Türkçe](README.tr.md) · [Website](https://mertalii.github.io/ToolLens-Proxy/) · [Architecture](docs/architecture.md) · [OWASP Matrix](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Thesis Pack](docs/thesis-pack.md) · [Final Thesis PDF](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf) · [v3.5.0 Release Notes](docs/releases/v3.5.0.md)
+[English](README.md) · [Türkçe](README.tr.md) · [Website](https://mertalii.github.io/ToolLens-Proxy/) · [Architecture](docs/architecture.md) · [OWASP Matrix](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Thesis Pack](docs/thesis-pack.md) · [Final Thesis PDF](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf) · [v3.5.1 Release Notes](docs/releases/v3.5.1.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11–3.13](https://img.shields.io/badge/Python-3.11%E2%80%933.13-3776AB.svg)](pyproject.toml)
-[![Release v3.5.0](https://img.shields.io/badge/Release-v3.5.0-111827.svg)](docs/releases/v3.5.0.md)
+[![Release v3.5.1](https://img.shields.io/badge/Release-v3.5.1-111827.svg)](docs/releases/v3.5.1.md)
 [![OWASP MCP Top 10:2025](https://img.shields.io/badge/OWASP-MCP%20Top%2010%3A2025-0d44e8.svg)](docs/owasp-mcp-matrix.md)
 [![207-Case Real Benchmark](https://img.shields.io/badge/207--Case%20Real%20MCP-80.0%25%20Recall%20%7C%208.9%25%20FPR%20%7C%2054%20Repos-10b981.svg)](docs/benchmark-methodology.md)
 
@@ -28,7 +28,7 @@ ToolLens audits Model Context Protocol (MCP) servers, AI agent skills, `.zip` bu
 
 ### Windows Desktop Installer (Zero Python Required)
 
-Download the latest [`ToolLens-Setup-3.5.0-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/latest) (Windows x64 `.exe` / `.msi`) from GitHub Releases and verify its digest against `SHA256SUMS.txt`. The desktop package bundles the standalone app (Light and Pure Pitch-Black AMOLED themes), local FastAPI backend, and global `toollens` CLI on `PATH`. On macOS and Linux, use the Python CLI & Web Workbench (`uv` / `pip`) below.
+Download the latest [`ToolLens-Setup-3.5.1-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/latest) (Windows x64 `.exe` / `.msi`) from GitHub Releases and verify its digest against `SHA256SUMS.txt`. The desktop package bundles the standalone app (Light and Pure Pitch-Black AMOLED themes), local FastAPI backend, and global `toollens` CLI on `PATH`. On macOS and Linux, use the Python CLI & Web Workbench (`uv` / `pip`) below.
 
 ### Python CLI & Web Workbench (`uv` / `pip`)
 
@@ -73,14 +73,15 @@ toollens ui
 
 ---
 
-## Key Capabilities (v3.5.0)
+## Key Capabilities (v3.5.1)
 
 - **Principled Multi-Language AST + YARA Subset + Opt-In SCA Engine:** Combines Tree-sitter AST pattern & single-scope heuristic analysis (Python, TypeScript, JavaScript, Go; no inter-procedural taint tracking), OWASP MCP01–MCP10 YAML rules, optional native `yara-python` (`pip install "toollens[yara]"`) with a pure-Python YARA-subset fallback (literal/regex strings and boolean conditions; `filesize`/hex/offset operators require native `yara-python`), and opt-in `--osv` OSV.dev CVE checks (off by default to keep scans offline). Standard non-production dirs (`tests`, `fixtures`, `docs`, `examples`, `samples`, `mocks`, `evals`, `node_modules`, `.venv`, `.git`, `.github`, `dist`, `build`) are excluded by default while `demo`/`demos` remain scanned. With **zero brand whitelisting**, the 207-case real MCP benchmark reaches **Precision `74.1%`**, **Recall `80.0%`**, **F1 `76.9%`**, **case-level FPR `8.9%`**, and **Accuracy `88.4%`** (down from `47.8%` baseline FPR).
-- **Real-Time MITM Guard Proxy (`stdio` & Streamable HTTP/SSE):** Intercepts live JSON-RPC traffic with cross-process locked SHA-256 TOFU contract pinning (`-32099`, hashing `tools/list` + `initialize.instructions`), injection and Secret DLP redaction (API keys, JWTs, private keys; `-32098`), `sampling/createMessage` and `elicitation/create` guards, per-request DNS-rebinding checks on the HTTP proxy, declarative `~/.toollens/toollens-policy.yaml`, workspace-scoped 7-client `wrap`/`unwrap`, live telemetry chart, and calendar traffic history.
+- **Real-Time MITM Guard Proxy (`stdio` & Streamable HTTP/SSE):** Intercepts live JSON-RPC traffic with cross-process locked SHA-256 TOFU contract pinning (`-32099`, hashing `tools/list` + `initialize.instructions`) with **multi-hash contract pin approval** (`approved_hashes`, 1-click **Approve & Pin** from a blocked `MCP03-RUG-PULL` event, v3.4.8), injection and Secret DLP redaction (API keys, JWTs, private keys; `-32098`), `sampling/createMessage` and `elicitation/create` guards, per-request DNS-rebinding checks on the HTTP proxy, declarative `~/.toollens/toollens-policy.yaml`, workspace-scoped 7-client `wrap`/`unwrap`, live telemetry chart, and calendar traffic history.
+- **Hybrid AI Triage (v3.5.0) & Benchmark Hybrid AI Card (v3.5.1):** Dual-use `contextual_risk` classification (`caution`, never a fake `0.0 safe`), deterministic flow-signal grounding (`analyzers/ai_hygiene.py`, `analyzers/scan_ai_triage.py`, `analyzers/skill_ai_reviewer.py`) and a deep 2-pass adversarial judge. On the 74-MCP hybrid benchmark (`47` benign, `7` vulnerable labs, `20` malicious samples) AI triage filters **`333`** static false positives and cuts benign repo-level FPR **`40.4% -> 8.5%`** while keeping **`100.0%` recall (`27/27`)**. The Benchmark page ships a **Hybrid AI Triage** card with an optional **`AI Triage Dahil`** (`ai_triage`) toggle; the measurement is committed as [`docs/benchmarks/v3.5.0-hybrid-ai-summary.json`](docs/benchmarks/v3.5.0-hybrid-ai-summary.json).
 - **Agent Skills, Plugins, Hooks & `.zip` Security Audit:** Audits local skills, rules, hooks, and zip-slip-safe `.zip` bundles using SkillSpector rules, AI semantic skill review (`Fast` / `Deep` speed modes, effort controls), incremental SHA-256 caching, and `JSON`/`CSV`/`MD`/`HTML` export.
 - **Codex-Style Dot-Matrix CLI (`toollens` / `toollens tui`) & `/terminal` Page:** Launches a ~14 FPS rotating 3D Unicode Braille dot-matrix CLI in interactive TTYs (with Tab autocomplete, slash commands, history, and inline AI Markdown replies) and mirrors it inside a dedicated `/terminal` desktop page with a **Live Logs** tab, quick-run chips, and working-directory selector.
 - **Desktop Workbench, Project Catalog & Jailed Read-Only Mini-IDE:** Light and Pure Pitch-Black AMOLED (`#000000`) themes with Figtree typography, searchable/filterable Project Catalog (7 built-in presets via `/api/projects/famous` plus user-added local folders and GitHub URLs, with optional offline text snapshots up to 300 files / 12 MB after scanning), jailed read-only Mini-IDE (secret-file blocking + finding highlights), 10-provider Copilot (including **Groq** and live `POST /api/ai/models` discovery) with sandboxed HTML widgets, and comprehensive long-form TR/EN legal docs.
-- **Reproducible Benchmarks, Doc-Sync Guard & Academic Artifacts:** Ships `scripts/check_doc_sync.py` + `tests/test_doc_sync.py` to check versions and canonical metrics across manifests and core docs, alongside the **19-page** final thesis PDF, **7-page** 5-minute presentation PDF, and Jury Technical Defense Card.
+- **Reproducible Benchmarks, Doc-Sync Guard & Academic Artifacts:** Ships `scripts/check_doc_sync.py` + `tests/test_doc_sync.py` to check versions and canonical metrics across manifests and core docs, backed by a **246-test `pytest` suite**, alongside the **19-page** final thesis PDF, **7-page** 5-minute presentation PDF, and Jury Technical Defense Card.
 
 ---
 
@@ -92,15 +93,19 @@ toollens ui
 
 | Overview & Project Catalog (AMOLED Dark) | Read-Only Project Detail & Mini-IDE (AMOLED Dark) |
 | :---: | :---: |
-| <img src="docs/assets/overview-v34-amoled.png" alt="ToolLens v3.5.0 desktop overview and project catalog in AMOLED dark mode" width="460" /> | <img src="docs/assets/mini-ide-v34-amoled.png" alt="ToolLens v3.5.0 jailed read-only Mini-IDE in AMOLED dark mode" width="460" /> |
+| <img src="docs/assets/overview-v34-amoled.png" alt="ToolLens v3.5.1 desktop overview and project catalog in AMOLED dark mode" width="460" /> | <img src="docs/assets/mini-ide-v34-amoled.png" alt="ToolLens v3.5.1 jailed read-only Mini-IDE in AMOLED dark mode" width="460" /> |
 
 | Live Guard & Telemetry Chart (AMOLED Dark) | Plugins, Skills & Hooks Audit (AMOLED Dark) |
 | :---: | :---: |
-| <img src="docs/assets/guard-v34-amoled.png" alt="ToolLens v3.5.0 live guard and telemetry chart in AMOLED dark mode" width="460" /> | <img src="docs/assets/skills-v34-amoled.png" alt="ToolLens v3.5.0 plugins and skills audit in AMOLED dark mode" width="460" /> |
+| <img src="docs/assets/guard-v34-amoled.png" alt="ToolLens v3.5.1 live guard and telemetry chart in AMOLED dark mode" width="460" /> | <img src="docs/assets/skills-v34-amoled.png" alt="ToolLens v3.5.1 plugins and skills audit in AMOLED dark mode" width="460" /> |
 
 | 207-Case Real Benchmark (AMOLED Dark) | In-App Terminal Workspace (`/terminal`) |
 | :---: | :---: |
-| <img src="docs/assets/benchmark-v34-amoled.png" alt="ToolLens v3.5.0 real MCP benchmark view in AMOLED dark mode" width="460" /> | <img src="docs/assets/app-terminal-amoled.png" alt="ToolLens v3.5.0 in-app terminal workspace with dot-matrix logo" width="460" /> |
+| <img src="docs/assets/benchmark-v34-amoled.png" alt="ToolLens v3.5.1 real MCP benchmark view in AMOLED dark mode" width="460" /> | <img src="docs/assets/app-terminal-amoled.png" alt="ToolLens v3.5.1 in-app terminal workspace with dot-matrix logo" width="460" /> |
+
+| Benchmark Hybrid AI Triage Card (`AI Triage Dahil` toggle, AMOLED Dark) |
+| :---: |
+| <img src="docs/assets/benchmark-hybrid-v35-amoled.png" alt="ToolLens v3.5.1 Benchmark Hybrid AI Triage card: 74 MCPs, benign repo FPR 40.4% to 8.5%, 333 false positives filtered, 100% recall" width="940" /> |
 
 ---
 
@@ -188,6 +193,17 @@ Evaluated deterministically (`2026-12-24`) using a **two-tier evaluation design*
 - **207-Case Ablation Study (`toollens bench --ablation --latex`):** `rules_raw` (`28/56/101/22`, F1 `41.8%`, FPR `35.7%`) → `rules_norm` (`28/56/101/22`, F1 `41.8%`, FPR `35.7%`) → `rules_norm_ast` (`40/10/147/10`, F1 `80.0%`, FPR `6.4%`) → `full_static_sca` (`40/14/143/10`, F1 `76.9%`, FPR `8.9%`).
 - **In-Process Guardrails Latency Micro-Benchmark (`toollens bench --latency --latex`):** Measures Python `ProxyGuardrails` inspection logic across 400 in-process JSON-RPC frames using `_NoOpStore` (excludes OS stdio/HTTP transport and SQLite disk I/O): **p50 = 0.1724 ms**, **p95 = 0.9236 ms**, **p99 = 1.3181 ms** (**3,381.4 FPS**).
 
+### Hybrid AI Triage — 74-MCP Same-Run Comparison (`v3.5.0`, shown in `v3.5.1`)
+
+Measured `2026-12-25` (provider `agy`, model `gemini-4-neon-high`) on `74` MCPs (`47` benign, `7` vulnerable labs, `20` malicious samples), comparing static-only vs static + AI triage in the same run. A repo is flagged when `verdict in {high_risk, critical_risk}` (this differs from the canonical static `score >= 10.0` rule, so the two tables are not interchangeable). Source: [`docs/benchmarks/v3.5.0-hybrid-ai-summary.json`](docs/benchmarks/v3.5.0-hybrid-ai-summary.json).
+
+| Mode | TP / FP / TN / FN | Precision | Recall | F1 | Benign Repo FPR (95% CI) | Accuracy |
+|---|---|---:|---:|---:|---:|---:|
+| Static only | `27 / 19 / 28 / 0` | `58.7%` | `100.0%` | `74.0%` | `40.4%` `[26.4%, 55.7%]` | `74.3%` |
+| **Hybrid AI Triage** | `27 / 4 / 43 / 0` | **`87.1%`** | **`100.0%`** `[87.2%, 100.0%]` (`27/27`) | **`93.1%`** | **`8.5%`** `[2.4%, 20.4%]` | **`94.6%`** |
+
+AI triage dismissed **`333`** static false positives while retaining all `7/7` vulnerable labs and `20/20` malicious samples. Four benign repos remain flagged and are disclosed rather than hidden: `cyanheads/git-mcp-server`, `cyanheads/obsidian-mcp-server`, `idosal/git-mcp`, `sammcj/mcp-devtools`. The canonical `v3.4.2` 207-case static numbers above are unchanged.
+
 See [docs/benchmark-methodology.md](docs/benchmark-methodology.md) and [docs/thesis-pack.md](docs/thesis-pack.md) for commit SHAs, statistical formulas, honest FN/FP failure analysis, and `booktabs` LaTeX tables.
 
 ---
@@ -215,7 +231,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Run ToolLens MCP Security Scan
-        uses: MertAlii/ToolLens-Proxy@v3.5.0
+        uses: MertAlii/ToolLens-Proxy@v3.5.1
         with:
           target: "."
           fail-on: "high"
@@ -263,6 +279,7 @@ Global flags: `--lang tr|en` (auto-detects OS locale), `--json`.
 - [Presentation & Jury Defense Guide (TR)](docs/Sunum-ve-Juri-Savunma-Rehberi.md)
 - [Final Graduation Thesis PDF — 19 pages (TR)](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf)
 - [5-Minute Presentation Guide PDF — 7 pages (TR)](docs/ToolLens-5dk-Sunum-Konusmasi.pdf)
+- [ToolLens v3.5.1 Release Notes](docs/releases/v3.5.1.md)
 - [ToolLens v3.5.0 Release Notes](docs/releases/v3.5.0.md)
 - [ToolLens v3.4.4 Release Notes](docs/releases/v3.4.4.md)
 - [ToolLens v3.4.3 Release Notes](docs/releases/v3.4.3.md)

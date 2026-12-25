@@ -2,7 +2,7 @@ import React from 'react';
 import { useLang } from '../../i18n/LangContext.jsx';
 
 const REPO = 'https://github.com/MertAlii/ToolLens-Proxy';
-const RELEASE = 'https://github.com/MertAlii/ToolLens-Proxy/releases/tag/v3.4.0';
+const RELEASE = 'https://github.com/MertAlii/ToolLens-Proxy/releases/tag/v3.5.1';
 const THESIS =
   'https://github.com/MertAlii/ToolLens-Proxy/blob/main/docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf';
 
@@ -13,8 +13,8 @@ export default function App() {
         {
           value: '₺0',
           prefix: 'MIT',
-          label: 'Windows Masaüstü Uygulaması (v3.4.0)',
-          detail: 'ToolLens-Setup-3.4.0-x64.exe · gömülü yan süreç, Python gerekmez.',
+          label: 'Windows Masaüstü Uygulaması (v3.5.1)',
+          detail: 'ToolLens-Setup-3.5.1-x64.exe · gömülü yan süreç, Python gerekmez.',
           href: RELEASE,
         },
         {
@@ -36,8 +36,8 @@ export default function App() {
         {
           value: '$0',
           prefix: 'MIT',
-          label: 'Windows Desktop App (v3.4.0)',
-          detail: 'ToolLens-Setup-3.4.0-x64.exe · bundled sidecar, no Python required.',
+          label: 'Windows Desktop App (v3.5.1)',
+          detail: 'ToolLens-Setup-3.5.1-x64.exe · bundled sidecar, no Python required.',
           href: RELEASE,
         },
         {
@@ -74,7 +74,7 @@ export default function App() {
               )}
             </h2>
             <a className="pricing-link" href={RELEASE} target="_blank" rel="noopener noreferrer">
-              {isTr ? 'v3.4.0 İndir' : 'Download v3.4.0'}
+              {isTr ? 'v3.5.1 İndir' : 'Download v3.5.1'}
               <svg
                 aria-hidden="true"
                 viewBox="0 0 24 24"
