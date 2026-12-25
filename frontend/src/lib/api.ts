@@ -14,6 +14,7 @@ import type {
   GuardStatus,
   GuardTelemetryResponse,
   HitlApproval,
+  HybridAiBenchmarkSummary,
   LatencyReport,
   LiveTestResponse,
   LocalClientsResponse,
@@ -420,6 +421,7 @@ export const api = {
   },
 
   benchmarkStatus: () => requestJson<BenchmarkStatusResponse>("/api/benchmark/status"),
+  getHybridAiBenchmark: () => requestJson<HybridAiBenchmarkSummary>("/api/benchmark/hybrid-ai"),
   getSkillBenchmark: () => requestJson<SkillBenchmarkReport>("/api/benchmark/skills"),
   runSkillBenchmark: () => requestJson<SkillBenchmarkReport>("/api/benchmark/skills/run", { method: "POST" }),
   getAblation: () => requestJson<AblationReport | null>("/api/benchmark/ablation"),
@@ -431,7 +433,10 @@ export const api = {
       "/api/benchmark/sync",
       { method: "POST" },
     ),
-  benchmarkRun: () => requestJson<BenchmarkRunPayload>("/api/benchmark/run", { method: "POST" }),
+  benchmarkRun: (aiTriage = false) =>
+    requestJson<BenchmarkRunPayload>(`/api/benchmark/run?ai_triage=${aiTriage ? "true" : "false"}`, {
+      method: "POST",
+    }),
   benchmarkExport: async (format: "latex" | "markdown" | "csv") => {
     const res = await fetch(`/api/benchmark/export?format=${format}`, {
       headers: authHeaders(),

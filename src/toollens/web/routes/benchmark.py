@@ -88,6 +88,7 @@ def _reconstruct_report(raw: dict[str, Any]) -> RealBenchmarkReport:
         cases=cases,
         by_dataset=dict(raw.get("by_dataset") or {}),
         by_language=dict(raw.get("by_language") or {}),
+        ai_triage_enabled=bool(raw.get("ai_triage_enabled", False)),
     )
 
 
@@ -142,12 +143,12 @@ async def benchmark_sync() -> dict[str, Any]:
 
 
 @router.post("/run")
-async def benchmark_run() -> dict[str, Any]:
+async def benchmark_run(ai_triage: bool = False) -> dict[str, Any]:
     """Execute the benchmark evaluation across discovered real MCP servers."""
     if _BENCHMARK_LOCK.locked():
         raise HTTPException(status_code=409, detail="Benchmark evaluation is already running.")
     async with _BENCHMARK_LOCK:
-        report = await run_benchmark(persist=True)
+        report = await run_benchmark(persist=True, ai_triage=ai_triage)
         invalidate_benchmark_discovery_cache()
         return report.to_dict()
 
@@ -157,7 +158,7 @@ def _bench_sse(event: str, payload: dict[str, Any]) -> str:
 
 
 @router.post("/run/stream")
-async def benchmark_run_stream(request: Request) -> StreamingResponse:
+async def benchmark_run_stream(request: Request, ai_triage: bool = False) -> StreamingResponse:
     """Execute benchmark evaluation and stream per-case progress over SSE."""
     if _BENCHMARK_LOCK.locked():
         raise HTTPException(status_code=409, detail="Benchmark evaluation is already running.")
@@ -183,6 +184,7 @@ async def benchmark_run_stream(request: Request) -> StreamingResponse:
             try:
                 report = await run_benchmark(
                     persist=True,
+                    ai_triage=ai_triage,
                     on_progress=_on_progress,
                     cancel_check=lambda: cancelled,
                 )
@@ -208,6 +210,7 @@ async def benchmark_run_stream(request: Request) -> StreamingResponse:
                 "fp": 0,
                 "tn": 0,
                 "fn": 0,
+                "ai_triage": ai_triage,
                 "elapsed_s": 0.0,
             },
         )
@@ -366,3 +369,21 @@ async def benchmark_latency_run() -> dict[str, Any]:
 
     report = await asyncio.to_thread(run_latency_benchmark, persist=True)
     return {**report.to_dict(), "cached": False, "available": True}
+
+
+def _hybrid_ai_summary_paths() -> tuple[Path, Path]:
+    here = Path(__file__).resolve()
+    bundled = here.parents[2] / "benchmark" / "hybrid_ai_baseline.json"
+    repo_doc = here.parents[4] / "docs" / "benchmarks" / "v3.5.0-hybrid-ai-summary.json"
+    return bundled, repo_doc
+
+
+@router.get("/hybrid-ai")
+async def benchmark_hybrid_ai_get() -> dict[str, Any]:
+    """Return the committed v3.5.0 Hybrid AI Triage evaluation summary."""
+    bundled, repo_doc = _hybrid_ai_summary_paths()
+    for candidate in (bundled, repo_doc):
+        data = await asyncio.to_thread(_load_json_if_exists, candidate)
+        if data is not None:
+            return data
+    raise HTTPException(status_code=404, detail="Hybrid AI benchmark summary not found.")

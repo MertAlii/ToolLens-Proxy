@@ -146,3 +146,160 @@ def test_agy_effort_suffix_omits_conflicting_effort_flag() -> None:
     args_default, _ = _build_cli_invocation("agy", "hi")
     assert "--effort" in args_default and args_default[args_default.index("--effort") + 1] == "low"
 
+
+def test_hybrid_ai_benchmark_snapshot_and_endpoint() -> None:
+    from fastapi.testclient import TestClient
+
+    from toollens.web.app import create_app
+
+    root = Path(__file__).resolve().parents[1]
+    bundled = root / "src" / "toollens" / "benchmark" / "hybrid_ai_baseline.json"
+    doc_copy = root / "docs" / "benchmarks" / "v3.5.0-hybrid-ai-summary.json"
+    assert bundled.is_file()
+    assert doc_copy.is_file()
+    raw_bundled = bundled.read_text(encoding="utf-8")
+    raw_doc = doc_copy.read_text(encoding="utf-8")
+    assert raw_bundled == raw_doc
+    assert "C:\\Users\\" not in raw_bundled
+    assert "C:/Users/" not in raw_bundled
+    assert "merta" not in raw_bundled.lower()
+
+    client = TestClient(create_app())
+    resp = client.get("/api/benchmark/hybrid-ai")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["version"] == "3.5.0"
+    assert data["total_mcps"] == 74
+    hy = data["hybrid_ai"]
+    assert (hy["tp"], hy["fp"], hy["tn"], hy["fn"]) == (27, 4, 43, 0)
+    assert data["fp_filtered_total"] == 333
+
+
+def test_run_benchmark_ai_triage_optional(tmp_path: Path, monkeypatch) -> None:
+    from toollens.benchmark.datasets import BenchmarkCaseSpec
+    from toollens.benchmark.runner import run_benchmark
+
+    case_dir = tmp_path / "sample_srv"
+    case_dir.mkdir()
+    (case_dir / "server.py").write_text("import os\nos.system('id')\n", encoding="utf-8")
+
+    spec = BenchmarkCaseSpec(
+        case_id="sample_1",
+        dataset_id="mock_ds",
+        label="Sample",
+        role="benign",
+        expected_vulnerable=False,
+        language="Py",
+        path=case_dir,
+        commit_sha="0" * 40,
+        commit_date="2026-12-25",
+    )
+
+    fake_report = ScanReport(
+        target=str(case_dir),
+        target_type="directory",
+        score=55.0,
+        verdict=Verdict.HIGH_RISK,
+        files_scanned=1,
+        tools_inspected=1,
+        findings=[
+            Finding(
+                rule_id="MCP05-UNSAFE-EXEC",
+                owasp_mcp="MCP05",
+                title="exec",
+                severity=Severity.HIGH,
+                location="server.py",
+                line=2,
+                evidence="os.system('id')",
+            )
+        ],
+    )
+
+    triage_calls: list[bool] = []
+
+    async def _fake_scan(*_args, **_kwargs) -> ScanReport:
+        return fake_report
+
+    async def _fake_triage(rep: ScanReport, **_kwargs) -> ScanReport:
+        triage_calls.append(True)
+        return rep.model_copy(update={"score": 0.0, "verdict": Verdict.SAFE})
+
+    monkeypatch.setattr("toollens.benchmark.runner.scan_target", _fake_scan)
+    monkeypatch.setattr("toollens.analyzers.scan_ai_triage.triage_scan_report_with_ai", _fake_triage)
+
+    rep_static = asyncio.run(run_benchmark(cases_override=[spec], persist=False, ai_triage=False))
+    assert rep_static.ai_triage_enabled is False
+    assert triage_calls == []
+    assert rep_static.metrics.fp == 1
+
+    rep_ai = asyncio.run(run_benchmark(cases_override=[spec], persist=False, ai_triage=True))
+    assert rep_ai.ai_triage_enabled is True
+    assert triage_calls == [True]
+    assert rep_ai.metrics.tn == 1
+    assert rep_ai.metrics.fp == 0
+
+
+def test_benchmark_routes_forward_ai_triage_query(monkeypatch) -> None:
+    from fastapi.testclient import TestClient
+
+    from toollens.benchmark.runner import RealBenchmarkReport
+    from toollens.benchmark.stats import compute_classification_metrics
+    from toollens.core.models import BenchmarkSummary
+    from toollens.web.app import create_app
+
+    seen_flags: list[bool] = []
+
+    async def _fake_run_benchmark(*_args, ai_triage: bool = False, on_progress=None, **_kwargs):
+        seen_flags.append(ai_triage)
+        if on_progress is not None:
+            on_progress(
+                {
+                    "stage": "running",
+                    "current": 1,
+                    "total": 1,
+                    "percent": 100,
+                    "case_id": "c1",
+                    "dataset_id": "d1",
+                    "label": "L",
+                    "outcome": "TN",
+                    "tp": 0,
+                    "fp": 0,
+                    "tn": 1,
+                    "fn": 0,
+                    "ai_triage": ai_triage,
+                    "elapsed_s": 0.01,
+                }
+            )
+        m = compute_classification_metrics(0, 0, 1, 0)
+        return RealBenchmarkReport(
+            summary=BenchmarkSummary(
+                suite_name="test",
+                total_cases=1,
+                passed_cases=1,
+                failed_cases=0,
+                pass_rate=1.0,
+                precision=m.precision,
+                recall=m.recall,
+                f1_score=m.f1,
+                avg_latency_ms=1.0,
+                results=[],
+            ),
+            metrics=m,
+            threshold_rule="verdict != safe (score >= 10.0)",
+            datasets={},
+            ai_triage_enabled=ai_triage,
+        )
+
+    monkeypatch.setattr("toollens.web.routes.benchmark.run_benchmark", _fake_run_benchmark)
+    client = TestClient(create_app())
+
+    r1 = client.post("/api/benchmark/run?ai_triage=true")
+    assert r1.status_code == 200
+    assert r1.json()["ai_triage_enabled"] is True
+
+    r2 = client.post("/api/benchmark/run/stream?ai_triage=true")
+    assert r2.status_code == 200
+    assert '"ai_triage_enabled": true' in r2.text
+    assert seen_flags == [True, True]
+
+

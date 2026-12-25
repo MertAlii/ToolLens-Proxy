@@ -360,6 +360,75 @@ export interface TerminalMetaResponse {
   commands: TerminalCommandMeta[];
 }
 
+export interface HybridAiMetricsBlock {
+  tp: number;
+  fp: number;
+  tn: number;
+  fn: number;
+  total: number;
+  precision: number;
+  recall: number;
+  f1: number;
+  fpr: number;
+  accuracy: number;
+  precision_ci: [number, number];
+  recall_ci: [number, number];
+  fpr_ci: [number, number];
+  accuracy_ci: [number, number];
+}
+
+export interface HybridAiCaseRow {
+  name: string;
+  target: string;
+  role: "benign" | "vulnerable" | "malicious_local" | string;
+  static_score: number;
+  static_verdict: string;
+  hybrid_score: number;
+  hybrid_verdict: string;
+  ai_triaged: boolean;
+  ai_fp_count: number;
+}
+
+export interface HybridAiBenchmarkSummary {
+  version: string;
+  provider: string;
+  model: string;
+  measured_at: string;
+  total_mcps: number;
+  benign_repos: number;
+  vulnerable_labs: number;
+  malicious_samples: number;
+  fp_filtered_total: number;
+  fp_filtered_labeled?: number;
+  triaged_count?: number;
+  all_scans_count?: number;
+  threshold_rule: string;
+  static_same_run: HybridAiMetricsBlock;
+  hybrid_ai: HybridAiMetricsBlock;
+  vulnerable_labs_recall: {
+    static_tp: number;
+    hybrid_tp: number;
+    total: number;
+  };
+  malicious_samples_recall: {
+    static_tp: number;
+    hybrid_tp: number;
+    total: number;
+  };
+  canonical_static_reference: {
+    version: string;
+    cases: number;
+    case_fpr: number;
+    repo_benign_fp: number;
+    repo_benign_total: number;
+    repo_fpr: number;
+    threshold_rule: string;
+  };
+  notable_calibrations: HybridAiCaseRow[];
+  remaining_benign_fps: HybridAiCaseRow[];
+  cases?: HybridAiCaseRow[];
+}
+
 declare global {
   interface Window {
     __TOLLENS_TOKEN__?: string;

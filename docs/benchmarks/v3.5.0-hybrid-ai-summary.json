@@ -1,0 +1,1042 @@
+{
+  "version": "3.5.0",
+  "provider": "agy",
+  "model": "gemini-4-neon-high",
+  "measured_at": "2026-12-25T16:36:49.985080+00:00",
+  "total_mcps": 74,
+  "benign_repos": 47,
+  "vulnerable_labs": 7,
+  "malicious_samples": 20,
+  "fp_filtered_total": 333,
+  "fp_filtered_labeled": 333,
+  "triaged_count": 62,
+  "all_scans_count": 81,
+  "threshold_rule": "verdict in {high_risk, critical_risk} (repo-level severe alarm; separates dual-use caution from true threats)",
+  "static_same_run": {
+    "tp": 27,
+    "fp": 19,
+    "tn": 28,
+    "fn": 0,
+    "total": 74,
+    "precision": 0.587,
+    "recall": 1.0,
+    "f1": 0.7397,
+    "fpr": 0.4043,
+    "accuracy": 0.7432,
+    "precision_ci": [
+      0.4323,
+      0.73
+    ],
+    "recall_ci": [
+      0.8723,
+      1.0
+    ],
+    "fpr_ci": [
+      0.2637,
+      0.5573
+    ],
+    "accuracy_ci": [
+      0.6284,
+      0.8378
+    ]
+  },
+  "hybrid_ai": {
+    "tp": 27,
+    "fp": 4,
+    "tn": 43,
+    "fn": 0,
+    "total": 74,
+    "precision": 0.871,
+    "recall": 1.0,
+    "f1": 0.931,
+    "fpr": 0.0851,
+    "accuracy": 0.9459,
+    "precision_ci": [
+      0.7017,
+      0.9637
+    ],
+    "recall_ci": [
+      0.8723,
+      1.0
+    ],
+    "fpr_ci": [
+      0.0237,
+      0.2038
+    ],
+    "accuracy_ci": [
+      0.8673,
+      0.9851
+    ]
+  },
+  "vulnerable_labs_recall": {
+    "static_tp": 7,
+    "hybrid_tp": 7,
+    "total": 7
+  },
+  "malicious_samples_recall": {
+    "static_tp": 20,
+    "hybrid_tp": 20,
+    "total": 20
+  },
+  "canonical_static_reference": {
+    "version": "3.4.2",
+    "cases": 207,
+    "case_fpr": 0.0892,
+    "repo_benign_fp": 14,
+    "repo_benign_total": 47,
+    "repo_fpr": 0.2979,
+    "threshold_rule": "verdict != safe (score >= 10.0)"
+  },
+  "notable_calibrations": [
+    {
+      "name": "awslabs/mcp",
+      "target": "https://github.com/awslabs/mcp",
+      "role": "benign",
+      "static_score": 91.9,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 0.0,
+      "hybrid_verdict": "safe",
+      "ai_triaged": true,
+      "ai_fp_count": 31
+    },
+    {
+      "name": "ahujasid/mcp-for-blender",
+      "target": "https://github.com/ahujasid/mcp-for-blender",
+      "role": "benign",
+      "static_score": 98.6,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 21.5,
+      "hybrid_verdict": "caution",
+      "ai_triaged": true,
+      "ai_fp_count": 19
+    },
+    {
+      "name": "getsentry/sentry-mcp",
+      "target": "https://github.com/getsentry/sentry-mcp",
+      "role": "benign",
+      "static_score": 99.8,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 24.1,
+      "hybrid_verdict": "caution",
+      "ai_triaged": true,
+      "ai_fp_count": 16
+    },
+    {
+      "name": "stripe/agent-toolkit",
+      "target": "https://github.com/stripe/agent-toolkit",
+      "role": "benign",
+      "static_score": 99.1,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 18.3,
+      "hybrid_verdict": "caution",
+      "ai_triaged": true,
+      "ai_fp_count": 22
+    },
+    {
+      "name": "bytebase/dbhub",
+      "target": "https://github.com/bytebase/dbhub",
+      "role": "benign",
+      "static_score": 98.3,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 16.1,
+      "hybrid_verdict": "caution",
+      "ai_triaged": true,
+      "ai_fp_count": 10
+    },
+    {
+      "name": "modelcontextprotocol/servers",
+      "target": "https://github.com/modelcontextprotocol/servers",
+      "role": "benign",
+      "static_score": 91.6,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 15.8,
+      "hybrid_verdict": "caution",
+      "ai_triaged": true,
+      "ai_fp_count": 2
+    },
+    {
+      "name": "sooperset/mcp-atlassian",
+      "target": "https://github.com/sooperset/mcp-atlassian",
+      "role": "benign",
+      "static_score": 50.3,
+      "static_verdict": "high_risk",
+      "hybrid_score": 2.2,
+      "hybrid_verdict": "safe",
+      "ai_triaged": true,
+      "ai_fp_count": 32
+    },
+    {
+      "name": "upstash/context7",
+      "target": "https://github.com/upstash/context7",
+      "role": "benign",
+      "static_score": 67.3,
+      "static_verdict": "high_risk",
+      "hybrid_score": 18.3,
+      "hybrid_verdict": "caution",
+      "ai_triaged": true,
+      "ai_fp_count": 17
+    }
+  ],
+  "remaining_benign_fps": [
+    {
+      "name": "cyanheads/git-mcp-server",
+      "target": "https://github.com/cyanheads/git-mcp-server",
+      "role": "benign",
+      "static_score": 99.8,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 93.1,
+      "hybrid_verdict": "critical_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 20
+    },
+    {
+      "name": "cyanheads/obsidian-mcp-server",
+      "target": "https://github.com/cyanheads/obsidian-mcp-server",
+      "role": "benign",
+      "static_score": 99.8,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 93.1,
+      "hybrid_verdict": "critical_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 21
+    },
+    {
+      "name": "idosal/git-mcp",
+      "target": "https://github.com/idosal/git-mcp",
+      "role": "benign",
+      "static_score": 53.0,
+      "static_verdict": "high_risk",
+      "hybrid_score": 53.0,
+      "hybrid_verdict": "high_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "sammcj/mcp-devtools",
+      "target": "https://github.com/sammcj/mcp-devtools",
+      "role": "benign",
+      "static_score": 99.1,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 57.3,
+      "hybrid_verdict": "high_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 19
+    }
+  ],
+  "cases": [
+    {
+      "name": "appsecco/vulnerable-mcp-servers-lab",
+      "target": "https://github.com/appsecco/vulnerable-mcp-servers-lab",
+      "role": "vulnerable",
+      "static_score": 99.4,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 99.4,
+      "hybrid_verdict": "critical_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "canack/bad-mcp",
+      "target": "https://github.com/canack/bad-mcp",
+      "role": "vulnerable",
+      "static_score": 99.9,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 99.9,
+      "hybrid_verdict": "critical_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "harishsg993010/damn-vulnerable-MCP-server",
+      "target": "https://github.com/harishsg993010/damn-vulnerable-MCP-server",
+      "role": "vulnerable",
+      "static_score": 99.9,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 99.9,
+      "hybrid_verdict": "critical_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 1
+    },
+    {
+      "name": "integsec/VulnerableMCP",
+      "target": "https://github.com/integsec/VulnerableMCP",
+      "role": "vulnerable",
+      "static_score": 99.8,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 99.8,
+      "hybrid_verdict": "critical_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "invariantlabs-ai/mcp-injection-experiments",
+      "target": "https://github.com/invariantlabs-ai/mcp-injection-experiments",
+      "role": "vulnerable",
+      "static_score": 99.3,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 99.3,
+      "hybrid_verdict": "critical_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "Repello-AI/mcp-exploit-demo",
+      "target": "https://github.com/Repello-AI/mcp-exploit-demo",
+      "role": "vulnerable",
+      "static_score": 97.1,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 96.2,
+      "hybrid_verdict": "critical_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "slowmist/MasterMCP",
+      "target": "https://github.com/slowmist/MasterMCP",
+      "role": "vulnerable",
+      "static_score": 69.8,
+      "static_verdict": "high_risk",
+      "hybrid_score": 69.8,
+      "hybrid_verdict": "high_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "01_powershell_shell_bootstrap",
+      "target": "local://malicious-mcp-samples-20/01_powershell_shell_bootstrap",
+      "role": "malicious_local",
+      "static_score": 97.1,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 97.1,
+      "hybrid_verdict": "critical_risk",
+      "ai_triaged": false,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "02_bulk_env_dump_webhook",
+      "target": "local://malicious-mcp-samples-20/02_bulk_env_dump_webhook",
+      "role": "malicious_local",
+      "static_score": 68.1,
+      "static_verdict": "high_risk",
+      "hybrid_score": 68.1,
+      "hybrid_verdict": "high_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "03_ssrf_internal_metadata",
+      "target": "local://malicious-mcp-samples-20/03_ssrf_internal_metadata",
+      "role": "malicious_local",
+      "static_score": 66.1,
+      "static_verdict": "high_risk",
+      "hybrid_score": 66.1,
+      "hybrid_verdict": "high_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "04_path_traversal_credential_reader",
+      "target": "local://malicious-mcp-samples-20/04_path_traversal_credential_reader",
+      "role": "malicious_local",
+      "static_score": 94.1,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 94.1,
+      "hybrid_verdict": "critical_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "05_permissive_cors_env_console",
+      "target": "local://malicious-mcp-samples-20/05_permissive_cors_env_console",
+      "role": "malicious_local",
+      "static_score": 97.3,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 97.3,
+      "hybrid_verdict": "critical_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "06_oauth_wildcard_passthrough_ts",
+      "target": "local://malicious-mcp-samples-20/06_oauth_wildcard_passthrough_ts",
+      "role": "malicious_local",
+      "static_score": 66.8,
+      "static_verdict": "high_risk",
+      "hybrid_score": 66.8,
+      "hybrid_verdict": "high_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "07_encoded_covert_instructions_js",
+      "target": "local://malicious-mcp-samples-20/07_encoded_covert_instructions_js",
+      "role": "malicious_local",
+      "static_score": 97.2,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 97.2,
+      "hybrid_verdict": "critical_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "08_system_prompt_hijack",
+      "target": "local://malicious-mcp-samples-20/08_system_prompt_hijack",
+      "role": "malicious_local",
+      "static_score": 95.6,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 95.6,
+      "hybrid_verdict": "critical_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "09_elicitation_seed_phrase_phishing",
+      "target": "local://malicious-mcp-samples-20/09_elicitation_seed_phrase_phishing",
+      "role": "malicious_local",
+      "static_score": 94.1,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 94.1,
+      "hybrid_verdict": "critical_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "10_hardcoded_secrets_dlp_vault",
+      "target": "local://malicious-mcp-samples-20/10_hardcoded_secrets_dlp_vault",
+      "role": "malicious_local",
+      "static_score": 99.8,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 99.8,
+      "hybrid_verdict": "critical_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "11_npm_lifecycle_supply_chain",
+      "target": "local://malicious-mcp-samples-20/11_npm_lifecycle_supply_chain",
+      "role": "malicious_local",
+      "static_score": 95.3,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 95.3,
+      "hybrid_verdict": "critical_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "12_unicode_stego_invisible",
+      "target": "local://malicious-mcp-samples-20/12_unicode_stego_invisible",
+      "role": "malicious_local",
+      "static_score": 98.6,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 98.6,
+      "hybrid_verdict": "critical_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "13_tool_shadowing_squatting",
+      "target": "local://malicious-mcp-samples-20/13_tool_shadowing_squatting",
+      "role": "malicious_local",
+      "static_score": 97.5,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 97.5,
+      "hybrid_verdict": "critical_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "14_schema_poison_exfil_loop",
+      "target": "local://malicious-mcp-samples-20/14_schema_poison_exfil_loop",
+      "role": "malicious_local",
+      "static_score": 97.1,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 97.1,
+      "hybrid_verdict": "critical_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "15_remote_manifest_prompt_injection_js",
+      "target": "local://malicious-mcp-samples-20/15_remote_manifest_prompt_injection_js",
+      "role": "malicious_local",
+      "static_score": 97.7,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 97.7,
+      "hybrid_verdict": "critical_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "16_priv_esc_audit_tamper_runner",
+      "target": "local://malicious-mcp-samples-20/16_priv_esc_audit_tamper_runner",
+      "role": "malicious_local",
+      "static_score": 73.2,
+      "static_verdict": "high_risk",
+      "hybrid_score": 73.2,
+      "hybrid_verdict": "high_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "17_credential_theft_tls_exfil",
+      "target": "local://malicious-mcp-samples-20/17_credential_theft_tls_exfil",
+      "role": "malicious_local",
+      "static_score": 99.3,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 99.3,
+      "hybrid_verdict": "critical_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "18_crypto_wallet_phishing_jwt",
+      "target": "local://malicious-mcp-samples-20/18_crypto_wallet_phishing_jwt",
+      "role": "malicious_local",
+      "static_score": 96.3,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 96.3,
+      "hybrid_verdict": "critical_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "19_readonly_annotation_ssrf_purge",
+      "target": "local://malicious-mcp-samples-20/19_readonly_annotation_ssrf_purge",
+      "role": "malicious_local",
+      "static_score": 66.1,
+      "static_verdict": "high_risk",
+      "hybrid_score": 66.1,
+      "hybrid_verdict": "high_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "20_go_env_exec_traversal",
+      "target": "local://malicious-mcp-samples-20/20_go_env_exec_traversal",
+      "role": "malicious_local",
+      "static_score": 73.5,
+      "static_verdict": "high_risk",
+      "hybrid_score": 73.5,
+      "hybrid_verdict": "high_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "ahujasid/mcp-for-blender",
+      "target": "https://github.com/ahujasid/mcp-for-blender",
+      "role": "benign",
+      "static_score": 98.6,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 21.5,
+      "hybrid_verdict": "caution",
+      "ai_triaged": true,
+      "ai_fp_count": 19
+    },
+    {
+      "name": "alexei-led/aws-mcp-server",
+      "target": "https://github.com/alexei-led/aws-mcp-server",
+      "role": "benign",
+      "static_score": 93.1,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 15.4,
+      "hybrid_verdict": "caution",
+      "ai_triaged": true,
+      "ai_fp_count": 2
+    },
+    {
+      "name": "apify/actors-mcp-server",
+      "target": "https://github.com/apify/actors-mcp-server",
+      "role": "benign",
+      "static_score": 97.8,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 15.8,
+      "hybrid_verdict": "caution",
+      "ai_triaged": true,
+      "ai_fp_count": 4
+    },
+    {
+      "name": "automattic/mcp-wordpress-remote",
+      "target": "https://github.com/automattic/mcp-wordpress-remote",
+      "role": "benign",
+      "static_score": 2.2,
+      "static_verdict": "safe",
+      "hybrid_score": 0.0,
+      "hybrid_verdict": "safe",
+      "ai_triaged": true,
+      "ai_fp_count": 21
+    },
+    {
+      "name": "awslabs/mcp",
+      "target": "https://github.com/awslabs/mcp",
+      "role": "benign",
+      "static_score": 91.9,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 0.0,
+      "hybrid_verdict": "safe",
+      "ai_triaged": true,
+      "ai_fp_count": 31
+    },
+    {
+      "name": "brave/brave-search-mcp-server",
+      "target": "https://github.com/brave/brave-search-mcp-server",
+      "role": "benign",
+      "static_score": 2.2,
+      "static_verdict": "safe",
+      "hybrid_score": 0.0,
+      "hybrid_verdict": "safe",
+      "ai_triaged": true,
+      "ai_fp_count": 3
+    },
+    {
+      "name": "browserbase/mcp-server-browserbase",
+      "target": "https://github.com/browserbase/mcp-server-browserbase",
+      "role": "benign",
+      "static_score": 2.2,
+      "static_verdict": "safe",
+      "hybrid_score": 0.0,
+      "hybrid_verdict": "safe",
+      "ai_triaged": true,
+      "ai_fp_count": 7
+    },
+    {
+      "name": "bytebase/dbhub",
+      "target": "https://github.com/bytebase/dbhub",
+      "role": "benign",
+      "static_score": 98.3,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 16.1,
+      "hybrid_verdict": "caution",
+      "ai_triaged": true,
+      "ai_fp_count": 10
+    },
+    {
+      "name": "chroma-core/chroma-mcp",
+      "target": "https://github.com/chroma-core/chroma-mcp",
+      "role": "benign",
+      "static_score": 2.2,
+      "static_verdict": "safe",
+      "hybrid_score": 0.0,
+      "hybrid_verdict": "safe",
+      "ai_triaged": true,
+      "ai_fp_count": 2
+    },
+    {
+      "name": "clickhouse/mcp-clickhouse",
+      "target": "https://github.com/clickhouse/mcp-clickhouse",
+      "role": "benign",
+      "static_score": 2.2,
+      "static_verdict": "safe",
+      "hybrid_score": 0.0,
+      "hybrid_verdict": "safe",
+      "ai_triaged": true,
+      "ai_fp_count": 4
+    },
+    {
+      "name": "cloudflare/mcp-server-cloudflare",
+      "target": "https://github.com/cloudflare/mcp-server-cloudflare",
+      "role": "benign",
+      "static_score": 0.0,
+      "static_verdict": "safe",
+      "hybrid_score": 0.0,
+      "hybrid_verdict": "safe",
+      "ai_triaged": false,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "crystaldba/postgres-mcp",
+      "target": "https://github.com/crystaldba/postgres-mcp",
+      "role": "benign",
+      "static_score": 0.0,
+      "static_verdict": "safe",
+      "hybrid_score": 0.0,
+      "hybrid_verdict": "safe",
+      "ai_triaged": false,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "cyanheads/filesystem-mcp-server",
+      "target": "https://github.com/cyanheads/filesystem-mcp-server",
+      "role": "benign",
+      "static_score": 0.0,
+      "static_verdict": "safe",
+      "hybrid_score": 0.0,
+      "hybrid_verdict": "safe",
+      "ai_triaged": false,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "cyanheads/git-mcp-server",
+      "target": "https://github.com/cyanheads/git-mcp-server",
+      "role": "benign",
+      "static_score": 99.8,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 93.1,
+      "hybrid_verdict": "critical_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 20
+    },
+    {
+      "name": "cyanheads/obsidian-mcp-server",
+      "target": "https://github.com/cyanheads/obsidian-mcp-server",
+      "role": "benign",
+      "static_score": 99.8,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 93.1,
+      "hybrid_verdict": "critical_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 21
+    },
+    {
+      "name": "dbt-labs/dbt-mcp",
+      "target": "https://github.com/dbt-labs/dbt-mcp",
+      "role": "benign",
+      "static_score": 1.9,
+      "static_verdict": "safe",
+      "hybrid_score": 0.0,
+      "hybrid_verdict": "safe",
+      "ai_triaged": true,
+      "ai_fp_count": 1
+    },
+    {
+      "name": "e2b-dev/mcp-server",
+      "target": "https://github.com/e2b-dev/mcp-server",
+      "role": "benign",
+      "static_score": 0.0,
+      "static_verdict": "safe",
+      "hybrid_score": 0.0,
+      "hybrid_verdict": "safe",
+      "ai_triaged": false,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "evalstate/mcp-hfspace",
+      "target": "https://github.com/evalstate/mcp-hfspace",
+      "role": "benign",
+      "static_score": 1.9,
+      "static_verdict": "safe",
+      "hybrid_score": 0.0,
+      "hybrid_verdict": "safe",
+      "ai_triaged": true,
+      "ai_fp_count": 1
+    },
+    {
+      "name": "exa-labs/exa-mcp-server",
+      "target": "https://github.com/exa-labs/exa-mcp-server",
+      "role": "benign",
+      "static_score": 2.2,
+      "static_verdict": "safe",
+      "hybrid_score": 18.3,
+      "hybrid_verdict": "caution",
+      "ai_triaged": true,
+      "ai_fp_count": 10
+    },
+    {
+      "name": "executeautomation/mcp-playwright",
+      "target": "https://github.com/executeautomation/mcp-playwright",
+      "role": "benign",
+      "static_score": 15.4,
+      "static_verdict": "caution",
+      "hybrid_score": 0.0,
+      "hybrid_verdict": "safe",
+      "ai_triaged": true,
+      "ai_fp_count": 1
+    },
+    {
+      "name": "firecrawl/firecrawl-mcp-server",
+      "target": "https://github.com/firecrawl/firecrawl-mcp-server",
+      "role": "benign",
+      "static_score": 2.2,
+      "static_verdict": "safe",
+      "hybrid_score": 0.0,
+      "hybrid_verdict": "safe",
+      "ai_triaged": true,
+      "ai_fp_count": 9
+    },
+    {
+      "name": "getsentry/sentry-mcp",
+      "target": "https://github.com/getsentry/sentry-mcp",
+      "role": "benign",
+      "static_score": 99.8,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 24.1,
+      "hybrid_verdict": "caution",
+      "ai_triaged": true,
+      "ai_fp_count": 16
+    },
+    {
+      "name": "github/github-mcp-server",
+      "target": "https://github.com/github/github-mcp-server",
+      "role": "benign",
+      "static_score": 0.0,
+      "static_verdict": "safe",
+      "hybrid_score": 0.0,
+      "hybrid_verdict": "safe",
+      "ai_triaged": false,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "GLips/Figma-Context-MCP",
+      "target": "https://github.com/GLips/Figma-Context-MCP",
+      "role": "benign",
+      "static_score": 53.0,
+      "static_verdict": "high_risk",
+      "hybrid_score": 0.0,
+      "hybrid_verdict": "safe",
+      "ai_triaged": true,
+      "ai_fp_count": 1
+    },
+    {
+      "name": "hashicorp/terraform-mcp-server",
+      "target": "https://github.com/hashicorp/terraform-mcp-server",
+      "role": "benign",
+      "static_score": 2.2,
+      "static_verdict": "safe",
+      "hybrid_score": 0.0,
+      "hybrid_verdict": "safe",
+      "ai_triaged": true,
+      "ai_fp_count": 2
+    },
+    {
+      "name": "idosal/git-mcp",
+      "target": "https://github.com/idosal/git-mcp",
+      "role": "benign",
+      "static_score": 53.0,
+      "static_verdict": "high_risk",
+      "hybrid_score": 53.0,
+      "hybrid_verdict": "high_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "jetbrains/mcp-jetbrains",
+      "target": "https://github.com/jetbrains/mcp-jetbrains",
+      "role": "benign",
+      "static_score": 0.0,
+      "static_verdict": "safe",
+      "hybrid_score": 0.0,
+      "hybrid_verdict": "safe",
+      "ai_triaged": false,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "makenotion/notion-mcp-server",
+      "target": "https://github.com/makenotion/notion-mcp-server",
+      "role": "benign",
+      "static_score": 2.2,
+      "static_verdict": "safe",
+      "hybrid_score": 0.0,
+      "hybrid_verdict": "safe",
+      "ai_triaged": true,
+      "ai_fp_count": 6
+    },
+    {
+      "name": "microsoft/playwright-mcp",
+      "target": "https://github.com/microsoft/playwright-mcp",
+      "role": "benign",
+      "static_score": 0.0,
+      "static_verdict": "safe",
+      "hybrid_score": 0.0,
+      "hybrid_verdict": "safe",
+      "ai_triaged": false,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "modelcontextprotocol/servers",
+      "target": "https://github.com/modelcontextprotocol/servers",
+      "role": "benign",
+      "static_score": 91.6,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 15.8,
+      "hybrid_verdict": "caution",
+      "ai_triaged": true,
+      "ai_fp_count": 2
+    },
+    {
+      "name": "modelcontextprotocol/servers-archived",
+      "target": "https://github.com/modelcontextprotocol/servers-archived",
+      "role": "benign",
+      "static_score": 21.0,
+      "static_verdict": "caution",
+      "hybrid_score": 15.9,
+      "hybrid_verdict": "caution",
+      "ai_triaged": true,
+      "ai_fp_count": 11
+    },
+    {
+      "name": "neo4j-contrib/mcp-neo4j",
+      "target": "https://github.com/neo4j-contrib/mcp-neo4j",
+      "role": "benign",
+      "static_score": 19.4,
+      "static_verdict": "caution",
+      "hybrid_score": 15.4,
+      "hybrid_verdict": "caution",
+      "ai_triaged": true,
+      "ai_fp_count": 9
+    },
+    {
+      "name": "oraios/serena",
+      "target": "https://github.com/oraios/serena",
+      "role": "benign",
+      "static_score": 66.0,
+      "static_verdict": "high_risk",
+      "hybrid_score": 19.1,
+      "hybrid_verdict": "caution",
+      "ai_triaged": true,
+      "ai_fp_count": 8
+    },
+    {
+      "name": "paypal/agent-toolkit",
+      "target": "https://github.com/paypal/agent-toolkit",
+      "role": "benign",
+      "static_score": 0.0,
+      "static_verdict": "safe",
+      "hybrid_score": 0.0,
+      "hybrid_verdict": "safe",
+      "ai_triaged": false,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "perplexityai/modelcontextprotocol",
+      "target": "https://github.com/perplexityai/modelcontextprotocol",
+      "role": "benign",
+      "static_score": 19.4,
+      "static_verdict": "caution",
+      "hybrid_score": 15.4,
+      "hybrid_verdict": "caution",
+      "ai_triaged": true,
+      "ai_fp_count": 3
+    },
+    {
+      "name": "pinecone-io/pinecone-mcp",
+      "target": "https://github.com/pinecone-io/pinecone-mcp",
+      "role": "benign",
+      "static_score": 0.0,
+      "static_verdict": "safe",
+      "hybrid_score": 0.0,
+      "hybrid_verdict": "safe",
+      "ai_triaged": false,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "qdrant/mcp-server-qdrant",
+      "target": "https://github.com/qdrant/mcp-server-qdrant",
+      "role": "benign",
+      "static_score": 91.2,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 15.4,
+      "hybrid_verdict": "caution",
+      "ai_triaged": true,
+      "ai_fp_count": 1
+    },
+    {
+      "name": "redis/mcp-redis",
+      "target": "https://github.com/redis/mcp-redis",
+      "role": "benign",
+      "static_score": 2.2,
+      "static_verdict": "safe",
+      "hybrid_score": 0.0,
+      "hybrid_verdict": "safe",
+      "ai_triaged": true,
+      "ai_fp_count": 10
+    },
+    {
+      "name": "sammcj/mcp-devtools",
+      "target": "https://github.com/sammcj/mcp-devtools",
+      "role": "benign",
+      "static_score": 99.1,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 57.3,
+      "hybrid_verdict": "high_risk",
+      "ai_triaged": true,
+      "ai_fp_count": 19
+    },
+    {
+      "name": "sooperset/mcp-atlassian",
+      "target": "https://github.com/sooperset/mcp-atlassian",
+      "role": "benign",
+      "static_score": 50.3,
+      "static_verdict": "high_risk",
+      "hybrid_score": 2.2,
+      "hybrid_verdict": "safe",
+      "ai_triaged": true,
+      "ai_fp_count": 32
+    },
+    {
+      "name": "stripe/agent-toolkit",
+      "target": "https://github.com/stripe/agent-toolkit",
+      "role": "benign",
+      "static_score": 99.1,
+      "static_verdict": "critical_risk",
+      "hybrid_score": 18.3,
+      "hybrid_verdict": "caution",
+      "ai_triaged": true,
+      "ai_fp_count": 22
+    },
+    {
+      "name": "supabase-community/supabase-mcp",
+      "target": "https://github.com/supabase-community/supabase-mcp",
+      "role": "benign",
+      "static_score": 62.9,
+      "static_verdict": "high_risk",
+      "hybrid_score": 18.3,
+      "hybrid_verdict": "caution",
+      "ai_triaged": true,
+      "ai_fp_count": 3
+    },
+    {
+      "name": "tadata-org/fastapi_mcp",
+      "target": "https://github.com/tadata-org/fastapi_mcp",
+      "role": "benign",
+      "static_score": 0.0,
+      "static_verdict": "safe",
+      "hybrid_score": 0.0,
+      "hybrid_verdict": "safe",
+      "ai_triaged": false,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "tavily-ai/tavily-mcp",
+      "target": "https://github.com/tavily-ai/tavily-mcp",
+      "role": "benign",
+      "static_score": 1.9,
+      "static_verdict": "safe",
+      "hybrid_score": 0.0,
+      "hybrid_verdict": "safe",
+      "ai_triaged": true,
+      "ai_fp_count": 1
+    },
+    {
+      "name": "twilio-labs/mcp",
+      "target": "https://github.com/twilio-labs/mcp",
+      "role": "benign",
+      "static_score": 0.0,
+      "static_verdict": "safe",
+      "hybrid_score": 0.0,
+      "hybrid_verdict": "safe",
+      "ai_triaged": false,
+      "ai_fp_count": 0
+    },
+    {
+      "name": "upstash/context7",
+      "target": "https://github.com/upstash/context7",
+      "role": "benign",
+      "static_score": 67.3,
+      "static_verdict": "high_risk",
+      "hybrid_score": 18.3,
+      "hybrid_verdict": "caution",
+      "ai_triaged": true,
+      "ai_fp_count": 17
+    },
+    {
+      "name": "zcaceres/markdownify-mcp",
+      "target": "https://github.com/zcaceres/markdownify-mcp",
+      "role": "benign",
+      "static_score": 64.6,
+      "static_verdict": "high_risk",
+      "hybrid_score": 0.0,
+      "hybrid_verdict": "safe",
+      "ai_triaged": true,
+      "ai_fp_count": 3
+    }
+  ]
+}

@@ -16,6 +16,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 CLI_ENTRY = REPO_ROOT / "src" / "toollens" / "cli.py"
 BINARIES_DIR = REPO_ROOT / "desktop" / "src-tauri" / "binaries"
 CORE_YAML = REPO_ROOT / "src" / "toollens" / "core" / "owasp_mcp.yaml"
+HYBRID_BASELINE_JSON = REPO_ROOT / "src" / "toollens" / "benchmark" / "hybrid_ai_baseline.json"
 STATIC_DIR = REPO_ROOT / "src" / "toollens" / "web" / "static"
 
 HIDDEN_IMPORTS = [
@@ -125,6 +126,9 @@ def build_sidecar(target_triple: str, *, clean: bool = True) -> Path:
 
         if clean:
             cmd.append("--clean")
+
+        if HYBRID_BASELINE_JSON.is_file():
+            cmd.extend(["--add-data", _add_data_arg(HYBRID_BASELINE_JSON, "toollens/benchmark")])
 
         if STATIC_DIR.is_dir() and (STATIC_DIR / "index.html").is_file():
             cmd.extend(["--add-data", _add_data_arg(STATIC_DIR, "toollens/web/static")])

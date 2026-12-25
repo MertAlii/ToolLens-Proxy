@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from "react";
-import { Award, Check, Copy, Download, Gauge, Play, RefreshCw, ShieldCheck, Square } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Award, Check, Copy, Download, Gauge, Play, RefreshCw, ShieldCheck, Sparkles, Square } from "lucide-react";
 import {
   Badge,
   Banner,
@@ -17,10 +17,11 @@ import { api } from "../lib/api";
 import { useApp } from "../lib/theme";
 import { useDataCache } from "../lib/dataCache";
 import { saveExportFile } from "../lib/windowBridge";
-import type { BenchmarkDatasetMeta } from "../lib/types";
+import type { BenchmarkDatasetMeta, HybridAiBenchmarkSummary } from "../lib/types";
 import { PageHeader } from "../components/ui/PageHeader";
 import { StatusPill } from "../components/ui/Primitives";
 import { BenchmarkBreakdown } from "../components/benchmark/BenchmarkBreakdown";
+import { HybridAiBenchmarkCard } from "../components/benchmark/HybridAiBenchmarkCard";
 import { SkillBenchmarkView } from "../components/benchmark/SkillBenchmarkView";
 import { AblationLatencyPanel } from "../components/benchmark/AblationLatencyPanel";
 import type {
@@ -44,6 +45,8 @@ export function BenchmarkPage() {
   const tr = resolvedLang === "tr";
 
   const [suiteTab, setSuiteTab] = useState<"mcp" | "skills" | "ablation">("mcp");
+  const [includeAiTriage, setIncludeAiTriage] = useState(false);
+  const [hybridAi, setHybridAi] = useState<HybridAiBenchmarkSummary | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [copiedFmt, setCopiedFmt] = useState<string | null>(null);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
@@ -52,6 +55,23 @@ export function BenchmarkPage() {
   const [error, setError] = useState<string | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
   const shownError = error || benchmarkError;
+
+  useEffect(() => {
+    let active = true;
+    api
+      .getHybridAiBenchmark()
+      .then((res) => {
+        if (active && res && typeof res.total_mcps === "number") {
+          setHybridAi(res);
+        }
+      })
+      .catch(() => {
+        // Optional committed baseline; ignore if unavailable
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const flashNotice = (msg: string) => {
     setExportNotice(msg);
@@ -81,7 +101,7 @@ export function BenchmarkPage() {
         const synced = await api.benchmarkSync();
         setData((prev) => ({ ...(prev ?? { datasets: {} }), datasets: synced.datasets }));
       }
-      await runBenchmark();
+      await runBenchmark(includeAiTriage);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -170,6 +190,21 @@ export function BenchmarkPage() {
                 icon={!syncing ? <RefreshCw className="w-3.5 h-3.5" /> : undefined}
                 label={syncing ? t("bench.syncing") : t("bench.sync")}
                 onClick={() => void handleSync()}
+              />
+              <Button
+                variant={includeAiTriage ? "primary" : "secondary"}
+                size="sm"
+                aria-pressed={includeAiTriage}
+                isDisabled={running}
+                tooltip={
+                  tr
+                    ? "Açıkken işaretlenen vakalarda aktif AI sağlayıcısı ile anlamsal triage çalıştırılır (daha uzun sürer)."
+                    : "When enabled, flagged cases run semantic triage with the active AI provider (slower)."
+                }
+                icon={<Sparkles className="w-3.5 h-3.5" />}
+                label={tr ? "AI Triage Dahil" : "Include AI Triage"}
+                onClick={() => setIncludeAiTriage((v) => !v)}
+                data-testid="benchmark-ai-triage-toggle"
               />
               <Button
                 variant="primary"
@@ -316,6 +351,12 @@ export function BenchmarkPage() {
                     <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge variant="info" label="Clopper-Pearson 95% CI" />
+                        {latest?.ai_triage_enabled && (
+                          <StatusPill
+                            tone="accent"
+                            label={tr ? "AI Triage Aktif" : "AI Triage Enabled"}
+                          />
+                        )}
                         <StatusPill
                           tone={fprPct === 0 ? "safe" : "caution"}
                           label={
@@ -412,6 +453,8 @@ export function BenchmarkPage() {
                 </div>
               </Card>
 
+              {hybridAi && <HybridAiBenchmarkCard data={hybridAi} />}
+
               <BenchmarkBreakdown
                 datasets={datasets}
                 byDataset={latest?.by_dataset ?? {}}
@@ -424,6 +467,8 @@ export function BenchmarkPage() {
               />
             </>
           ) : (
+            <div className="space-y-5">
+            {hybridAi && <HybridAiBenchmarkCard data={hybridAi} />}
             <Card padding={6} data-testid="benchmark-empty-state">
               <div className="space-y-4">
                 <EmptyState
@@ -481,6 +526,7 @@ export function BenchmarkPage() {
                 )}
               </div>
             </Card>
+            </div>
           )}
         </div>
       )}

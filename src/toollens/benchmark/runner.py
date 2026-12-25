@@ -68,6 +68,7 @@ class RealBenchmarkReport:
     cases: list[BenchmarkCaseRecord] = field(default_factory=list)
     by_dataset: dict[str, dict[str, Any]] = field(default_factory=dict)
     by_language: dict[str, dict[str, Any]] = field(default_factory=dict)
+    ai_triage_enabled: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize benchmark report to a JSON-compatible dictionary."""
@@ -75,6 +76,7 @@ class RealBenchmarkReport:
             "suite_name": self.summary.suite_name,
             "timestamp": self.summary.timestamp.isoformat(),
             "threshold_rule": self.threshold_rule,
+            "ai_triage_enabled": self.ai_triage_enabled,
             "metrics": asdict(self.metrics),
             "datasets": {k: asdict(v) for k, v in self.datasets.items()},
             "by_dataset": self.by_dataset,
@@ -128,6 +130,7 @@ async def run_benchmark(
     benchmarks_dir: Path | None = None,
     *,
     persist: bool = True,
+    ai_triage: bool = False,
     suite_name: str = "toollens-real-mcp-benchmark",
     cases_override: list[BenchmarkCaseSpec] | None = None,
     on_progress: Callable[[dict[str, Any]], None] | None = None,
@@ -157,6 +160,10 @@ async def run_benchmark(
             include_skills=False,
             include_sca=True,
         )
+        if ai_triage and (report.findings or report.skill_findings):
+            from toollens.analyzers.scan_ai_triage import triage_scan_report_with_ai
+
+            report = await triage_scan_report_with_ai(report, decompose=False)
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         predicted_vuln = report.verdict in POSITIVE_VERDICTS
         outcome = _classify_outcome(case.expected_vulnerable, predicted_vuln)
@@ -224,6 +231,7 @@ async def run_benchmark(
                     "fp": run_fp,
                     "tn": run_tn,
                     "fn": run_fn,
+                    "ai_triage": ai_triage,
                     "elapsed_s": round(time.perf_counter() - start_t, 2),
                 }
             )
@@ -268,6 +276,7 @@ async def run_benchmark(
         cases=records,
         by_dataset=by_dataset,
         by_language=by_language,
+        ai_triage_enabled=ai_triage,
     )
 
     if persist:

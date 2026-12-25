@@ -14,6 +14,7 @@ export interface BenchmarkProgress {
   fp: number;
   tn: number;
   fn: number;
+  ai_triage?: boolean;
   elapsed_s: number;
 }
 
@@ -38,15 +39,16 @@ export function makeInitialBenchmarkProgress(): BenchmarkProgress {
 export async function streamBenchmarkRun(
   onProgress: (ev: BenchmarkProgress) => void,
   signal?: AbortSignal,
+  aiTriage = false,
 ): Promise<BenchmarkRunPayload> {
-  const res = await fetch("/api/benchmark/run/stream", {
+  const res = await fetch(`/api/benchmark/run/stream?ai_triage=${aiTriage ? "true" : "false"}`, {
     method: "POST",
     headers: authHeaders({ "Content-Type": "application/json" }),
     signal,
   });
 
   if (res.status === 404) {
-    return api.benchmarkRun();
+    return api.benchmarkRun(aiTriage);
   }
   if (!res.ok || !res.body) {
     let detail = `Benchmark stream failed (${res.status})`;

@@ -356,6 +356,7 @@ export interface BenchmarkRunPayload {
   suite_name?: string;
   timestamp?: string;
   threshold_rule?: string;
+  ai_triage_enabled?: boolean;
   metrics?: BenchmarkMetrics;
   datasets?: Record<string, BenchmarkDatasetMeta>;
   by_dataset?: Record<string, Record<string, unknown>>;

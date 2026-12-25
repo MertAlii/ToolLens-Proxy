@@ -68,7 +68,7 @@ interface DataCacheValue {
   benchmarkProgress: BenchmarkProgress | null;
   benchmarkError: string | null;
   setBenchmarkError: React.Dispatch<React.SetStateAction<string | null>>;
-  runBenchmark: () => Promise<void>;
+  runBenchmark: (aiTriage?: boolean) => Promise<void>;
   cancelBenchmark: () => void;
 
   aiProviders: AiProviderInfo[];
@@ -248,7 +248,7 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
     setBenchmarkProgress(null);
   }, []);
 
-  const runBenchmark = useCallback(async () => {
+  const runBenchmark = useCallback(async (aiTriage = false) => {
     if (benchmarkAbortRef.current) return;
     const ctrl = new AbortController();
     benchmarkAbortRef.current = ctrl;
@@ -261,6 +261,7 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
           if (!ctrl.signal.aborted) setBenchmarkProgress(ev);
         },
         ctrl.signal,
+        Boolean(aiTriage),
       );
       if (!ctrl.signal.aborted) {
         setBenchmarkStatus((prev) => ({
