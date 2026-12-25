@@ -22,6 +22,7 @@ import {
   readPlainReason,
   type EnrichedFinding,
 } from "./skillFindingsHelpers";
+import { SkillCodeViewer } from "./SkillCodeViewer";
 import { AnimatedList } from "../reactbits/AnimatedList";
 import {
   ClientIcon,
@@ -103,6 +104,24 @@ export function SkillsTable({
   const { resolvedLang, t } = useApp();
   const tr = resolvedLang === "tr";
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [codeOpenFor, setCodeOpenFor] = useState<Record<string, { open: boolean; line: number | null }>>({});
+
+  const openCodeAt = (rowId: string, line: number | null = null) => {
+    setCodeOpenFor((prev) => ({
+      ...prev,
+      [rowId]: { open: true, line },
+    }));
+  };
+
+  const toggleCode = (rowId: string) => {
+    setCodeOpenFor((prev) => {
+      const cur = prev[rowId];
+      return {
+        ...prev,
+        [rowId]: { open: !(cur?.open), line: cur?.line ?? null },
+      };
+    });
+  };
 
   const verdictLabel = (v: Verdict | string) => {
     if (v === "safe") return t("verdict.safe");
@@ -138,7 +157,7 @@ export function SkillsTable({
           const verdict = item.verdict ?? (item.findings.length > 0 ? "caution" : "safe");
           const aiReviewed = Boolean(item.ai_reviewed);
           const aiFpCleared = Boolean(item.ai_false_positive && verdict === "safe");
-          const isFlagged = verdict !== "safe" || (!aiReviewed && item.findings.length > 0);
+          const isFlagged = verdict !== "safe";
           const isSevere = verdict === "critical_risk" || verdict === "high_risk";
           const tone = verdictTone(verdict);
           const effectiveKind = item.artifact_kind || item.kind || "skill";
@@ -147,9 +166,13 @@ export function SkillsTable({
           const aiSub = (tr ? item.ai_subtitle_tr : item.ai_subtitle_en) || "";
           const aiWhy = (tr ? item.ai_why_tr : item.ai_why_en) || "";
           const aiAct = (tr ? item.ai_action_tr : item.ai_action_en) || "";
-          const primaryReason = aiSub || (findings[0] ? readPlainReason(findings[0], tr) : "");
+          const primaryReason = isFlagged
+            ? (aiSub || (findings[0] ? readPlainReason(findings[0], tr) : ""))
+            : aiSub;
           const actionHint = aiAct || (isFlagged ? readActionHint(findings, verdict, tr) : "");
           const subPath = shortSubPath(item.path);
+          const canOpenIde = Boolean(item.path) && !item.path.startsWith("zip://");
+          const codeState = codeOpenFor[rowId];
 
           return (
             <div key={rowId} data-testid="skill-row" className="min-w-0">
@@ -260,6 +283,49 @@ export function SkillsTable({
                               </Code>
                             </div>
                           )}
+                          {!aiFpCleared && findings.length > 0 && (
+                            <div
+                              className="p-2.5 ml-6 space-y-1.5 rounded-[var(--r-sm)] border border-[var(--border)]"
+                              style={{ background: "var(--card)" }}
+                              data-testid="skill-safe-info-note"
+                            >
+                              <div className="text-[11.5px] font-medium" style={{ color: "var(--muted)" }}>
+                                {tr ? "Bilgi notu (düşük etki)" : "Low-impact informational note"}
+                              </div>
+                              {groupSkillFindings(findings, tr).map((g, gIdx) => (
+                                <div key={`${g.ruleId}-${gIdx}`} className="space-y-1 min-w-0">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {g.ruleId && (
+                                      <Code color="secondary" className="text-[11px] px-1.5 py-0.5 rounded-[var(--r-xs)] border border-[var(--border)]">
+                                        {g.ruleId}
+                                      </Code>
+                                    )}
+                                    {g.lines.slice(0, 5).map((ln) => (
+                                      <button
+                                        key={ln}
+                                        type="button"
+                                        disabled={!canOpenIde}
+                                        onClick={() => openCodeAt(rowId, ln)}
+                                        className="font-mono text-[11px] px-1.5 py-0.5 rounded-[var(--r-xs)] border border-[var(--border)] cursor-pointer hover:border-[var(--border-strong)] disabled:cursor-default tabular-num"
+                                        style={{ background: "var(--surface)", color: "var(--muted)" }}
+                                      >
+                                        {tr ? "Satır" : "Line"} {ln}
+                                      </button>
+                                    ))}
+                                  </div>
+                                  {g.evidence && (
+                                    <code
+                                      className="block truncate px-2 py-1 mono-num text-[11px] rounded-[var(--r-xs)] border border-[var(--border)]"
+                                      style={{ background: "var(--surface)", color: "var(--muted)" }}
+                                      title={g.evidence}
+                                    >
+                                      {g.evidence}
+                                    </code>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       ) : (
                         <>
@@ -299,11 +365,18 @@ export function SkillsTable({
                                         ×{g.count}
                                       </Text>
                                     )}
-                                    {g.lines.length > 0 && (
-                                      <Text type="code" color="secondary" size="xsm" hasTabularNumbers>
-                                        {tr ? "Satır" : "Line"} {g.lines.slice(0, 5).join(", ")}
-                                      </Text>
-                                    )}
+                                    {g.lines.slice(0, 5).map((ln) => (
+                                      <button
+                                        key={ln}
+                                        type="button"
+                                        disabled={!canOpenIde}
+                                        onClick={() => openCodeAt(rowId, ln)}
+                                        className="font-mono text-[11px] px-1.5 py-0.5 rounded-[var(--r-xs)] border border-[var(--border)] cursor-pointer hover:border-[var(--border-strong)] disabled:cursor-default tabular-num"
+                                        style={{ background: "var(--card)", color: "var(--color-text-secondary)" }}
+                                      >
+                                        {tr ? "Satır" : "Line"} {ln}
+                                      </button>
+                                    ))}
                                   </div>
                                   {g.evidence && (
                                     <code
@@ -347,7 +420,36 @@ export function SkillsTable({
                           label={t("report.askAi")}
                           onClick={() => onAskAi(item)}
                         />
+                        {canOpenIde && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            icon={<FileCode2 className="w-3.5 h-3.5" />}
+                            label={
+                              codeState?.open
+                                ? tr ? "Kodu Gizle" : "Hide Code"
+                                : tr ? "Kodu Görüntüle (IDE)" : "Inspect Code (IDE)"
+                            }
+                            onClick={() => toggleCode(rowId)}
+                            data-testid="skill-open-ide-btn"
+                          />
+                        )}
                       </div>
+
+                      {canOpenIde && codeState?.open && (
+                        <SkillCodeViewer
+                          filePath={item.path}
+                          itemName={item.name}
+                          initialLine={codeState.line}
+                          onAskAi={() => onAskAi(item)}
+                          onClose={() =>
+                            setCodeOpenFor((prev) => ({
+                              ...prev,
+                              [rowId]: { open: false, line: prev[rowId]?.line ?? null },
+                            }))
+                          }
+                        />
+                      )}
                     </div>
                   </motion.div>
                 )}

@@ -783,6 +783,84 @@ async def stream_notifications(request: Request, limit: int | None = None) -> St
     return StreamingResponse(_gen(), media_type="text/event-stream")
 
 
+@router.get("/events/stream")
+async def stream_unified_events(
+    request: Request,
+    replay: int = 5,
+    limit: int | None = None,
+) -> StreamingResponse:
+    """Stream both ProxyEvent and NotificationItem records on a single SSE connection."""
+    web_state = request.app.state.web
+    broker = web_state.broker
+    hub = web_state.notifications
+    safe_replay = max(0, min(replay, 50))
+
+    async def _gen() -> AsyncIterator[str]:
+        proxy_q = broker.subscribe()
+        notif_q = hub.subscribe()
+        seen_proxy_ids: set[str] = set()
+        sent = 0
+        proxy_task: asyncio.Task[Any] | None = None
+        notif_task: asyncio.Task[Any] | None = None
+        try:
+            yield ": connected\n\n"
+            if safe_replay > 0:
+                def _load_recent() -> list[Any]:
+                    with ToolLensStore() as store:
+                        return list(reversed(store.list_proxy_events(limit=safe_replay)))
+
+                recent = await asyncio.to_thread(_load_recent)
+                for ev in recent:
+                    seen_proxy_ids.add(ev.event_id)
+                    yield f"event: proxy_event\ndata: {ev.model_dump_json()}\n\n"
+                    sent += 1
+                    if limit is not None and sent >= limit:
+                        return
+
+            proxy_task = asyncio.create_task(proxy_q.get())
+            notif_task = asyncio.create_task(notif_q.get())
+
+            while not await request.is_disconnected():
+                done, _pending = await asyncio.wait(
+                    {proxy_task, notif_task},
+                    timeout=15.0,
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                if not done:
+                    yield ": keepalive\n\n"
+                    continue
+
+                if proxy_task in done:
+                    ev = proxy_task.result()
+                    proxy_task = asyncio.create_task(proxy_q.get())
+                    if ev.event_id not in seen_proxy_ids:
+                        seen_proxy_ids.add(ev.event_id)
+                        yield f"event: proxy_event\ndata: {ev.model_dump_json()}\n\n"
+                        sent += 1
+                        if limit is not None and sent >= limit:
+                            return
+
+                if notif_task in done:
+                    item = notif_task.result()
+                    notif_task = asyncio.create_task(notif_q.get())
+                    yield f"event: notification\ndata: {item.model_dump_json()}\n\n"
+                    sent += 1
+                    if limit is not None and sent >= limit:
+                        return
+        finally:
+            for t in (proxy_task, notif_task):
+                if t is not None and not t.done():
+                    t.cancel()
+            await asyncio.gather(
+                *[t for t in (proxy_task, notif_task) if t is not None],
+                return_exceptions=True,
+            )
+            broker.unsubscribe(proxy_q)
+            hub.unsubscribe(notif_q)
+
+    return StreamingResponse(_gen(), media_type="text/event-stream")
+
+
 class FactoryResetRequest(BaseModel):
     """Payload for POST /api/system/factory-reset."""
 

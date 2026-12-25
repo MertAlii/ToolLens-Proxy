@@ -6,11 +6,13 @@ import asyncio
 import inspect
 import json
 import time
+from collections.abc import AsyncIterator
 from dataclasses import asdict, is_dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi.responses import StreamingResponse
 
 from toollens.benchmark.datasets import (
     BenchmarkDatasetMeta,
@@ -31,6 +33,7 @@ from toollens.core.models import BenchmarkSummary, Verdict
 router = APIRouter(prefix="/api/benchmark", tags=["benchmark"])
 _DISCOVERY_CACHE: dict[str, tuple[float, int, dict[str, Any]]] = {}
 _DISCOVERY_TTL_S = 60.0
+_BENCHMARK_LOCK = asyncio.Lock()
 
 
 def invalidate_benchmark_discovery_cache() -> None:
@@ -141,9 +144,102 @@ async def benchmark_sync() -> dict[str, Any]:
 @router.post("/run")
 async def benchmark_run() -> dict[str, Any]:
     """Execute the benchmark evaluation across discovered real MCP servers."""
-    report = await run_benchmark(persist=True)
-    invalidate_benchmark_discovery_cache()
-    return report.to_dict()
+    if _BENCHMARK_LOCK.locked():
+        raise HTTPException(status_code=409, detail="Benchmark evaluation is already running.")
+    async with _BENCHMARK_LOCK:
+        report = await run_benchmark(persist=True)
+        invalidate_benchmark_discovery_cache()
+        return report.to_dict()
+
+
+def _bench_sse(event: str, payload: dict[str, Any]) -> str:
+    return f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+
+@router.post("/run/stream")
+async def benchmark_run_stream(request: Request) -> StreamingResponse:
+    """Execute benchmark evaluation and stream per-case progress over SSE."""
+    if _BENCHMARK_LOCK.locked():
+        raise HTTPException(status_code=409, detail="Benchmark evaluation is already running.")
+
+    await _BENCHMARK_LOCK.acquire()
+
+    async def _gen() -> AsyncIterator[str]:
+        loop = asyncio.get_running_loop()
+        queue: asyncio.Queue[tuple[str, dict[str, Any]]] = asyncio.Queue()
+        cancelled = False
+
+        def _on_progress(payload: dict[str, Any]) -> None:
+            try:
+                running = asyncio.get_running_loop()
+            except RuntimeError:
+                running = None
+            if running is loop:
+                queue.put_nowait(("progress", payload))
+            else:
+                loop.call_soon_threadsafe(queue.put_nowait, ("progress", payload))
+
+        async def _runner() -> None:
+            try:
+                report = await run_benchmark(
+                    persist=True,
+                    on_progress=_on_progress,
+                    cancel_check=lambda: cancelled,
+                )
+                invalidate_benchmark_discovery_cache()
+                queue.put_nowait(("complete", report.to_dict()))
+            except asyncio.CancelledError:
+                queue.put_nowait(("cancelled", {"cancelled": True}))
+            except Exception as exc:
+                queue.put_nowait(("error", {"detail": str(exc)}))
+
+        yield _bench_sse(
+            "progress",
+            {
+                "stage": "discovering",
+                "current": 0,
+                "total": 0,
+                "percent": 2,
+                "case_id": "",
+                "dataset_id": "",
+                "label": "",
+                "outcome": "",
+                "tp": 0,
+                "fp": 0,
+                "tn": 0,
+                "fn": 0,
+                "elapsed_s": 0.0,
+            },
+        )
+        task = asyncio.create_task(_runner())
+        try:
+            while True:
+                if await request.is_disconnected():
+                    cancelled = True
+                    if not task.done():
+                        task.cancel()
+                    break
+                try:
+                    ev_name, data = await asyncio.wait_for(queue.get(), timeout=0.5)
+                except asyncio.TimeoutError:
+                    yield ": keepalive\n\n"
+                    if task.done() and queue.empty():
+                        break
+                    continue
+                if ev_name == "cancelled":
+                    break
+                yield _bench_sse(ev_name, data)
+                if ev_name in ("complete", "error"):
+                    break
+        finally:
+            cancelled = True
+            if not task.done():
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+            if _BENCHMARK_LOCK.locked():
+                _BENCHMARK_LOCK.release()
+
+    return StreamingResponse(_gen(), media_type="text/event-stream")
 
 
 @router.get("/export")
@@ -238,14 +334,11 @@ def _latency_cache_path() -> Path:
 
 @router.get("/ablation")
 async def benchmark_ablation_get() -> dict[str, Any]:
-    """Return latest cached ablation study result."""
+    """Return latest cached ablation study result without auto-running expensive scans."""
     cached = _load_json_if_exists(_ablation_cache_path())
     if cached is not None:
-        return {**cached, "cached": True}
-    from toollens.benchmark.ablation import run_ablation_study
-
-    report = await run_ablation_study(persist=True)
-    return {**report.to_dict(), "cached": False}
+        return {**cached, "cached": True, "available": True}
+    return {"cached": False, "available": False, "total_cases": 0, "rows": []}
 
 
 @router.post("/ablation")
@@ -254,19 +347,16 @@ async def benchmark_ablation_run() -> dict[str, Any]:
     from toollens.benchmark.ablation import run_ablation_study
 
     report = await run_ablation_study(persist=True)
-    return {**report.to_dict(), "cached": False}
+    return {**report.to_dict(), "cached": False, "available": True}
 
 
 @router.get("/latency")
 async def benchmark_latency_get() -> dict[str, Any]:
-    """Return latest cached proxy latency micro-benchmark result."""
+    """Return latest cached proxy latency micro-benchmark result without auto-running."""
     cached = _load_json_if_exists(_latency_cache_path())
     if cached is not None:
-        return {**cached, "cached": True}
-    from toollens.benchmark.latency import run_latency_benchmark
-
-    report = await asyncio.to_thread(run_latency_benchmark, persist=True)
-    return {**report.to_dict(), "cached": False}
+        return {**cached, "cached": True, "available": True}
+    return {"cached": False, "available": False, "total_samples": 0, "categories": []}
 
 
 @router.post("/latency")
@@ -275,4 +365,4 @@ async def benchmark_latency_run() -> dict[str, Any]:
     from toollens.benchmark.latency import run_latency_benchmark
 
     report = await asyncio.to_thread(run_latency_benchmark, persist=True)
-    return {**report.to_dict(), "cached": False}
+    return {**report.to_dict(), "cached": False, "available": True}

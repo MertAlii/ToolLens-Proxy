@@ -4,7 +4,14 @@ import { Badge, Banner, Button, Card, Code, Tab, TabList, Text } from "@astryxde
 import { api } from "../lib/api";
 import { useApp } from "../lib/theme";
 import { useDataCache } from "../lib/dataCache";
-import type { GuardTelemetryResponse, HitlApproval, LiveTestResponse, ProxyPolicy } from "../lib/types";
+import type {
+  GuardTelemetryBucket,
+  GuardTelemetryResponse,
+  HitlApproval,
+  LiveTestResponse,
+  ProxyEvent,
+  ProxyPolicy,
+} from "../lib/types";
 import { PageHeader } from "../components/ui/PageHeader";
 import { InfoTip } from "../components/ui/InfoTip";
 import { getTipCopy } from "../lib/tipCopy";
@@ -26,6 +33,16 @@ export function GuardPage() {
   const [activeTab, setActiveTab] = useState<GuardTab>("stream");
   const [windowRange, setWindowRange] = useState<"60s" | "24h" | "7d">("24h");
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [selectedBucket, setSelectedBucket] = useState<{
+    idx: number;
+    label: string;
+    start: string;
+    end: string;
+  } | null>(null);
+  const [selectedServer, setSelectedServer] = useState<string | null>(null);
+  const [queriedEvents, setQueriedEvents] = useState<ProxyEvent[] | null>(null);
+  const [queriedTotal, setQueriedTotal] = useState(0);
+  const [loadingSlice, setLoadingSlice] = useState(false);
   const [telemetry, setTelemetry] = useState<GuardTelemetryResponse | null>(null);
   const [testing, setTesting] = useState(false);
   const [wrappingAll, setWrappingAll] = useState(false);
@@ -45,6 +62,92 @@ export function GuardPage() {
   useEffect(() => {
     void loadTelemetry(windowRange, selectedDate);
   }, [windowRange, selectedDate, guardEvents.length, loadTelemetry]);
+
+  useEffect(() => {
+    setSelectedBucket(null);
+  }, [windowRange, selectedDate]);
+
+  const hasActiveFilter = Boolean(selectedDate || selectedBucket || selectedServer);
+  const liveEventCountForFilter = selectedDate || selectedBucket ? 0 : guardEvents.length;
+
+  useEffect(() => {
+    if (!hasActiveFilter) {
+      setQueriedEvents(null);
+      setQueriedTotal(0);
+      setLoadingSlice(false);
+      return;
+    }
+    let cancelled = false;
+    setLoadingSlice(true);
+    api
+      .guardEventsQuery({
+        start: selectedBucket?.start ?? null,
+        end: selectedBucket?.end ?? null,
+        date: selectedBucket ? null : selectedDate,
+        serverName: selectedServer,
+        limit: 300,
+      })
+      .then((res) => {
+        if (cancelled) return;
+        setQueriedEvents(res.events ?? []);
+        setQueriedTotal(res.total_matched ?? res.count ?? (res.events?.length ?? 0));
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setQueriedEvents([]);
+        setQueriedTotal(0);
+        setError(err instanceof Error ? err.message : String(err));
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingSlice(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [hasActiveFilter, selectedDate, selectedBucket, selectedServer, liveEventCountForFilter]);
+
+  const handleSelectBucket = useCallback(
+    (idx: number | null, bucket: GuardTelemetryBucket | null) => {
+      if (idx === null || !bucket || !bucket.ts) {
+        setSelectedBucket(null);
+        return;
+      }
+      const startMs = Date.parse(bucket.ts);
+      if (Number.isNaN(startMs)) {
+        setSelectedBucket(null);
+        return;
+      }
+      let endIso = bucket.end_ts;
+      if (!endIso) {
+        const stepMs =
+          selectedDate || windowRange === "24h"
+            ? 3600 * 1000
+            : windowRange === "7d"
+              ? 86400 * 1000
+              : 2500;
+        endIso = new Date(startMs + stepMs).toISOString();
+      }
+      setSelectedBucket({
+        idx,
+        label: bucket.label,
+        start: bucket.ts,
+        end: endIso,
+      });
+      setActiveTab("stream");
+    },
+    [selectedDate, windowRange],
+  );
+
+  const handleSelectServer = useCallback((serverName: string | null) => {
+    setSelectedServer(serverName);
+    if (serverName) setActiveTab("stream");
+  }, []);
+
+  const handleClearFilters = useCallback(() => {
+    setSelectedBucket(null);
+    setSelectedServer(null);
+    setSelectedDate(null);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -155,7 +258,11 @@ export function GuardPage() {
       await api.clearGuardEvents(false);
       setGuardEvents([]);
       setTestResult(null);
+      setSelectedBucket(null);
+      setSelectedServer(null);
       setSelectedDate(null);
+      setQueriedEvents(null);
+      setQueriedTotal(0);
       void refreshGuard();
       void loadTelemetry(windowRange, null);
     } catch (err) {
@@ -256,12 +363,37 @@ export function GuardPage() {
   const activeServers = telemetry?.servers ?? telemetry?.active_servers ?? [];
   const allLocalProtected = wrappableTotal > 0 && protectedServers >= wrappableTotal && repairNeededCount === 0;
 
-  const filteredStreamEvents = selectedDate
-    ? guardEvents.filter((e) => (e.timestamp || "").slice(0, 10) === selectedDate)
-    : guardEvents;
+  const filteredStreamEvents = hasActiveFilter ? (queriedEvents ?? []) : guardEvents;
+  const matchedDisplayCount = queriedTotal || filteredStreamEvents.length;
+
+  const filterBannerParts: string[] = [];
+  if (selectedDate) {
+    filterBannerParts.push(
+      tr
+        ? `Tarih: ${formatLongGuardDate(selectedDate, true)}`
+        : `Date: ${formatLongGuardDate(selectedDate, false)}`,
+    );
+  }
+  if (selectedBucket) {
+    filterBannerParts.push(
+      tr ? `Dilim: ${selectedBucket.label}` : `Slice: ${selectedBucket.label}`,
+    );
+  }
+  if (selectedServer) {
+    filterBannerParts.push(
+      tr ? `Sunucu: ${selectedServer}` : `Server: ${selectedServer}`,
+    );
+  }
+  const filterBannerTitle = `${filterBannerParts.join(" · ")} · ${
+    loadingSlice ? "…" : String(matchedDisplayCount)
+  } ${tr ? "olay" : "events"}`;
 
   const tabs: Array<{ id: GuardTab; label: string; count?: number }> = [
-    { id: "stream", label: t("guard.tab.stream"), count: filteredStreamEvents.length },
+    {
+      id: "stream",
+      label: t("guard.tab.stream"),
+      count: hasActiveFilter ? matchedDisplayCount : filteredStreamEvents.length,
+    },
     { id: "clients", label: t("guard.tab.clients"), count: guardClients.length },
     { id: "pins", label: t("guard.tab.pins"), count: guardPins.length },
     { id: "toxic", label: t("guard.tab.toxic"), count: trifecta.length + shadowing.length },
@@ -426,6 +558,10 @@ export function GuardPage() {
         protectedCount={protectedServers}
         totalServerCount={wrappableTotal || totalServers}
         servers={activeServers}
+        selectedBucketIdx={selectedBucket?.idx ?? null}
+        onSelectBucket={handleSelectBucket}
+        selectedServer={selectedServer}
+        onSelectServer={handleSelectServer}
       />
 
       {wrapNotice && (
@@ -472,18 +608,14 @@ export function GuardPage() {
         </TabList>
       </div>
 
-      {selectedDate && activeTab === "stream" && (
+      {hasActiveFilter && (
         <Banner
           status="info"
           collapsible={false}
           isDismissable
-          onDismiss={() => setSelectedDate(null)}
-          dismissLabel={tr ? "Tüm geçmişi göster" : "Show all history"}
-          title={
-            tr
-              ? `Seçili tarih: ${formatLongGuardDate(selectedDate, true)} · ${filteredStreamEvents.length} olay`
-              : `Selected date: ${formatLongGuardDate(selectedDate, false)} · ${filteredStreamEvents.length} events`
-          }
+          onDismiss={handleClearFilters}
+          dismissLabel={tr ? "Filtreyi temizle" : "Clear filter"}
+          title={filterBannerTitle}
         />
       )}
 

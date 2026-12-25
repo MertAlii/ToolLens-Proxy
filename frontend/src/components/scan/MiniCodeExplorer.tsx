@@ -5,28 +5,9 @@ import { api } from "../../lib/api";
 import { useApp } from "../../lib/theme";
 import type { ProjectFileContentResponse, ProjectFileEntry, ProjectFilesResponse } from "../../lib/types";
 
-type FileFinding = ProjectFileContentResponse["findings"][number];
-const KEYWORD_RE = /\b(async|await|break|case|catch|class|const|continue|def|default|elif|else|enum|export|false|finally|for|from|function|if|import|in|interface|let|new|None|null|return|self|struct|switch|throw|true|True|False|try|type|typeof|undefined|var|while|with|yield)\b/;
-const TOKEN_RE = /(\/\/.*$|#.*$|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b)/g;
+import { isSevereSeverity, syntaxColor, tokenizeLine } from "./codeTokenizer";
 
-function tokenizeLine(line: string): Array<{ text: string; kind: "plain" | "comment" | "string" | "keyword" | "number" }> {
-  const out: Array<{ text: string; kind: "plain" | "comment" | "string" | "keyword" | "number" }> = [];
-  TOKEN_RE.lastIndex = 0;
-  let last = 0;
-  let m: RegExpExecArray | null;
-  while ((m = TOKEN_RE.exec(line)) !== null) {
-    if (m.index > last) out.push({ text: line.slice(last, m.index), kind: "plain" });
-    const tok = m[0];
-    const kind = tok.startsWith("//") || tok.startsWith("#") ? "comment"
-      : tok.startsWith('"') || tok.startsWith("'") || tok.startsWith("`") ? "string"
-        : /^\d/.test(tok) ? "number"
-          : KEYWORD_RE.test(tok) && tok.match(KEYWORD_RE)?.[0] === tok ? "keyword" : "plain";
-    out.push({ text: tok, kind });
-    last = m.index + tok.length;
-  }
-  if (last < line.length) out.push({ text: line.slice(last), kind: "plain" });
-  return out;
-}
+type FileFinding = ProjectFileContentResponse["findings"][number];
 
 const fileIcon = (ext: string) => {
   const e = ext.toLowerCase();
@@ -34,7 +15,7 @@ const fileIcon = (ext: string) => {
   if (e === ".md" || e === ".txt" || e === ".rst") return <FileText className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--muted)" }} />;
   return <FileCode2 className="w-3.5 h-3.5 shrink-0" style={{ color: "var(--muted)" }} />;
 };
-const isSevere = (sev?: string | null) => ["critical", "high"].includes((sev || "").toLowerCase());
+const isSevere = isSevereSeverity;
 const normPath = (p: string) => p.replace(/\\/g, "/").replace(/^\.\//, "").toLowerCase();
 
 export function MiniCodeExplorer({
@@ -124,12 +105,6 @@ export function MiniCodeExplorer({
     }
     return map;
   }, [fileData]);
-
-  const syntaxColor = (kind: "plain" | "comment" | "string" | "keyword" | "number") =>
-    kind === "comment" ? "var(--syntax-comment)"
-      : kind === "string" ? "var(--syntax-string)"
-        : kind === "keyword" ? "var(--syntax-keyword)"
-          : kind === "number" ? "var(--syntax-number)" : "var(--ink-strong)";
 
   const askCopilotFile = () => {
     if (!fileData) return;

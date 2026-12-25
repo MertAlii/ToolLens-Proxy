@@ -34,7 +34,7 @@ function isCriticalItem(item: SkillArtifactItem): boolean {
 }
 
 function isSafeItem(item: SkillArtifactItem): boolean {
-  return item.verdict === "safe" && (Boolean(item.ai_reviewed) || item.findings.length === 0);
+  return item.verdict === "safe";
 }
 
 export function SkillsPage() {

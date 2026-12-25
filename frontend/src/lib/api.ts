@@ -25,6 +25,7 @@ import type {
   ProjectFileContentResponse,
   ProjectFilesResponse,
   ProjectItem,
+  ProxyEvent,
   ProxyPolicy,
   ScanHistoryItem,
   ScanReport,
@@ -254,6 +255,28 @@ export const api = {
       `/api/guard/events${includePins ? "?include_pins=true" : ""}`,
       { method: "DELETE" },
     ),
+  guardEventsQuery: (opts?: {
+    date?: string | null;
+    start?: string | null;
+    end?: string | null;
+    serverName?: string | null;
+    includeSynthetic?: boolean;
+    limit?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (opts?.date) qs.set("date", opts.date);
+    if (opts?.start) qs.set("start", opts.start);
+    if (opts?.end) qs.set("end", opts.end);
+    if (opts?.serverName) qs.set("server_name", opts.serverName);
+    if (opts?.includeSynthetic) qs.set("include_synthetic", "true");
+    if (typeof opts?.limit === "number") qs.set("limit", String(opts.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return requestJson<{
+      events: ProxyEvent[];
+      count: number;
+      total_matched: number;
+    }>(`/api/guard/events${suffix}`);
+  },
   getPendingHitlApprovals: async (): Promise<HitlApproval[]> => {
     const res = await requestJson<{ approvals?: HitlApproval[] }>("/api/guard/hitl/pending");
     return res.approvals ?? [];
@@ -355,6 +378,8 @@ export const api = {
     const raw = await requestJson<RawSkillApiResponse>(`/api/skills/discover${suffix}`);
     return normalizeSkillResponse(raw);
   },
+  getSkillFile: (path: string) =>
+    requestJson<ProjectFileContentResponse>(`/api/skills/file?path=${encodeURIComponent(path)}`),
   scanSkillPath: async (path: string): Promise<SkillDiscoverResponse> => {
     const raw = await requestJson<RawSkillApiResponse>("/api/skills/scan", {
       method: "POST",

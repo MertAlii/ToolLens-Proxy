@@ -19,6 +19,10 @@ export function GuardTelemetryChart({
   protectedCount = 0,
   totalServerCount = 0,
   servers = [],
+  selectedBucketIdx = null,
+  onSelectBucket,
+  selectedServer = null,
+  onSelectServer,
 }: {
   windowRange: "60s" | "24h" | "7d" | "day";
   onWindowChange: (next: "60s" | "24h" | "7d") => void;
@@ -33,6 +37,10 @@ export function GuardTelemetryChart({
   protectedCount?: number;
   totalServerCount?: number;
   servers?: GuardActiveServer[];
+  selectedBucketIdx?: number | null;
+  onSelectBucket?: (idx: number | null, bucket: GuardTelemetryBucket | null) => void;
+  selectedServer?: string | null;
+  onSelectServer?: (serverName: string | null) => void;
 }) {
   const { resolvedLang } = useApp();
   const tr = resolvedLang === "tr";
@@ -87,6 +95,8 @@ export function GuardTelemetryChart({
   }, [normalized, realTotal, realAllowed, realBlocked, selectedDate, windowRange]);
 
   const hasData = stats.total > 0 || normalized.some((b) => (b.allowed || 0) + (b.blocked || 0) + (b.hitl || 0) > 0);
+  const hasBucketSelection = selectedBucketIdx !== null && selectedBucketIdx !== undefined;
+  const selectedBucket = hasBucketSelection ? normalized[selectedBucketIdx] ?? null : null;
   const hovered = hoverIdx !== null ? normalized[hoverIdx] : null;
   const wrappedServersCount = servers.filter((s) => s.wrapped || s.pinned).length;
   const displayProtected = servers.length > 0 ? wrappedServersCount : protectedCount;
@@ -177,24 +187,51 @@ export function GuardTelemetryChart({
           </div>
         </div>
 
-        {selectedDate && (
+        {(selectedDate || hasBucketSelection) && (
           <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-[var(--r-md)] border border-[var(--border)] text-[11.5px]" style={{ background: "var(--surface)", color: "var(--color-text-secondary)" }}>
-            <span>
-              {tr ? "Seçili gün:" : "Selected day:"}{" "}
-              <strong style={{ color: "var(--ink-strong)" }}>{formatLongGuardDate(selectedDate, tr)}</strong>
-              {" · "}
-              {tr ? "24 saatlik dilim" : "24-hour breakdown"}
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              {selectedDate && (
+                <span>
+                  {tr ? "Seçili gün:" : "Selected day:"}{" "}
+                  <strong style={{ color: "var(--ink-strong)" }}>{formatLongGuardDate(selectedDate, tr)}</strong>
+                  {!hasBucketSelection && (
+                    <>
+                      {" · "}
+                      {tr ? "24 saatlik dilim" : "24-hour breakdown"}
+                    </>
+                  )}
+                </span>
+              )}
+              {selectedBucket && (
+                <span>
+                  {selectedDate ? "· " : ""}
+                  {tr ? "Seçili dilim:" : "Selected slice:"}{" "}
+                  <strong className="font-mono" style={{ color: "var(--accent)" }}>{selectedBucket.label}</strong>
+                </span>
+              )}
             </span>
-            {onSelectDate && (
-              <button
-                type="button"
-                onClick={() => onSelectDate(null)}
-                className="text-[11px] font-medium cursor-pointer hover:underline bg-transparent border-0 p-0"
-                style={{ color: "var(--accent)" }}
-              >
-                {tr ? "Tümünü göster" : "Show rolling view"}
-              </button>
-            )}
+            <span className="flex items-center gap-3">
+              {hasBucketSelection && onSelectBucket && (
+                <button
+                  type="button"
+                  onClick={() => onSelectBucket(null, null)}
+                  className="text-[11px] font-medium cursor-pointer hover:underline bg-transparent border-0 p-0"
+                  style={{ color: "var(--accent)" }}
+                >
+                  {tr ? "Dilimi temizle" : "Clear slice"}
+                </button>
+              )}
+              {selectedDate && onSelectDate && (
+                <button
+                  type="button"
+                  onClick={() => onSelectDate(null)}
+                  className="text-[11px] font-medium cursor-pointer hover:underline bg-transparent border-0 p-0"
+                  style={{ color: "var(--accent)" }}
+                >
+                  {tr ? "Tümünü göster" : "Show rolling view"}
+                </button>
+              )}
+            </span>
           </div>
         )}
 
@@ -268,6 +305,8 @@ export function GuardTelemetryChart({
                 const hitl = b.hitl || 0;
                 const x = padLeft + idx * slotW + (slotW - barW) / 2;
                 const isHover = hoverIdx === idx;
+                const isSelected = hasBucketSelection && selectedBucketIdx === idx;
+                const barOpacity = (base: number) => (hasBucketSelection ? (isSelected ? 1 : 0.45) : base);
 
                 const allowH = allow > 0 ? Math.max(3, (allow / stats.maxScale) * plotH) : 0;
                 const hitlH = hitl > 0 ? Math.max(3, (hitl / stats.maxScale) * plotH) : 0;
@@ -285,16 +324,48 @@ export function GuardTelemetryChart({
                 yCursor = hitlY;
                 const blockY = yCursor - bH;
 
+                const toggleSelect = () => {
+                  onSelectBucket?.(isSelected ? null : idx, isSelected ? null : b);
+                };
+
                 return (
-                  <g key={idx} onMouseEnter={() => setHoverIdx(idx)}>
+                  <g
+                    key={idx}
+                    className="cursor-pointer focus:outline-none"
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={isSelected}
+                    aria-label={`${b.label}: ${allow} ${tr ? "izin" : "allow"}, ${hitl} HITL, ${block} ${tr ? "engel" : "block"}`}
+                    data-testid={`guard-bucket-${idx}`}
+                    onMouseEnter={() => setHoverIdx(idx)}
+                    onFocus={() => setHoverIdx(idx)}
+                    onBlur={() => setHoverIdx(null)}
+                    onClick={toggleSelect}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        toggleSelect();
+                      }
+                    }}
+                  >
                     <rect
                       x={padLeft + idx * slotW}
                       y={padTop}
                       width={slotW}
                       height={plotH}
-                      fill={isHover ? "var(--color-overlay-hover)" : "transparent"}
+                      fill={isSelected ? "var(--accent-soft)" : isHover ? "var(--color-overlay-hover)" : "transparent"}
                       rx={3}
                     />
+                    {isSelected && (
+                      <rect
+                        x={padLeft + idx * slotW}
+                        y={padTop}
+                        width={slotW}
+                        height={2.5}
+                        rx={1}
+                        fill="var(--accent)"
+                      />
+                    )}
                     {isHover && (
                       <line
                         x1={padLeft + idx * slotW + slotW / 2}
@@ -306,9 +377,9 @@ export function GuardTelemetryChart({
                         strokeWidth={1}
                       />
                     )}
-                    {aH > 0 && <rect x={x} y={allowY} width={barW} height={aH} rx={3} fill="var(--safe-dot)" opacity={0.9} />}
-                    {hH > 0 && <rect x={x} y={hitlY} width={barW} height={hH} rx={3} fill="var(--caution)" opacity={0.92} />}
-                    {bH > 0 && <rect x={x} y={blockY} width={barW} height={bH} rx={3} fill="var(--critical)" opacity={0.95} />}
+                    {aH > 0 && <rect x={x} y={allowY} width={barW} height={aH} rx={3} fill="var(--safe-dot)" opacity={barOpacity(0.9)} />}
+                    {hH > 0 && <rect x={x} y={hitlY} width={barW} height={hH} rx={3} fill="var(--caution)" opacity={barOpacity(0.92)} />}
+                    {bH > 0 && <rect x={x} y={blockY} width={barW} height={bH} rx={3} fill="var(--critical)" opacity={barOpacity(0.95)} />}
                   </g>
                 );
               })}
@@ -355,6 +426,11 @@ export function GuardTelemetryChart({
               <span className="font-mono" style={{ color: "var(--ink-strong)" }}>
                 ∑ {(hovered.allowed || 0) + (hovered.hitl || 0) + (hovered.blocked || 0)}
               </span>
+              {onSelectBucket && (
+                <span className="text-[10.5px]" style={{ color: "var(--muted)" }}>
+                  · {tr ? "Tıklayarak filtrele" : "Click to filter"}
+                </span>
+              )}
             </div>
           )}
         </div>
@@ -363,11 +439,19 @@ export function GuardTelemetryChart({
           <div className="pt-2 border-t border-[var(--border)] flex flex-wrap items-center gap-2" data-testid="guard-telemetry-servers">
             {servers.slice(0, 8).map((srv) => {
               const active = Boolean(srv.wrapped || srv.pinned);
+              const isSrvSelected = selectedServer === srv.server_name;
               return (
-                <div
+                <button
                   key={srv.server_name}
-                  className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md border border-[var(--border)] text-[11.5px] tabular-num"
-                  style={{ background: "var(--surface)" }}
+                  type="button"
+                  aria-pressed={isSrvSelected}
+                  onClick={() => onSelectServer?.(isSrvSelected ? null : srv.server_name)}
+                  data-testid={`guard-server-chip-${srv.server_name}`}
+                  className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md border text-[11.5px] tabular-num cursor-pointer transition-colors"
+                  style={{
+                    borderColor: isSrvSelected ? "var(--accent)" : "var(--border)",
+                    background: isSrvSelected ? "var(--accent-soft)" : "var(--surface)",
+                  }}
                 >
                   <span
                     className="w-2 h-2 rounded-full shrink-0"
@@ -379,7 +463,7 @@ export function GuardTelemetryChart({
                   <span style={{ color: "var(--safe)" }}>{srv.allowed}</span>
                   <span style={{ color: "var(--border-strong)" }}>/</span>
                   <span style={{ color: srv.blocked > 0 ? "var(--critical)" : "var(--muted)" }}>{srv.blocked}</span>
-                </div>
+                </button>
               );
             })}
           </div>

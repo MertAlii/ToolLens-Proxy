@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { Award, Check, Copy, Download, Gauge, Play, RefreshCw, ShieldCheck } from "lucide-react";
+import { Award, Check, Copy, Download, Gauge, Play, RefreshCw, ShieldCheck, Square } from "lucide-react";
 import {
   Badge,
   Banner,
@@ -31,18 +31,27 @@ import type {
 
 export function BenchmarkPage() {
   const { resolvedLang, t } = useApp();
-  const { benchmarkStatus: data, setBenchmarkStatus: setData } = useDataCache();
+  const {
+    benchmarkStatus: data,
+    setBenchmarkStatus: setData,
+    benchmarkRunning: running,
+    benchmarkProgress,
+    benchmarkError,
+    setBenchmarkError,
+    runBenchmark,
+    cancelBenchmark,
+  } = useDataCache();
   const tr = resolvedLang === "tr";
 
   const [suiteTab, setSuiteTab] = useState<"mcp" | "skills" | "ablation">("mcp");
   const [syncing, setSyncing] = useState(false);
-  const [running, setRunning] = useState(false);
   const [copiedFmt, setCopiedFmt] = useState<string | null>(null);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
   const [datasetFilter, setDatasetFilter] = useState("all");
   const [outcomeFilter, setOutcomeFilter] = useState<OutcomeFilter>("all");
   const [error, setError] = useState<string | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
+  const shownError = error || benchmarkError;
 
   const flashNotice = (msg: string) => {
     setExportNotice(msg);
@@ -64,24 +73,17 @@ export function BenchmarkPage() {
   };
 
   const handleRun = async () => {
-    if (allDatasetsMissing) return;
-    setRunning(true);
+    if (allDatasetsMissing || running) return;
     setError(null);
+    setBenchmarkError(null);
     try {
       if (hasMissingDatasets) {
         const synced = await api.benchmarkSync();
         setData((prev) => ({ ...(prev ?? { datasets: {} }), datasets: synced.datasets }));
       }
-      const report = await api.benchmarkRun();
-      setData((prev) => ({
-        ...(prev ?? { datasets: {} }),
-        datasets: report.datasets ?? prev?.datasets ?? {},
-        latest_result: report,
-      }));
+      await runBenchmark();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setRunning(false);
     }
   };
 
@@ -240,8 +242,70 @@ export function BenchmarkPage() {
             </div>
           )}
 
-          {error && (
-            <Banner status="error" title={error} isDismissable onDismiss={() => setError(null)} collapsible={false} />
+          {shownError && (
+            <Banner
+              status="error"
+              title={shownError}
+              isDismissable
+              onDismiss={() => {
+                setError(null);
+                setBenchmarkError(null);
+              }}
+              collapsible={false}
+            />
+          )}
+
+          {running && (
+            <Card padding={4} data-testid="benchmark-progress-card">
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <Badge variant="info" label={`${benchmarkProgress?.percent ?? 2}%`} />
+                      <Text type="label" color="primary" weight="semibold">
+                        {benchmarkProgress?.total
+                          ? tr
+                            ? `Benchmark çalışıyor (${benchmarkProgress.current}/${benchmarkProgress.total})`
+                            : `Running benchmark (${benchmarkProgress.current}/${benchmarkProgress.total})`
+                          : tr
+                            ? "Veri setleri hazırlanıyor…"
+                            : "Discovering benchmark cases…"}
+                      </Text>
+                    </div>
+                    <Text type="code" color="secondary" size="xsm" display="block" maxLines={1}>
+                      {benchmarkProgress?.dataset_id
+                        ? `${benchmarkProgress.dataset_id} · ${benchmarkProgress.case_id}${benchmarkProgress.elapsed_s ? ` · ${benchmarkProgress.elapsed_s.toFixed(1)}s` : ""}`
+                        : tr
+                          ? "Gerçek MCP depoları taranıyor…"
+                          : "Scanning real MCP repositories…"}
+                    </Text>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={<Square className="w-3 h-3" />}
+                    label={tr ? "Durdur" : "Stop"}
+                    onClick={cancelBenchmark}
+                    data-testid="benchmark-stop-btn"
+                  />
+                </div>
+                <ProgressBar
+                  label={tr ? "Benchmark ilerlemesi" : "Benchmark progress"}
+                  isLabelHidden
+                  value={Math.max(2, Math.min(100, benchmarkProgress?.percent ?? 2))}
+                  max={100}
+                  variant="accent"
+                />
+                {benchmarkProgress && benchmarkProgress.total > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusPill tone="safe" label={`TP: ${benchmarkProgress.tp}`} />
+                    <StatusPill tone="safe" label={`TN: ${benchmarkProgress.tn}`} />
+                    <StatusPill tone={benchmarkProgress.fp > 0 ? "critical" : "neutral"} label={`FP: ${benchmarkProgress.fp}`} />
+                    <StatusPill tone={benchmarkProgress.fn > 0 ? "high" : "neutral"} label={`FN: ${benchmarkProgress.fn}`} />
+                  </div>
+                )}
+              </div>
+            </Card>
           )}
 
           {hasValidResult && metrics ? (

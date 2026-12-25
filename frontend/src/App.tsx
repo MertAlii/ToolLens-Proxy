@@ -9,6 +9,7 @@ import { AppProvider, useApp } from "./lib/theme";
 import { DataCacheProvider } from "./lib/dataCache";
 import { AppShell } from "./components/layout/AppShell";
 import { ErrorBoundary } from "./components/layout/ErrorBoundary";
+import { TerminalPage } from "./pages/TerminalPage";
 
 const SettingsModal = lazy(() =>
   import("./components/layout/SettingsModal").then((m) => ({ default: m.SettingsModal })),
@@ -22,9 +23,6 @@ const GuardPage = lazy(() => import("./pages/GuardPage").then((m) => ({ default:
 const SkillsPage = lazy(() => import("./pages/SkillsPage").then((m) => ({ default: m.SkillsPage })));
 const BenchmarkPage = lazy(() =>
   import("./pages/BenchmarkPage").then((m) => ({ default: m.BenchmarkPage })),
-);
-const TerminalPage = lazy(() =>
-  import("./pages/TerminalPage").then((m) => ({ default: m.TerminalPage })),
 );
 
 type AstryxMessagesMap = Record<string, Record<string, string>>;

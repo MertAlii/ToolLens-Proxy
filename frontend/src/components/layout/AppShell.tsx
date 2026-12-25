@@ -5,10 +5,8 @@ import { useDataCache } from "../../lib/dataCache";
 import { Aurora } from "../reactbits/Aurora";
 import { WindowChrome } from "./WindowChrome";
 import { Sidebar } from "./Sidebar";
+import { AiAssistantDrawer } from "./AiAssistantDrawer";
 
-const AiAssistantDrawer = lazy(() =>
-  import("./AiAssistantDrawer").then((m) => ({ default: m.AiAssistantDrawer })),
-);
 const DeveloperModal = lazy(() =>
   import("./DeveloperModal").then((m) => ({ default: m.DeveloperModal })),
 );
@@ -176,11 +174,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <div className="tl-copilot-frame shrink-0 h-full">
-          {aiMounted && (
-            <Suspense fallback={null}>
-              <AiAssistantDrawer />
-            </Suspense>
-          )}
+          {aiMounted && <AiAssistantDrawer />}
         </div>
       </div>
 

@@ -79,7 +79,7 @@ def _make_finding(
 
 
 def test_version_and_models_construction() -> None:
-    assert __version__ == "3.4.6"
+    assert __version__ == "3.4.7"
     assert Verdict.INSUFFICIENT_EVIDENCE == "insufficient_evidence"
 
 

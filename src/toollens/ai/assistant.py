@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -243,7 +244,29 @@ class AiAssistant:
 
     async def _execute_tool(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         if name == "scan_target":
-            target = str(args.get("target") or self.workspace or ".")
+            target = str(args.get("target") or self.workspace or ".").strip()
+            if target == "__local_pc__":
+                report = None
+                with ToolLensStore() as store:
+                    existing = store.list_scans(target="__local_pc__", limit=1)
+                    if existing:
+                        report = existing[0]
+                if report is None:
+                    from toollens.web.routes.scans import _run_local_pc_audit
+
+                    report = await asyncio.to_thread(_run_local_pc_audit)
+                payload = _compact_report_for_ai(report)
+                disc = discover_all_client_mcps(workspace=self.workspace)
+                payload["local_mcps"] = [
+                    {
+                        "client": s.client_name,
+                        "server": s.server_name,
+                        "command": s.command,
+                        "url": s.url,
+                    }
+                    for s in disc.configs
+                ]
+                return payload
             report = await run_scan_target(target, persist=False)
             return _compact_report_for_ai(report)
         if name == "list_local_mcps":
@@ -456,7 +479,15 @@ class AiAssistant:
         """Send a user prompt (optionally pre-scanning target context) and run tool loop."""
         user_content = prompt
         if target:
-            scan_summary = await self._execute_tool("scan_target", {"target": target})
+            tgt = target.strip()
+            scan_summary: dict[str, Any] | None = None
+            if tgt != "__local_pc__":
+                with ToolLensStore() as store:
+                    saved = store.list_scans(target=tgt, limit=1)
+                    if saved:
+                        scan_summary = _compact_report_for_ai(saved[0])
+            if scan_summary is None:
+                _status, scan_summary = await self._safe_execute_tool("scan_target", {"target": tgt})
             user_content = f"{prompt}\n\n[Target Scan Context]\n{json.dumps(scan_summary, indent=2)}"
         self.history.append({"role": "user", "content": user_content})
         return await self._continue_loop(on_event=on_event)

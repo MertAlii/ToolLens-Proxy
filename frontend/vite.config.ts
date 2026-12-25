@@ -22,7 +22,6 @@ export default defineConfig({
         return deps.filter(
           (dep) =>
             !dep.includes("vendor-astryx-locale-") &&
-            !dep.includes("AiAssistantDrawer") &&
             !dep.includes("SettingsModal") &&
             !dep.includes("DeveloperModal") &&
             !dep.includes("LegalDocsModal"),

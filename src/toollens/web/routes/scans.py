@@ -6,7 +6,7 @@ import asyncio
 import inspect
 import json
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Literal
@@ -28,7 +28,7 @@ from toollens.core.models import Finding, ScanReport, ToolContract
 from toollens.core.scoring import compute_risk_score, deduplicate_findings
 from toollens.core.ssrf import SSRFError
 from toollens.core.store import ScanDelta, ToolLensStore
-from toollens.proxy.client_config import discover_all_client_mcps
+from toollens.proxy.client_config import _is_toollens_mcp_self, discover_all_client_mcps
 from toollens.web.notifications import emit_scan_alert_notification
 from toollens.web.state import load_web_settings
 
@@ -103,6 +103,26 @@ def _derive_project_name(target: str, target_type: str) -> str:
     return raw.split()[0][:60] if raw else "MCP Project"
 
 
+def _unwrap_proxy_command(command: str, args: Sequence[str]) -> tuple[str, list[str]]:
+    """Extract the underlying (cmd, args) from a ToolLens-wrapped proxy command entry."""
+    arg_list = list(args)
+    if "--" in arg_list:
+        sep = arg_list.index("--")
+        if any(str(tok).lower() == "proxy" for tok in arg_list[:sep]):
+            rest = [str(tok) for tok in arg_list[sep + 1 :]]
+            if rest:
+                return rest[0], rest[1:]
+    return command, arg_list
+
+
+def _infer_local_script_root(script_path: Path) -> Path:
+    """Resolve a clean plugin/package root directory from a script file path."""
+    parent = script_path.parent
+    if parent.name.lower() in ("dist", "build", "bin", "scripts", "src") and parent.parent != parent:
+        return parent.parent
+    return parent
+
+
 def _run_local_pc_audit() -> ScanReport:
     """Audit all discovered local AI clients, plugin MCPs, referenced scripts, and toxic flow graph."""
     disc = discover_all_client_mcps()
@@ -115,8 +135,19 @@ def _run_local_pc_audit() -> ScanReport:
             counted_files.add(str(p_path.resolve()))
 
     script_candidates: set[Path] = set()
+    server_inventory: list[dict[str, Any]] = []
     for srv in disc.configs:
-        for tok in (srv.command, *srv.args):
+        orig_cmd, orig_args = _unwrap_proxy_command(srv.command, srv.args)
+        server_inventory.append(
+            {
+                "client": srv.client_name,
+                "server": srv.server_name,
+                "command": orig_cmd,
+                "args": orig_args,
+                "url": srv.url,
+            }
+        )
+        for tok in (orig_cmd, *orig_args):
             if not tok or tok.startswith("-"):
                 continue
             cand = Path(tok.strip("\"'")).expanduser()
@@ -153,10 +184,82 @@ def _run_local_pc_audit() -> ScanReport:
             "clients_found": [t.client_name for t in disc.config_files],
             "servers_found": len(disc.configs),
             "plugin_servers_found": len(disc.plugin_entries),
+            "servers": server_inventory,
             "trifecta_count": sum(1 for f in deduped if f.rule_id == "MCP02-LETHAL-TRIFECTA"),
             "shadowing_count": sum(1 for f in deduped if f.rule_id == "MCP09-TOOL-NAME-SHADOWING"),
         },
     )
+
+
+async def _sync_local_pc_projects(store: ToolLensStore, report: ScanReport) -> list[dict[str, Any]]:
+    """Scan local script-backed MCP servers and upsert individual projects for discovered local MCPs."""
+    disc = discover_all_client_mcps()
+    seen: set[tuple[str, str]] = set()
+    upserted: list[dict[str, Any]] = []
+    for srv in disc.configs:
+        if _is_toollens_mcp_self(srv.command, srv.args):
+            continue
+        key = (srv.client_name, srv.server_name)
+        if key in seen:
+            continue
+        seen.add(key)
+
+        orig_cmd, orig_args = _unwrap_proxy_command(srv.command, srv.args)
+        name = f"{srv.client_name}:{srv.server_name}"
+
+        script_path: Path | None = None
+        for tok in (orig_cmd, *orig_args):
+            if not tok or tok.startswith("-"):
+                continue
+            cand = Path(tok.strip("\"'")).expanduser()
+            if cand.suffix.lower() in _SCRIPT_EXTS and cand.is_file():
+                script_path = cand.resolve()
+                break
+
+        if script_path is not None:
+            root_dir = _infer_local_script_root(script_path)
+            try:
+                sub_rep = await scan_target(
+                    str(root_dir),
+                    store=store,
+                    persist=True,
+                    include_skills=False,
+                    include_sca=True,
+                )
+                last_sid = sub_rep.scan_id
+            except Exception:
+                last_sid = report.scan_id
+            upserted.append(
+                store.upsert_project(
+                    name=name,
+                    kind="directory",
+                    target=str(root_dir),
+                    client_name=srv.client_name,
+                    last_scan_id=last_sid,
+                )
+            )
+        elif srv.url:
+            upserted.append(
+                store.upsert_project(
+                    name=name,
+                    kind="http_url",
+                    target=srv.url,
+                    client_name=srv.client_name,
+                    last_scan_id=report.scan_id,
+                )
+            )
+        elif orig_cmd:
+            target_cmd = " ".join([orig_cmd, *orig_args]).strip()
+            upserted.append(
+                store.upsert_project(
+                    name=name,
+                    kind="stdio_cmd",
+                    target=target_cmd,
+                    client_name=srv.client_name,
+                    last_scan_id=report.scan_id,
+                )
+            )
+    return upserted
 
 
 def _serialize_report(
@@ -187,6 +290,7 @@ async def create_scan(req: ScanCreateRequest, request: Request) -> dict[str, Any
                 if req.ai_triage:
                     report = await triage_scan_report_with_ai(report)
                 store.save_scan(report)
+                await _sync_local_pc_projects(store, report)
             else:
                 report = await scan_target(
                     req.target.strip(),
@@ -246,6 +350,7 @@ async def stream_scan(req: ScanCreateRequest, request: Request) -> StreamingResp
             yield _sse_frame("progress", {"stage": "scoring", "percent": 85, "message_tr": "Çapraz sunucu risk grafiği hesaplanıyor…", "message_en": "Computing cross-server risk graph…"})
             with ToolLensStore() as store:
                 store.save_scan(report)
+                await _sync_local_pc_projects(store, report)
                 delta = store.get_scan_delta(report.target, current_report=report)
                 project = store.upsert_project(
                     name=_derive_project_name(report.target, report.target_type),

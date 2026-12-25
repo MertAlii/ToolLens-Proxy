@@ -166,6 +166,7 @@ export interface NotificationItem {
 
 export interface GuardTelemetryBucket {
   ts: string;
+  end_ts?: string;
   label: string;
   allowed: number;
   blocked: number;

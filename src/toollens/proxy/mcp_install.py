@@ -309,7 +309,15 @@ def compute_guard_telemetry(
         else:
             label = b_dt.strftime("%H:%M:%S")
         buckets.append(
-            {"ts": b_dt.isoformat(), "label": label, "allowed": 0, "blocked": 0, "hitl": 0, "synthetic": 0}
+            {
+                "ts": b_dt.isoformat(),
+                "end_ts": (b_dt + timedelta(seconds=step_sec)).isoformat(),
+                "label": label,
+                "allowed": 0,
+                "blocked": 0,
+                "hitl": 0,
+                "synthetic": 0,
+            }
         )
 
     real_allowed = real_blocked = real_hitl = synthetic_total = 0

@@ -3,6 +3,11 @@ import { useLocation } from "react-router-dom";
 import { api, getIpcToken } from "./api";
 import { type SkillAiMode, type SkillScanProgress } from "./skillsStream";
 import { makeInitialSkillsProgress, runSkillsStreamWithFallback } from "./skillsCacheRunner";
+import {
+  type BenchmarkProgress,
+  makeInitialBenchmarkProgress,
+  streamBenchmarkRun,
+} from "./benchmarkStream";
 import { playNotificationSound } from "./sound";
 import { useApp } from "./theme";
 import { sendNativeNotification } from "./windowBridge";
@@ -59,6 +64,12 @@ interface DataCacheValue {
   benchmarkStatus: BenchmarkStatusResponse | null;
   setBenchmarkStatus: React.Dispatch<React.SetStateAction<BenchmarkStatusResponse | null>>;
   refreshBenchmark: () => Promise<void>;
+  benchmarkRunning: boolean;
+  benchmarkProgress: BenchmarkProgress | null;
+  benchmarkError: string | null;
+  setBenchmarkError: React.Dispatch<React.SetStateAction<string | null>>;
+  runBenchmark: () => Promise<void>;
+  cancelBenchmark: () => void;
 
   aiProviders: AiProviderInfo[];
   refreshAiProviders: () => Promise<AiProviderInfo[]>;
@@ -114,6 +125,10 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
   const [skillsProgress, setSkillsProgress] = useState<SkillScanProgress | null>(null);
   const skillsAbortRef = useRef<AbortController | null>(null);
   const [benchmarkStatus, setBenchmarkStatus] = useState<BenchmarkStatusResponse | null>(null);
+  const [benchmarkRunning, setBenchmarkRunning] = useState(false);
+  const [benchmarkProgress, setBenchmarkProgress] = useState<BenchmarkProgress | null>(null);
+  const [benchmarkError, setBenchmarkError] = useState<string | null>(null);
+  const benchmarkAbortRef = useRef<AbortController | null>(null);
   const [aiProviders, setAiProviders] = useState<AiProviderInfo[]>([]);
 
   const [logs, setLogs] = useState<BackendLogEntry[]>([]);
@@ -225,6 +240,48 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
     try { setBenchmarkStatus(await api.benchmarkStatus()); } catch { /* keep cache */ }
   }, []);
 
+  const cancelBenchmark = useCallback(() => {
+    const active = benchmarkAbortRef.current;
+    benchmarkAbortRef.current = null;
+    active?.abort();
+    setBenchmarkRunning(false);
+    setBenchmarkProgress(null);
+  }, []);
+
+  const runBenchmark = useCallback(async () => {
+    if (benchmarkAbortRef.current) return;
+    const ctrl = new AbortController();
+    benchmarkAbortRef.current = ctrl;
+    setBenchmarkRunning(true);
+    setBenchmarkError(null);
+    setBenchmarkProgress(makeInitialBenchmarkProgress());
+    try {
+      const report = await streamBenchmarkRun(
+        (ev) => {
+          if (!ctrl.signal.aborted) setBenchmarkProgress(ev);
+        },
+        ctrl.signal,
+      );
+      if (!ctrl.signal.aborted) {
+        setBenchmarkStatus((prev) => ({
+          ...(prev ?? { datasets: {} }),
+          datasets: report.datasets ?? prev?.datasets ?? {},
+          latest_result: report,
+        }));
+      }
+    } catch (err) {
+      if ((err as { name?: string })?.name !== "AbortError") {
+        setBenchmarkError(err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      if (benchmarkAbortRef.current === ctrl) {
+        benchmarkAbortRef.current = null;
+        setBenchmarkRunning(false);
+        setBenchmarkProgress(null);
+      }
+    }
+  }, []);
+
   const refreshAiProviders = useCallback(async () => {
     try { const list = await api.aiProviders(); setAiProviders(list); return list; } catch { return []; }
   }, []);
@@ -253,15 +310,34 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
     void refreshBenchmark();
   }, [appReady, location.pathname, benchmarkStatus, refreshBenchmark]);
 
-  // Single persistent global Guard SSE stream (deferred after initial render to avoid HTTP/1.1 pool starvation)
+  // Single unified SSE stream (proxy_event + notification) to preserve HTTP/1.1 connection pool
+  const pushIncomingNotification = useCallback((item: NotificationItem) => {
+    if (!item?.id || seenNotifIdsRef.current.has(item.id)) return;
+    seenNotifIdsRef.current.add(item.id);
+    setNotifications((prev) => [item, ...prev.filter((x) => x.id !== item.id)].slice(0, 100));
+    setNotificationToasts((prev) => [item, ...prev.filter((x) => x.id !== item.id)].slice(0, 4));
+    const isTr = (document.documentElement.lang || "tr").toLowerCase().startsWith("tr");
+    const nTitle = isTr ? item.title_tr : item.title_en;
+    const nBody = isTr ? item.body_tr : item.body_en;
+    if (notifSoundRef.current) playNotificationSound(item.severity);
+    void sendNativeNotification(nTitle, nBody).then((sent) => {
+      if (!sent && typeof Notification !== "undefined" && Notification.permission === "granted") {
+        try { new Notification(nTitle, { body: nBody }); } catch { /* ignore */ }
+      }
+    });
+    window.setTimeout(() => {
+      setNotificationToasts((prev) => prev.filter((t) => t.id !== item.id));
+    }, 5200);
+  }, []);
+
   useEffect(() => {
     if (!appReady) return;
     const token = getIpcToken();
     const url = token
-      ? `/api/guard/events/stream?token=${encodeURIComponent(token)}`
-      : "/api/guard/events/stream";
+      ? `/api/system/events/stream?token=${encodeURIComponent(token)}`
+      : "/api/system/events/stream";
     let es: EventSource | null = null;
-    const ingest = (raw: string) => {
+    const ingestProxy = (raw: string) => {
       try {
         const parsed = JSON.parse(raw) as ProxyEvent;
         if (!parsed?.event_id) return;
@@ -292,65 +368,52 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
         // ignore keepalive
       }
     };
+    const ingestNotif = (raw: string) => {
+      try {
+        const parsed = JSON.parse(raw) as NotificationItem;
+        if (parsed?.id) pushIncomingNotification(parsed);
+      } catch {
+        // ignore keepalive
+      }
+    };
     const timer = window.setTimeout(() => {
       try {
         es = new EventSource(url);
         es.onopen = () => setSseConnected(true);
         es.onerror = () => setSseConnected(false);
-        es.onmessage = (m) => ingest(m.data);
-        es.addEventListener("proxy_event", (ev) => ingest((ev as MessageEvent).data));
+        es.addEventListener("proxy_event", (ev) => ingestProxy((ev as MessageEvent).data));
+        es.addEventListener("notification", (ev) => ingestNotif((ev as MessageEvent).data));
       } catch {
         setSseConnected(false);
       }
-    }, 500);
+    }, 300);
     return () => {
       window.clearTimeout(timer);
       es?.close();
     };
-  }, [appReady]);
+  }, [appReady, pushIncomingNotification]);
 
-  // Live Backend Log SSE stream (/api/system/logs/stream) — only active when Terminal view/drawer is open
+  // Lightweight log polling (frees socket immediately; avoids holding a 2nd/3rd SSE connection)
   useEffect(() => {
     if (!logsWanted) return;
     let active = true;
+    const fetchLogs = () => {
+      if (logsPausedRef.current) return;
+      api.getSystemLogs(200).then((rows) => {
+        if (active && !logsPausedRef.current) setLogs(rows);
+      }).catch(() => {});
+    };
     api.getSystemLogs(200).then((initial) => {
       if (active) setLogs(initial);
     }).catch(() => {});
-    const token = getIpcToken();
-    const url = token
-      ? `/api/system/logs/stream?token=${encodeURIComponent(token)}`
-      : "/api/system/logs/stream";
-    let es: EventSource | null = null;
-    const ingest = (raw: string) => {
-      try {
-        const parsed = JSON.parse(raw) as BackendLogEntry;
-        if (!parsed?.message) return;
-        setLogs((prev) => {
-          if (prev.some((l) => l.id === parsed.id && parsed.id !== undefined)) return prev;
-          return [...prev, parsed].slice(-400);
-        });
-      } catch {
-        // ignore
-      }
-    };
-    try {
-      es = new EventSource(url);
-      es.addEventListener("log_line", (ev) => {
-        if (!logsPausedRef.current) ingest((ev as MessageEvent).data);
-      });
-      es.onmessage = (m) => {
-        if (!logsPausedRef.current) ingest(m.data);
-      };
-    } catch {
-      // ignore if backend lacks log stream
-    }
+    const timer = window.setInterval(fetchLogs, 2500);
     return () => {
       active = false;
-      es?.close();
+      window.clearInterval(timer);
     };
   }, [logsWanted]);
 
-  // Global Ctrl+J shortcut to toggle macOS Console/Terminal drawer
+  // Global Ctrl+J shortcut to toggle Console/Terminal drawer
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "j") {
@@ -366,51 +429,6 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
   const dismissToast = useCallback((id: string) => {
     setNotificationToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
-
-  const pushIncomingNotification = useCallback((item: NotificationItem) => {
-    if (!item?.id || seenNotifIdsRef.current.has(item.id)) return;
-    seenNotifIdsRef.current.add(item.id);
-    setNotifications((prev) => [item, ...prev.filter((x) => x.id !== item.id)].slice(0, 100));
-    setNotificationToasts((prev) => [item, ...prev.filter((x) => x.id !== item.id)].slice(0, 4));
-    const isTr = (document.documentElement.lang || "tr").toLowerCase().startsWith("tr");
-    const nTitle = isTr ? item.title_tr : item.title_en;
-    const nBody = isTr ? item.body_tr : item.body_en;
-    if (notifSoundRef.current) playNotificationSound(item.severity);
-    void sendNativeNotification(nTitle, nBody).then((sent) => {
-      if (!sent && typeof Notification !== "undefined" && Notification.permission === "granted") {
-        try { new Notification(nTitle, { body: nBody }); } catch { /* ignore */ }
-      }
-    });
-    window.setTimeout(() => {
-      setNotificationToasts((prev) => prev.filter((t) => t.id !== item.id));
-    }, 5200);
-  }, []);
-
-  useEffect(() => {
-    if (!appReady) return;
-    const token = getIpcToken();
-    const url = token
-      ? `/api/system/notifications/stream?token=${encodeURIComponent(token)}`
-      : "/api/system/notifications/stream";
-    let es: EventSource | null = null;
-    const ingest = (raw: string) => {
-      try {
-        const parsed = JSON.parse(raw) as NotificationItem;
-        if (parsed?.id) pushIncomingNotification(parsed);
-      } catch { /* ignore keepalive */ }
-    };
-    const timer = window.setTimeout(() => {
-      try {
-        es = new EventSource(url);
-        es.addEventListener("notification", (ev) => ingest((ev as MessageEvent).data));
-        es.onmessage = (m) => ingest(m.data);
-      } catch { /* ignore */ }
-    }, 500);
-    return () => {
-      window.clearTimeout(timer);
-      es?.close();
-    };
-  }, [appReady, pushIncomingNotification]);
 
   const markNotificationsRead = useCallback(async (id: string | null = null) => {
     setNotifications((prev) => prev.map((n) => (id === null || n.id === id ? { ...n, read: true } : n)));
@@ -446,6 +464,7 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
       guardEvents, setGuardEvents, trifecta, shadowing, sseConnected, refreshGuard,
       skillsData, setSkillsData, skillsBusy, skillsProgress, loadCachedSkills, refreshSkills, cancelSkillsScan,
       benchmarkStatus, setBenchmarkStatus, refreshBenchmark,
+      benchmarkRunning, benchmarkProgress, benchmarkError, setBenchmarkError, runBenchmark, cancelBenchmark,
       aiProviders, refreshAiProviders,
       logs, logsPaused, setLogsPaused, clearLogs,
       terminalOpen, setTerminalOpen,
@@ -456,7 +475,8 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
     [
       scans, refreshScans, projects, refreshProjects, activeProjectId,
       guardStatus, guardLoaded, guardClients, guardServers, guardPins, guardEvents, trifecta, shadowing, sseConnected, refreshGuard,
-      skillsData, skillsBusy, skillsProgress, loadCachedSkills, refreshSkills, cancelSkillsScan, benchmarkStatus, refreshBenchmark,
+      skillsData, skillsBusy, skillsProgress, loadCachedSkills, refreshSkills, cancelSkillsScan,
+      benchmarkStatus, refreshBenchmark, benchmarkRunning, benchmarkProgress, benchmarkError, runBenchmark, cancelBenchmark,
       aiProviders, refreshAiProviders, logs, logsPaused, clearLogs, terminalOpen,
       copilotMessages, copilotStreaming, copilotSessionId,
       notifications, unreadNotifications, notificationToasts, dismissToast,

@@ -1,26 +1,40 @@
 import { useState } from "react";
 import { Terminal } from "lucide-react";
+import antigravitySvg from "../../assets/providers/antigravity.svg?inline";
+import claudeColorSvg from "../../assets/providers/claude-color.svg?inline";
+import claudeSvg from "../../assets/providers/claude.svg?inline";
+import anthropicSvg from "../../assets/providers/anthropic.svg?inline";
+import codexSvg from "../../assets/providers/codex.svg?inline";
+import openaiSvg from "../../assets/providers/openai.svg?inline";
+import geminiColorSvg from "../../assets/providers/gemini-color.svg?inline";
+import ollamaSvg from "../../assets/providers/ollama.svg?inline";
+import cursorSvg from "../../assets/providers/cursor.svg?inline";
+import vscodeSvg from "../../assets/providers/vscode.svg?inline";
+import windsurfSvg from "../../assets/providers/windsurf.svg?inline";
+import dockerSvg from "../../assets/providers/docker.svg?inline";
+import groqSvg from "../../assets/providers/groq.svg?inline";
+import openrouterSvg from "../../assets/providers/openrouter.svg?inline";
 
 const PROVIDER_ASSET_MAP: Record<string, { src: string; mono?: boolean }> = {
-  antigravity: { src: "/providers/antigravity.svg" },
-  agy: { src: "/providers/antigravity.svg" },
-  claude: { src: "/providers/claude-color.svg" },
-  claude_desktop: { src: "/providers/claude-color.svg" },
-  claude_code: { src: "/providers/claude.svg" },
-  anthropic: { src: "/providers/anthropic.svg", mono: true },
-  codex: { src: "/providers/codex.svg" },
-  openai: { src: "/providers/openai.svg", mono: true },
-  custom_openai: { src: "/providers/openai.svg", mono: true },
-  chatgpt: { src: "/providers/openai.svg", mono: true },
-  gemini: { src: "/providers/gemini-color.svg" },
-  gemini_api: { src: "/providers/gemini-color.svg" },
-  ollama: { src: "/providers/ollama.svg", mono: true },
-  cursor: { src: "/providers/cursor.svg", mono: true },
-  vscode: { src: "/providers/vscode.svg" },
-  windsurf: { src: "/providers/windsurf.svg", mono: true },
-  docker: { src: "/providers/docker.svg" },
-  groq: { src: "/providers/groq.svg", mono: true },
-  openrouter: { src: "/providers/openrouter.svg", mono: true },
+  antigravity: { src: antigravitySvg },
+  agy: { src: antigravitySvg },
+  claude: { src: claudeColorSvg },
+  claude_desktop: { src: claudeColorSvg },
+  claude_code: { src: claudeSvg },
+  anthropic: { src: anthropicSvg, mono: true },
+  codex: { src: codexSvg },
+  openai: { src: openaiSvg, mono: true },
+  custom_openai: { src: openaiSvg, mono: true },
+  chatgpt: { src: openaiSvg, mono: true },
+  gemini: { src: geminiColorSvg },
+  gemini_api: { src: geminiColorSvg },
+  ollama: { src: ollamaSvg, mono: true },
+  cursor: { src: cursorSvg, mono: true },
+  vscode: { src: vscodeSvg },
+  windsurf: { src: windsurfSvg, mono: true },
+  docker: { src: dockerSvg },
+  groq: { src: groqSvg, mono: true },
+  openrouter: { src: openrouterSvg, mono: true },
 };
 
 export function normalizeBrandKey(raw: string): string {

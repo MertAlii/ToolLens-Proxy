@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 from dataclasses import asdict, is_dataclass
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Literal
 
@@ -26,6 +26,7 @@ from toollens.proxy.client_config import (
 from toollens.proxy.guardrails import VALID_POLICIES
 from toollens.proxy.live_test import run_live_proxy_attack_test
 from toollens.proxy.mcp_install import (
+    _parse_event_ts,
     compute_guard_telemetry,
     get_mcp_server_status,
     install_toollens_mcp,
@@ -568,6 +569,72 @@ async def trigger_live_test(request: Request) -> dict[str, Any]:
         "details": res.details,
         "synthetic": True,
         "events": [{**e.model_dump(mode="json"), "synthetic": True} for e in synthetic_events],
+    }
+
+
+def _parse_iso_utc(raw: str, field_name: str) -> datetime:
+    val = raw.strip()
+    try:
+        dt = datetime.fromisoformat(val.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid {field_name} timestamp; expected ISO-8601",
+        ) from exc
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+@router.get("/events")
+async def list_guard_events(
+    date: str | None = None,
+    start: str | None = None,
+    end: str | None = None,
+    server_name: str | None = None,
+    include_synthetic: bool = False,
+    limit: int = 200,
+) -> dict[str, Any]:
+    """Return ProxyEvent rows filtered by optional date, start/end ISO range, and server_name."""
+    safe_limit = max(1, min(limit, 500))
+    clean_date = date.strip() if date is not None and date.strip() else None
+    start_dt = _parse_iso_utc(start, "start") if (start is not None and start.strip()) else None
+    end_dt = _parse_iso_utc(end, "end") if (end is not None and end.strip()) else None
+
+    if clean_date and (start_dt is None or end_dt is None):
+        try:
+            day_start = datetime.strptime(clean_date, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid date format; expected YYYY-MM-DD",
+            ) from exc
+        start_dt = day_start
+        end_dt = day_start + timedelta(days=1)
+
+    with ToolLensStore() as store:
+        events = store.list_proxy_events(
+            server_name=server_name or None,
+            limit=2000,
+            include_synthetic=include_synthetic,
+        )
+
+    matched = [
+        ev
+        for ev in events
+        if (ev_dt := _parse_event_ts(ev.timestamp)) is not None
+        and (start_dt is None or ev_dt >= start_dt)
+        and (end_dt is None or ev_dt < end_dt)
+    ]
+    page = matched[:safe_limit]
+    return {
+        "events": [e.model_dump(mode="json") for e in page],
+        "count": len(page),
+        "total_matched": len(matched),
+        "date": clean_date,
+        "start": start_dt.isoformat() if start_dt else None,
+        "end": end_dt.isoformat() if end_dt else None,
+        "server_name": server_name,
     }
 
 

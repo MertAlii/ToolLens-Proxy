@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -128,6 +130,8 @@ async def run_benchmark(
     persist: bool = True,
     suite_name: str = "toollens-real-mcp-benchmark",
     cases_override: list[BenchmarkCaseSpec] | None = None,
+    on_progress: Callable[[dict[str, Any]], None] | None = None,
+    cancel_check: Callable[[], bool] | None = None,
 ) -> RealBenchmarkReport:
     """Evaluate ToolLens static + metadata + SCA pipeline across all discovered cases."""
     root = get_benchmarks_dir(benchmarks_dir)
@@ -135,12 +139,17 @@ async def run_benchmark(
         cases = cases_override
         datasets_meta: dict[str, BenchmarkDatasetMeta] = {}
     else:
-        cases, datasets_meta = discover_benchmark_cases(root)
+        cases, datasets_meta = await asyncio.to_thread(discover_benchmark_cases, root)
 
     records: list[BenchmarkCaseRecord] = []
     case_results: list[BenchmarkCaseResult] = []
+    total_cases = len(cases)
+    run_tp = run_fp = run_tn = run_fn = 0
+    start_t = time.perf_counter()
 
-    for case in cases:
+    for idx, case in enumerate(cases, start=1):
+        if cancel_check is not None and cancel_check():
+            raise asyncio.CancelledError("Benchmark cancelled by caller")
         t0 = time.perf_counter()
         report = await scan_target(
             str(case.path),
@@ -152,6 +161,14 @@ async def run_benchmark(
         predicted_vuln = report.verdict in POSITIVE_VERDICTS
         outcome = _classify_outcome(case.expected_vulnerable, predicted_vuln)
         passed = outcome in ("TP", "TN")
+        if outcome == "TP":
+            run_tp += 1
+        elif outcome == "FP":
+            run_fp += 1
+        elif outcome == "TN":
+            run_tn += 1
+        else:
+            run_fn += 1
         rule_ids = sorted({f.rule_id for f in report.findings})
 
         records.append(
@@ -191,6 +208,25 @@ async def run_benchmark(
                 details=f"outcome={outcome}, lang={case.language}, sha={case.commit_sha[:12]}",
             )
         )
+        if on_progress is not None:
+            pct = int(round((idx / max(1, total_cases)) * 100))
+            on_progress(
+                {
+                    "stage": "running",
+                    "current": idx,
+                    "total": total_cases,
+                    "percent": pct,
+                    "case_id": case.case_id,
+                    "dataset_id": case.dataset_id,
+                    "label": case.label,
+                    "outcome": outcome,
+                    "tp": run_tp,
+                    "fp": run_fp,
+                    "tn": run_tn,
+                    "fn": run_fn,
+                    "elapsed_s": round(time.perf_counter() - start_t, 2),
+                }
+            )
 
     tp = sum(1 for r in records if r.outcome == "TP")
     fp = sum(1 for r in records if r.outcome == "FP")

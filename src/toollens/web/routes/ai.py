@@ -278,7 +278,9 @@ def _build_fast_workspace_snapshot(*, target: str | None = None, project_id: str
             if target:
                 scans = store.list_scans(limit=10, target=target)
                 if scans:
-                    rep = store.get_scan(scans[0]["scan_id"])
+                    first = scans[0]
+                    sid = first.get("scan_id") if isinstance(first, Mapping) else getattr(first, "scan_id", None)
+                    rep = store.get_scan(str(sid)) if sid else (first if hasattr(first, "findings") else None)
             if rep is None and project_id:
                 proj = store.get_project(project_id)
                 if proj and proj.get("last_scan_id"):
@@ -286,17 +288,30 @@ def _build_fast_workspace_snapshot(*, target: str | None = None, project_id: str
             if rep is None:
                 recent = store.list_scans(limit=1)
                 if recent:
-                    rep = store.get_scan(recent[0]["scan_id"])
+                    first = recent[0]
+                    sid = first.get("scan_id") if isinstance(first, Mapping) else getattr(first, "scan_id", None)
+                    rep = store.get_scan(str(sid)) if sid else (first if hasattr(first, "findings") else None)
             if rep is not None:
                 verdict = rep.verdict.value if hasattr(rep.verdict, "value") else str(rep.verdict)
                 lines.append(f"Latest scan: target={rep.target} score={rep.score} verdict={verdict} findings={len(rep.findings)}")
                 for f in list(rep.findings)[:6]:
                     sev = f.severity.value if hasattr(f.severity, "value") else str(f.severity)
                     lines.append(f"  - [{sev}] {f.rule_id} ({f.location}:{f.line or ''}): {str(f.title)[:90]}")
+            if target == "__local_pc__":
+                try:
+                    from toollens.proxy.client_config import discover_all_client_mcps
+
+                    disc = discover_all_client_mcps()
+                    srv_labels = [f"{s.client_name}:{s.server_name}" for s in disc.configs[:12]]
+                    if srv_labels:
+                        lines.append(f"Local MCPs ({len(disc.configs)}): " + ", ".join(srv_labels))
+                except Exception:
+                    pass
             events = store.list_proxy_events(limit=30)
             real_blocks = sum(
                 1 for e in events
-                if e.get("server_name") != "live-test-server" and e.get("action") in ("block", "blocked")
+                if (e.get("server_name") if isinstance(e, Mapping) else getattr(e, "server_name", "")) != "live-test-server"
+                and (e.get("action") if isinstance(e, Mapping) else getattr(e, "action", "")) in ("block", "blocked")
             )
             lines.append(f"Live proxy: {len(events)} recent events, {real_blocks} real blocks")
     except Exception:

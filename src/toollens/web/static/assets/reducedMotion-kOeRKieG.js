@@ -1,1 +1,0 @@
-import{aL as s,e1 as i,e2 as u,ab as n,aM as r}from"./index-CpE2csqM.js";function c(e,o={}){if(!s(e))return null;if(!(o.touchRelease===!0||i()))return{duration:0,easing:"linear"};e!=null&&u();const a=e!=null?n(e,r.curve):r.curve;return{duration:r.durationMs,easing:`cubic-bezier(${a.join(", ")})`}}export{c as r};

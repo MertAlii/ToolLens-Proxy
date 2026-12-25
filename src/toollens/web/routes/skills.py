@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -24,8 +24,15 @@ from toollens.analyzers.skill_ai_reviewer import (
     review_skill_with_ai,
     review_skills_batch_with_ai,
 )
-from toollens.analyzers.skills_plugins import scan_skills_and_plugins
+from toollens.analyzers.skills_plugins import discover_skill_and_plugin_roots, scan_skills_and_plugins
 from toollens.core.scoring import compute_risk_score
+from toollens.web.routes.projects import (
+    _MAX_FILE_BYTES,
+    _detect_language,
+    _is_binary_file,
+    _is_secret_file,
+    _repair_legacy_finding_line,
+)
 from toollens.web.routes._skills_cache import (
     _CACHE_LOCK,
     _format_item,
@@ -132,6 +139,96 @@ async def _extract_zip_payload(request: Request) -> tuple[bytes, str]:
     return payload, filename
 
 
+@router.get("/file")
+async def read_skill_file(path: str = Query(..., min_length=1)) -> dict[str, Any]:
+    """Read a jailed skill/plugin/hook/rule file with line-anchored cached findings for the inline Mini-IDE."""
+    raw = (path or "").strip()
+    if not raw or "\x00" in raw:
+        raise HTTPException(status_code=400, detail="Invalid file path")
+    if raw.startswith("zip://"):
+        raise HTTPException(status_code=400, detail="ZIP archive entries cannot be opened directly")
+    if _is_secret_file(raw):
+        raise HTTPException(status_code=403, detail="Access to secret file is blocked for security")
+
+    try:
+        target = Path(raw).expanduser().resolve(strict=False)
+    except OSError as exc:
+        raise HTTPException(status_code=400, detail="Invalid file path") from exc
+
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="Skill file not found")
+
+    def _load() -> dict[str, Any]:
+        with _CACHE_LOCK:
+            cache = _load_cache()
+        allowed_roots: list[Path] = []
+        for root in discover_skill_and_plugin_roots():
+            try:
+                if root.exists():
+                    allowed_roots.append(root.resolve())
+            except OSError:
+                continue
+
+        matched_entry: dict[str, Any] | None = None
+        for k, entry in cache.items():
+            try:
+                if Path(k).resolve(strict=False) == target and isinstance(entry, dict):
+                    matched_entry = entry
+                    break
+            except OSError:
+                continue
+
+        in_allowed_root = any(target.is_relative_to(r) for r in allowed_roots)
+        if not in_allowed_root and matched_entry is None:
+            raise HTTPException(status_code=403, detail="Access denied: path is outside discovered skill/plugin roots")
+
+        if _is_secret_file(target.name):
+            raise HTTPException(status_code=403, detail="Access to secret file is blocked for security")
+        if _is_binary_file(target):
+            raise HTTPException(status_code=415, detail="Binary files cannot be displayed")
+
+        try:
+            size = target.stat().st_size
+            with target.open("rb") as fh:
+                chunk = fh.read(_MAX_FILE_BYTES)
+        except OSError as exc:
+            raise HTTPException(status_code=404, detail=f"Unable to read file: {exc}") from exc
+
+        truncated = size > _MAX_FILE_BYTES
+        content = chunk.decode("utf-8", errors="replace")
+        lines = content.splitlines()
+
+        normalized_findings: list[dict[str, Any]] = []
+        raw_findings = (matched_entry or {}).get("findings") or []
+        for f in raw_findings:
+            if not isinstance(f, dict):
+                continue
+            item: dict[str, Any] = {
+                "rule_id": str(f.get("rule_id") or ""),
+                "owasp_mcp": str(f.get("owasp_mcp") or "SKILL"),
+                "severity": str(f.get("severity") or "info"),
+                "title": str(f.get("title") or f.get("plain_reason_en") or f.get("rule_id") or ""),
+                "title_tr": str(f.get("title_tr") or f.get("plain_reason_tr") or f.get("title") or ""),
+                "description": str(f.get("description") or f.get("plain_reason_en") or ""),
+                "description_tr": str(f.get("description_tr") or f.get("plain_reason_tr") or ""),
+                "evidence": str(f.get("evidence") or ""),
+                "line": f.get("line") if isinstance(f.get("line"), int) else f.get("line_number"),
+            }
+            normalized_findings.append(_repair_legacy_finding_line(item, lines))
+
+        return {
+            "path": str(target),
+            "name": target.name,
+            "language": _detect_language(target),
+            "content": content,
+            "line_count": len(lines),
+            "truncated": truncated,
+            "findings": normalized_findings,
+        }
+
+    return await asyncio.to_thread(_load)
+
+
 @router.get("/cached")
 async def cached_skills(workspace: str | None = None) -> dict[str, Any]:
     """Return ONLY previously cached skills/plugins immediately without triggering a scan."""
@@ -155,7 +252,7 @@ def _sse_frame(event: str, payload: dict[str, Any]) -> str:
 
 
 def _count_safe_risky(items: list[dict[str, Any]]) -> tuple[int, int]:
-    safe = sum(1 for it in items if it["verdict"] == "safe" and (it.get("ai_reviewed") or not it.get("findings")))
+    safe = sum(1 for it in items if it.get("verdict") == "safe")
     return safe, len(items) - safe
 
 
