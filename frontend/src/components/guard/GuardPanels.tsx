@@ -27,6 +27,7 @@ export function GuardPanels({
   onWrapAll,
   onRestore,
   onRevokePin,
+  onApprovePinHash,
 }: {
   activeTab: GuardTab;
   clients: LocalClientInfo[];
@@ -42,6 +43,7 @@ export function GuardPanels({
   onWrapAll?: () => Promise<WrapAllResult>;
   onRestore: (clientId: string) => Promise<void>;
   onRevokePin: (serverName: string) => Promise<void>;
+  onApprovePinHash?: (serverName: string, contractHash: string) => Promise<void>;
 }) {
   const { resolvedLang, t } = useApp();
   const { guardServers } = useDataCache();
@@ -97,6 +99,7 @@ export function GuardPanels({
           testResult={testResult}
           onClearSynthetic={onClearSynthetic}
           onClearHistory={onClearHistory}
+          onApprovePinHash={onApprovePinHash}
         />
       )}
 

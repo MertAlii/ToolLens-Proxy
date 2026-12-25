@@ -1,0 +1,1 @@
+import{ed as t}from"./index-B4OX7iDf.js";import{j as e}from"./vendor-react-IrVJg2FY.js";import"./vite-preload-ckwbz45p.js";import"./vendor-icons-Dxm5jt9L.js";function m({content:o,children:r}){return e.jsx(t,{content:o,placement:"above",focusTrigger:"always",children:r})}export{m as default};

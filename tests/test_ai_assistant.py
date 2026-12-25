@@ -427,7 +427,7 @@ async def test_cli_invocation_flags_agy_claude_codex_gemini_and_truncation(monke
     assert cl_args == ["-p", "--output-format", "text"] and cl_stdin is True
 
     cx_args, cx_stdin = _build_cli_invocation("codex", "hi")
-    assert cx_args == ["exec", "-"] and cx_stdin is True
+    assert cx_args == ["exec", "--skip-git-repo-check", "-"] and cx_stdin is True
 
     gm_args, gm_stdin = _build_cli_invocation("gemini", "hi")
     assert gm_args == ["-p", "hi"] and gm_stdin is False

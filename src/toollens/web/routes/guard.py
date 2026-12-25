@@ -60,6 +60,12 @@ class HitlDecisionRequest(BaseModel):
     decision: Literal["allow", "deny"]
 
 
+class ApprovePinHashRequest(BaseModel):
+    """Payload for POST /api/guard/pins/{server_name}/approve."""
+
+    contract_hash: str
+
+
 def _get_hitl_store() -> Any:
     """Lazily instantiate HitlApprovalStore from toollens.proxy.hitl."""
     from toollens.proxy.hitl import HitlApprovalStore
@@ -487,6 +493,16 @@ async def list_pins() -> dict[str, Any]:
     """List all pinned MCP server contracts."""
     entries = PinStore().list_pins()
     return {"pins": [e.model_dump(mode="json") for e in entries], "count": len(entries)}
+
+
+@router.post("/pins/{server_name}/approve")
+async def approve_pin_hash(server_name: str, req: ApprovePinHashRequest) -> dict[str, Any]:
+    """Approve an additional contract hash for a dynamic or upgraded MCP server."""
+    clean_hash = req.contract_hash.strip()
+    if not clean_hash:
+        raise HTTPException(status_code=400, detail="contract_hash is required")
+    entry = PinStore().approve_hash(server_name, clean_hash, approved_by="user")
+    return {"approved": True, "pin": entry.model_dump(mode="json")}
 
 
 @router.delete("/pins/{server_name}")

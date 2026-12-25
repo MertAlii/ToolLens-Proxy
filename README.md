@@ -2,15 +2,15 @@
 
 <img src="site/assets/toollens-logo.png" alt="ToolLens Logo" width="84" />
 
-# ToolLens v3.4.7
+# ToolLens v3.4.8
 
 **Local-First MCP & Agent Skill Security Scanner, YARA/AST Analyzer & Real-Time Runtime Guard Proxy**
 
-[English](README.md) · [Türkçe](README.tr.md) · [Website](https://mertalii.github.io/ToolLens-Proxy/) · [Architecture](docs/architecture.md) · [OWASP Matrix](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Thesis Pack](docs/thesis-pack.md) · [Final Thesis PDF](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf) · [v3.4.7 Release Notes](docs/releases/v3.4.7.md)
+[English](README.md) · [Türkçe](README.tr.md) · [Website](https://mertalii.github.io/ToolLens-Proxy/) · [Architecture](docs/architecture.md) · [OWASP Matrix](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Thesis Pack](docs/thesis-pack.md) · [Final Thesis PDF](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf) · [v3.4.8 Release Notes](docs/releases/v3.4.8.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11–3.13](https://img.shields.io/badge/Python-3.11%E2%80%933.13-3776AB.svg)](pyproject.toml)
-[![Release v3.4.7](https://img.shields.io/badge/Release-v3.4.7-111827.svg)](docs/releases/v3.4.7.md)
+[![Release v3.4.8](https://img.shields.io/badge/Release-v3.4.8-111827.svg)](docs/releases/v3.4.8.md)
 [![OWASP MCP Top 10:2025](https://img.shields.io/badge/OWASP-MCP%20Top%2010%3A2025-0d44e8.svg)](docs/owasp-mcp-matrix.md)
 [![207-Case Real Benchmark](https://img.shields.io/badge/207--Case%20Real%20MCP-80.0%25%20Recall%20%7C%208.9%25%20FPR%20%7C%2054%20Repos-10b981.svg)](docs/benchmark-methodology.md)
 
@@ -28,7 +28,7 @@ ToolLens audits Model Context Protocol (MCP) servers, AI agent skills, `.zip` bu
 
 ### Windows Desktop Installer (Zero Python Required)
 
-Download the latest [`ToolLens-Setup-3.4.7-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/latest) (Windows x64 `.exe` / `.msi`) from GitHub Releases and verify its digest against `SHA256SUMS.txt`. The desktop package bundles the standalone app (Light and Pure Pitch-Black AMOLED themes), local FastAPI backend, and global `toollens` CLI on `PATH`. On macOS and Linux, use the Python CLI & Web Workbench (`uv` / `pip`) below.
+Download the latest [`ToolLens-Setup-3.4.8-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/latest) (Windows x64 `.exe` / `.msi`) from GitHub Releases and verify its digest against `SHA256SUMS.txt`. The desktop package bundles the standalone app (Light and Pure Pitch-Black AMOLED themes), local FastAPI backend, and global `toollens` CLI on `PATH`. On macOS and Linux, use the Python CLI & Web Workbench (`uv` / `pip`) below.
 
 ### Python CLI & Web Workbench (`uv` / `pip`)
 
@@ -73,7 +73,7 @@ toollens ui
 
 ---
 
-## Key Capabilities (v3.4.7)
+## Key Capabilities (v3.4.8)
 
 - **Principled Multi-Language AST + YARA Subset + Opt-In SCA Engine:** Combines Tree-sitter AST pattern & single-scope heuristic analysis (Python, TypeScript, JavaScript, Go; no inter-procedural taint tracking), OWASP MCP01–MCP10 YAML rules, optional native `yara-python` (`pip install "toollens[yara]"`) with a pure-Python YARA-subset fallback (literal/regex strings and boolean conditions; `filesize`/hex/offset operators require native `yara-python`), and opt-in `--osv` OSV.dev CVE checks (off by default to keep scans offline). Standard non-production dirs (`tests`, `fixtures`, `docs`, `examples`, `samples`, `mocks`, `evals`, `node_modules`, `.venv`, `.git`, `.github`, `dist`, `build`) are excluded by default while `demo`/`demos` remain scanned. With **zero brand whitelisting**, the 207-case real MCP benchmark reaches **Precision `74.1%`**, **Recall `80.0%`**, **F1 `76.9%`**, **case-level FPR `8.9%`**, and **Accuracy `88.4%`** (down from `47.8%` baseline FPR).
 - **Real-Time MITM Guard Proxy (`stdio` & Streamable HTTP/SSE):** Intercepts live JSON-RPC traffic with cross-process locked SHA-256 TOFU contract pinning (`-32099`, hashing `tools/list` + `initialize.instructions`), injection and Secret DLP redaction (API keys, JWTs, private keys; `-32098`), `sampling/createMessage` and `elicitation/create` guards, per-request DNS-rebinding checks on the HTTP proxy, declarative `~/.toollens/toollens-policy.yaml`, workspace-scoped 7-client `wrap`/`unwrap`, live telemetry chart, and calendar traffic history.
@@ -92,15 +92,15 @@ toollens ui
 
 | Overview & Project Catalog (AMOLED Dark) | Read-Only Project Detail & Mini-IDE (AMOLED Dark) |
 | :---: | :---: |
-| <img src="docs/assets/overview-v34-amoled.png" alt="ToolLens v3.4.7 desktop overview and project catalog in AMOLED dark mode" width="460" /> | <img src="docs/assets/mini-ide-v34-amoled.png" alt="ToolLens v3.4.7 jailed read-only Mini-IDE in AMOLED dark mode" width="460" /> |
+| <img src="docs/assets/overview-v34-amoled.png" alt="ToolLens v3.4.8 desktop overview and project catalog in AMOLED dark mode" width="460" /> | <img src="docs/assets/mini-ide-v34-amoled.png" alt="ToolLens v3.4.8 jailed read-only Mini-IDE in AMOLED dark mode" width="460" /> |
 
 | Live Guard & Telemetry Chart (AMOLED Dark) | Plugins, Skills & Hooks Audit (AMOLED Dark) |
 | :---: | :---: |
-| <img src="docs/assets/guard-v34-amoled.png" alt="ToolLens v3.4.7 live guard and telemetry chart in AMOLED dark mode" width="460" /> | <img src="docs/assets/skills-v34-amoled.png" alt="ToolLens v3.4.7 plugins and skills audit in AMOLED dark mode" width="460" /> |
+| <img src="docs/assets/guard-v34-amoled.png" alt="ToolLens v3.4.8 live guard and telemetry chart in AMOLED dark mode" width="460" /> | <img src="docs/assets/skills-v34-amoled.png" alt="ToolLens v3.4.8 plugins and skills audit in AMOLED dark mode" width="460" /> |
 
 | 207-Case Real Benchmark (AMOLED Dark) | In-App Terminal Workspace (`/terminal`) |
 | :---: | :---: |
-| <img src="docs/assets/benchmark-v34-amoled.png" alt="ToolLens v3.4.7 real MCP benchmark view in AMOLED dark mode" width="460" /> | <img src="docs/assets/app-terminal-amoled.png" alt="ToolLens v3.4.7 in-app terminal workspace with dot-matrix logo" width="460" /> |
+| <img src="docs/assets/benchmark-v34-amoled.png" alt="ToolLens v3.4.8 real MCP benchmark view in AMOLED dark mode" width="460" /> | <img src="docs/assets/app-terminal-amoled.png" alt="ToolLens v3.4.8 in-app terminal workspace with dot-matrix logo" width="460" /> |
 
 ---
 
@@ -215,7 +215,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Run ToolLens MCP Security Scan
-        uses: MertAlii/ToolLens-Proxy@v3.4.7
+        uses: MertAlii/ToolLens-Proxy@v3.4.8
         with:
           target: "."
           fail-on: "high"
@@ -263,7 +263,7 @@ Global flags: `--lang tr|en` (auto-detects OS locale), `--json`.
 - [Presentation & Jury Defense Guide (TR)](docs/Sunum-ve-Juri-Savunma-Rehberi.md)
 - [Final Graduation Thesis PDF — 19 pages (TR)](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf)
 - [5-Minute Presentation Guide PDF — 7 pages (TR)](docs/ToolLens-5dk-Sunum-Konusmasi.pdf)
-- [ToolLens v3.4.7 Release Notes](docs/releases/v3.4.7.md)
+- [ToolLens v3.4.8 Release Notes](docs/releases/v3.4.8.md)
 - [ToolLens v3.4.4 Release Notes](docs/releases/v3.4.4.md)
 - [ToolLens v3.4.3 Release Notes](docs/releases/v3.4.3.md)
 - [ToolLens v3.4.2 Release Notes](docs/releases/v3.4.2.md)

@@ -306,7 +306,11 @@ class ProxyGuardrails:
             )
             return (err or msg.payload), ev
 
-        if existing_pin is not None and existing_pin.contract_hash != actual_hash:
+        if (
+            existing_pin is not None
+            and existing_pin.contract_hash != actual_hash
+            and actual_hash not in existing_pin.approved_hashes
+        ):
             check = self.pin_store.verify_or_pin(self.server_name, contract, policy=eff_policy)
             reason = f"Rug-Pull contract drift detected for '{self.server_name}' (expected {check.expected_hash[:12]}, got {check.actual_hash[:12]})"
             finding = make_rug_pull_finding(self.server_name, reason, check.changed_tools)

@@ -16,7 +16,7 @@ import httpx
 from toollens.core.ssrf import ResolverFn, safe_fetch, safe_http_client, validate_url
 from toollens.core.subprocess_util import no_window_kwargs
 
-LOCAL_CLI_NAMES = ("agy", "codex", "claude", "gemini", "ollama")
+LOCAL_CLI_NAMES = ("codex", "agy", "claude", "gemini", "ollama")
 
 _THOUGHT_OPEN_RE = re.compile(r"<thought\b[^>]*>", re.IGNORECASE | re.ASCII)
 _THOUGHT_CLOSE_RE = re.compile(r"</thought\s*>", re.IGNORECASE | re.ASCII)
@@ -273,7 +273,7 @@ def _build_cli_invocation(
             args.extend(["--model", eff_model])
         return args, True
     if cli_name == "codex":
-        args = ["exec"]
+        args = ["exec", "--skip-git-repo-check"]
         if eff_model:
             args.extend(["--model", eff_model])
         args.append("-")
@@ -298,9 +298,14 @@ async def run_cli_provider(
     timeout: float = 180.0,
 ) -> str:
     """Invoke a local CLI provider using non-interactive flags and safe timeout handling."""
-    from toollens.ai.discovery import find_cli_binary, resolve_safe_cli_exec
+    from toollens.ai.discovery import find_cli_binary, get_effective_path, resolve_safe_cli_exec
 
-    exe = executable or find_cli_binary(cli_name) or shutil.which(cli_name) or cli_name
+    exe = executable or find_cli_binary(cli_name)
+    if not exe:
+        raise RuntimeError(
+            f"CLI provider '{cli_name}' was not found on PATH or standard install directories. "
+            f"Verify '{cli_name}' is installed or switch AI provider in Copilot settings."
+        )
     cmd_prefix, is_batch = resolve_safe_cli_exec(exe)
     args, use_stdin = _build_cli_invocation(
         cli_name,
@@ -312,13 +317,18 @@ async def run_cli_provider(
         is_batch=is_batch,
     )
 
-    proc_env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
-    proc = await asyncio.create_subprocess_exec(
-        *cmd_prefix, *args,
-        stdin=asyncio.subprocess.PIPE if use_stdin else asyncio.subprocess.DEVNULL,
-        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-        **no_window_kwargs(), env=proc_env,
-    )
+    proc_env = {**os.environ, "PATH": get_effective_path(), "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            *cmd_prefix, *args,
+            stdin=asyncio.subprocess.PIPE if use_stdin else asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+            **no_window_kwargs(), env=proc_env,
+        )
+    except OSError as exc:
+        raise RuntimeError(
+            f"CLI provider '{cli_name}' executable could not be launched ({exe}): {exc}"
+        ) from exc
     stderr_chunks: list[bytes] = []
     stderr_task = asyncio.create_task(_drain_stream(proc.stderr, stderr_chunks))
     try:
@@ -540,6 +550,7 @@ async def invoke_provider_with_fallback(
     saved_key = str(getattr(settings, "ai_api_key", "") or "") if settings else ""
     saved_url = str(getattr(settings, "ai_base_url", "") or "") if settings else ""
     last_exc: Exception | None = None
+    errors: list[str] = []
 
     for idx, name in enumerate(chain):
         is_primary = idx == 0
@@ -548,6 +559,11 @@ async def invoke_provider_with_fallback(
             cand_model = FAST_DEFAULT_MODELS.get(name, "") if eff_speed == "fast" else DEFAULT_MODELS.get(name, "")
         cand_key = api_key if (is_primary and api_key) else (saved_key if name == saved_prov else None)
         cand_url = base_url if (is_primary and base_url) else (saved_url if name == saved_prov else None)
+        attempt_timeout = (
+            min(timeout, 60.0)
+            if (eff_speed == "fast" and len(chain) > 1 and timeout >= 180.0)
+            else timeout
+        )
         try:
             reply = await fn(
                 name,
@@ -560,12 +576,15 @@ async def invoke_provider_with_fallback(
                 speed_mode=eff_speed,
                 resolver=resolver,
                 transport=transport,
-                timeout=timeout,
+                timeout=attempt_timeout,
             )
             return str(reply), name
         except Exception as exc:
             last_exc = exc
+            errors.append(f"{name}: {exc}")
             continue
+    if len(errors) > 1:
+        raise RuntimeError(" | ".join(errors)) from last_exc
     raise last_exc or RuntimeError("All AI providers failed.")
 
 
@@ -583,7 +602,14 @@ async def stream_provider_tokens(
     timeout: float = 180.0,
 ):
     """Async generator yielding live text chunks for OpenAI-compatible/Groq, Ollama, and agy CLI."""
-    from toollens.ai.discovery import DEFAULT_MODELS, FAST_DEFAULT_MODELS, format_openai_messages, find_cli_binary, resolve_safe_cli_exec
+    from toollens.ai.discovery import (
+        DEFAULT_MODELS,
+        FAST_DEFAULT_MODELS,
+        find_cli_binary,
+        format_openai_messages,
+        get_effective_path,
+        resolve_safe_cli_exec,
+    )
 
     eff = (provider or "").strip()
     eff_speed = "deep" if (speed_mode or "").strip().lower() == "deep" else "fast"
@@ -659,7 +685,12 @@ async def stream_provider_tokens(
         return
 
     if eff == "agy":
-        exe = find_cli_binary("agy") or shutil.which("agy") or "agy"
+        exe = find_cli_binary("agy")
+        if not exe:
+            raise RuntimeError(
+                "CLI provider 'agy' was not found on PATH or standard install directories. "
+                "Verify 'agy' is installed or switch AI provider in Copilot settings."
+            )
         cmd_prefix, is_batch = resolve_safe_cli_exec(exe)
         lines = [f"[SYSTEM]\n{system_prompt}"] if system_prompt else []
         lines += [f"[{str(m.get('role', 'user')).upper()}]\n{m.get('content', '')}" for m in messages]
@@ -668,13 +699,18 @@ async def stream_provider_tokens(
             "agy", prompt, model=eff_model, effort=eff_effort, speed_mode=eff_speed,
             output_format="stream-json", is_batch=is_batch,
         )
-        proc_env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
-        proc = await asyncio.create_subprocess_exec(
-            *cmd_prefix, *args,
-            stdin=asyncio.subprocess.PIPE if use_stdin else asyncio.subprocess.DEVNULL,
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-            **no_window_kwargs(), env=proc_env,
-        )
+        proc_env = {**os.environ, "PATH": get_effective_path(), "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *cmd_prefix, *args,
+                stdin=asyncio.subprocess.PIPE if use_stdin else asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+                **no_window_kwargs(), env=proc_env,
+            )
+        except OSError as exc:
+            raise RuntimeError(
+                f"CLI provider 'agy' executable could not be launched ({exe}): {exc}"
+            ) from exc
         try:
             if use_stdin and proc.stdin is not None:
                 proc.stdin.write(prompt.encode("utf-8"))

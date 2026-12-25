@@ -45,7 +45,7 @@ _API_LABELS = {
 DEFAULT_MODELS: dict[str, str] = {
     "agy": "gemini-4-hydrogen-low",
     "claude": "claude-sonnet-5-5",
-    "codex": "gpt-6.2-sol",
+    "codex": "",
     "gemini": "gemini-4-hydrogen",
     "openai": "gpt-6.2-sol",
     "anthropic": "claude-sonnet-5-5",
@@ -57,7 +57,7 @@ DEFAULT_MODELS: dict[str, str] = {
 FAST_DEFAULT_MODELS: dict[str, str] = {
     "agy": "gemini-4-hydrogen-low",
     "claude": "claude-haiku-5-5",
-    "codex": "gpt-5-mini",
+    "codex": "",
     "gemini": "gemini-3.8-flash",
     "openai": "gpt-5-mini",
     "anthropic": "claude-haiku-5-5",
@@ -87,7 +87,7 @@ CURATED_MODELS: dict[str, list[str]] = {
         "claude-opus-5-5",
     ],
     "codex": [
-        "gpt-5-mini",
+        "gpt-6-luna",
         "gpt-6.1-terra",
         "gpt-6.2-sol",
         "gpt-6.3-astra",
@@ -138,6 +138,22 @@ _WIN_EXTS = (".exe", ".cmd", ".bat", "")
 _NPM_SHIM_JS_RE = re.compile(r'"%(?:dp0|~dp0)%\\([^"\r\n]+\.(?:c?m?js))"', re.IGNORECASE)
 
 
+def _safe_is_file(path: Path) -> bool:
+    """Return True if path is a regular file, swallowing OSError (e.g. WinError 448)."""
+    try:
+        return path.is_file()
+    except OSError:
+        return False
+
+
+def _safe_is_dir(path: Path) -> bool:
+    """Return True if path is a directory, swallowing OSError (e.g. WinError 448)."""
+    try:
+        return path.is_dir()
+    except OSError:
+        return False
+
+
 def resolve_safe_cli_exec(exe: str) -> tuple[list[str], bool]:
     """Resolve a CLI executable safely, avoiding Windows .cmd/.bat BatBadBut (CVE-2024-24576).
 
@@ -150,10 +166,10 @@ def resolve_safe_cli_exec(exe: str) -> tuple[list[str], bool]:
     if not low.endswith((".cmd", ".bat")):
         return [exe], False
     p = Path(exe)
-    if p.is_file():
+    if _safe_is_file(p):
         # Prefer sibling .exe if present alongside .cmd shim
         sib_exe = p.with_suffix(".exe")
-        if sib_exe.is_file():
+        if _safe_is_file(sib_exe):
             return [str(sib_exe)], False
         try:
             content = p.read_text(encoding="utf-8", errors="replace")
@@ -161,8 +177,12 @@ def resolve_safe_cli_exec(exe: str) -> tuple[list[str], bool]:
             if m:
                 rel_js = m.group(1).replace("\\", os.sep)
                 js_path = (p.parent / rel_js).resolve()
-                node_bin = shutil.which("node") or shutil.which("node.exe")
-                if js_path.is_file() and node_bin:
+                try:
+                    node_bin = shutil.which("node", path=get_effective_path() or None)
+                except OSError:
+                    node_bin = None
+                node_bin = node_bin or find_cli_binary("node")
+                if _safe_is_file(js_path) and node_bin:
                     return [node_bin, str(js_path)], False
         except OSError:
             pass
@@ -220,10 +240,59 @@ def _setting(settings: Any, name: str) -> str:
     return str(getattr(settings, name, "") or "").strip() if settings is not None else ""
 
 
+def _read_windows_registry_path(root: Any, subkey: str) -> str:
+    try:
+        import winreg
+
+        with winreg.OpenKey(root, subkey) as key:
+            value, _ = winreg.QueryValueEx(key, "Path")
+            return str(value or "")
+    except OSError:
+        return ""
+
+
+def get_effective_path(env: Mapping[str, str] | None = None) -> str:
+    """Return effective PATH; on Windows with env=None, merge live HKCU/HKLM registry Path."""
+    if env is not None:
+        return str(env.get("PATH") or env.get("Path") or "")
+
+    raw_sources: list[str] = [os.environ.get("PATH") or os.environ.get("Path") or ""]
+    if os.name == "nt":
+        try:
+            import winreg
+
+            raw_sources.append(_read_windows_registry_path(winreg.HKEY_CURRENT_USER, r"Environment"))
+            raw_sources.append(
+                _read_windows_registry_path(
+                    winreg.HKEY_LOCAL_MACHINE,
+                    r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment",
+                )
+            )
+        except Exception:
+            pass
+
+    entries: list[str] = []
+    seen: set[str] = set()
+    for source in raw_sources:
+        for part in source.split(os.pathsep):
+            cleaned = os.path.expandvars(part.strip().strip('"'))
+            if not cleaned:
+                continue
+            key = cleaned.lower() if os.name == "nt" else cleaned
+            if key not in seen:
+                seen.add(key)
+                entries.append(cleaned)
+    return os.pathsep.join(entries)
+
+
 def find_cli_binary(name: str, env: Mapping[str, str] | None = None) -> str | None:
     """Locate a CLI via PATH plus common Windows/Unix user install directories."""
     active_env = env if env is not None else os.environ
-    found = shutil.which(name)
+    search_path = get_effective_path(env)
+    try:
+        found = shutil.which(name, path=search_path if env is not None else (search_path or None))
+    except OSError:
+        found = None
     if found:
         return found
     home = Path(active_env.get("USERPROFILE") or active_env.get("HOME") or Path.home())
@@ -231,18 +300,48 @@ def find_cli_binary(name: str, env: Mapping[str, str] | None = None) -> str | No
     for key, sub in (("APPDATA", "npm"), ("LOCALAPPDATA", "Programs"), ("LOCALAPPDATA", "Microsoft/WinGet/Links")):
         if active_env.get(key):
             dirs.append(Path(active_env[key]) / sub)
-    local_programs = Path(active_env["LOCALAPPDATA"]) / "Programs" if active_env.get("LOCALAPPDATA") else None
-    if local_programs is not None and local_programs.is_dir():
-        try:
-            dirs.extend(p / "bin" for p in local_programs.iterdir() if p.is_dir() and p.name.lower().startswith(name.lower()))
-        except OSError:
-            pass
+    if active_env.get("LOCALAPPDATA"):
+        local = Path(active_env["LOCALAPPDATA"])
+        dirs.extend(
+            [
+                local / "agy" / "bin",
+                local / "Programs" / "OpenAI" / "Codex" / "bin",
+                local / "Programs" / "Ollama",
+                local / "Programs" / "Claude",
+                local / "AnthropicClaude",
+                local / "GitHubCopilotCLI",
+                local / name / "bin",
+                local / name,
+            ]
+        )
+        local_programs = local / "Programs"
+        if _safe_is_dir(local_programs):
+            try:
+                dirs.extend(
+                    p / "bin"
+                    for p in local_programs.iterdir()
+                    if _safe_is_dir(p) and p.name.lower().startswith(name.lower())
+                )
+            except OSError:
+                pass
+    if name.lower() == "codex":
+        codex_releases = home / ".codex" / "packages" / "standalone" / "releases"
+        if _safe_is_dir(codex_releases):
+            try:
+                rel_dirs = sorted(
+                    (p for p in codex_releases.iterdir() if _safe_is_dir(p)),
+                    key=lambda p: p.name,
+                    reverse=True,
+                )
+                dirs.extend(p / "bin" for p in rel_dirs)
+            except OSError:
+                pass
     dirs.extend([home / ".local" / "bin", home / ".bun" / "bin", home / ".npm-global" / "bin", home / ".claude" / "local"])
     exts = _WIN_EXTS if os.name == "nt" else ("",)
     for d in dirs:
         for ext in exts:
             cand = d / f"{name}{ext}"
-            if cand.is_file():
+            if _safe_is_file(cand):
                 return str(cand)
     return None
 
@@ -335,7 +434,10 @@ def discover_all_providers(
     out: list[ProviderInfo] = []
 
     for cli in LOCAL_CLI_NAMES:
-        path = find_cli_binary(cli, active_env)
+        try:
+            path = find_cli_binary(cli, active_env)
+        except OSError:
+            path = None
         if cli == "ollama":
             running, tags = probe_ollama_daemon(saved_url if saved_provider == "ollama" and saved_url else None) if probe_daemon else (False, [])
             out.append(
@@ -414,7 +516,9 @@ async def check_provider(
         try:
             proc = await asyncio.create_subprocess_exec(
                 path, "--version", stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE, **no_window_kwargs(),
+                stderr=asyncio.subprocess.PIPE,
+                env={**os.environ, "PATH": get_effective_path()},
+                **no_window_kwargs(),
             )
             out_b, _ = await asyncio.wait_for(proc.communicate(), timeout=6.0)
             ver = out_b.decode("utf-8", errors="replace").strip().splitlines()
@@ -577,6 +681,7 @@ def _fetch_agy_models_sync(agy_bin: str) -> list[str]:
             text=True,
             timeout=6,
             check=False,
+            env={**os.environ, "PATH": get_effective_path()},
             **no_window_kwargs(),
         )
         combined = f"{res.stdout or ''}\n{res.stderr or ''}"

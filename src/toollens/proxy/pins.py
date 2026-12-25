@@ -275,6 +275,37 @@ class PinStore:
             self._save_unlocked(pins)
         return entry
 
+    def approve_hash(
+        self,
+        server_name: str,
+        contract_hash: str,
+        *,
+        approved_by: str = "user",
+    ) -> PinEntry:
+        """Approve an additional contract hash for a dynamic or upgraded MCP server."""
+        clean_hash = contract_hash.strip()
+        if not clean_hash:
+            raise ValueError("contract_hash must not be empty")
+        with self._locked():
+            pins = self._load_unlocked()
+            existing = pins.get(server_name)
+            if existing is None:
+                entry = PinEntry(
+                    server_name=server_name,
+                    contract_hash=clean_hash,
+                    approved_by=approved_by,
+                )
+            else:
+                approved = list(existing.approved_hashes)
+                if clean_hash != existing.contract_hash and clean_hash not in approved:
+                    approved.append(clean_hash)
+                entry = existing.model_copy(
+                    update={"approved_hashes": approved, "approved_by": approved_by}
+                )
+            pins[server_name] = entry
+            self._save_unlocked(pins)
+            return entry
+
     def remove_pin(self, server_name: str) -> bool:
         """Remove a pin by server_name; return True if it existed."""
         with self._locked():
@@ -336,12 +367,12 @@ class PinStore:
                         entry=entry,
                     )
 
-                if existing.contract_hash == actual_hash:
+                if existing.contract_hash == actual_hash or actual_hash in existing.approved_hashes:
                     return PinCheckResult(
                         status="matched",
                         matched=True,
                         server_name=server_name,
-                        expected_hash=existing.contract_hash,
+                        expected_hash=actual_hash,
                         actual_hash=actual_hash,
                         entry=existing,
                     )

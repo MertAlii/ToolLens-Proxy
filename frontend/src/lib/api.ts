@@ -247,6 +247,14 @@ export const api = {
     requestJson<{ removed?: boolean }>(`/api/guard/pins/${encodeURIComponent(serverName)}`, {
       method: "DELETE",
     }),
+  approvePinHash: (serverName: string, contractHash: string) =>
+    requestJson<{ approved?: boolean; pin?: PinEntry }>(
+      `/api/guard/pins/${encodeURIComponent(serverName)}/approve`,
+      {
+        method: "POST",
+        body: JSON.stringify({ contract_hash: contractHash }),
+      },
+    ),
   runLiveTest: () => requestJson<LiveTestResponse>("/api/guard/live-test", { method: "POST" }),
   clearSyntheticGuardEvents: () =>
     requestJson<{ deleted: number }>("/api/guard/events/synthetic", { method: "DELETE" }),

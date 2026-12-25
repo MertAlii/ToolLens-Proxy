@@ -53,15 +53,19 @@ export function GuardEventFeed({
   testResult,
   onClearSynthetic,
   onClearHistory,
+  onApprovePinHash,
 }: {
   events: ProxyEvent[];
   testResult?: LiveTestResponse | null;
   onClearSynthetic?: () => void;
   onClearHistory?: () => void;
+  onApprovePinHash?: (serverName: string, contractHash: string) => Promise<void>;
 }) {
   const { resolvedLang, openAiWithContext, t } = useApp();
   const [filter, setFilter] = useState<"all" | "blocked" | "allowed">("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [approvingId, setApprovingId] = useState<string | null>(null);
+  const [approvedIds, setApprovedIds] = useState<Set<string>>(() => new Set());
   const tr = resolvedLang === "tr";
   const hasSynthetic = useMemo(() => events.some(isSyntheticEvent) || Boolean(testResult), [events, testResult]);
 
@@ -201,6 +205,37 @@ export function GuardEventFeed({
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0 pl-9 sm:pl-0">
+                    {blocked && !synthetic && code === "MCP03-RUG-PULL" && ev.server_name && ev.contract_hash && onApprovePinHash && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        isLoading={approvingId === ev.event_id}
+                        isDisabled={approvedIds.has(ev.event_id)}
+                        label={
+                          approvedIds.has(ev.event_id)
+                            ? (tr ? "Onaylandı" : "Approved")
+                            : (tr ? "Onayla & Sabitle" : "Approve & Pin")
+                        }
+                        data-testid={`guard-approve-pin-${ev.event_id}`}
+                        onClick={async (e) => {
+                          e.stopPropagation();
+                          const srv = ev.server_name;
+                          const chash = ev.contract_hash;
+                          if (!srv || !chash) return;
+                          setApprovingId(ev.event_id);
+                          try {
+                            await onApprovePinHash(srv, chash);
+                            setApprovedIds((prev) => {
+                              const next = new Set(prev);
+                              next.add(ev.event_id);
+                              return next;
+                            });
+                          } finally {
+                            setApprovingId(null);
+                          }
+                        }}
+                      />
+                    )}
                     {code && <StatusPill tone={blocked ? "critical" : "neutral"} label={code} />}
                     <Text type="code" color="secondary" size="xsm" hasTabularNumbers>
                       {new Date(ev.timestamp).toLocaleTimeString()}

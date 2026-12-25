@@ -149,6 +149,7 @@ class PinEntry(BaseModel):
 
     server_name: str
     contract_hash: str
+    approved_hashes: list[str] = Field(default_factory=list)
     pinned_at: datetime = Field(default_factory=_utc_now)
     tool_hashes: dict[str, str] = Field(default_factory=dict)
     approved_by: str = "user"

@@ -275,6 +275,23 @@ export function GuardPage() {
     setGuardPins((prev) => prev.filter((p) => p.server_name !== serverName));
   };
 
+  const handleApprovePinHash = async (serverName: string, contractHash: string) => {
+    setError(null);
+    try {
+      await api.approvePinHash(serverName, contractHash);
+      await refreshGuard();
+      setWrapNotice({
+        ok: true,
+        text: tr
+          ? `'${serverName}' için yeni sözleşme özeti (${contractHash.slice(0, 12)}) onaylandı ve sabitlendi.`
+          : `Approved and pinned contract hash (${contractHash.slice(0, 12)}) for '${serverName}'.`,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      throw err;
+    }
+  };
+
   const activePolicy = guardStatus?.policy || "enforce";
   const wrappableTotal =
     guardStatus?.wrappable_servers_count ??
@@ -645,6 +662,7 @@ export function GuardPage() {
           await refreshGuard();
         }}
         onRevokePin={handleRevokePin}
+        onApprovePinHash={handleApprovePinHash}
       />
     </div>
   );

@@ -1,7 +1,7 @@
 # ToolLens Benchmark Methodology & Empirical Evaluation (`v3.4.2`)
 
 > **Canonical Measurement Date:** `2026-12-24` (`2026-12-24T08:59:59.727365+00:00`)  
-> **Version:** `v3.4.7` (canonical benchmark baseline measured at `v3.4.2`)  
+> **Version:** `v3.4.8` (canonical benchmark baseline measured at `v3.4.2`)  
 > **Single Source of Truth:** [`docs/benchmarks/v3.4.2-summary.json`](benchmarks/v3.4.2-summary.json) (committed snapshot checked in CI), [`docs/benchmarks/v3.4.2-heldout.json`](benchmarks/v3.4.2-heldout.json) (pre-registered `17`-candidate / `16`-evaluated held-out eval), and local `~/.toollens/benchmarks/{latest_result,latest_ablation,latest_latency}.json`  
 > **Two-Tier Evaluation Design:** No repo-name allowlists, no `demo`/`demos` exclusions, deterministic offline execution (`TOOLLENS_DISABLE_SCAN_AI_TRIAGE=1`). Tier 1 is the **54-repo iterative dev corpus (`207` cases)** (7 empty `.git`-only directories from the original 61 clones excluded); Tier 2 is the separate **pre-registered `v3.4.2` held-out corpus** recorded once after rule freeze.
 
