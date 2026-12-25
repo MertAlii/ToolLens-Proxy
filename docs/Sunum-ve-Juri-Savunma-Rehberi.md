@@ -8,19 +8,22 @@ Bu rehber, **Sivas Cumhuriyet Üniversitesi / Şarkışla Uygulamalı Bilimler Y
 
 ## 1. Ana Sunum Akışı: 5:00 Dakika · 11 Ana + 1 Yedek Slayt
 
-Bu akış, `docs/ToolLens-Bitirme-Sunumu.pptx` (12 slayt) ve `docs/ToolLens-5dk-Sunum-Konusmasi.pdf` ile birebir eşlidir. Üç canlı örnek uygulamada önceden taranmış hâlde hazırdır.
+Bu akış, `docs/ToolLens-Bitirme-Sunumu.pptx` (11+1 koyu AMOLED slayt) ve `docs/ToolLens-5dk-Sunum-Konusmasi.pdf` ile birebir eşlidir. Sunum önce MCP'yi hiç bilmeyen bir jüri üyesi için günlük Türkçe ile temel kavramları ve dört riski anlatır, ardından ekran ekran uygulamayı yürür. Üç canlı örnek uygulamada önceden taranmış hâlde hazırdır.
 
-| Zaman | Slayt | Bölüm ve Şekil | Ekranda Gösterilecek Hazır Kanıt |
-| :--- | :--- | :--- | :--- |
-| **0:00 – 0:30** | **Slayt 1** | Kapak ve Kısa Özet | Problem (MCP/skill bilgi asimetrisi, rug-pull) ve tek yerel masaüstü + CLI çözüm (`v3.5.1`, `246/246` test). |
-| **0:30 – 1:05** | **Slayt 2** | Açık Kaynak Yaklaşımlar ve Farkımız | Tarafsız özet: statik tarama, protokol yoklama, canlı MITM proxy, hibrit AI triyaj ve salt okunur Mini-IDE birleşimi. |
-| **1:05 – 1:45** | **Slayt 3 & 4** | Mimari (`Şekil A`) & Boru Hattı (`Şekil B`) | 3 katmanlı yerel mimari (Tauri+React+CLI / FastAPI+SQLite+`X-ToolLens-Token` / motorlar) ve ortak normalizasyon + Noisy-OR (`99,9`). |
-| **1:45 – 2:35** | **Slayt 5 & 6** | Genel Bakış (`Şekil 1`) & Örnek MCP (`Şekil 2`) | `81` proje → **`appsecco/vulnerable-mcp-servers-lab`** (`99,4 critical_risk`, `17` araç, `25` dosya, `9` bulgu) → Mini-IDE **satır `209`** (`MCP02-PATH-TRAVERSAL`, `open(full_path, 'r')`). Ek: `mcp-for-blender` (`98,6 → 21,5 caution`) ve `awslabs/mcp` (`91,9 → 0,0 safe`). |
-| **2:35 – 3:20** | **Slayt 7** | Canlı Koruma (`Şekil 3`) | Dondurulmuş canlı DB: **`543` olay** (`509` allow + `16` TOFU pin = **`525` izin**, **`18` engel**, **`18` sunucu**). `Engellendi` filtresinde `shadowing-squat-mcp` (`-32098`, `MCP06-PROMPT-INJECTION`) ve `rugpull-calc-mcp` / `dyn-mcp` (`-32099`, `MCP03-RUG-PULL`). Ortanca gecikme **`p50 = 0,1724 ms`**. |
-| **3:20 – 3:55** | **Slayt 8** | Eklentiler & Skills (`Şekil 4`) | `865` yerel öğe (`813` güvenli, `3` dikkat, `49` kritik) → `with_server.py` (`53,02 high_risk`) → «Neden riskli? / Ne yapmalıyım?» → Mini-IDE **satır `69`** (`MCP05-UNSAFE-EXEC`, `shell=True`). Tüm yerel yollar `~` ile maskelidir. |
-| **3:55 – 4:35** | **Slayt 9 & 10** | Benchmark (`Şekil 5`), Terminal (`Şekil 6`) & Copilot (`Şekil 7`) | Kanonik `207` vaka (`%74,1` kesinlik, `%80,0` duyarlılık, `%8,9` FPR; yerel yeniden koşum `%9,6` dürüst notu) + Hibrit AI Triage (`74` MCP, `%40,4 → %8,5`, `333` FP elendi, `27/27 %100` recall, `4` kalan zararsız FP) + `toollens doctor` (`v3.5.1`) + Copilot deterministik sınırı. |
-| **4:35 – 5:00** | **Slayt 11** | Ayarlar (`Şekil 8`), Tanıtım Sitesi & Kapanış | Ayarlar penceresi (`v3.5.1`), GitHub Pages tanıtım sitesi, **`246/246` geçen otomatik test**, vizeden finale kısa özet. |
-| **S&C** | **Slayt 12 (Yedek)** | Jüri S&C Cep Kartı & B Planı | 6 kısa dürüst yanıt + 30 saniyelik çevrimdışı B planı. |
+| Zaman | Slayt Başlığı | Ekranda Gösterilecek Hazır Kanıt ve Görsel |
+| :--- | :--- | :--- |
+| **0:00 – 0:15** | **Slayt 1 · Kapak** | Sıcak selamlama, proje başlığı (`v3.5.1`) ve 1 cümlelik kanca (yapay zekâ asistanlarına yerel araçları güvenli bağlama). |
+| **0:15 – 0:45** | **Slayt 2 · MCP Nedir?** | Günlük Türkçe ile 3 temel kavram (1'er sade cümle): **`MCP`** (ortak standart), **`sunucu`** (arka planda çalışan yerel/uzak program), **`araç`** (tek bir eylem: dosya okuma, komut çalıştırma, sorgu). |
+| **0:45 – 1:15** | **Slayt 3 · MCP Neden Riskli?** | 4 somut risk: araç zehirlenmesi, rug-pull (sonradan değişim), gizli talimat (prompt enjeksiyonu), yetki ve veri sızıntısı; her çağrıda net `izin` / `engel` ihtiyacı. |
+| **1:15 – 1:45** | **Slayt 4 · ToolLens: Tek Uygulama, Üç Katman** | **Önce Tara** (4 dil Tree-sitter AST + 20 OWASP/YARA + Hibrit AI), **Canlı İzle** (yerel MITM proxy), **İncele** (salt okunur Mini-IDE + Copilot). |
+| **1:45 – 2:10** | **Slayt 5 · Genel Bakış** | `01_overview_amoled.png`: `81` proje, `865` yerel öğe, `3/5` yerel korunan MCP; yerel klasör, GitHub, stdio ve HTTP tarama. |
+| **2:10 – 2:40** | **Slayt 6 · Mini-IDE** | `02_mini_ide_amoled.png`: **`appsecco/vulnerable-mcp-servers-lab`** (`99,4 critical_risk`, `25` dosya, `17` araç, `9` bulgu) → **satır `209`** (`MCP02-PATH-TRAVERSAL`, `open(full_path, 'r')`) + `mcp-for-blender` (`98,6 → 21,5 caution`, `19` yanlış alarm elendi). |
+| **2:40 – 3:15** | **Slayt 7 · Canlı Koruma** | `03_guard_amoled.png`: **`543` olay, `525` izin (`509` allow + `16` TOFU pin), `18` engel, `18` sunucu**; `-32098` prompt enjeksiyonu (`shadowing-squat-mcp`), `-32099` rug-pull (`rugpull-calc-mcp` / `dyn-mcp`), **`p50 = 0,1724 ms`**. |
+| **3:15 – 3:40** | **Slayt 8 · Eklentiler ve Skills** | `04b_skill_ide_amoled.png`: `865` yerel öğe (`~` maskeli yollar) → `with_server.py` (`53,02 high_risk`) → «Neden riskli? / Ne yapmalıyım?» kartı → **satır `69`** (`MCP05-UNSAFE-EXEC`, `shell=True`). |
+| **3:40 – 4:10** | **Slayt 9 · Benchmark** | `06_benchmark_amoled.png`: `207` vaka kanonik (`%74,1` kesinlik, `%80,0` duyarlılık, `%8,9` vaka FPR; yerel yeniden koşum `%9,6` notu) + Hibrit AI `74` MCP zararsız depo FPR **`%40,4 → %8,5`** (`333` FP filtrelendi, `27/27 %100`, `4` kalan zararsız FP). |
+| **4:10 – 4:35** | **Slayt 10 · Terminal ve Copilot** | `05_terminal_amoled.png` (`toollens doctor v3.5.1`, izinli komutlar, gerçek terminalde Braille CLI) + `07_copilot_widget_amoled.png` (Copilot sade Türkçe açıklar; engelleme ve son karar deterministik motorda). |
+| **4:35 – 5:00** | **Slayt 11 · Sonuç ve Teşekkür** | Vizeden finale dönüşüm, **`246/246`** geçen otomatik test, `v3.5.1`, GitHub deposu & çift dilli GitHub Pages sitesi, teşekkürler. |
+| **S&C** | **Slayt 12 (Yedek) · Sayılar ve Jüri S&C** | Dondurulmuş özet sayılar, 6 kısa dürüst S&C yanıtı ve 30 saniyelik çevrimdışı B planı. |
 
 ---
 

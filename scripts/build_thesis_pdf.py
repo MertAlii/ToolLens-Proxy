@@ -1,9 +1,8 @@
 """Reproducible TÜBİTAK 2242 / TEKNOFEST 2026 academic PDF generator for ToolLens.
 
 Produces a strict TÜBİTAK 2242 / Teknofest 2026 compliant Turkish academic project
-final report (17–20 pages, hard limit <= 20 pages, A4 portrait, 25 mm margins on
-all sides, TRUE 12.0 pt Times New Roman justified body prose, pure black & grayscale
-academic typography, strict APA 6.0):
+final report (compact modern design, hard limit <= 12 pages, A4 portrait, 13 mm
+margins, 9.0 pt Segoe UI justified body prose, teal accents, strict APA 6.0):
   - Page 1: Cover with official HD institutional logos (scu_logo_hd.png, subyo_logo_hd.png),
     Proje Ana Alanı, Proje Tematik Alanı, <=15-word title, author/advisor, date & version
   - Front Matter (exact 2242 order, NO English Abstract):
@@ -50,6 +49,7 @@ from pypdf import PdfReader
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCU_LOGO_HD = REPO_ROOT / "docs" / "assets" / "scu_logo_hd.png"
 SUBYO_LOGO_HD = REPO_ROOT / "docs" / "assets" / "subyo_logo_hd.png"
+TOOLLENS_LOGO = REPO_ROOT / "frontend" / "public" / "toollens-logo.png"
 COMMITTED_SUMMARY_JSON = REPO_ROOT / "docs" / "benchmarks" / "v3.4.2-summary.json"
 MCP61_REPO_JSON_PATH = REPO_ROOT / "docs" / "benchmarks" / "v3.4.2-repo61.json"
 HYBRID_AI_SUMMARY_JSON = REPO_ROOT / "docs" / "benchmarks" / "v3.5.0-hybrid-ai-summary.json"
@@ -64,7 +64,7 @@ THESIS_VERSION = "v3.5.1"
 CANONICAL_BENCH_VERSION = "v3.4.2"
 HYBRID_BENCH_VERSION = "v3.5.0"
 PYTEST_PASS_COUNT = 246
-MAX_PAGE_LIMIT = 20
+MAX_PAGE_LIMIT = 12
 
 PROJECT_TITLE = (
     "ToolLens: MCP ve Yapay Zekâ Ajan Eklentileri İçin Yerel Statik Analiz ve Çalışma Zamanı Koruması"
@@ -502,165 +502,79 @@ def load_real_metrics(mcp61_json_path: Path = MCP61_REPO_JSON_PATH) -> dict[str,
 
 
 # ---------------------------------------------------------------------------
-# Pure grayscale academic SVG diagrams (exact <= 580px viewBox so ZERO overflow!)
+# Modern cohesive slate/teal SVG diagrams (Segoe UI, exact 600px viewBox)
 # ---------------------------------------------------------------------------
 
-def _svg_architecture_grayscale(repo_inv: dict[str, int]) -> str:
-    """Şekil 1 — Monochrome academic layered system architecture & shared invariant."""
+def _svg_architecture(repo_inv: dict[str, int]) -> str:
+    """Şekil 1 — Modern slate/teal layered system architecture & shared invariant."""
     return f"""
-    <svg viewBox="0 0 600 206" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ToolLens katmanlı sistem mimarisi">
+    <svg viewBox="0 0 600 208" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ToolLens katmanlı sistem mimarisi">
       <defs>
         <marker id="garr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="#111111"/>
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
         </marker>
       </defs>
-      <rect x="0.5" y="0.5" width="599" height="205" fill="#ffffff" stroke="#000000" stroke-width="0.9"/>
+      <rect x="0.5" y="0.5" width="599" height="207" rx="5" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.9"/>
 
-      <rect x="10" y="10" width="580" height="44" fill="#f4f4f4" stroke="#333333" stroke-width="0.8"/>
-      <text x="18" y="22" font-family="Times New Roman, serif" font-size="7.8" font-weight="700" fill="#000000">1. SUNUM KATMANI (YEREL ARAYÜZ VE KOMUT SATIRI)</text>
-      <rect x="18" y="27" width="176" height="21" fill="#ffffff" stroke="#000000" stroke-width="0.7"/>
-      <text x="106" y="40" text-anchor="middle" font-family="Times New Roman, serif" font-size="8.0" fill="#000000">Masaüstü Kabuğu (Tauri v2 / WebView2)</text>
-      <rect x="204" y="27" width="192" height="21" fill="#ffffff" stroke="#000000" stroke-width="0.7"/>
-      <text x="300" y="40" text-anchor="middle" font-family="Times New Roman, serif" font-size="8.0" fill="#000000">Web Arayüzü ({repo_inv['frontend_pages']} Sayfa, Salt Okunur Mini-IDE)</text>
-      <rect x="406" y="27" width="176" height="21" fill="#ffffff" stroke="#000000" stroke-width="0.7"/>
-      <text x="494" y="40" text-anchor="middle" font-family="Times New Roman, serif" font-size="8.0" fill="#000000">CLI / Etkileşimli TUI &amp; SARIF 2.1.0</text>
+      <rect x="10" y="10" width="580" height="44" rx="4" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.75"/>
+      <text x="18" y="22" font-family="Segoe UI, sans-serif" font-size="7.6" font-weight="700" fill="#0f766e">1. SUNUM KATMANI (YEREL ARAYÜZ VE KOMUT SATIRI)</text>
+      <rect x="18" y="27" width="176" height="21" rx="3" fill="#ffffff" stroke="#94a3b8" stroke-width="0.65"/>
+      <text x="106" y="40" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.9" fill="#0f172a">Masaüstü Kabuğu (Tauri v2 / WebView2)</text>
+      <rect x="204" y="27" width="192" height="21" rx="3" fill="#ffffff" stroke="#94a3b8" stroke-width="0.65"/>
+      <text x="300" y="40" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.9" fill="#0f172a">Web Arayüzü ({repo_inv['frontend_pages']} Sayfa, Salt Okunur Mini-IDE)</text>
+      <rect x="406" y="27" width="176" height="21" rx="3" fill="#ffffff" stroke="#94a3b8" stroke-width="0.65"/>
+      <text x="494" y="40" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.9" fill="#0f172a">CLI / Etkileşimli TUI &amp; SARIF 2.1.0</text>
 
-      <line x1="150" y1="54" x2="150" y2="68" stroke="#111111" stroke-width="0.9" marker-end="url(#garr)" marker-start="url(#garr)"/>
-      <line x1="300" y1="54" x2="300" y2="68" stroke="#111111" stroke-width="0.9" marker-end="url(#garr)" marker-start="url(#garr)"/>
-      <line x1="475" y1="54" x2="475" y2="68" stroke="#111111" stroke-width="0.9" marker-end="url(#garr)" marker-start="url(#garr)"/>
-      <text x="308" y="64" font-family="Times New Roman, serif" font-size="7.2" font-style="italic" fill="#222222">127.0.0.1 REST / SSE · X-ToolLens-Token</text>
+      <line x1="150" y1="54" x2="150" y2="68" stroke="#475569" stroke-width="0.9" marker-end="url(#garr)" marker-start="url(#garr)"/>
+      <line x1="300" y1="54" x2="300" y2="68" stroke="#475569" stroke-width="0.9" marker-end="url(#garr)" marker-start="url(#garr)"/>
+      <line x1="475" y1="54" x2="475" y2="68" stroke="#475569" stroke-width="0.9" marker-end="url(#garr)" marker-start="url(#garr)"/>
+      <text x="308" y="64" font-family="Segoe UI, sans-serif" font-size="7.2" font-style="italic" fill="#475569">127.0.0.1 REST / SSE · X-ToolLens-Token</text>
 
-      <rect x="10" y="70" width="580" height="44" fill="#efefef" stroke="#333333" stroke-width="0.8"/>
-      <text x="18" y="82" font-family="Times New Roman, serif" font-size="7.8" font-weight="700" fill="#000000">2. UYGULAMA SERVİSİ VE KALICILIK KATMANI ({repo_inv['py_modules']} PYTHON MODÜLÜ)</text>
-      <rect x="18" y="87" width="186" height="21" fill="#ffffff" stroke="#000000" stroke-width="0.7"/>
-      <text x="111" y="100" text-anchor="middle" font-family="Times New Roman, serif" font-size="8.0" fill="#000000">FastAPI Yerel Sunucu ({repo_inv['web_routes']} Yönlendirici)</text>
-      <rect x="214" y="87" width="176" height="21" fill="#ffffff" stroke="#000000" stroke-width="0.7"/>
-      <text x="302" y="100" text-anchor="middle" font-family="Times New Roman, serif" font-size="8.0" fill="#000000">SQLite WAL (Projeler, Olaylar, Pin)</text>
-      <rect x="400" y="87" width="182" height="21" fill="#ffffff" stroke="#000000" stroke-width="0.7"/>
-      <text x="491" y="100" text-anchor="middle" font-family="Times New Roman, serif" font-size="8.0" fill="#000000">Kanonik Norm. &amp; Noisy-OR (99,9)</text>
+      <rect x="10" y="70" width="580" height="44" rx="4" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="0.75"/>
+      <text x="18" y="82" font-family="Segoe UI, sans-serif" font-size="7.6" font-weight="700" fill="#0f766e">2. UYGULAMA SERVİSİ VE KALICILIK KATMANI ({repo_inv['py_modules']} PYTHON MODÜLÜ)</text>
+      <rect x="18" y="87" width="186" height="21" rx="3" fill="#ffffff" stroke="#94a3b8" stroke-width="0.65"/>
+      <text x="111" y="100" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.9" fill="#0f172a">FastAPI Yerel Sunucu ({repo_inv['web_routes']} Yönlendirici)</text>
+      <rect x="214" y="87" width="176" height="21" rx="3" fill="#ffffff" stroke="#94a3b8" stroke-width="0.65"/>
+      <text x="302" y="100" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.9" fill="#0f172a">SQLite WAL (Projeler, Olaylar, Pin)</text>
+      <rect x="400" y="87" width="182" height="21" rx="3" fill="#ffffff" stroke="#94a3b8" stroke-width="0.65"/>
+      <text x="491" y="100" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.9" fill="#0f172a">Kanonik Norm. &amp; Noisy-OR (99,9)</text>
 
-      <line x1="74" y1="114" x2="74" y2="128" stroke="#111111" stroke-width="0.9" marker-end="url(#garr)"/>
-      <line x1="187" y1="114" x2="187" y2="128" stroke="#111111" stroke-width="0.9" marker-end="url(#garr)"/>
-      <line x1="300" y1="114" x2="300" y2="128" stroke="#111111" stroke-width="0.9" marker-end="url(#garr)"/>
-      <line x1="413" y1="114" x2="413" y2="128" stroke="#111111" stroke-width="0.9" marker-end="url(#garr)"/>
-      <line x1="526" y1="114" x2="526" y2="128" stroke="#111111" stroke-width="0.9" marker-end="url(#garr)"/>
+      <line x1="74" y1="114" x2="74" y2="128" stroke="#475569" stroke-width="0.9" marker-end="url(#garr)"/>
+      <line x1="187" y1="114" x2="187" y2="128" stroke="#475569" stroke-width="0.9" marker-end="url(#garr)"/>
+      <line x1="300" y1="114" x2="300" y2="128" stroke="#475569" stroke-width="0.9" marker-end="url(#garr)"/>
+      <line x1="413" y1="114" x2="413" y2="128" stroke="#475569" stroke-width="0.9" marker-end="url(#garr)"/>
+      <line x1="526" y1="114" x2="526" y2="128" stroke="#475569" stroke-width="0.9" marker-end="url(#garr)"/>
 
-      <rect x="10" y="130" width="580" height="46" fill="#f9f9f9" stroke="#333333" stroke-width="0.8"/>
-      <text x="18" y="142" font-family="Times New Roman, serif" font-size="7.8" font-weight="700" fill="#000000">3. ANALİZ, İZOLASYON, HİBRİT TRİYAJ VE ÇALIŞMA ZAMANI KORUMA MOTORLARI</text>
-      <rect x="18" y="147" width="106" height="24" fill="#ffffff" stroke="#000000" stroke-width="0.7"/>
-      <text x="71" y="157" text-anchor="middle" font-family="Times New Roman, serif" font-size="7.5" font-weight="700" fill="#000000">Tree-sitter AST</text>
-      <text x="71" y="167" text-anchor="middle" font-family="Times New Roman, serif" font-size="6.8" fill="#333333">Py · TS · JS · Go + YARA</text>
+      <rect x="10" y="130" width="580" height="46" rx="4" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.75"/>
+      <text x="18" y="142" font-family="Segoe UI, sans-serif" font-size="7.6" font-weight="700" fill="#0f766e">3. ANALİZ, İZOLASYON, HİBRİT TRİYAJ VE ÇALIŞMA ZAMANI KORUMA MOTORLARI</text>
+      <rect x="18" y="147" width="106" height="24" rx="3" fill="#ffffff" stroke="#94a3b8" stroke-width="0.65"/>
+      <text x="71" y="157" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.5" font-weight="700" fill="#0f172a">Tree-sitter AST</text>
+      <text x="71" y="167" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.8" fill="#475569">Py · TS · JS · Go + YARA</text>
 
-      <rect x="132" y="147" width="106" height="24" fill="#ffffff" stroke="#000000" stroke-width="0.7"/>
-      <text x="185" y="157" text-anchor="middle" font-family="Times New Roman, serif" font-size="7.5" font-weight="700" fill="#000000">OWASP &amp; OSV.dev</text>
-      <text x="185" y="167" text-anchor="middle" font-family="Times New Roman, serif" font-size="6.8" fill="#333333">{repo_inv['owasp_yaml_rules']} YAML Kuralı + SCA</text>
+      <rect x="132" y="147" width="106" height="24" rx="3" fill="#ffffff" stroke="#94a3b8" stroke-width="0.65"/>
+      <text x="185" y="157" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.5" font-weight="700" fill="#0f172a">OWASP &amp; OSV.dev</text>
+      <text x="185" y="167" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.8" fill="#475569">{repo_inv['owasp_yaml_rules']} YAML Kuralı + SCA</text>
 
-      <rect x="246" y="147" width="108" height="24" fill="#ffffff" stroke="#000000" stroke-width="0.7"/>
-      <text x="300" y="157" text-anchor="middle" font-family="Times New Roman, serif" font-size="7.5" font-weight="700" fill="#000000">Canlı Yoklama &amp; İzole</text>
-      <text x="300" y="167" text-anchor="middle" font-family="Times New Roman, serif" font-size="6.8" fill="#333333">stdio · HTTP/SSE · Konteyner</text>
+      <rect x="246" y="147" width="108" height="24" rx="3" fill="#ffffff" stroke="#94a3b8" stroke-width="0.65"/>
+      <text x="300" y="157" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.5" font-weight="700" fill="#0f172a">Canlı Yoklama &amp; İzole</text>
+      <text x="300" y="167" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.8" fill="#475569">stdio · HTTP/SSE · Konteyner</text>
 
-      <rect x="362" y="147" width="108" height="24" fill="#ffffff" stroke="#000000" stroke-width="1.1"/>
-      <text x="416" y="157" text-anchor="middle" font-family="Times New Roman, serif" font-size="7.5" font-weight="700" fill="#000000">MITM Guard Proxy</text>
-      <text x="416" y="167" text-anchor="middle" font-family="Times New Roman, serif" font-size="6.8" fill="#333333">TOFU · DLP · HITL · Trifecta</text>
+      <rect x="362" y="147" width="108" height="24" rx="3" fill="#f0fdfa" stroke="#0f766e" stroke-width="1.05"/>
+      <text x="416" y="157" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.5" font-weight="700" fill="#0f766e">MITM Guard Proxy</text>
+      <text x="416" y="167" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.8" fill="#115e59">TOFU · DLP · HITL · Trifecta</text>
 
-      <rect x="478" y="147" width="104" height="24" fill="#ffffff" stroke="#000000" stroke-width="0.7" stroke-dasharray="3,2"/>
-      <text x="530" y="157" text-anchor="middle" font-family="Times New Roman, serif" font-size="7.5" font-weight="700" fill="#000000">Hibrit AI Triyaj</text>
-      <text x="530" y="167" text-anchor="middle" font-family="Times New Roman, serif" font-size="6.8" fill="#333333">İsteğe Bağlı · Nonce Çiti</text>
+      <rect x="478" y="147" width="104" height="24" rx="3" fill="#ffffff" stroke="#64748b" stroke-width="0.75" stroke-dasharray="3,2"/>
+      <text x="530" y="157" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.5" font-weight="700" fill="#0f172a">Hibrit AI Triyaj</text>
+      <text x="530" y="167" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.8" fill="#475569">İsteğe Bağlı · Nonce Çiti</text>
 
-      <rect x="10" y="182" width="580" height="17" fill="#e6e6e6" stroke="#000000" stroke-width="0.7"/>
-      <text x="300" y="193.5" text-anchor="middle" font-family="Times New Roman, serif" font-size="7.6" font-weight="700" fill="#000000">Ortak Çekirdek Değişmezi: Statik Tarama = Canlı Yoklama = Çalışma Zamanı Vekili (Aynı Normalizasyon ve SHA-256 Sözleşmesi)</text>
+      <rect x="10" y="182" width="580" height="18" rx="3" fill="#f0fdfa" stroke="#0f766e" stroke-width="0.75"/>
+      <text x="300" y="194" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.5" font-weight="700" fill="#0f766e">Ortak Çekirdek Değişmezi: Statik Tarama = Canlı Yoklama = Çalışma Zamanı Vekili (Aynı Normalizasyon ve SHA-256 Sözleşmesi)</text>
     </svg>
     """
 
 
-def _svg_noisyor_grayscale() -> str:
-    """Şekil 2 — Monochrome mathematical plot of damped Noisy-OR curves up to 99,9."""
-    w, h = 600, 174
-    pad_l, pad_r, pad_t, pad_b = 46, 14, 16, 30
-    pw = w - pad_l - pad_r
-    ph = h - pad_t - pad_b
-    max_n = 15
-
-    def sx(n: int) -> float:
-        return pad_l + ((n - 1) / (max_n - 1)) * pw
-
-    def sy(score: float) -> float:
-        return pad_t + ph - (score / 100.0) * ph
-
-    def curve_points(sev_w: float, tier_w: float, decay: float, band: str) -> str:
-        pts = []
-        base_w = min(max(sev_w * tier_w, 0.001), 0.95)
-        surv = 1.0
-        for k in range(max_n):
-            eff = max(base_w * (decay ** k), 1e-6)
-            surv *= (1.0 - eff)
-            p = min(0.9999, max(0.0001, 1.0 - surv))
-            if band == "naive":
-                sc = p * 100.0
-            elif band == "crit":
-                sc = 75.0 + 24.9 * p
-            elif band == "high":
-                sc = 74.0 * (1.0 - ((1.0 - p) ** 2.0))
-            elif band == "med":
-                sc = 44.5 * (1.0 - ((1.0 - p) ** 1.8))
-            else:
-                sc = 28.0 * p
-            pts.append(f"{sx(k + 1):.1f},{sy(min(100.0, sc)):.1f}")
-        return " ".join(pts)
-
-    naive_med = curve_points(0.30, 0.70, 1.0, "naive")
-    damped_crit = curve_points(0.80, 1.00, 0.60, "crit")
-    damped_high = curve_points(0.55, 0.85, 0.45, "high")
-    damped_med = curve_points(0.30, 0.70, 0.15, "med")
-    damped_low = curve_points(0.08, 0.85, 0.15, "low")
-
-    grid_y = []
-    for val in (0, 10, 45, 75, 99.9):
-        yy = sy(val)
-        dash = "3,3" if val in (10, 45, 75) else "0"
-        col = "#888888" if val in (10, 45, 75) else "#dddddd"
-        label = "99,9" if val == 99.9 else str(int(val))
-        grid_y.append(f'<line x1="{pad_l}" y1="{yy:.1f}" x2="{w - pad_r}" y2="{yy:.1f}" stroke="{col}" stroke-width="0.6" stroke-dasharray="{dash}"/>')
-        grid_y.append(f'<text x="{pad_l - 5}" y="{yy + 2.5:.1f}" text-anchor="end" font-family="Times New Roman, serif" font-size="7.5" fill="#000000">{label}</text>')
-
-    grid_x = [
-        f'<text x="{sx(n):.1f}" y="{h - 14}" text-anchor="middle" font-family="Times New Roman, serif" font-size="7.5" fill="#000000">{n}</text>'
-        for n in (1, 3, 5, 7, 9, 11, 13, 15)
-    ]
-
-    return f"""
-    <svg viewBox="0 0 {w} {h}" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sönümlü Noisy-OR eğrisi">
-      <rect x="0.5" y="0.5" width="{w - 1}" height="{h - 1}" fill="#ffffff" stroke="#000000" stroke-width="0.8"/>
-      <rect x="{pad_l}" y="{pad_t}" width="{pw}" height="{ph}" fill="#ffffff" stroke="#000000" stroke-width="0.6"/>
-      {"".join(grid_y)}
-      {"".join(grid_x)}
-      <text x="{w - pad_r - 4}" y="{sy(75) - 2.5:.1f}" text-anchor="end" font-family="Times New Roman, serif" font-size="6.8" fill="#222222">critical_risk (≥ 75)</text>
-      <text x="{w - pad_r - 4}" y="{sy(45) - 2.5:.1f}" text-anchor="end" font-family="Times New Roman, serif" font-size="6.8" fill="#222222">high_risk (≥ 45)</text>
-      <text x="{w - pad_r - 4}" y="{sy(10) - 2.5:.1f}" text-anchor="end" font-family="Times New Roman, serif" font-size="6.8" fill="#222222">caution (≥ 10)</text>
-      <polyline fill="none" stroke="#888888" stroke-width="1.4" stroke-dasharray="2,2" points="{naive_med}"/>
-      <polyline fill="none" stroke="#000000" stroke-width="2.0" points="{damped_crit}"/>
-      <polyline fill="none" stroke="#333333" stroke-width="1.6" stroke-dasharray="6,2.5" points="{damped_high}"/>
-      <polyline fill="none" stroke="#555555" stroke-width="1.5" stroke-dasharray="4,2,1.5,2" points="{damped_med}"/>
-      <polyline fill="none" stroke="#777777" stroke-width="1.4" points="{damped_low}"/>
-      <text x="{pad_l + pw / 2:.1f}" y="{h - 3}" text-anchor="middle" font-family="Times New Roman, serif" font-size="7.8" font-weight="700" fill="#000000">Aynı kural altında tekrarlayan tekilleştirilmiş bulgu sayısı (k)</text>
-      <text x="13" y="{pad_t + ph / 2:.1f}" text-anchor="middle" font-family="Times New Roman, serif" font-size="7.8" font-weight="700" fill="#000000" transform="rotate(-90 13 {pad_t + ph / 2:.1f})">Risk skoru (0–100)</text>
-      <rect x="{pad_l + 6}" y="{pad_t + 4}" width="310" height="40" fill="#ffffff" fill-opacity="0.95" stroke="#555555" stroke-width="0.5"/>
-      <line x1="{pad_l + 12}" y1="{pad_t + 14}" x2="{pad_l + 30}" y2="{pad_t + 14}" stroke="#000000" stroke-width="2.0"/>
-      <text x="{pad_l + 34}" y="{pad_t + 16.5}" font-family="Times New Roman, serif" font-size="6.9" fill="#000000">CRITICAL doğr. (75,0–99,9; d=0,60)</text>
-      <line x1="{pad_l + 170}" y1="{pad_t + 14}" x2="{pad_l + 188}" y2="{pad_t + 14}" stroke="#888888" stroke-width="1.4" stroke-dasharray="2,2"/>
-      <text x="{pad_l + 192}" y="{pad_t + 16.5}" font-family="Times New Roman, serif" font-size="6.9" fill="#000000">Sönümsüz MEDIUM (d=1,0)</text>
-      <line x1="{pad_l + 12}" y1="{pad_t + 26}" x2="{pad_l + 30}" y2="{pad_t + 26}" stroke="#333333" stroke-width="1.6" stroke-dasharray="6,2.5"/>
-      <text x="{pad_l + 34}" y="{pad_t + 28.5}" font-family="Times New Roman, serif" font-size="6.9" fill="#000000">HIGH AST (d=0,45; &lt; 74,0)</text>
-      <line x1="{pad_l + 170}" y1="{pad_t + 26}" x2="{pad_l + 188}" y2="{pad_t + 26}" stroke="#555555" stroke-width="1.5" stroke-dasharray="4,2,1.5,2"/>
-      <text x="{pad_l + 192}" y="{pad_t + 28.5}" font-family="Times New Roman, serif" font-size="6.9" fill="#000000">MCP04 MED (d=0,15; &lt; 44,5)</text>
-      <line x1="{pad_l + 12}" y1="{pad_t + 38}" x2="{pad_l + 30}" y2="{pad_t + 38}" stroke="#777777" stroke-width="1.4"/>
-      <text x="{pad_l + 34}" y="{pad_t + 40.5}" font-family="Times New Roman, serif" font-size="6.9" fill="#000000">LOW AST (&lt; 28,0)</text>
-    </svg>
-    """
-
-
-def _svg_progression_grayscale(metrics: dict[str, Any]) -> str:
-    """Şekil 7 — Monochrome 3-stage progression bars + canonical v3.4.2 confusion matrix."""
+def _svg_progression(metrics: dict[str, Any]) -> str:
+    """Şekil 6 — Modern slate/teal 3-stage progression bars + canonical v3.4.2 confusion matrix."""
     bp = metrics["mcp61"]["bench_progression"]
     m207 = metrics["mcp_207"]["metrics"]
     cats = [
@@ -670,14 +584,15 @@ def _svg_progression_grayscale(metrics: dict[str, Any]) -> str:
         ("FPR ↓", bp["fpr"]),
         ("Doğruluk", bp["accuracy"]),
     ]
-    fills = ("#cccccc", "#777777", "#111111")
+    fills = ("#cbd5e1", "#64748b", "#0f766e")
+    strokes = ("#94a3b8", "#475569", "#115e59")
     px0, py0, pw, ph = 34, 24, 336, 114
 
     bars = []
     for yv in (0, 25, 50, 75, 100):
         yy = py0 + ph - (yv / 100.0) * ph
-        bars.append(f'<line x1="{px0}" y1="{yy:.1f}" x2="{px0 + pw}" y2="{yy:.1f}" stroke="#dddddd" stroke-width="0.6"/>')
-        bars.append(f'<text x="{px0 - 4}" y="{yy + 2.5:.1f}" text-anchor="end" font-family="Times New Roman, serif" font-size="7.2" fill="#000000">{yv}</text>')
+        bars.append(f'<line x1="{px0}" y1="{yy:.1f}" x2="{px0 + pw}" y2="{yy:.1f}" stroke="#e2e8f0" stroke-width="0.6"/>')
+        bars.append(f'<text x="{px0 - 4}" y="{yy + 2.5:.1f}" text-anchor="end" font-family="Segoe UI, sans-serif" font-size="7.2" fill="#475569">{yv}</text>')
 
     gw = pw / len(cats)
     bw = 13
@@ -687,58 +602,58 @@ def _svg_progression_grayscale(metrics: dict[str, Any]) -> str:
             bx = cx - (1.5 * bw + 2.5) + j * (bw + 2.5)
             bh = (v / 100.0) * ph
             by = py0 + ph - bh
-            bars.append(f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bw}" height="{bh:.1f}" fill="{fills[j]}" stroke="#000000" stroke-width="0.45"/>')
+            bars.append(f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bw}" height="{bh:.1f}" rx="1.5" fill="{fills[j]}" stroke="{strokes[j]}" stroke-width="0.5"/>')
             if j in (0, 2):
                 bars.append(
-                    f'<text x="{bx + bw / 2:.1f}" y="{by - 2.5:.1f}" text-anchor="middle" font-family="Times New Roman, serif" font-size="6.4" '
-                    f'font-weight="{"700" if j == 2 else "400"}" fill="#000000">{_fmt_tr(v, 0)}</text>'
+                    f'<text x="{bx + bw / 2:.1f}" y="{by - 2.5:.1f}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.5" '
+                    f'font-weight="{"700" if j == 2 else "400"}" fill="{"#0f766e" if j == 2 else "#475569"}">{_fmt_tr(v, 0)}</text>'
                 )
-        bars.append(f'<text x="{cx:.1f}" y="{py0 + ph + 11.5}" text-anchor="middle" font-family="Times New Roman, serif" font-size="7.4" font-weight="700" fill="#000000">{label}</text>')
+        bars.append(f'<text x="{cx:.1f}" y="{py0 + ph + 11.5}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.4" font-weight="700" fill="#0f172a">{label}</text>')
 
     mx0, my0, cw, ch = 414, 36, 84, 48
     tp, fp, tn, fn = m207["tp"], m207["fp"], m207["tn"], m207["fn"]
 
     return f"""
     <svg viewBox="0 0 600 172" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="207 vaka gelişim ve karmaşıklık matrisi">
-      <rect x="0.5" y="0.5" width="599" height="171" fill="#ffffff" stroke="#000000" stroke-width="0.8"/>
-      <text x="{px0 + pw / 2:.1f}" y="14" text-anchor="middle" font-family="Times New Roman, serif" font-size="8.0" font-weight="700" fill="#000000">(a) 207 Vaka Gelişimi: Baz v3.3.0 → v3.3.4 → {CANONICAL_BENCH_VERSION} (%)</text>
-      <rect x="{px0}" y="{py0}" width="{pw}" height="{ph}" fill="#ffffff" stroke="#000000" stroke-width="0.6"/>
+      <rect x="0.5" y="0.5" width="599" height="171" rx="5" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.9"/>
+      <text x="{px0 + pw / 2:.1f}" y="14" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="8.0" font-weight="700" fill="#0f172a">(a) 207 Vaka Gelişimi: Baz v3.3.0 → v3.3.4 → {CANONICAL_BENCH_VERSION} (%)</text>
+      <rect x="{px0}" y="{py0}" width="{pw}" height="{ph}" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.7"/>
       {"".join(bars)}
-      <rect x="{px0 + 52}" y="155" width="234" height="12.5" fill="#ffffff" stroke="#777777" stroke-width="0.5"/>
-      <rect x="{px0 + 58}" y="158" width="8" height="6.5" fill="#cccccc" stroke="#000000" stroke-width="0.4"/>
-      <text x="{px0 + 69}" y="163.5" font-family="Times New Roman, serif" font-size="6.8" fill="#000000">Baz v3.3.0</text>
-      <rect x="{px0 + 124}" y="158" width="8" height="6.5" fill="#777777" stroke="#000000" stroke-width="0.4"/>
-      <text x="{px0 + 135}" y="163.5" font-family="Times New Roman, serif" font-size="6.8" fill="#000000">v3.3.4</text>
-      <rect x="{px0 + 174}" y="158" width="8" height="6.5" fill="#111111" stroke="#000000" stroke-width="0.4"/>
-      <text x="{px0 + 185}" y="163.5" font-family="Times New Roman, serif" font-size="6.8" fill="#000000">{CANONICAL_BENCH_VERSION} (Kanonik)</text>
+      <rect x="{px0 + 52}" y="154.5" width="234" height="13" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.55"/>
+      <rect x="{px0 + 58}" y="157.8" width="8" height="6.5" rx="1" fill="#cbd5e1" stroke="#94a3b8" stroke-width="0.4"/>
+      <text x="{px0 + 69}" y="163.3" font-family="Segoe UI, sans-serif" font-size="6.8" fill="#334155">Baz v3.3.0</text>
+      <rect x="{px0 + 124}" y="157.8" width="8" height="6.5" rx="1" fill="#64748b" stroke="#475569" stroke-width="0.4"/>
+      <text x="{px0 + 135}" y="163.3" font-family="Segoe UI, sans-serif" font-size="6.8" fill="#334155">v3.3.4</text>
+      <rect x="{px0 + 174}" y="157.8" width="8" height="6.5" rx="1" fill="#0f766e" stroke="#115e59" stroke-width="0.4"/>
+      <text x="{px0 + 185}" y="163.3" font-family="Segoe UI, sans-serif" font-size="6.8" font-weight="600" fill="#0f172a">{CANONICAL_BENCH_VERSION} (Kanonik)</text>
 
-      <text x="{mx0 + cw:.1f}" y="14" text-anchor="middle" font-family="Times New Roman, serif" font-size="8.0" font-weight="700" fill="#000000">(b) {CANONICAL_BENCH_VERSION} Karmaşıklık Matrisi (N={m207['total']})</text>
-      <text x="{mx0 + cw / 2:.1f}" y="30" text-anchor="middle" font-family="Times New Roman, serif" font-size="6.9" font-weight="700" fill="#000000">Tahmin: Riskli</text>
-      <text x="{mx0 + cw * 1.5:.1f}" y="30" text-anchor="middle" font-family="Times New Roman, serif" font-size="6.9" font-weight="700" fill="#000000">Tahmin: Güvenli</text>
-      <text x="{mx0 - 4}" y="{my0 + ch / 2 + 2:.1f}" text-anchor="end" font-family="Times New Roman, serif" font-size="6.8" font-weight="700" fill="#000000">Zafiyetli</text>
-      <text x="{mx0 - 4}" y="{my0 + ch * 1.5 + 3:.1f}" text-anchor="end" font-family="Times New Roman, serif" font-size="6.8" font-weight="700" fill="#000000">Zararsız</text>
+      <text x="{mx0 + cw:.1f}" y="14" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="8.0" font-weight="700" fill="#0f172a">(b) {CANONICAL_BENCH_VERSION} Karmaşıklık Matrisi (N={m207['total']})</text>
+      <text x="{mx0 + cw / 2:.1f}" y="30" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.9" font-weight="700" fill="#334155">Tahmin: Riskli</text>
+      <text x="{mx0 + cw * 1.5 + 4:.1f}" y="30" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.9" font-weight="700" fill="#334155">Tahmin: Güvenli</text>
+      <text x="{mx0 - 5}" y="{my0 + ch / 2 + 2:.1f}" text-anchor="end" font-family="Segoe UI, sans-serif" font-size="6.8" font-weight="700" fill="#334155">Zafiyetli</text>
+      <text x="{mx0 - 5}" y="{my0 + ch * 1.5 + 3:.1f}" text-anchor="end" font-family="Segoe UI, sans-serif" font-size="6.8" font-weight="700" fill="#334155">Zararsız</text>
 
-      <rect x="{mx0}" y="{my0}" width="{cw}" height="{ch}" fill="#e6e6e6" stroke="#000000" stroke-width="0.9"/>
-      <text x="{mx0 + cw / 2:.1f}" y="{my0 + 21}" text-anchor="middle" font-family="Times New Roman, serif" font-size="13" font-weight="700" fill="#000000">{tp}</text>
-      <text x="{mx0 + cw / 2:.1f}" y="{my0 + 34}" text-anchor="middle" font-family="Times New Roman, serif" font-size="6.8" font-weight="700" fill="#000000">Doğru Pozitif (TP)</text>
-      <text x="{mx0 + cw / 2:.1f}" y="{my0 + 43}" text-anchor="middle" font-family="Times New Roman, serif" font-size="6.4" fill="#222222">Duyarlılık {_pct_tr(m207['recall'])}</text>
+      <rect x="{mx0}" y="{my0}" width="{cw}" height="{ch}" rx="3" fill="#f0fdfa" stroke="#0f766e" stroke-width="0.9"/>
+      <text x="{mx0 + cw / 2:.1f}" y="{my0 + 21}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#0f766e">{tp}</text>
+      <text x="{mx0 + cw / 2:.1f}" y="{my0 + 34}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.8" font-weight="700" fill="#0f172a">Doğru Pozitif (TP)</text>
+      <text x="{mx0 + cw / 2:.1f}" y="{my0 + 43}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.4" fill="#475569">Duyarlılık {_pct_tr(m207['recall'])}</text>
 
-      <rect x="{mx0 + cw + 4}" y="{my0}" width="{cw}" height="{ch}" fill="#ffffff" stroke="#000000" stroke-width="0.7"/>
-      <text x="{mx0 + cw * 1.5 + 4:.1f}" y="{my0 + 21}" text-anchor="middle" font-family="Times New Roman, serif" font-size="13" font-weight="700" fill="#000000">{fn}</text>
-      <text x="{mx0 + cw * 1.5 + 4:.1f}" y="{my0 + 34}" text-anchor="middle" font-family="Times New Roman, serif" font-size="6.8" font-weight="700" fill="#000000">Yanlış Negatif (FN)</text>
-      <text x="{mx0 + cw * 1.5 + 4:.1f}" y="{my0 + 43}" text-anchor="middle" font-family="Times New Roman, serif" font-size="6.4" fill="#222222">Kaçırma {_pct_tr(fn / (tp + fn))}</text>
+      <rect x="{mx0 + cw + 4}" y="{my0}" width="{cw}" height="{ch}" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.75"/>
+      <text x="{mx0 + cw * 1.5 + 4:.1f}" y="{my0 + 21}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#475569">{fn}</text>
+      <text x="{mx0 + cw * 1.5 + 4:.1f}" y="{my0 + 34}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.8" font-weight="700" fill="#0f172a">Yanlış Negatif (FN)</text>
+      <text x="{mx0 + cw * 1.5 + 4:.1f}" y="{my0 + 43}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.4" fill="#475569">Kaçırma {_pct_tr(fn / (tp + fn))}</text>
 
-      <rect x="{mx0}" y="{my0 + ch + 4}" width="{cw}" height="{ch}" fill="#ffffff" stroke="#000000" stroke-width="0.7"/>
-      <text x="{mx0 + cw / 2:.1f}" y="{my0 + ch + 25}" text-anchor="middle" font-family="Times New Roman, serif" font-size="13" font-weight="700" fill="#000000">{fp}</text>
-      <text x="{mx0 + cw / 2:.1f}" y="{my0 + ch + 38}" text-anchor="middle" font-family="Times New Roman, serif" font-size="6.8" font-weight="700" fill="#000000">Yanlış Pozitif (FP)</text>
-      <text x="{mx0 + cw / 2:.1f}" y="{my0 + ch + 47}" text-anchor="middle" font-family="Times New Roman, serif" font-size="6.4" fill="#222222">FPR {_pct_tr(m207['fpr'])}</text>
+      <rect x="{mx0}" y="{my0 + ch + 4}" width="{cw}" height="{ch}" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.75"/>
+      <text x="{mx0 + cw / 2:.1f}" y="{my0 + ch + 25}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#475569">{fp}</text>
+      <text x="{mx0 + cw / 2:.1f}" y="{my0 + ch + 38}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.8" font-weight="700" fill="#0f172a">Yanlış Pozitif (FP)</text>
+      <text x="{mx0 + cw / 2:.1f}" y="{my0 + ch + 47}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.4" fill="#475569">FPR {_pct_tr(m207['fpr'])}</text>
 
-      <rect x="{mx0 + cw + 4}" y="{my0 + ch + 4}" width="{cw}" height="{ch}" fill="#f2f2f2" stroke="#000000" stroke-width="0.9"/>
-      <text x="{mx0 + cw * 1.5 + 4:.1f}" y="{my0 + ch + 25}" text-anchor="middle" font-family="Times New Roman, serif" font-size="13" font-weight="700" fill="#000000">{tn}</text>
-      <text x="{mx0 + cw * 1.5 + 4:.1f}" y="{my0 + ch + 38}" text-anchor="middle" font-family="Times New Roman, serif" font-size="6.8" font-weight="700" fill="#000000">Doğru Negatif (TN)</text>
-      <text x="{mx0 + cw * 1.5 + 4:.1f}" y="{my0 + ch + 47}" text-anchor="middle" font-family="Times New Roman, serif" font-size="6.4" fill="#222222">Özgüllük {_pct_tr(tn / (tn + fp))}</text>
+      <rect x="{mx0 + cw + 4}" y="{my0 + ch + 4}" width="{cw}" height="{ch}" rx="3" fill="#f8fafc" stroke="#64748b" stroke-width="0.9"/>
+      <text x="{mx0 + cw * 1.5 + 4:.1f}" y="{my0 + ch + 25}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#0f172a">{tn}</text>
+      <text x="{mx0 + cw * 1.5 + 4:.1f}" y="{my0 + ch + 38}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.8" font-weight="700" fill="#0f172a">Doğru Negatif (TN)</text>
+      <text x="{mx0 + cw * 1.5 + 4:.1f}" y="{my0 + ch + 47}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.4" fill="#475569">Özgüllük {_pct_tr(tn / (tn + fp))}</text>
 
-      <text x="{mx0 + cw + 2:.1f}" y="150" text-anchor="middle" font-family="Times New Roman, serif" font-size="6.8" font-style="italic" fill="#222222">Eşik: skor ≥ 10,0 (verdict ≠ safe)</text>
+      <text x="{mx0 + cw + 2:.1f}" y="150" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.8" font-style="italic" fill="#475569">Eşik: skor ≥ 10,0 (verdict ≠ safe)</text>
     </svg>
     """
 
@@ -769,27 +684,22 @@ TOC_ENTRIES: list[tuple[str, str, int]] = [
 
 FIGURES_LIST: list[tuple[str, str]] = [
     ("fig-1", f"Şekil 1. ToolLens {THESIS_VERSION} katmanlı sistem mimarisi ve ortak çekirdek değişmezi."),
-    ("fig-2", "Şekil 2. Sönümsüz ve geometrik sönümlü Noisy-OR risk eğrileri (doygunluk 99,9)."),
-    ("fig-3", f"Şekil 3. ToolLens {THESIS_VERSION} Genel Bakış ekranı (81 proje, 865 beceri)."),
-    ("fig-4", "Şekil 4. Salt okunur Mini-IDE ekranı (appsecco/vulnerable-mcp-servers-lab, satır 209)."),
-    ("fig-5", "Şekil 5. Canlı Koruma Vekili ekranı (543 olay, 509 allow, 18 block, 16 TOFU pin)."),
-    ("fig-6", "Şekil 6. Eklentiler/Skills tarayıcısı ekranı (865 öğe, maskeli yerel yollar)."),
-    ("fig-7", f"Şekil 7. 207 vaka üç aşamalı statik gelişim (a) ve {CANONICAL_BENCH_VERSION} karmaşıklık matrisi (b)."),
-    ("fig-8", f"Şekil 8. Hibrit AI Triyaj değerlendirme kartı ({HYBRID_BENCH_VERSION}, N=74 MCP)."),
+    ("fig-2", f"Şekil 2. ToolLens {THESIS_VERSION} Genel Bakış ekranı (81 proje, 865 beceri)."),
+    ("fig-3", "Şekil 3. Salt okunur Mini-IDE ekranı (appsecco/vulnerable-mcp-servers-lab, satır 209)."),
+    ("fig-4", "Şekil 4. Canlı Koruma Vekili ekranı (543 olay, 509 allow, 18 block, 16 TOFU pin, 18 sunucu)."),
+    ("fig-5", "Şekil 5. Eklentiler/Skills tarayıcısı ekranı (865 öğe, with_server.py satır 69)."),
+    ("fig-6", f"Şekil 6. 207 vaka üç aşamalı statik gelişim (a) ve {CANONICAL_BENCH_VERSION} karmaşıklık matrisi (b)."),
+    ("fig-7", f"Şekil 7. Hibrit AI Triyaj değerlendirme kartı ({HYBRID_BENCH_VERSION}, N=74 MCP, 333 FP elendi)."),
 ]
 
 TABLES_LIST: list[tuple[str, str]] = [
-    ("tab-1", f"Tablo 1. ToolLens {THESIS_VERSION} kaynak kodu modül envanteri."),
-    ("tab-2", "Tablo 2. Proje iş-zaman çizelgesi (Ekim–Aralık 2026)."),
-    ("tab-3", f"Tablo 3. Üç aşamalı statik değerlendirme gelişimi (Baz v3.3.0 → v3.3.4 → {CANONICAL_BENCH_VERSION})."),
-    ("tab-4", f"Tablo 4. Eşleştirilmiş Hibrit AI Triyaj değerlendirmesi ({HYBRID_BENCH_VERSION}, N=74 MCP)."),
-    ("tab-5", "Tablo 5. Yedi zafiyetli MCP laboratuvarı ve 40 vakalık eklenti regresyon özeti."),
-    ("tab-6", "Tablo 6. Dört aşamalı ablasyon çalışması (N=207), proxy gecikmesi (N=400) ve doğrulama özeti."),
+    ("tab-1", "Tablo 1. Proje iş-zaman çizelgesi (Ekim–Aralık 2026)."),
+    ("tab-2", f"Tablo 2. Eşleştirilmiş Hibrit AI Triyaj değerlendirmesi ({HYBRID_BENCH_VERSION}, N=74 MCP)."),
 ]
 
 
 # ---------------------------------------------------------------------------
-# HTML generator (ZERO horizontal overflow -> TRUE 12.0 pt Times New Roman!)
+# HTML generator (Modern compact 9.0 pt Segoe UI layout, <= 12 pages)
 # ---------------------------------------------------------------------------
 
 def _build_html(
@@ -799,26 +709,20 @@ def _build_html(
     tab_pages: dict[str, int],
     scu_uri: str,
     subyo_uri: str,
+    tl_uri: str,
     shot_uris: dict[str, str],
     metrics: dict[str, Any],
 ) -> str:
     m207 = metrics["mcp_207"]["metrics"]
-    by_lang = metrics["by_language"]
     avg_ms = metrics["avg_latency_ms"]
     abl_rows = metrics["ablation"]["rows"]
     lat_all = metrics["latency_400"]["overall"]
-    lat_cats = metrics["latency_400"]["categories"]
     sk = metrics["skill_40"]
-    bp = metrics["mcp61"]["bench_progression"]
-    r61 = metrics["mcp61"]["repo61"]
-    vuln_labs = metrics["mcp61"]["vuln_labs"]
     repo_inv = metrics["repo_inv"]
     snap = metrics["live_snap"]
     hyb = metrics["hybrid_ai"]
     hyb_st = hyb["static_same_run"]
     hyb_ai = hyb["hybrid_ai"]
-    ds_tp = metrics["ds_tp"]
-    ds_fn = metrics["ds_fn"]
 
     db_projects = int(snap["projects_total"])
     db_scans = int(snap["scans_total"])
@@ -856,46 +760,6 @@ def _build_html(
         for tid, label in TABLES_LIST
     )
 
-    lang_subrows_html = "\n".join(
-        f"<tr><td>Dil — {code} (N={by_lang[code]['total']})</td>"
-        f"<td class='num'>{by_lang[code]['tp']}/{by_lang[code]['fp']}/{by_lang[code]['tn']}/{by_lang[code]['fn']}</td>"
-        f"<td class='num'>{_pct_tr(by_lang[code]['precision'])} / {_pct_tr(by_lang[code]['recall'])}</td>"
-        f"<td class='num'>{_pct_tr(by_lang[code]['f1'])} / {_pct_tr(by_lang[code]['fpr'])}</td>"
-        f"<td class='num'>{_fmt_tr(by_lang[code]['avg_duration_ms'], 1)} ms</td></tr>"
-        for code in ("Py", "TS", "Go", "JS")
-    )
-
-    vuln_rows_html = "\n".join(
-        f"<tr><td><code>{_esc(v['name'])}</code></td>"
-        f"<td class='num'>{ds_tp.get(v['name'], 0)}/{ds_fn.get(v['name'], 0)}</td>"
-        f"<td>{_esc(v['base'])}</td>"
-        f"<td><strong>{_esc(v['final'])}</strong></td>"
-        f"<td class='num'>{_esc(v['findings'])}</td>"
-        f"<td>{_esc(v['status'])}</td></tr>"
-        for v in vuln_labs
-    )
-
-    abl_rows_html = "\n".join(
-        f"<tr><td>{_esc(r['label_tr'])}</td>"
-        f"<td class='num'>{r['tp']}/{r['fp']}/{r['tn']}/{r['fn']}</td>"
-        f"<td class='num'>{_pct_tr(r['precision'])}</td>"
-        f"<td class='num'>{_pct_tr(r['recall'])}</td>"
-        f"<td class='num'>{_pct_tr(r['f1'])}</td>"
-        f"<td class='num'>{_pct_tr(r['fpr'])}</td>"
-        f"<td class='num'>{_fmt_tr(r['avg_ms'], 1)}</td></tr>"
-        for r in abl_rows
-    )
-
-    lat_summary_rows = "\n".join(
-        f"<tr><td>{_esc(c['label_tr'])} (N={c['samples']})</td>"
-        f"<td class='num'>{_fmt_tr(c['p50_ms'], 4)}</td>"
-        f"<td class='num'>{_fmt_tr(c['p95_ms'], 4)}</td>"
-        f"<td class='num'>{_fmt_tr(c['p99_ms'], 4)}</td>"
-        f"<td class='num'>{_fmt_tr(c['mean_ms'], 4)}</td>"
-        f"<td class='num' colspan='2'>{_fmt_tr(c['throughput_fps'], 1, True)} çerç./sn</td></tr>"
-        for c in lat_cats
-    )
-
     refs_html = "\n".join(f'<p class="ref-item">{cite_html}</p>' for _, _, cite_html in APA_REFERENCES)
 
     return f"""<!DOCTYPE html>
@@ -904,412 +768,180 @@ def _build_html(
 <meta charset="utf-8">
 <title>{_esc(PROJECT_TITLE)}</title>
 <style>
+
   @page {{
-    size: A4 portrait;
-    margin: 25mm;
+    size: A4;
+    margin: 13mm 13mm 12mm 13mm;
+    @top-left {{
+      content: "ToolLens v3.5.1  ·  Bitirme Projesi Final Raporu  ·  Sivas Cumhuriyet Üniversitesi";
+      font-family: "Segoe UI", "Inter", system-ui, sans-serif;
+      font-size: 7.2pt;
+      color: #64748b;
+      border-bottom: 0.5pt solid #e2e8f0;
+      padding-bottom: 2.5pt;
+      margin-bottom: 3pt;
+      width: 100%;
+      vertical-align: bottom;
+    }}
     @bottom-center {{
       content: counter(page);
-      font-family: "Times New Roman", Times, serif;
-      font-size: 10pt;
-      color: #000000;
+      font-family: "Segoe UI", "Inter", system-ui, sans-serif;
+      font-size: 8.0pt;
+      font-weight: 600;
+      color: #475569;
+      border-top: 0.5pt solid #e2e8f0;
+      padding-top: 2.5pt;
+      width: 100%;
     }}
   }}
   @page :first {{
-    @bottom-center {{ content: none; }}
+    @top-left {{ content: none; border: none; }}
+    @bottom-center {{ content: none; border: none; }}
   }}
 
   * {{ box-sizing: border-box; }}
   html, body {{
-    margin: 0;
-    padding: 0;
-    width: 100%;
-    max-width: 160mm;
-    background: #ffffff;
-    color: #000000;
-    font-family: "Times New Roman", Times, serif;
-    font-size: 12pt;
-    line-height: 1.10;
-    text-align: justify;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
+    margin: 0; padding: 0; background: #ffffff; color: #1e293b;
+    font-family: "Segoe UI", "Inter", system-ui, sans-serif;
+    font-size: 9.0pt; line-height: 1.40;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }}
 
-  /* Cover Page (Page 1) */
+  /* Cover */
   .cover {{
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: space-between;
-    text-align: center;
-    height: 245mm;
-    padding: 3mm 0 2mm 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+    text-align: center; min-height: 262mm; padding: 4mm 4mm 2mm 4mm;
     page-break-after: always;
   }}
   .cover p, .cover div {{ text-align: center; }}
-  .cover-logos {{
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 18mm;
-    margin-bottom: 4mm;
-  }}
-  .cover-logos img {{
-    height: 26mm;
-    width: auto;
-    object-fit: contain;
-  }}
-  .cover-uni {{
-    font-size: 13.5pt;
-    font-weight: 700;
-    letter-spacing: 0.03em;
-    margin: 0 0 1.2mm 0;
-  }}
-  .cover-school {{
-    font-size: 12pt;
-    font-weight: 700;
-    margin: 0 0 1mm 0;
-  }}
-  .cover-dept {{
-    font-size: 11pt;
-    margin: 0;
-  }}
-  .cover-center {{
-    width: 100%;
-    padding: 7mm 2mm;
-    border-top: 1.2pt solid #000000;
-    border-bottom: 1.2pt solid #000000;
-  }}
-  .cover-label {{
-    font-size: 11pt;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    margin: 0 0 3.5mm 0;
-  }}
-  .cover-title {{
-    font-size: 15pt;
-    font-weight: 700;
-    line-height: 1.25;
-    margin: 0 0 5mm 0;
-  }}
-  .cover-fields {{
-    width: 100%;
-    border-collapse: collapse;
-    margin: 2mm auto 0 auto;
-    font-size: 10.5pt;
-    table-layout: fixed;
-  }}
-  .cover-fields td {{
-    padding: 1.6mm 2.4mm;
-    border: 0.6pt solid #000000;
-    text-align: left;
-    word-wrap: break-word;
-  }}
-  .cover-fields td.cf-k {{
-    width: 36%;
-    font-weight: 700;
-    background: #f2f2f2;
-  }}
-  .cover-footer {{
-    width: 100%;
-    font-size: 11pt;
-    line-height: 1.45;
-  }}
-  .cover-footer .cf-author {{
-    font-size: 12pt;
-    font-weight: 700;
-  }}
-  .cover-footer .cf-repo {{
-    font-size: 10pt;
-    margin-top: 1.2mm;
-  }}
+  .cover-logos {{ display: flex; align-items: center; justify-content: center; gap: 18mm; margin-bottom: 5mm; }}
+  .cover-logos img {{ height: 25mm; width: auto; object-fit: contain; }}
+  .cover-uni {{ font-size: 14pt; font-weight: 700; letter-spacing: 0.05em; color: #0f172a; margin: 0 0 1.5mm 0; }}
+  .cover-school {{ font-size: 11.5pt; font-weight: 600; color: #334155; margin: 0; }}
+  .cover-dept {{ font-size: 10pt; color: #64748b; margin: 1mm 0 0 0; }}
+  .cover-mid {{ padding: 4mm 0; }}
+  .cover-app-logo {{ width: 24mm; height: 24mm; object-fit: contain; display: block; margin: 0 auto 3mm auto; }}
+  .cover-title {{ font-size: 36pt; font-weight: 800; letter-spacing: -0.02em; color: #0f172a; line-height: 1.05; }}
+  .cover-subtitle {{ font-size: 11.8pt; font-weight: 500; font-style: italic; color: #334155; max-width: 150mm; margin: 3mm auto 5mm auto; line-height: 1.4; }}
+  .cover-rule {{ width: 46mm; height: 1.6pt; background: #0f766e; margin: 0 auto 5mm auto; border-radius: 1pt; }}
+  .cover-doctype {{ font-size: 12.5pt; font-weight: 700; letter-spacing: 0.08em; color: #0f766e; margin: 0; }}
+  .cover-meta {{ width: 100%; max-width: 152mm; border-top: 0.8pt solid #e2e8f0; padding-top: 4.5mm; text-align: left; }}
+  .cover-meta div {{ text-align: left; }}
+  .cm-row {{ display: flex; gap: 3mm; font-size: 9.2pt; padding: 0.9mm 0; border-bottom: 0.4pt solid #f1f5f9; }}
+  .cm-k {{ width: 37mm; flex-shrink: 0; color: #64748b; font-weight: 600; }}
+  .cm-v {{ color: #0f172a; font-weight: 600; }}
+  .cm-sep {{ height: 2.4mm; }}
+  .cm-author {{ font-size: 11pt; font-weight: 700; color: #0f172a; }}
+  .cm-sub {{ font-size: 9.4pt; color: #334155; margin-top: 0.6mm; }}
+  .cm-repo {{ font-family: Consolas, "Cascadia Mono", monospace; font-size: 8pt; color: #64748b; margin-top: 1.2mm; }}
 
-  /* Front Matter Pages */
-  .front-page {{
-    page-break-after: always;
-  }}
+  /* Front matter */
+  .front-page {{ page-break-after: always; }}
   .front-heading {{
-    font-size: 12.5pt;
-    font-weight: 700;
-    text-align: left;
-    margin: 0 0 2.6mm 0;
-    padding-bottom: 1mm;
-    border-bottom: 0.9pt solid #000000;
+    font-size: 13.5pt; font-weight: 700; color: #0f172a; text-align: left;
+    margin: 0 0 3mm 0; padding-bottom: 1.4mm; border-bottom: 1.2pt solid #0f172a;
   }}
-  .front-heading.sub-gap {{
-    margin-top: 4.5mm;
-  }}
-  .toc-row {{
-    display: flex;
-    align-items: baseline;
-    gap: 3px;
-    margin-bottom: 1.5mm;
-    width: 100%;
-  }}
-  .toc-main {{
-    font-size: 11pt;
-    font-weight: 700;
-    margin-top: 1mm;
-  }}
-  .toc-sub {{
-    font-size: 10.2pt;
-    font-weight: 400;
-    padding-left: 5mm;
-    margin-bottom: 1mm;
-  }}
-  .toc-list-item {{
-    font-size: 9.6pt;
-    line-height: 1.18;
-    margin-bottom: 1.1mm;
-  }}
-  .toc-label {{
-    text-decoration: none;
-    color: #000000;
-    flex-shrink: 0;
-    max-width: 89%;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }}
-  .toc-dots {{
-    flex: 1;
-    border-bottom: 0.5pt dotted #555555;
-    margin: 0 3px;
-    transform: translateY(-2px);
-  }}
-  .toc-page {{
-    font-variant-numeric: tabular-nums;
-    font-weight: 700;
-    min-width: 14px;
-    text-align: right;
-  }}
+  .front-heading.sub-gap {{ margin-top: 6mm; }}
+  .toc-row {{ display: flex; align-items: baseline; gap: 4px; margin-bottom: 1.5mm; width: 100%; }}
+  .toc-main {{ font-size: 10pt; font-weight: 700; color: #0f172a; margin-top: 1.6mm; }}
+  .toc-sub {{ font-size: 9.1pt; font-weight: 400; color: #334155; padding-left: 5.5mm; margin-bottom: 1.0mm; }}
+  .toc-list-item {{ font-size: 8.6pt; color: #1e293b; margin-bottom: 1.1mm; line-height: 1.3; }}
+  .toc-label {{ text-decoration: none; color: inherit; flex-shrink: 0; max-width: 90%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+  .toc-dots {{ flex: 1; border-bottom: 0.6pt dotted #94a3b8; margin: 0 3px; transform: translateY(-2px); }}
+  .toc-page {{ font-variant-numeric: tabular-nums; font-weight: 700; color: #0f172a; flex-shrink: 0; min-width: 15px; text-align: right; }}
   .abbr-grid {{
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.9mm 5mm;
-    font-size: 9.1pt;
-    line-height: 1.18;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 0.7mm 6.5mm;
+    font-size: 7.9pt; line-height: 1.32; margin-top: 1.4mm;
   }}
-  .abbr-row {{
-    display: flex;
-    gap: 4px;
-    border-bottom: 0.4pt dotted #999999;
-    padding-bottom: 0.5mm;
-  }}
-  .abbr-key {{
-    font-weight: 700;
-    min-width: 48px;
-  }}
+  .abbr-row {{ display: flex; gap: 4px; border-bottom: 0.4pt dotted #e2e8f0; padding-bottom: 0.5mm; }}
+  .abbr-key {{ font-weight: 700; color: #0f172a; min-width: 56px; font-family: Consolas, monospace; font-size: 7.6pt; }}
 
-  /* Headings & Body Prose (STRICT TRUE 12.0 pt Times New Roman) */
+  /* Headings & prose */
   h1 {{
-    font-size: 12.5pt;
-    font-weight: 700;
-    margin: 4mm 0 1.8mm 0;
-    padding-bottom: 0.7mm;
-    border-bottom: 0.8pt solid #000000;
-    text-align: left;
-    break-after: avoid;
-    page-break-after: avoid;
+    font-size: 13.2pt; font-weight: 700; color: #0f172a;
+    margin: 5mm 0 2mm 0; padding: 0 0 1.2mm 3mm;
+    border-left: 3.2pt solid #0f766e; border-bottom: 0.6pt solid #e2e8f0;
+    text-align: left; break-after: avoid; page-break-after: avoid;
   }}
   h1.top-sec {{ margin-top: 0; }}
   h2 {{
-    font-size: 12pt;
-    font-weight: 700;
-    margin: 3mm 0 1.2mm 0;
-    text-align: left;
-    break-after: avoid;
-    page-break-after: avoid;
+    font-size: 10.4pt; font-weight: 700; color: #0f172a; margin: 3.4mm 0 1.2mm 0;
+    text-align: left; break-after: avoid; page-break-after: avoid;
   }}
-  p {{
-    font-size: 12pt;
-    line-height: 1.10;
-    margin: 0 0 1.8mm 0;
-    text-align: justify;
-    hyphens: auto;
-    overflow-wrap: break-word;
-  }}
-  ul, ol {{
-    margin: 0.6mm 0 1.8mm 0;
-    padding-left: 5.5mm;
-  }}
-  li {{
-    font-size: 12pt;
-    line-height: 1.10;
-    margin-bottom: 0.9mm;
-    text-align: justify;
-  }}
+  p {{ font-size: 9.0pt; line-height: 1.40; margin: 0 0 1.7mm 0; text-align: justify; hyphens: auto; overflow-wrap: break-word; }}
+  ul, ol {{ margin: 0.8mm 0 2mm 0; padding-left: 5.4mm; }}
+  li {{ font-size: 9.0pt; line-height: 1.38; margin-bottom: 0.9mm; text-align: justify; }}
   code {{
-    font-family: "Courier New", Consolas, monospace;
-    font-size: 9.2pt;
-    color: #000000;
-    overflow-wrap: anywhere;
+    font-family: Consolas, "Cascadia Mono", monospace; font-size: 8.1pt;
+    background: #f1f5f9; padding: 0.2pt 2pt; border-radius: 2pt; color: #0f172a;
   }}
-  .kw-heading {{
-    font-size: 12pt;
-    font-weight: 700;
-    margin: 4mm 0 1.2mm 0;
-    text-align: left;
-  }}
+  .kw-heading {{ font-size: 9.4pt; font-weight: 700; color: #0f172a; margin: 4mm 0 1mm 0; text-align: left; }}
 
-  /* Equations & Monochrome Algorithm Box */
+  /* Equations & Algorithm */
   .eq-box {{
-    margin: 1.6mm 0;
-    padding: 1.4mm 2.6mm;
-    border: 0.5pt solid #666666;
-    background: #fafafa;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font-size: 10pt;
-    line-height: 1.25;
-    break-inside: avoid;
-    page-break-inside: avoid;
+    margin: 1.8mm 0; padding: 1.8mm 3mm; border: 0.6pt solid #e2e8f0; border-radius: 4pt;
+    background: #f8fafc; display: flex; align-items: center; justify-content: space-between;
+    font-size: 9pt; line-height: 1.3; break-inside: avoid; page-break-inside: avoid;
   }}
   .eq-expr {{ flex: 1; text-align: center; }}
-  .eq-num {{ font-size: 9.5pt; margin-left: 5px; }}
+  .eq-num {{ font-size: 8.4pt; color: #64748b; margin-left: 5px; }}
   .algo-box {{
-    margin: 1.8mm 0;
-    border: 0.7pt solid #000000;
-    background: #ffffff;
-    break-inside: avoid;
-    page-break-inside: avoid;
+    margin: 2mm 0; border: 0.6pt solid #e2e8f0; border-radius: 4pt; background: #ffffff;
+    break-inside: avoid; page-break-inside: avoid; overflow: hidden;
   }}
   .algo-title {{
-    background: #efefef;
-    border-bottom: 0.6pt solid #000000;
-    padding: 1mm 2.2mm;
-    font-size: 9.4pt;
-    font-weight: 700;
+    background: #f1f5f9; border-bottom: 0.6pt solid #e2e8f0; padding: 1.2mm 2.4mm;
+    font-size: 8.5pt; font-weight: 700; color: #0f172a;
   }}
   .algo-body {{
-    padding: 1.4mm 2.2mm;
-    font-family: "Courier New", Consolas, monospace;
-    font-size: 8.1pt;
-    line-height: 1.22;
-    color: #000000;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    margin: 0;
+    padding: 1.6mm 2.4mm; font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: 7.5pt; line-height: 1.35; color: #1e293b;
+    white-space: pre-wrap; overflow-wrap: anywhere; margin: 0;
   }}
 
-  /* Figures & Screenshots */
-  figure {{
-    margin: 2.2mm 0 2.5mm 0;
-    break-inside: avoid;
-    page-break-inside: avoid;
-    max-width: 100%;
-  }}
-  figure.svg-fig svg {{
-    width: 100%;
-    max-width: 100%;
-    height: auto;
-    display: block;
-    margin: 0 auto;
-  }}
-  .shot-pair {{
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 2.2mm;
-    width: 100%;
-  }}
-  .shot-single {{
-    width: 84%;
-    margin: 0 auto;
-  }}
-  .shot-frame {{
-    background: #000000;
-    border: 0.8pt solid #000000;
-    padding: 0.5mm;
-  }}
-  .shot-frame img {{
-    display: block;
-    width: 100%;
-    height: auto;
-  }}
-  .subcap {{
-    font-size: 9pt;
-    line-height: 1.16;
-    text-align: center;
-    margin-top: 0.8mm;
-  }}
-  figcaption {{
-    font-size: 9.4pt;
-    line-height: 1.18;
-    text-align: center;
-    margin-top: 1.1mm;
-  }}
+  /* Figures & screenshots */
+  figure {{ margin: 2mm 0 2.4mm 0; break-inside: avoid; page-break-inside: avoid; max-width: 100%; }}
+  figure.svg-fig svg {{ width: 100%; max-width: 100%; height: auto; display: block; margin: 0 auto; }}
+  .shot-pair {{ display: grid; grid-template-columns: 1fr 1fr; gap: 2.6mm; width: 100%; align-items: start; }}
+  .shot-single {{ width: 72%; margin: 0 auto; }}
+  .shot-pair .shot-single {{ width: 100%; }}
+  .shot-frame {{ background: #0b0d10; border: 0.8pt solid #1e293b; border-radius: 5pt; padding: 0.7mm; overflow: hidden; }}
+  .shot-frame img {{ display: block; width: 100%; height: auto; border-radius: 4pt; }}
+  .subcap {{ font-size: 8pt; line-height: 1.25; text-align: center; color: #475569; margin-top: 0.8mm; }}
+  figcaption {{ font-size: 8pt; line-height: 1.28; text-align: center; color: #475569; margin-top: 1.1mm; }}
+  figcaption strong {{ color: #0f172a; }}
 
-  /* Tables (9pt–10pt Times New Roman, ZERO overflow via table-layout: auto + max-width: 100%) */
+  /* Tables */
   table.data-table {{
-    width: 100%;
-    max-width: 100%;
-    border-collapse: collapse;
-    margin: 1.8mm 0 2.2mm 0;
-    font-size: 8.8pt;
-    line-height: 1.16;
-    table-layout: fixed;
-    break-inside: avoid;
-    page-break-inside: avoid;
+    width: 100%; max-width: 100%; border-collapse: collapse; margin: 2mm 0 2.4mm 0;
+    font-size: 8pt; line-height: 1.30; table-layout: fixed; break-inside: avoid; page-break-inside: avoid;
   }}
-  table.data-table caption {{
-    caption-side: top;
-    text-align: left;
-    font-size: 9.6pt;
-    font-weight: 700;
-    margin-bottom: 1mm;
-  }}
+  table.data-table caption {{ caption-side: top; text-align: left; font-size: 8.6pt; font-weight: 700; color: #0f172a; margin-bottom: 1.2mm; }}
   table.data-table thead th {{
-    background: #efefef;
-    color: #000000;
-    font-weight: 700;
-    text-align: left;
-    padding: 1mm 1.2mm;
-    border-top: 1.1pt solid #000000;
-    border-bottom: 0.7pt solid #000000;
+    background: #f1f5f9; color: #0f172a; font-weight: 700; text-align: left;
+    padding: 1.3mm 1.8mm; border-top: 0.85pt solid #334155; border-bottom: 0.6pt solid #94a3b8;
     overflow-wrap: break-word;
   }}
   table.data-table tbody td {{
-    padding: 0.9mm 1.2mm;
-    border-bottom: 0.4pt solid #cccccc;
-    vertical-align: top;
-    text-align: left;
-    overflow-wrap: break-word;
+    padding: 1.1mm 1.8mm; border-bottom: 0.45pt solid #e2e8f0;
+    vertical-align: top; text-align: left; overflow-wrap: break-word;
   }}
-  table.data-table tbody td code {{
-    font-size: 8.1pt;
-  }}
+  table.data-table tbody td code {{ font-size: 7.4pt; }}
   table.data-table tbody tr.subhdr td {{
-    font-weight: 700;
-    background: #f5f5f5;
-    border-top: 0.7pt solid #444444;
-    border-bottom: 0.6pt solid #444444;
+    font-weight: 700; background: #f8fafc; color: #0f172a;
+    border-top: 0.7pt solid #94a3b8; border-bottom: 0.5pt solid #cbd5e1;
   }}
   table.data-table tbody tr.total-row td {{
-    font-weight: 700;
-    background: #f2f2f2;
-    border-top: 0.8pt solid #000000;
-    border-bottom: 1.1pt solid #000000;
+    font-weight: 700; background: #f8fafc;
+    border-top: 0.6pt solid #94a3b8; border-bottom: 0.85pt solid #334155;
   }}
-  table.data-table th.num, table.data-table td.num {{
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-  }}
-  .table-note {{
-    font-size: 9pt;
-    line-height: 1.15;
-    margin: -1.4mm 0 2mm 0;
-    text-align: justify;
-  }}
+  table.data-table th.num, table.data-table td.num {{ text-align: right; font-variant-numeric: tabular-nums; }}
+  .table-note {{ font-size: 7.9pt; line-height: 1.32; color: #475569; margin: -1.6mm 0 2.2mm 0; text-align: justify; }}
 
-  /* References (APA 6.0 hanging indent, 9.2pt TNR) */
+  /* References */
   .ref-item {{
-    font-size: 9.2pt;
-    line-height: 1.15;
-    margin: 0 0 1.05mm 0;
-    padding-left: 6.5mm;
-    text-indent: -6.5mm;
-    text-align: left;
-    overflow-wrap: anywhere;
+    font-size: 8.1pt; line-height: 1.28; color: #1e293b; margin: 0 0 0.9mm 0;
+    padding-left: 6mm; text-indent: -6mm; text-align: left; word-break: break-word;
   }}
   .page-break {{ page-break-before: always; }}
 </style>
@@ -1328,21 +960,23 @@ def _build_html(
     <p class="cover-dept">Bilişim Güvenliği Teknolojisi</p>
   </div>
 
-  <div class="cover-center">
-    <p class="cover-label">BİTİRME PROJESİ FİNAL RAPORU</p>
-    <p class="cover-title">{_esc(PROJECT_TITLE)}</p>
-    <table class="cover-fields">
-      <tr><td class="cf-k">Proje Ana Alanı</td><td>{_esc(PROJECT_MAIN_AREA)}</td></tr>
-      <tr><td class="cf-k">Proje Tematik Alanı</td><td>{_esc(PROJECT_THEMATIC_AREA)}</td></tr>
-      <tr><td class="cf-k">Proje Adı</td><td>{_esc(PROJECT_TITLE)}</td></tr>
-      <tr><td class="cf-k">Tarih / Yazılım Sürümü</td><td>Aralık 2026 / {THESIS_VERSION}</td></tr>
-    </table>
+  <div class="cover-mid">
+    <img class="cover-app-logo" src="{tl_uri}" alt="ToolLens Logosu">
+    <div class="cover-title">ToolLens</div>
+    <p class="cover-subtitle">{_esc(PROJECT_TITLE)}</p>
+    <div class="cover-rule"></div>
+    <p class="cover-doctype">BİTİRME PROJESİ FİNAL RAPORU</p>
   </div>
 
-  <div class="cover-footer">
-    <div class="cf-author">Mert Ali Alkan (2023481034)</div>
-    <div>Akademik Danışman: Adem Karakaş</div>
-    <div class="cf-repo">Açık Kaynak Deposu: github.com/MertAlii/ToolLens-Proxy</div>
+  <div class="cover-meta">
+    <div class="cm-row"><span class="cm-k">Proje Ana Alanı</span><span class="cm-v">{_esc(PROJECT_MAIN_AREA)}</span></div>
+    <div class="cm-row"><span class="cm-k">Proje Tematik Alanı</span><span class="cm-v">{_esc(PROJECT_THEMATIC_AREA)}</span></div>
+    <div class="cm-row"><span class="cm-k">Proje Adı</span><span class="cm-v">{_esc(PROJECT_TITLE)}</span></div>
+    <div class="cm-row"><span class="cm-k">Tarih / Sürüm</span><span class="cm-v">Aralık 2026 · {THESIS_VERSION}</span></div>
+    <div class="cm-sep"></div>
+    <div class="cm-author">Mert Ali Alkan · 2023481034</div>
+    <div class="cm-sub">Akademik Danışman: Adem Karakaş</div>
+    <div class="cm-repo">Açık Kaynak Deposu: github.com/MertAlii/ToolLens-Proxy</div>
   </div>
 </section>
 
@@ -1508,56 +1142,14 @@ def _build_html(
   (<code>127.0.0.1</code>) ve oturum başına rastgele üretilen <code>X-ToolLens-Token</code>
   başlığıyla doğrulanır. Kalıcı veriler SQLite WAL kipinde saklandığından (SQLite Consortium,
   2025), çalışma zamanı vekili eşzamanlı olay yazarken masaüstü arayüzü bloklanmadan okuma
-  yapabilmektedir. Kaynak dizininden dinamik olarak sayılan modül envanteri Tablo 1’dedir.
+  yapabilmektedir. Kaynak dizininden dinamik olarak sayılan envanter {repo_inv['py_modules']} Python modülü, {repo_inv['web_routes']} FastAPI yönlendiricisi ve {repo_inv['frontend_pages']} ana React sayfasından oluşur. Çok dilli sözdizimi ağacı analizi Tree-sitter (Tree-sitter, 2025), isteğe bağlı bağımlılık taraması OSV.dev (OSV.dev, 2025) ve bulgu dışa aktarımı SARIF 2.1.0 (OASIS, 2019) biçimindedir.
 </p>
 
 <figure class="svg-fig" id="fig-1">
-  {_svg_architecture_grayscale(repo_inv)}
+  {_svg_architecture(repo_inv)}
   <figcaption><strong>Şekil 1.</strong> ToolLens {THESIS_VERSION} katmanlı sistem mimarisi ve ortak çekirdek değişmezi.</figcaption>
 </figure>
 
-<table class="data-table" id="tab-1">
-  <caption>Tablo 1. ToolLens {THESIS_VERSION} kaynak kodu modül envanteri (kaynak dizinden dinamik okuma).</caption>
-  <colgroup>
-    <col style="width: 17%;">
-    <col style="width: 35%;">
-    <col style="width: 48%;">
-  </colgroup>
-  <thead>
-    <tr>
-      <th>Katman / Dizin</th>
-      <th>Başlıca Modüller</th>
-      <th>Ölçülen Kapsam ve Temel Sorumluluk</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><code>core/</code></td>
-      <td><code>text_norm.py</code>, <code>hashing.py</code>, <code>scoring.py</code>, <code>rules.py</code>, <code>owasp_mcp.yaml</code>, <code>store.py</code></td>
-      <td>Kanonik normalizasyon, SHA-256 sözleşme, sönümlü Noisy-OR (99,9), <strong>{repo_inv['owasp_yaml_rules']}</strong> OWASP MCP kuralı, SQLite WAL deposu</td>
-    </tr>
-    <tr>
-      <td><code>analyzers/</code></td>
-      <td><code>static_ast.py</code>, <code>metadata.py</code>, <code>yara_rules.py</code>, <code>sca.py</code>, <code>prober.py</code>, <code>honeypot.py</code>, <code>ai_hygiene.py</code>, <code>scan_ai_triage.py</code></td>
-      <td>4 dilli Tree-sitter AST (Py, TS, JS, Go) (Tree-sitter, 2025), YARA, isteğe bağlı OSV.dev SCA (OSV.dev, 2025), canlı yoklama, izole konteyner testi, Hibrit AI triyajı</td>
-    </tr>
-    <tr>
-      <td><code>proxy/</code></td>
-      <td><code>stdio.py</code>, <code>http_proxy.py</code>, <code>guardrails.py</code>, <code>pins.py</code>, <code>trifecta.py</code>, <code>hitl.py</code></td>
-      <td>JSON-RPC MITM vekili, çoklu-hash onaylı TOFU pinleme, <code>-32099/-32098</code> engelleme, 600 sn çapraz sunucu Trifecta izleyici</td>
-    </tr>
-    <tr>
-      <td><code>web/routes/</code></td>
-      <td><code>scans.py</code>, <code>projects.py</code>, <code>guard.py</code>, <code>skills.py</code>, <code>benchmark.py</code>, <code>ai.py</code>, <code>settings.py</code>, <code>system.py</code></td>
-      <td><strong>{repo_inv['web_routes']}</strong> FastAPI yönlendiricisi; REST/SSE uç noktaları, salt okunur Mini-IDE, izinli terminal yürütme, Hibrit AI benchmark API’si</td>
-    </tr>
-    <tr class="total-row">
-      <td>Toplam Sistem</td>
-      <td><code>src/toollens/</code> + <code>frontend/</code> + Tauri v2 + CLI/TUI</td>
-      <td><strong>{repo_inv['py_modules']}</strong> Python modülü, <strong>{repo_inv['web_routes']}</strong> FastAPI yönlendiricisi, <strong>{repo_inv['frontend_pages']}</strong> ana React sayfası, SARIF 2.1.0 dışa aktarım (OASIS, 2019)</td>
-    </tr>
-  </tbody>
-</table>
 
 <p>
   Çekirdek kural kümesi (<code>owasp_mcp.yaml</code>) içindeki {repo_inv['owasp_yaml_rules']} kural;
@@ -1626,7 +1218,7 @@ B. SHA-256 Sözleşme Kilidi ve Çoklu-Hash Onayı (core/hashing.py, proxy/pins.
 <p>
   Son skor, doğrulanmış bir <code>CRITICAL</code> bulgu varsa <code>[75,0, 99,9]</code> bandına,
   aksi hâlde ilgili en yüksek şiddet bandına yumuşak sıkıştırma eğrisiyle (Denklem 3) aktarılır ve
-  doygunluğa (<code>99,9</code>) kadar monoton biçimde artar (Şekil 2). Hiç dosya, araç veya bulgu
+  doygunluğa (<code>99,9</code>) kadar monoton biçimde artar. Hiç dosya, araç veya bulgu
   gözlemlenemediğinde sahte güvenli kararı yerine <code>insufficient_evidence</code> döndürülür.
 </p>
 <div class="eq-box">
@@ -1637,10 +1229,6 @@ B. SHA-256 Sözleşme Kilidi ve Çoklu-Hash Onayı (core/hashing.py, proxy/pins.
   <span class="eq-num">(3)</span>
 </div>
 
-<figure class="svg-fig" id="fig-2">
-  {_svg_noisyor_grayscale()}
-  <figcaption><strong>Şekil 2.</strong> Sönümsüz ve geometrik sönümlü Noisy-OR risk eğrileri (doygunluk 99,9; <code>core/scoring.py</code>).</figcaption>
-</figure>
 
 <h2 id="sec-3-4">3.4 Hibrit AI Triyaj, Prompt Hijyeni ve Çalışma Zamanı Proxy</h2>
 <p>
@@ -1676,11 +1264,11 @@ B. SHA-256 Sözleşme Kilidi ve Çoklu-Hash Onayı (core/hashing.py, proxy/pins.
 <h1 id="sec-4">4. PROJE İŞ-ZAMAN ÇİZELGESİ</h1>
 <p>
   Proje, Ekim–Aralık 2026 dönemini kapsayan altı iş paketi (İP1–İP6) hâlinde yürütülmüş ve her
-  aşama ölçülebilir yazılım ve deney çıktılarıyla doğrulanmıştır (Tablo 2).
+  aşama ölçülebilir yazılım ve deney çıktılarıyla doğrulanmıştır (Tablo 1).
 </p>
 
-<table class="data-table" id="tab-2">
-  <caption>Tablo 2. Proje iş-zaman çizelgesi (Ekim–Aralık 2026).</caption>
+<table class="data-table" id="tab-1">
+  <caption>Tablo 1. Proje iş-zaman çizelgesi (Ekim–Aralık 2026).</caption>
   <colgroup>
     <col style="width: 10%;">
     <col style="width: 18%;">
@@ -1753,31 +1341,32 @@ B. SHA-256 Sözleşme Kilidi ve Çoklu-Hash Onayı (core/hashing.py, proxy/pins.
   <strong>{db_pin}</strong> <code>pin_tofu</code>) yer almaktadır.
 </p>
 <p>
-  Genel Bakış ekranı (Şekil 3), kayıtlı {db_projects} projenin risk dağılımını (30 güvenli, 15
+  Genel Bakış ekranı (Şekil 2), kayıtlı {db_projects} projenin risk dağılımını (30 güvenli, 15
   dikkat, 14 yüksek, 22 kritik) ve 865 yerel beceriyi tek bakışta sunmaktadır. Salt okunur Mini-IDE
-  ekranı (Şekil 4) ise <code>appsecco/vulnerable-mcp-servers-lab</code> (skor <code>99,42</code>,
+  ekranı (Şekil 3) ise <code>appsecco/vulnerable-mcp-servers-lab</code> (skor <code>99,42</code>,
   <code>critical_risk</code>, 25 dosya, 17 araç, 9 bulgu) deposundaki
   <code>vulnerable-mcp-server-filesystem-workspace-actions-mcp.py</code> dosyasının
   <strong>209. satırındaki</strong> <code>open(full_path, 'r')</code> çağrısını satır içi
   <code>MCP02-PATH-TRAVERSAL</code> uyarısıyla vurgulamaktadır.
 </p>
 
-<figure id="fig-3">
+<div class="shot-pair">
+<figure id="fig-2">
   <div class="shot-single">
     <div class="shot-frame"><img src="{shot_uris['01']}" alt="ToolLens Genel Bakış ekranı"></div>
   </div>
-  <figcaption><strong>Şekil 3.</strong> ToolLens {THESIS_VERSION} Genel Bakış ekranı ({db_projects} proje, 865 beceri).</figcaption>
+  <figcaption><strong>Şekil 2.</strong> ToolLens {THESIS_VERSION} Genel Bakış ekranı ({db_projects} proje, 865 beceri).</figcaption>
 </figure>
-
-<figure id="fig-4">
+<figure id="fig-3">
   <div class="shot-single">
     <div class="shot-frame"><img src="{shot_uris['02']}" alt="ToolLens Mini-IDE ekranı"></div>
   </div>
-  <figcaption><strong>Şekil 4.</strong> Salt okunur Mini-IDE ekranı (<code>appsecco/vulnerable-mcp-servers-lab</code>, satır 209, <code>MCP02-PATH-TRAVERSAL</code>).</figcaption>
+  <figcaption><strong>Şekil 3.</strong> Salt okunur Mini-IDE ekranı (<code>appsecco/vulnerable-mcp-servers-lab</code>, satır 209, <code>MCP02-PATH-TRAVERSAL</code>).</figcaption>
 </figure>
+</div>
 
 <p>
-  Canlı Koruma ekranı (Şekil 5), {db_servers} sunucuda kaydedilen {db_proxy_total} olayın 525
+  Canlı Koruma ekranı (Şekil 4), {db_servers} sunucuda kaydedilen {db_proxy_total} olayın 525
   izinli/sabitlenmiş çağrı ({db_allow} <code>allow</code> + {db_pin} <code>pin_tofu</code>; %97
   izin oranı) ve {db_block} engelleme olarak dağıldığını göstermektedir. Engellenen gerçek olaylar
   arasında <code>dyn-mcp</code> ve <code>rugpull-calc-mcp</code> sözleşme sapmaları
@@ -1787,29 +1376,30 @@ B. SHA-256 Sözleşme Kilidi ve Çoklu-Hash Onayı (core/hashing.py, proxy/pins.
   <code>shadowing-squat-mcp</code> gizli Unicode/istem enjeksiyonları (<code>-32098</code>,
   <code>MCP03-UNICODE-STEGO</code>, <code>MCP06-PROMPT-INJECTION</code>) ile
   <code>codex:node_repl</code> açıklama uyumsuzluğu (<code>MCP03-ANNOTATION-MISMATCH</code>) yer
-  almaktadır. Eklentiler/Skills ekranı (Şekil 6) ise 865 yerel beceri dosyasını (813 güvenli, 3
+  almaktadır. Eklentiler/Skills ekranı (Şekil 5) ise 865 yerel beceri dosyasını (813 güvenli, 3
   dikkat, 49 kritik) kişisel dizin yollarını <code>~</code> ile maskeleyerek listelemektedir.
 </p>
 
-<figure id="fig-5">
+<div class="shot-pair">
+<figure id="fig-4">
   <div class="shot-single">
     <div class="shot-frame"><img src="{shot_uris['03']}" alt="Canlı Koruma Vekili ekranı"></div>
   </div>
-  <figcaption><strong>Şekil 5.</strong> Canlı Koruma Vekili ekranı ({db_proxy_total} olay, {db_allow} allow, {db_block} block, {db_pin} TOFU pin, {db_servers} sunucu).</figcaption>
+  <figcaption><strong>Şekil 4.</strong> Canlı Koruma Vekili ekranı ({db_proxy_total} olay, {db_allow} allow, {db_block} block, {db_pin} TOFU pin, {db_servers} sunucu).</figcaption>
 </figure>
-
-<figure id="fig-6">
+<figure id="fig-5">
   <div class="shot-single">
     <div class="shot-frame"><img src="{shot_uris['04']}" alt="Eklentiler ve Skills ekranı"></div>
   </div>
-  <figcaption><strong>Şekil 6.</strong> Eklentiler/Skills tarayıcısı ekranı (865 öğe, <code>with_server.py</code> satır 69 <code>MCP05-UNSAFE-EXEC</code>, maskeli yerel yollar).</figcaption>
+  <figcaption><strong>Şekil 5.</strong> Eklentiler/Skills tarayıcısı ekranı (865 öğe, <code>with_server.py</code> satır 69 <code>MCP05-UNSAFE-EXEC</code>, maskeli yerel yollar).</figcaption>
 </figure>
+</div>
 
 <h2 id="sec-5-2">5.2 Deneysel Değerlendirme ve Hibrit AI Triyaj</h2>
 <p>
   Deterministik statik motor, 54 aktif kamuya açık MCP deposundan (47 zararsız üretim deposu, 7
   zafiyetli eğitim laboratuvarı) derlenen <strong>{m207['total']}</strong> vakalık resmî kümede ve
-  61 depoluk saha taramasında üç sürüm boyunca ölçülmüştür (Tablo 3, Şekil 7). Depo beyaz listesi
+  61 depoluk saha taramasında üç sürüm boyunca ölçülmüştür (Şekil 6). Depo beyaz listesi
   kullanılmadan yapılan AST kapsam daraltması, şablon URL doğrulaması, <code>devDependencies</code>
   ayrımı ve Base64/alt-süreç kuralları sayesinde 207 vakalık kümede yanlış pozitifler 75’ten
   <strong>{m207['fp']}</strong>’e düşmüş (FPR <strong>{_pct_tr(m207['fpr'])}</strong>, Clopper–Pearson
@@ -1820,78 +1410,10 @@ B. SHA-256 Sözleşme Kilidi ve Çoklu-Hash Onayı (core/hashing.py, proxy/pins.
   ölçülmüştür.
 </p>
 
-<table class="data-table" id="tab-3">
-  <caption>Tablo 3. Üç aşamalı statik değerlendirme gelişimi (Baz v3.3.0 → v3.3.4 → {CANONICAL_BENCH_VERSION} Kanonik) ve dil kırılımı.</caption>
-  <colgroup>
-    <col style="width: 28%;">
-    <col style="width: 17%;">
-    <col style="width: 17%;">
-    <col style="width: 21%;">
-    <col style="width: 17%;">
-  </colgroup>
-  <thead>
-    <tr>
-      <th>Değerlendirme Kümesi / Metrik</th>
-      <th class="num">Baz v3.3.0</th>
-      <th class="num">v3.3.4</th>
-      <th class="num">{CANONICAL_BENCH_VERSION} (Kanonik)</th>
-      <th class="num">Değişim / Süre</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr class="subhdr"><td colspan="5">A. Resmî 207 Vaka Kümesi (54 Depo: 157 Zararsız, 50 Zafiyetli; Eşik: skor ≥ 10,0)</td></tr>
-    <tr>
-      <td>TP / FP / TN / FN</td>
-      <td class="num">{_esc(bp['conf'][0])}</td>
-      <td class="num">{_esc(bp['conf'][1])}</td>
-      <td class="num"><strong>{_esc(bp['conf'][2])}</strong></td>
-      <td class="num">TP+{m207['tp']-36}, FP−{75-m207['fp']}</td>
-    </tr>
-    <tr>
-      <td>Kesinlik / Duyarlılık / F1</td>
-      <td class="num">%32,4 / %72,0 / %44,7</td>
-      <td class="num">%46,3 / %76,0 / %57,6</td>
-      <td class="num"><strong>{_pct_tr(m207['precision'])} / {_pct_tr(m207['recall'])} / {_pct_tr(m207['f1'])}</strong></td>
-      <td class="num">F1 +{_fmt_tr(m207['f1']*100 - bp['f1'][0], 1)} p</td>
-    </tr>
-    <tr>
-      <td>Vaka FPR ↓ / Doğruluk</td>
-      <td class="num">%47,8 / %57,0</td>
-      <td class="num">%28,0 / %73,0</td>
-      <td class="num"><strong>{_pct_tr(m207['fpr'])} / {_pct_tr(m207['accuracy'])}</strong></td>
-      <td class="num">FPR −{_fmt_tr(bp['fpr'][0] - m207['fpr']*100, 1)} p</td>
-    </tr>
-    <tr class="subhdr"><td colspan="5">B. Kanonik {CANONICAL_BENCH_VERSION} Dil Kırılımı (TP/FP/TN/FN | Kes./Duy. | F1/FPR | Ort. ms)</td></tr>
-    {lang_subrows_html}
-    <tr class="subhdr"><td colspan="5">C. 61 Gerçek MCP Deposu Saha Taraması (47 Zararsız, 7 Zafiyetli, 7 Boş <code>.git</code>)</td></tr>
-    <tr>
-      <td>Zararsız Depo FPR (<code>≠ safe</code>)</td>
-      <td class="num">{_esc(r61['fp_rate'][0])}</td>
-      <td class="num">{_esc(r61['fp_rate'][1])}</td>
-      <td class="num"><strong>{_esc(r61['fp_rate'][2])}</strong> {_ci_tr(r61['canon_ci'])}</td>
-      <td class="num">−{_fmt_tr(HIST_REPO61_V330['fp_rate_pct'] - r61['canon_rate_pct'], 1)} p</td>
-    </tr>
-    <tr class="total-row">
-      <td>Zafiyetli Depo / Süre</td>
-      <td class="num">{_esc(r61['vuln'][0])} / {_fmt_tr(r61['time_s'][0], 1)} sn</td>
-      <td class="num">{_esc(r61['vuln'][1])} / {_fmt_tr(r61['time_s'][1], 1)} sn</td>
-      <td class="num">{_esc(r61['vuln'][2])} / {_fmt_tr(r61['time_s'][2], 2)} sn</td>
-      <td class="num">0 kayıp / −{_fmt_tr(r61['time_s'][0] - r61['time_s'][2], 1)} sn</td>
-    </tr>
-  </tbody>
-</table>
-<p class="table-note">
-  <em>Not:</em> Kanonik metrikler <code>docs/benchmarks/v3.4.2-summary.json</code> (24 Aralık 2026)
-  kaydına dayanmaktadır; <code>v3.4.2-repo61.json</code> içindeki 23 Aralık ham koşusunda 31/47
-  <code>safe</code> olan zararsız depolar, <code>context7</code> ve <code>servers_archived</code>
-  düzeltmeleriyle 33/47 (14/47 = %29,8 FPR) olmuştur. 25 Aralık 2026 yerel tekrar koşusunda güncel
-  çalışma kopyası <code>40/15/142/10</code> (%9,6 FPR, %72,7 kesinlik, %80,0 duyarlılık, %76,2 F1)
-  vermiş olup tekrarlanabilirlik amacıyla tablolarda dondurulmuş kanonik kayıt esas alınmıştır.
-</p>
 
-<figure class="svg-fig" id="fig-7">
-  {_svg_progression_grayscale(metrics)}
-  <figcaption><strong>Şekil 7.</strong> 207 vaka üç aşamalı statik gelişim (a) ve {CANONICAL_BENCH_VERSION} karmaşıklık matrisi (b).</figcaption>
+<figure class="svg-fig" id="fig-6">
+  {_svg_progression(metrics)}
+  <figcaption><strong>Şekil 6.</strong> 207 vaka üç aşamalı statik gelişim (a) ve {CANONICAL_BENCH_VERSION} karmaşıklık matrisi (b).</figcaption>
 </figure>
 
 <p>
@@ -1899,7 +1421,7 @@ B. SHA-256 Sözleşme Kilidi ve Çoklu-Hash Onayı (core/hashing.py, proxy/pins.
   <code>docs/benchmarks/v3.5.0-hybrid-ai-summary.json</code> üzerinde toplam
   <strong>N={hyb['total_mcps']}</strong> MCP hedefiyle ({hyb['benign_repos']} zararsız depo,
   {hyb['vulnerable_labs']} zafiyetli laboratuvar, {hyb['malicious_samples']} kötücül yerel örnek)
-  aynı koşuya ait eşleştirilmiş Hibrit AI Triyaj deneyi yürütülmüştür (Tablo 4, Şekil 8). Hibrit
+  aynı koşuya ait eşleştirilmiş Hibrit AI Triyaj deneyi yürütülmüştür (Tablo 2, Şekil 7). Hibrit
   triyaj katmanı toplam <strong>{hyb['fp_filtered_labeled']}</strong> statik yanlış pozitifi
   filtreleyerek zararsız depo FPR oranını <strong>{_pct_tr(hyb_st['fpr'])}</strong> düzeyinden
   <strong>{_pct_tr(hyb_ai['fpr'])}</strong> düzeyine indirmiş; <strong>27/27 (%100,0)</strong>
@@ -1908,8 +1430,8 @@ B. SHA-256 Sözleşme Kilidi ve Çoklu-Hash Onayı (core/hashing.py, proxy/pins.
   ve doğruluğu <strong>{_pct_tr(hyb_ai['accuracy'])}</strong> düzeyine yükseltmiştir.
 </p>
 
-<table class="data-table" id="tab-4">
-  <caption>Tablo 4. Eşleştirilmiş Hibrit AI Triyaj değerlendirmesi ({HYBRID_BENCH_VERSION}, N={hyb['total_mcps']} MCP).</caption>
+<table class="data-table" id="tab-2">
+  <caption>Tablo 2. Eşleştirilmiş Hibrit AI Triyaj değerlendirmesi ({HYBRID_BENCH_VERSION}, N={hyb['total_mcps']} MCP).</caption>
   <colgroup>
     <col style="width: 22%;">
     <col style="width: 16%;">
@@ -1952,8 +1474,8 @@ B. SHA-256 Sözleşme Kilidi ve Çoklu-Hash Onayı (core/hashing.py, proxy/pins.
   </tbody>
 </table>
 <p class="table-note">
-  <em>Eşik Notu:</em> Tablo 3’teki kanonik statik değerlendirme <code>score ≥ 10,0</code>
-  (<code>verdict ≠ safe</code>) eşiğini kullanırken, Tablo 4’teki depo düzeyi Hibrit AI
+  <em>Eşik Notu:</em> Kanonik statik değerlendirme <code>score ≥ 10,0</code>
+  (<code>verdict ≠ safe</code>) eşiğini kullanırken, depo düzeyi Hibrit AI
   değerlendirmesi çift kullanımlı <code>caution</code> uyarılarını yüksek riskli alarmlardan
   ayırmak amacıyla <code>verdict ∈ {{high_risk, critical_risk}}</code> eşiğini esas almaktadır.
 </p>
@@ -1972,56 +1494,24 @@ B. SHA-256 Sözleşme Kilidi ve Çoklu-Hash Onayı (core/hashing.py, proxy/pins.
   <code>sammcj/mcp-devtools</code> (<code>99,1 → 57,3</code>, <code>high_risk</code>).
 </p>
 
-<figure id="fig-8">
+<figure id="fig-7">
   <div class="shot-single">
     <div class="shot-frame"><img src="{shot_uris['06b']}" alt="Hibrit AI Triyaj benchmark kartı"></div>
   </div>
-  <figcaption><strong>Şekil 8.</strong> Hibrit AI Triyaj değerlendirme kartı ({HYBRID_BENCH_VERSION}, N={hyb['total_mcps']} MCP, {hyb['fp_filtered_labeled']} FP elendi).</figcaption>
+  <figcaption><strong>Şekil 7.</strong> Hibrit AI Triyaj değerlendirme kartı ({HYBRID_BENCH_VERSION}, N={hyb['total_mcps']} MCP, {hyb['fp_filtered_labeled']} FP elendi).</figcaption>
 </figure>
 
 <p>
   Yedi kamuya açık zafiyetli MCP laboratuvarında tüm kalibrasyon turlarında <strong>7/7
   (%100,0)</strong> depo tespiti korunmuş; 40 vakalık etiketli eklenti regresyon kümesinde ise
   (20 zararsız, 20 zararlı) <strong>20/0/20/0</strong> (F1 <strong>{_pct_tr(sk['f1'])}</strong>,
-  FPR <strong>{_pct_tr(sk['fpr'])}</strong>) elde edilmiştir (Tablo 5).
+  FPR <strong>{_pct_tr(sk['fpr'])}</strong>) elde edilmiştir.
 </p>
 
-<table class="data-table" id="tab-5">
-  <caption>Tablo 5. Yedi zafiyetli MCP laboratuvarı (Baz v3.3.0 → {CANONICAL_BENCH_VERSION}) ve 40 vakalık eklenti regresyon özeti.</caption>
-  <colgroup>
-    <col style="width: 24%;">
-    <col style="width: 11%;">
-    <col style="width: 18%;">
-    <col style="width: 21%;">
-    <col style="width: 11%;">
-    <col style="width: 15%;">
-  </colgroup>
-  <thead>
-    <tr>
-      <th>Hedef / Küme</th>
-      <th class="num">TP / FN</th>
-      <th>Baz v3.3.0</th>
-      <th>{CANONICAL_BENCH_VERSION} Sonuç</th>
-      <th class="num">Bulgu</th>
-      <th>Durum</th>
-    </tr>
-  </thead>
-  <tbody>
-    {vuln_rows_html}
-    <tr class="total-row">
-      <td><code>{_esc(sk['suite_name'])}</code> (N={sk['total']})</td>
-      <td class="num">{sk['tp']}/{sk['fn']} (FP={sk['fp']})</td>
-      <td>—</td>
-      <td>P/R/F1 {_pct_tr(sk['f1'])}, FPR {_pct_tr(sk['fpr'])}</td>
-      <td class="num">20/20</td>
-      <td>Tam Geçti</td>
-    </tr>
-  </tbody>
-</table>
 
 <p>
   Katman katkısını ölçen dört aşamalı ablasyon (N=207), 400 JSON-RPC çerçevesi üzerindeki süreç içi
-  proxy mikro-benchmark’ı ve tam otomatik test paketi sonuçları Tablo 6’da birleştirilmiştir. Çok
+  proxy mikro-benchmark’ı ve tam otomatik test paketi sonuçları birlikte değerlendirilmiştir. Çok
   dilli AST ve üst veri katmanının eklenmesi F1 skorunu {_pct_tr(abl_rows[0]['f1'])} düzeyinden
   {_pct_tr(abl_rows[2]['f1'])} düzeyine çıkarmış, yanlış pozitifleri {abl_rows[0]['fp']}’dan
   {abl_rows[2]['fp']}’a düşürmüştür. Proxy katmanında genel ortanca denetim gecikmesi
@@ -2031,46 +1521,6 @@ B. SHA-256 Sözleşme Kilidi ve Çoklu-Hash Onayı (core/hashing.py, proxy/pins.
   <strong>{PYTEST_PASS_COUNT}/{PYTEST_PASS_COUNT}</strong> test hatasız geçmiştir.
 </p>
 
-<table class="data-table" id="tab-6">
-  <caption>Tablo 6. Dört aşamalı ablasyon çalışması (N=207), proxy gecikmesi (N=400) ve doğrulama özeti.</caption>
-  <colgroup>
-    <col style="width: 28%;">
-    <col style="width: 15%;">
-    <col style="width: 11%;">
-    <col style="width: 11%;">
-    <col style="width: 11%;">
-    <col style="width: 10%;">
-    <col style="width: 14%;">
-  </colgroup>
-  <thead>
-    <tr>
-      <th>Deney / Yapılandırma</th>
-      <th class="num">TP/FP/TN/FN (p50)</th>
-      <th class="num">Kes. (p95)</th>
-      <th class="num">Duy. (p99)</th>
-      <th class="num">F1 (Ort.)</th>
-      <th class="num">FPR</th>
-      <th class="num">ms / Akış</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr class="subhdr"><td colspan="7">A. Dört Aşamalı Ablasyon Çalışması (Resmî MCP Kümesi, N=207)</td></tr>
-    {abl_rows_html}
-    <tr class="subhdr"><td colspan="7">B. Çalışma Zamanı Proxy Mikro-Benchmark’ı (Süreç İçi Denetim, N={lat_all['samples']} Çerçeve; Birim: ms)</td></tr>
-    {lat_summary_rows}
-    <tr class="total-row">
-      <td>Genel Proxy (N={lat_all['samples']})</td>
-      <td class="num">{_fmt_tr(lat_all['p50_ms'], 4)}</td>
-      <td class="num">{_fmt_tr(lat_all['p95_ms'], 4)}</td>
-      <td class="num">{_fmt_tr(lat_all['p99_ms'], 4)}</td>
-      <td class="num">{_fmt_tr(lat_all['mean_ms'], 4)}</td>
-      <td class="num" colspan="2">{_fmt_tr(lat_all['throughput_fps'], 1, True)} çerç./sn</td>
-    </tr>
-    <tr>
-      <td colspan="7"><strong>C. Otomatik Doğrulama:</strong> <code>pytest tests/ -q</code> → <strong>{PYTEST_PASS_COUNT}/{PYTEST_PASS_COUNT} geçti</strong> (0 hata, 0 atlanan); ön yüz <code>tsc --noEmit</code> ve <code>vite build</code> → 0 hata.</td>
-    </tr>
-  </tbody>
-</table>
 
 <h2 id="sec-5-3">5.3 Hata Analizi ve Kök Nedenler</h2>
 <p>
@@ -2142,12 +1592,12 @@ B. SHA-256 Sözleşme Kilidi ve Çoklu-Hash Onayı (core/hashing.py, proxy/pins.
   <li><strong>Araştırmacılar ve Güvenlik Ekipleri İçin:</strong> Değerlendirmelerde çoklu sunucu deposu etkisini dengelemek üzere vaka bazlı FPR yanında depo bazlı FPR ve Clopper–Pearson %95 güven aralıkları birlikte raporlanmalı; gelecek çalışmalarda fonksiyonlar arası veri akışı analizi (<em>inter-procedural taint</em>), İngilizce dışı çok dilli araç zehirlenmesi veri kümeleri ve yerel küçük dil modelleriyle karşılaştırmalı hibrit triyaj deneyleri geliştirilmelidir.</li>
 </ol>
 
-<!-- ==================== 8. KAYNAKLAR ==================== -->
-<h1 id="sec-8">8. KAYNAKLAR</h1>
+<!-- ==================== 8. KAYNAKLAR (NEW PAGE) ==================== -->
+<h1 id="sec-8" class="page-break top-sec">8. KAYNAKLAR</h1>
 {refs_html}
 
 <!-- ==================== EKLER (NEW PAGE) ==================== -->
-<h1 id="sec-ekler" class="page-break">EKLER</h1>
+<h1 id="sec-ekler" class="page-break top-sec">EKLER</h1>
 <h2>Ek 1. Ek Belgeler ve Tekrarlanabilirlik Paketi</h2>
 <p>
   Bu çalışmanın tüm deneysel bulguları, kaynak kodu ve doğrulama kayıtları proje deposu ve başvuru
@@ -2321,6 +1771,18 @@ def _validate_html_rules(html_str: str) -> dict[str, Any]:
     if "doi:10.2307/" not in refs_text:
         raise RuntimeError("Expected APA 6.0 'doi:10.xxxx' format in 8. KAYNAKLAR")
 
+    if "Times New Roman" in html_str:
+        raise RuntimeError("Times New Roman font reference found in HTML/SVG (expected Segoe UI everywhere)")
+
+    for _fid, flabel in FIGURES_LIST:
+        fref = flabel.split(".")[0]
+        if fref not in body_text:
+            raise RuntimeError(f"Figure {fref!r} listed in FIGURES_LIST is not cross-referenced in body")
+    for _tid, tlabel in TABLES_LIST:
+        tref = tlabel.split(".")[0]
+        if tref not in body_text:
+            raise RuntimeError(f"Table {tref!r} listed in TABLES_LIST is not cross-referenced in body")
+
     return {
         "title_words": title_words,
         "ozet_words": ozet_wc,
@@ -2415,7 +1877,7 @@ def _detect_pages(pdf_path: Path) -> tuple[dict[str, int], dict[str, int], dict[
 
 
 def _measure_body_pt(pdf_path: Path, body_page_idx: int) -> float:
-    """Measure true rendered PDF point size of body Times New Roman prose."""
+    """Measure true rendered PDF point size of body Segoe UI prose."""
     reader = PdfReader(str(pdf_path))
     sizes: list[float] = []
 
@@ -2423,12 +1885,13 @@ def _measure_body_pt(pdf_path: Path, body_page_idx: int) -> float:
         if not text or len(text.strip()) < 15:
             return
         font_name = str(fd.get("/BaseFont", "")) if isinstance(fd, dict) else ""
-        if "TimesNewRoman" in font_name and "Bold" not in font_name:
+        compact = font_name.replace(" ", "")
+        if "SegoeUI" in compact and not any(k in font_name for k in ("Bold", "Semi", "Black", "Italic", "Light")):
             sizes.append(round(abs(fs * tm[0] * cm[0]), 2))
 
     reader.pages[body_page_idx].extract_text(visitor_text=_visitor)
     if not sizes:
-        raise RuntimeError(f"No Times New Roman body prose detected on page {body_page_idx + 1}")
+        raise RuntimeError(f"No Segoe UI body prose detected on page {body_page_idx + 1}")
     return float(statistics.median(sizes))
 
 
@@ -2442,10 +1905,10 @@ def _verify_pdf_content(
     page_count = len(reader.pages)
     assert page_count <= MAX_PAGE_LIMIT, f"PDF exceeds hard {MAX_PAGE_LIMIT}-page limit: {page_count} pages!"
 
-    # Verify TRUE 12.0 pt Times New Roman body prose (prevents Chromium shrink-to-fit!)
+    # Verify compact modern Segoe UI body prose (old report design)
     body_pt = _measure_body_pt(pdf_path, toc_pages["sec-1"] - 1)
-    if not (11.7 <= body_pt <= 12.3):
-        raise RuntimeError(f"Body prose rendered at {body_pt} pt (expected TRUE 12.0 pt — shrink-to-fit overflow!)")
+    if not (8.6 <= body_pt <= 9.4):
+        raise RuntimeError(f"Body prose rendered at {body_pt} pt (expected modern Segoe UI 9 pt body)")
 
     full_text = "\n".join(p.extract_text() or "" for p in reader.pages)
     norm_text = re.sub(r"\s+", " ", full_text)
@@ -2465,7 +1928,10 @@ def _verify_pdf_content(
 
     # Verify EKLER starts on its own fresh page
     ekler_page_idx = toc_pages["sec-ekler"] - 1
-    ekler_txt = re.sub(r"^\s*\d+\s+", "", reader.pages[ekler_page_idx].extract_text() or "")
+    ekler_raw = (reader.pages[ekler_page_idx].extract_text() or "").strip()
+    if ekler_raw.startswith("ToolLens v3.5.1"):
+        ekler_raw = ekler_raw.split("\n", 1)[1] if "\n" in ekler_raw else ekler_raw
+    ekler_txt = re.sub(r"^\s*\d+\s+", "", ekler_raw.lstrip())
     if not ekler_txt.startswith("EKLER"):
         raise RuntimeError(f"EKLER must start on a new page! Top of page {ekler_page_idx + 1}: {ekler_txt[:80]!r}")
 
@@ -2476,6 +1942,13 @@ def _verify_pdf_content(
         raise RuntimeError(f"Figure list mismatch!\n  LOF:    {fig_pages}\n  Actual: {act_fig}")
     if act_tab != tab_pages:
         raise RuntimeError(f"Table list mismatch!\n  LOT:    {tab_pages}\n  Actual: {act_tab}")
+
+    fig_seq = [act_fig[fid] for fid, _ in FIGURES_LIST]
+    if fig_seq != sorted(fig_seq):
+        raise RuntimeError(f"Figures appear out of sequential page order: {act_fig}")
+    tab_seq = [act_tab[tid] for tid, _ in TABLES_LIST]
+    if tab_seq != sorted(tab_seq):
+        raise RuntimeError(f"Tables appear out of sequential page order: {act_tab}")
 
     return page_count, body_pt
 
@@ -2511,6 +1984,7 @@ def build_pdf(
 
     scu_uri = _file_to_data_uri(scu_png)
     subyo_uri = _file_to_data_uri(subyo_png)
+    tl_uri = _file_to_data_uri(TOOLLENS_LOGO)
 
     build_dir.mkdir(parents=True, exist_ok=True)
     draft_html = build_dir / "draft.html"
@@ -2520,6 +1994,7 @@ def build_pdf(
         tab_pages={},
         scu_uri=scu_uri,
         subyo_uri=subyo_uri,
+        tl_uri=tl_uri,
         shot_uris=shot_uris,
         metrics=metrics,
     )
@@ -2550,6 +2025,7 @@ def build_pdf(
         tab_pages=tab_pages,
         scu_uri=scu_uri,
         subyo_uri=subyo_uri,
+        tl_uri=tl_uri,
         shot_uris=shot_uris,
         metrics=metrics,
     )
@@ -2562,7 +2038,7 @@ def build_pdf(
 
     h_docs = hashlib.sha256(OUT_DOCS_PDF.read_bytes()).hexdigest()
     print(
-        f"OK: {page_count} pages (limit <= {MAX_PAGE_LIMIT}) | body={body_pt}pt TNR | "
+        f"OK: {page_count} pages (limit <= {MAX_PAGE_LIMIT}) | body={body_pt}pt Segoe UI | "
         f"title={stats['title_words']}w | OZET={stats['ozet_words']}w | "
         f"figs={stats['figures']} | tabs={stats['tables']} | refs={stats['references']}"
     )
