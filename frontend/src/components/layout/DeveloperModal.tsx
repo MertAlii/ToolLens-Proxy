@@ -50,16 +50,17 @@ export function DeveloperModal({
     try {
       const created = await sendTestNotification();
       if (!created) {
-        playNotificationSound("high");
-        setNotifSent(tr ? "Yerel ses çalındı (API yanıt vermedi)" : "Played chime (API unavailable)");
-      } else {
-        if (settings.notification_sound === false) {
+        if (settings.notification_sound !== false) {
           playNotificationSound("high");
         }
+        setNotifSent(tr ? "Yerel ses çalındı (API yanıt vermedi)" : "Played chime (API unavailable)");
+      } else {
         setNotifSent(tr ? "Test bildirimi gönderildi" : "Test notification sent");
       }
     } catch {
-      playNotificationSound("high");
+      if (settings.notification_sound !== false) {
+        playNotificationSound("high");
+      }
       setNotifSent(tr ? "Bildirim gönderilemedi" : "Failed to send notification");
     } finally {
       setNotifBusy(false);

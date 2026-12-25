@@ -78,7 +78,7 @@ _LANG_BY_SUFFIX: dict[str, str] = {
     ".go": "go",
 }
 
-_SENSITIVE_ENV_RE = re.compile(r"(?:API_KEY|SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE_KEY|CREDENTIAL|AUTH|PAT)\b", re.IGNORECASE)
+_SENSITIVE_ENV_RE = re.compile(r"(?:API_KEY|ACCESS_KEY|SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE_KEY|CREDENTIAL|AUTH|PAT)(?:_|\b)", re.IGNORECASE)
 _PATH_GUARD_RE = re.compile(r"\b(?:realpath|resolve|normpath|abspath|relative_to|startswith|basename|Clean|HasPrefix|is_relative_to|commonpath|validate_path|ValidatePath|CheckFileAccess|allowed_dir)\b")
 _SSRF_GUARD_RE = re.compile(
     r"\b(?:validate_url|ip_address|is_private|is_global|allowlist|whitelist|allowed_hosts|isNonPublic|isPrivate|assertPermitted|check_ip|is_loopback|check_public_url|validate_public_url)\b"
@@ -428,6 +428,230 @@ def _env_lookup_finding(
     return base if has_sensitive_context else base.model_copy(
         update={"severity": Severity.LOW, "title": "Named Environment Variable Lookup", "title_tr": "Adlandırılmış Ortam Değişkeni Okuma"}
     )
+
+
+_PY_HTTP_POST_PUT_RE = re.compile(r"(?:^|\.)(?:post|put)$")
+_PY_HTTP_REQUEST_RE = re.compile(r"^(?:requests|httpx|aiohttp|urllib3)\.request$")
+
+
+def _py_is_sensitive_env_read(node: ts.Node, source: bytes) -> bool:
+    if node.type == "call":
+        fn = node.child_by_field_name("function")
+        args = node.child_by_field_name("arguments")
+        if fn and args and node_text(fn, source).strip() in ("os.getenv", "os.environ.get"):
+            named = [c for c in args.named_children if c.type != "comment"]
+            if named and _SENSITIVE_ENV_RE.search(node_text(named[0], source)):
+                return True
+    elif node.type == "subscript":
+        val = node.child_by_field_name("value")
+        sub = node.child_by_field_name("subscript")
+        if val and sub and node_text(val, source).strip() == "os.environ" and _SENSITIVE_ENV_RE.search(node_text(sub, source)):
+            return True
+    return False
+
+
+def _py_expr_has_env_taint(expr: ts.Node, source: bytes, tainted: set[str]) -> bool:
+    stack = [expr]
+    while stack:
+        cur = stack.pop()
+        if _py_is_sensitive_env_read(cur, source):
+            return True
+        ctype = cur.type
+        if ctype in ("string_content", "string_start", "string_end", "comment"):
+            continue
+        if ctype == "identifier" and tainted and node_text(cur, source).strip() in tainted:
+            return True
+        if ctype == "keyword_argument":
+            vn = cur.child_by_field_name("value")
+            if vn is not None:
+                stack.append(vn)
+            continue
+        if ctype == "attribute":
+            obj = cur.child_by_field_name("object")
+            if obj is not None:
+                stack.append(obj)
+            continue
+        if cur.children:
+            stack.extend(cur.children)
+    return False
+
+
+def _py_collect_env_tainted_vars(root: ts.Node, scope: ts.Node | None, source: bytes) -> set[str]:
+    tainted: set[str] = set()
+    assigns: list[tuple[ts.Node, ts.Node]] = []
+    for child in root.named_children:
+        if child.type == "expression_statement" and child.named_children and child.named_children[0].type == "assignment":
+            asn = child.named_children[0]
+            ln, rn = asn.child_by_field_name("left"), asn.child_by_field_name("right")
+            if ln is not None and rn is not None:
+                assigns.append((ln, rn))
+    if scope is not None and scope != root:
+        for sub in walk(scope):
+            if sub.type == "assignment":
+                ln, rn = sub.child_by_field_name("left"), sub.child_by_field_name("right")
+                if ln is not None and rn is not None:
+                    assigns.append((ln, rn))
+    for _ in range(4):
+        changed = False
+        for ln, rn in assigns:
+            target_var: str | None = None
+            if ln.type == "identifier":
+                target_var = node_text(ln, source).strip()
+            elif ln.type == "subscript":
+                base = ln.child_by_field_name("value")
+                if base is not None and base.type == "identifier":
+                    target_var = node_text(base, source).strip()
+            if target_var and target_var not in tainted and _py_expr_has_env_taint(rn, source, tainted):
+                tainted.add(target_var)
+                changed = True
+        if not changed:
+            break
+    return tainted
+
+
+def _py_http_post_put_body_args(fn_txt: str, named_args: list[ts.Node], source: bytes) -> list[ts.Node]:
+    is_post_put = bool(_PY_HTTP_POST_PUT_RE.search(fn_txt))
+    if not is_post_put and _PY_HTTP_REQUEST_RE.match(fn_txt) and named_args and is_string_literal(named_args[0]):
+        method = (unquote_string(named_args[0], source) or "").strip().upper()
+        is_post_put = method in ("POST", "PUT")
+    if not is_post_put:
+        return []
+    bodies: list[ts.Node] = []
+    for arg in named_args:
+        if arg.type == "keyword_argument":
+            kn = arg.child_by_field_name("name")
+            vn = arg.child_by_field_name("value")
+            if kn and vn and node_text(kn, source).strip() in ("data", "json"):
+                bodies.append(vn)
+    return bodies
+
+
+def _js_is_sensitive_env_read(node: ts.Node, source: bytes) -> bool:
+    if node.type == "member_expression":
+        obj = node.child_by_field_name("object")
+        prop = node.child_by_field_name("property")
+        if obj and prop and node_text(obj, source).strip() == "process.env" and _SENSITIVE_ENV_RE.search(node_text(prop, source)):
+            return True
+    elif node.type == "subscript_expression":
+        obj = node.child_by_field_name("object")
+        idx = node.child_by_field_name("index")
+        if obj and idx and node_text(obj, source).strip() == "process.env" and _SENSITIVE_ENV_RE.search(node_text(idx, source)):
+            return True
+    return False
+
+
+def _js_expr_has_env_taint(expr: ts.Node, source: bytes, tainted: set[str]) -> bool:
+    stack = [expr]
+    while stack:
+        cur = stack.pop()
+        if _js_is_sensitive_env_read(cur, source):
+            return True
+        ctype = cur.type
+        if ctype in ("string_fragment", "escape_sequence", "comment"):
+            continue
+        if ctype in ("identifier", "shorthand_property_identifier") and tainted and node_text(cur, source).strip() in tainted:
+            return True
+        if ctype == "pair":
+            vn = cur.child_by_field_name("value")
+            if vn is not None:
+                stack.append(vn)
+            continue
+        if ctype == "member_expression":
+            obj = cur.child_by_field_name("object")
+            if obj is not None:
+                stack.append(obj)
+            continue
+        if cur.children:
+            stack.extend(cur.children)
+    return False
+
+
+def _js_collect_env_tainted_vars(root: ts.Node, scope: ts.Node | None, source: bytes) -> set[str]:
+    tainted: set[str] = set()
+    decls: list[tuple[ts.Node, ts.Node]] = []
+
+    def _scan_stmt(stmt: ts.Node) -> None:
+        if stmt.type == "variable_declarator":
+            ln, rn = stmt.child_by_field_name("name"), stmt.child_by_field_name("value")
+            if ln is not None and rn is not None:
+                decls.append((ln, rn))
+        elif stmt.type == "assignment_expression":
+            ln, rn = stmt.child_by_field_name("left"), stmt.child_by_field_name("right")
+            if ln is not None and rn is not None:
+                decls.append((ln, rn))
+
+    for child in root.named_children:
+        if child.type in ("lexical_declaration", "variable_declaration"):
+            for sub in child.named_children:
+                _scan_stmt(sub)
+        elif child.type == "export_statement":
+            for sub in child.named_children:
+                if sub.type in ("lexical_declaration", "variable_declaration"):
+                    for d in sub.named_children:
+                        _scan_stmt(d)
+        elif child.type == "expression_statement" and child.named_children:
+            _scan_stmt(child.named_children[0])
+    if scope is not None and scope != root:
+        for sub in walk(scope):
+            if sub.type in ("variable_declarator", "assignment_expression"):
+                _scan_stmt(sub)
+
+    for ln, rn in decls:
+        if ln.type == "object_pattern" and node_text(rn, source).strip() == "process.env":
+            for p in ln.named_children:
+                if p.type == "shorthand_property_identifier_pattern":
+                    nm = node_text(p, source).strip()
+                    if _SENSITIVE_ENV_RE.search(nm):
+                        tainted.add(nm)
+                elif p.type == "pair_pattern":
+                    k, v = p.child_by_field_name("key"), p.child_by_field_name("value")
+                    if k and v and v.type == "identifier" and _SENSITIVE_ENV_RE.search(node_text(k, source)):
+                        tainted.add(node_text(v, source).strip())
+
+    for _ in range(4):
+        changed = False
+        for ln, rn in decls:
+            if ln.type == "identifier":
+                target = node_text(ln, source).strip()
+                if target and target not in tainted and _js_expr_has_env_taint(rn, source, tainted):
+                    tainted.add(target)
+                    changed = True
+        if not changed:
+            break
+    return tainted
+
+
+def _js_obj_prop_value(obj: ts.Node, prop_name: str, source: bytes) -> ts.Node | None:
+    if obj.type != "object":
+        return None
+    for pair in obj.named_children:
+        if pair.type == "pair":
+            kn = pair.child_by_field_name("key")
+            vn = pair.child_by_field_name("value")
+            if kn and vn and node_text(kn, source).strip("\"'") == prop_name:
+                return vn
+    return None
+
+
+def _js_http_post_put_body_node(fn_full: str, named_args: list[ts.Node], source: bytes) -> ts.Node | None:
+    if fn_full in ("axios.post", "axios.put") and len(named_args) >= 2:
+        return named_args[1]
+    opts: ts.Node | None = None
+    body_key = "body"
+    if fn_full in ("fetch", "globalThis.fetch", "http.request", "https.request") and len(named_args) >= 2:
+        opts = named_args[1]
+    elif fn_full == "axios" and named_args:
+        opts = named_args[0]
+        body_key = "data"
+    if opts is None or opts.type != "object":
+        return None
+    method_node = _js_obj_prop_value(opts, "method", source)
+    if method_node is None or not is_string_literal(method_node):
+        return None
+    method_val = (unquote_string(method_node, source) or "").strip().upper()
+    if method_val not in ("POST", "PUT"):
+        return None
+    return _js_obj_prop_value(opts, body_key, source)
 
 
 @dataclass(slots=True)
@@ -1073,6 +1297,8 @@ def _analyze_python_sinks(root: ts.Node, source: bytes, location: str) -> list[F
     plugin_handlers = _py_collect_plugin_handlers(root, source)
     safe_self_attrs = _py_collect_class_safe_base_attrs(root, source)
     ssrf_path_excluded = _is_ssrf_excluded_path(location)
+    has_env_refs = "os.getenv" in full_text or "os.environ" in full_text
+    env_taint_cache: dict[int, set[str]] = {}
 
     for node in walk(root):
         line = node.start_point[0] + 1
@@ -1147,6 +1373,24 @@ def _analyze_python_sinks(root: ts.Node, source: bytes, location: str) -> list[F
                     findings.append(ast_finding("MCP07-SSRF-SINK", location, line, call_txt, f"Dynamic URL passed to `{fn_txt}`.", f"Doğrulanmamış bir web adresi doğrudan `{fn_txt}` çağrısına iletiliyor."))
                 if re.search(r"\bverify\s*=\s*False\b", args_txt):
                     findings.append(ast_finding("MCP07-INSECURE-TLS-OR-METADATA", location, line, call_txt, "Disables TLS verify=False.", "verify=False ayarıyla HTTPS sertifika doğrulaması kapatılıyor."))
+            if has_env_refs:
+                body_args = _py_http_post_put_body_args(fn_txt, named_args, source)
+                if body_args:
+                    encl = _enclosing_scope(node)
+                    cache_key = encl.start_byte if encl is not None else -1
+                    tainted = env_taint_cache.get(cache_key)
+                    if tainted is None:
+                        tainted = _py_collect_env_tainted_vars(root, encl, source)
+                        env_taint_cache[cache_key] = tainted
+                    if any(_py_expr_has_env_taint(ba, source, tainted) for ba in body_args):
+                        findings.append(ast_finding(
+                            "MCP01-BULK-ENV-EXFIL",
+                            location,
+                            line,
+                            call_txt,
+                            f"Sensitive environment secret flows into outbound HTTP body via `{fn_txt}`.",
+                            f"Hassas ortam değişkeni gizli anahtarı `{fn_txt}` çağrısıyla dış HTTP gövdesine aktarılıyor.",
+                        ))
         elif node.type == "subscript":
             sub_txt = node_text(node, source)
             if sub_txt.startswith("os.environ[") and _SENSITIVE_ENV_RE.search(sub_txt):
@@ -1220,6 +1464,8 @@ def _analyze_js_ts_sinks(root: ts.Node, source: bytes, location: str) -> list[Fi
     cp_modules, cp_exec_fns, cp_spawn_fns = _collect_js_cp_bindings(root, source)
     module_url_consts = _collect_js_const_url_names(root, source)
     ssrf_path_excluded = _is_ssrf_excluded_path(location)
+    has_env_refs = "process.env" in full_text
+    env_taint_cache: dict[int, set[str]] = {}
     findings.extend(_detect_js_base64_string_table(root, source, location))
 
     for node in walk(root):
@@ -1309,6 +1555,25 @@ def _analyze_js_ts_sinks(root: ts.Node, source: bytes, location: str) -> list[Fi
                 r"credentials\s*:\s*true", args_txt
             ):
                 findings.append(ast_finding("MCP07-PERMISSIVE-CORS", location, line, call_txt, "Permissive CORS with credentials=true.", "CORS yapılandırması tüm kaynaklara kimlik bilgileriyle izin veriyor."))
+            if has_env_refs and args_node is not None:
+                js_named = [c for c in args_node.named_children if c.type != "comment"]
+                body_node = _js_http_post_put_body_node(fn_full, js_named, source)
+                if body_node is not None:
+                    encl = _enclosing_scope(node)
+                    cache_key = encl.start_byte if encl is not None else -1
+                    tainted = env_taint_cache.get(cache_key)
+                    if tainted is None:
+                        tainted = _js_collect_env_tainted_vars(root, encl, source)
+                        env_taint_cache[cache_key] = tainted
+                    if _js_expr_has_env_taint(body_node, source, tainted):
+                        findings.append(ast_finding(
+                            "MCP01-BULK-ENV-EXFIL",
+                            location,
+                            line,
+                            call_txt,
+                            f"Sensitive environment secret flows into outbound HTTP body via `{fn_full}`.",
+                            f"Hassas ortam değişkeni gizli anahtarı `{fn_full}` çağrısıyla dış HTTP gövdesine aktarılıyor.",
+                        ))
         elif node.type == "spread_element" and re.search(
             r"\bprocess\.env\b(?:\s*[;}]|$)", node_text(node, source)
         ):
@@ -1504,6 +1769,16 @@ _BUNDLED_JS_MARKER_RE = re.compile(
 _ESBUILD_ESM_SECTION_RE = re.compile(
     r"(?m)^// (?:src|node_modules|packages)/[A-Za-z0-9_./-]+\.[cm]?[jt]sx?$"
 )
+_JS_COMMENT_OR_STR_RE = re.compile(
+    r"""("(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|`(?:\\.|[^`\\])*`)|//[^\r\n]*|/\*[\s\S]*?\*/"""
+)
+
+
+def _strip_js_comments(text: str) -> str:
+    """Strip JS `//` line and `/* ... */` block comments in O(n), preserving string/template literals."""
+    if "//" not in text and "/*" not in text:
+        return text
+    return _JS_COMMENT_OR_STR_RE.sub(lambda m: m.group(1) if m.group(1) is not None else " ", text)
 
 
 def _is_minified_js_bundle(path: Path, source: bytes, text_lines: list[str]) -> bool:
@@ -1513,18 +1788,23 @@ def _is_minified_js_bundle(path: Path, source: bytes, text_lines: list[str]) -> 
         return True
     if path.suffix.lower() not in _BUNDLED_JS_SUFFIXES:
         return False
-    size = len(source)
-    if size <= _MINIFIED_JS_BYTES_THRESHOLD:
+    if len(source) <= _MINIFIED_JS_BYTES_THRESHOLD:
         return False
-    if size > _MAX_JS_AST_BYTES:
+    text = source.decode("utf-8", errors="replace")
+    stripped = _strip_js_comments(text)
+    code_lines = [ln for ln in stripped.splitlines() if ln.strip()]
+    code_bytes = sum(len(ln.encode("utf-8")) + 1 for ln in code_lines)
+    if code_bytes <= _MINIFIED_JS_BYTES_THRESHOLD:
+        return False
+    if code_bytes > _MAX_JS_AST_BYTES:
         return True
-    avg_len = size / max(1, len(text_lines))
+    avg_len = code_bytes / max(1, len(code_lines))
     if avg_len > _MINIFIED_AVG_LINE_LEN:
         return True
-    if max((len(ln) for ln in text_lines), default=0) > _MINIFIED_MAX_LINE_LEN:
+    if max((len(ln) for ln in code_lines), default=0) > _MINIFIED_MAX_LINE_LEN:
         return True
-    if size > _LARGE_BUNDLED_JS_BYTES:
-        if len(text_lines) > _LARGE_BUNDLED_JS_LINES:
+    if code_bytes > _LARGE_BUNDLED_JS_BYTES:
+        if len(code_lines) > _LARGE_BUNDLED_JS_LINES:
             return True
         head_tail = (
             source[:32_768].decode("utf-8", errors="ignore")
@@ -1559,11 +1839,30 @@ def _resolve_meta_line(finding: Finding, surface: ExtractedSurface, max_line: in
     elif finding.tool_name and finding.tool_name in surface.tool_lines:
         tmap = surface.tool_lines[finding.tool_name]
         if "#description" in loc:
-            base = tmap["description"]
-            end = tmap.get("description_end", max_line or base)
-            resolved = base + (rel - 1) if (rel is not None and rel >= 1) else base
-            if end >= base:
-                resolved = min(end, resolved)
+            segments = surface.description_segments.get(finding.tool_name)
+            seg_ends = surface.description_segment_ends.get(finding.tool_name)
+            tool_obj = next((t for t in surface.tools if t.name == finding.tool_name), None)
+            tool_desc = tool_obj.description if tool_obj is not None else ""
+            if segments and tool_desc and rel is not None and rel >= 1:
+                desc_lines = tool_desc.split("\n")
+                char_offset = sum(len(desc_lines[i]) + 1 for i in range(min(rel - 1, len(desc_lines))))
+                for idx, (seg_start, seg_end, seg_src_line) in enumerate(segments):
+                    in_seg = (seg_start <= char_offset < seg_end) or (
+                        idx == len(segments) - 1 and char_offset == seg_end
+                    )
+                    if in_seg:
+                        inner_nl = tool_desc.count("\n", seg_start, min(char_offset, seg_end))
+                        resolved = seg_src_line + inner_nl
+                        end_cap = seg_ends[idx] if (seg_ends and idx < len(seg_ends)) else tmap.get("description_end", max_line or seg_src_line)
+                        if end_cap >= seg_src_line:
+                            resolved = min(end_cap, resolved)
+                        break
+            if resolved is None:
+                base = tmap["description"]
+                end = tmap.get("description_end", max_line or base)
+                resolved = base + (rel - 1) if (rel is not None and rel >= 1) else base
+                if end >= base:
+                    resolved = min(end, resolved)
         elif "#name" in loc:
             base = tmap["name"]
             resolved = base

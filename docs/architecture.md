@@ -1,4 +1,4 @@
-# ToolLens v3.4.4 Architecture
+# ToolLens v3.4.5 Architecture
 
 ToolLens is a local-first MCP (Model Context Protocol) and Agent Skill security workbench, multi-language Tree-sitter AST analyzer with optional native `yara-python` (and pure-Python YARA-subset fallback), opt-in `--osv` OSV.dev dependency auditor, hardened Docker honeypot sandbox, and real-time JSON-RPC MITM runtime proxy.
 

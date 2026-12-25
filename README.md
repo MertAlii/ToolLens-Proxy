@@ -2,15 +2,15 @@
 
 <img src="site/assets/toollens-logo.png" alt="ToolLens Logo" width="84" />
 
-# ToolLens v3.4.4
+# ToolLens v3.4.5
 
 **Local-First MCP & Agent Skill Security Scanner, YARA/AST Analyzer & Real-Time Runtime Guard Proxy**
 
-[English](README.md) · [Türkçe](README.tr.md) · [Website](https://mertalii.github.io/ToolLens-Proxy/) · [Architecture](docs/architecture.md) · [OWASP Matrix](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Thesis Pack](docs/thesis-pack.md) · [Final Thesis PDF](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf) · [v3.4.4 Release Notes](docs/releases/v3.4.4.md)
+[English](README.md) · [Türkçe](README.tr.md) · [Website](https://mertalii.github.io/ToolLens-Proxy/) · [Architecture](docs/architecture.md) · [OWASP Matrix](docs/owasp-mcp-matrix.md) · [Benchmark](docs/benchmark-methodology.md) · [Thesis Pack](docs/thesis-pack.md) · [Final Thesis PDF](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf) · [v3.4.5 Release Notes](docs/releases/v3.4.5.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11–3.13](https://img.shields.io/badge/Python-3.11%E2%80%933.13-3776AB.svg)](pyproject.toml)
-[![Release v3.4.4](https://img.shields.io/badge/Release-v3.4.4-111827.svg)](docs/releases/v3.4.4.md)
+[![Release v3.4.5](https://img.shields.io/badge/Release-v3.4.5-111827.svg)](docs/releases/v3.4.5.md)
 [![OWASP MCP Top 10:2025](https://img.shields.io/badge/OWASP-MCP%20Top%2010%3A2025-0d44e8.svg)](docs/owasp-mcp-matrix.md)
 [![207-Case Real Benchmark](https://img.shields.io/badge/207--Case%20Real%20MCP-80.0%25%20Recall%20%7C%208.9%25%20FPR%20%7C%2054%20Repos-10b981.svg)](docs/benchmark-methodology.md)
 
@@ -20,7 +20,7 @@
 
 ToolLens audits Model Context Protocol (MCP) servers, AI agent skills, `.zip` bundles, plugins, and live JSON-RPC traffic **100% locally**—catching tool poisoning, rug-pull schema mutations, memory poisoning, command injection, and secret exfiltration before they reach your model.
 
-> **Academic Attribution:** Developed as a graduation thesis project at **Sivas Cumhuriyet University — Şarkışla School of Applied Sciences** (*Sivas Cumhuriyet Üniversitesi — Şarkışla Uygulamalı Bilimler Yüksekokulu*). See the [Final Graduation Thesis PDF (21 pages)](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf), the [5-Minute Presentation Guide PDF (7 pages)](docs/ToolLens-5dk-Sunum-Konusmasi.pdf), and [docs/thesis-pack.md](docs/thesis-pack.md) for the full report, honest failure analysis, and ready-to-paste LaTeX tables.
+> **Academic Attribution:** Developed as a graduation thesis project at **Sivas Cumhuriyet University — Şarkışla School of Applied Sciences** (*Sivas Cumhuriyet Üniversitesi — Şarkışla Uygulamalı Bilimler Yüksekokulu*). See the [Final Graduation Thesis PDF (19 pages)](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf), the [5-Minute Presentation Guide PDF (7 pages)](docs/ToolLens-5dk-Sunum-Konusmasi.pdf), and [docs/thesis-pack.md](docs/thesis-pack.md) for the full report, honest failure analysis, and ready-to-paste LaTeX tables.
 
 ---
 
@@ -28,7 +28,7 @@ ToolLens audits Model Context Protocol (MCP) servers, AI agent skills, `.zip` bu
 
 ### Windows Desktop Installer (Zero Python Required)
 
-Download the latest [`ToolLens-Setup-3.4.4-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/latest) (Windows x64 `.exe` / `.msi`) from GitHub Releases and verify its digest against `SHA256SUMS.txt`. The desktop package bundles the standalone app (Light and Pure Pitch-Black AMOLED themes), local FastAPI backend, and global `toollens` CLI on `PATH`. On macOS and Linux, use the Python CLI & Web Workbench (`uv` / `pip`) below.
+Download the latest [`ToolLens-Setup-3.4.5-x64.exe`](https://github.com/MertAlii/ToolLens-Proxy/releases/latest) (Windows x64 `.exe` / `.msi`) from GitHub Releases and verify its digest against `SHA256SUMS.txt`. The desktop package bundles the standalone app (Light and Pure Pitch-Black AMOLED themes), local FastAPI backend, and global `toollens` CLI on `PATH`. On macOS and Linux, use the Python CLI & Web Workbench (`uv` / `pip`) below.
 
 ### Python CLI & Web Workbench (`uv` / `pip`)
 
@@ -73,14 +73,14 @@ toollens ui
 
 ---
 
-## Key Capabilities (v3.4.4)
+## Key Capabilities (v3.4.5)
 
 - **Principled Multi-Language AST + YARA Subset + Opt-In SCA Engine:** Combines Tree-sitter AST pattern & single-scope heuristic analysis (Python, TypeScript, JavaScript, Go; no inter-procedural taint tracking), OWASP MCP01–MCP10 YAML rules, optional native `yara-python` (`pip install "toollens[yara]"`) with a pure-Python YARA-subset fallback (literal/regex strings and boolean conditions; `filesize`/hex/offset operators require native `yara-python`), and opt-in `--osv` OSV.dev CVE checks (off by default to keep scans offline). Standard non-production dirs (`tests`, `fixtures`, `docs`, `examples`, `samples`, `mocks`, `evals`, `node_modules`, `.venv`, `.git`, `.github`, `dist`, `build`) are excluded by default while `demo`/`demos` remain scanned. With **zero brand whitelisting**, the 207-case real MCP benchmark reaches **Precision `74.1%`**, **Recall `80.0%`**, **F1 `76.9%`**, **case-level FPR `8.9%`**, and **Accuracy `88.4%`** (down from `47.8%` baseline FPR).
 - **Real-Time MITM Guard Proxy (`stdio` & Streamable HTTP/SSE):** Intercepts live JSON-RPC traffic with cross-process locked SHA-256 TOFU contract pinning (`-32099`, hashing `tools/list` + `initialize.instructions`), injection and Secret DLP redaction (API keys, JWTs, private keys; `-32098`), `sampling/createMessage` and `elicitation/create` guards, per-request DNS-rebinding checks on the HTTP proxy, declarative `~/.toollens/toollens-policy.yaml`, workspace-scoped 7-client `wrap`/`unwrap`, live telemetry chart, and calendar traffic history.
 - **Agent Skills, Plugins, Hooks & `.zip` Security Audit:** Audits local skills, rules, hooks, and zip-slip-safe `.zip` bundles using SkillSpector rules, AI semantic skill review (`Fast` / `Deep` speed modes, effort controls), incremental SHA-256 caching, and `JSON`/`CSV`/`MD`/`HTML` export.
 - **Codex-Style Dot-Matrix CLI (`toollens` / `toollens tui`) & `/terminal` Page:** Launches a ~14 FPS rotating 3D Unicode Braille dot-matrix CLI in interactive TTYs (with Tab autocomplete, slash commands, history, and inline AI Markdown replies) and mirrors it inside a dedicated `/terminal` desktop page with a **Live Logs** tab, quick-run chips, and working-directory selector.
 - **Desktop Workbench, Project Catalog & Jailed Read-Only Mini-IDE:** Light and Pure Pitch-Black AMOLED (`#000000`) themes with Figtree typography, searchable/filterable Project Catalog (7 built-in presets via `/api/projects/famous` plus user-added local folders and GitHub URLs, with optional offline text snapshots up to 300 files / 12 MB after scanning), jailed read-only Mini-IDE (secret-file blocking + finding highlights), 10-provider Copilot (including **Groq** and live `POST /api/ai/models` discovery) with sandboxed HTML widgets, and comprehensive long-form TR/EN legal docs.
-- **Reproducible Benchmarks, Doc-Sync Guard & Academic Artifacts:** Ships `scripts/check_doc_sync.py` + `tests/test_doc_sync.py` to check versions and canonical metrics across manifests and core docs, alongside the **21-page** final thesis PDF, **7-page** 5-minute presentation PDF, and Jury Technical Defense Card.
+- **Reproducible Benchmarks, Doc-Sync Guard & Academic Artifacts:** Ships `scripts/check_doc_sync.py` + `tests/test_doc_sync.py` to check versions and canonical metrics across manifests and core docs, alongside the **19-page** final thesis PDF, **7-page** 5-minute presentation PDF, and Jury Technical Defense Card.
 
 ---
 
@@ -92,15 +92,15 @@ toollens ui
 
 | Overview & Project Catalog (AMOLED Dark) | Read-Only Project Detail & Mini-IDE (AMOLED Dark) |
 | :---: | :---: |
-| <img src="docs/assets/overview-v34-amoled.png" alt="ToolLens v3.4.0 desktop overview and project catalog in AMOLED dark mode" width="460" /> | <img src="docs/assets/mini-ide-v34-amoled.png" alt="ToolLens v3.4.0 jailed read-only Mini-IDE in AMOLED dark mode" width="460" /> |
+| <img src="docs/assets/overview-v34-amoled.png" alt="ToolLens v3.4.5 desktop overview and project catalog in AMOLED dark mode" width="460" /> | <img src="docs/assets/mini-ide-v34-amoled.png" alt="ToolLens v3.4.5 jailed read-only Mini-IDE in AMOLED dark mode" width="460" /> |
 
 | Live Guard & Telemetry Chart (AMOLED Dark) | Plugins, Skills & Hooks Audit (AMOLED Dark) |
 | :---: | :---: |
-| <img src="docs/assets/guard-v34-amoled.png" alt="ToolLens v3.4.0 live guard and telemetry chart in AMOLED dark mode" width="460" /> | <img src="docs/assets/skills-v34-amoled.png" alt="ToolLens v3.4.0 plugins and skills audit in AMOLED dark mode" width="460" /> |
+| <img src="docs/assets/guard-v34-amoled.png" alt="ToolLens v3.4.5 live guard and telemetry chart in AMOLED dark mode" width="460" /> | <img src="docs/assets/skills-v34-amoled.png" alt="ToolLens v3.4.5 plugins and skills audit in AMOLED dark mode" width="460" /> |
 
 | 207-Case Real Benchmark (AMOLED Dark) | In-App Terminal Workspace (`/terminal`) |
 | :---: | :---: |
-| <img src="docs/assets/benchmark-v34-amoled.png" alt="ToolLens v3.4.0 real MCP benchmark view in AMOLED dark mode" width="460" /> | <img src="docs/assets/app-terminal-amoled.png" alt="ToolLens v3.4.0 in-app terminal workspace with dot-matrix logo" width="460" /> |
+| <img src="docs/assets/benchmark-v34-amoled.png" alt="ToolLens v3.4.5 real MCP benchmark view in AMOLED dark mode" width="460" /> | <img src="docs/assets/app-terminal-amoled.png" alt="ToolLens v3.4.5 in-app terminal workspace with dot-matrix logo" width="460" /> |
 
 ---
 
@@ -215,7 +215,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Run ToolLens MCP Security Scan
-        uses: MertAlii/ToolLens-Proxy@v3.4.4
+        uses: MertAlii/ToolLens-Proxy@v3.4.5
         with:
           target: "."
           fail-on: "high"
@@ -261,8 +261,9 @@ Global flags: `--lang tr|en` (auto-detects OS locale), `--json`.
 - [61-Repo MCP Evaluation Report (TR)](docs/MCP-61-Degerlendirme-Raporu.md)
 - [Sivas Cumhuriyet University Thesis Pack](docs/thesis-pack.md)
 - [Presentation & Jury Defense Guide (TR)](docs/Sunum-ve-Juri-Savunma-Rehberi.md)
-- [Final Graduation Thesis PDF — 21 pages (TR)](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf)
+- [Final Graduation Thesis PDF — 19 pages (TR)](docs/ToolLens-Bitirme-Projesi-Final-Raporu.pdf)
 - [5-Minute Presentation Guide PDF — 7 pages (TR)](docs/ToolLens-5dk-Sunum-Konusmasi.pdf)
+- [ToolLens v3.4.5 Release Notes](docs/releases/v3.4.5.md)
 - [ToolLens v3.4.4 Release Notes](docs/releases/v3.4.4.md)
 - [ToolLens v3.4.3 Release Notes](docs/releases/v3.4.3.md)
 - [ToolLens v3.4.2 Release Notes](docs/releases/v3.4.2.md)

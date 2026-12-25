@@ -23,7 +23,7 @@ EVIDENCE_TIER_WEIGHTS: dict[EvidenceTier, float] = {
 }
 
 # Per-rule geometric decay factors prevent repeated lower-impact findings (e.g., 19x unpinned npx)
-# from inflating benign developer MCP servers to 100/100 CRITICAL_RISK while preserving strict monotonicity.
+# from inflating benign developer MCP servers to 100/100 CRITICAL_RISK while preserving monotonicity up to saturation (99.9).
 _SEVERITY_DIMINISHING_FACTOR: dict[Severity, float] = {
     Severity.CRITICAL: 0.60,
     Severity.HIGH: 0.45,

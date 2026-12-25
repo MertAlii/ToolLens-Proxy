@@ -1,10 +1,10 @@
-# ToolLens v3.4.0 — 61 Gerçek MCP Deposu ve 207 Vaka Değerlendirme Raporu
+# ToolLens v3.4.5 — 61 Gerçek MCP Deposu ve 207 Vaka Değerlendirme Raporu
 
-> **Tarih:** `2026-12-23`  
-> **Sürüm:** `v3.4.0`  
+> **Tarih:** `2026-12-24` (kanonik `v3.4.2` benchmark tabanı; ham 61 depo kaydı `2026-12-23` `v3.4.0` taramasından saklanmıştır)  
+> **Sürüm:** `v3.4.5`  
 > **Kapsam:** 61 yerel MCP deposu (`47 benign` · `7 vulnerable` · `7 boş .git klasörü`) + 207 vakalık kanonik gerçek MCP benchmark kümesi (`54` depo, `Py/TS/Go/JS`)  
 > **İlkeler:** Sıfır marka/depo beyaz listesi, sıfır `demo`/`demos` dışlaması, `blender_mcp` `exec(code)` tespiti korunmuştur. Yapay zekâ triyajı kapalı (`TOOLLENS_DISABLE_SCAN_AI_TRIAGE=1`), tamamen deterministik çevrimdışı ölçüm.  
-> **Birim/Entegrasyon Testi:** `183 passed, 0 failed` (yeni `tests/test_doc_sync.py` hariç; onunla birlikte tam doğrulandı).
+> **Birim/Entegrasyon Testi:** `216 passed, 0 failed` (`v3.4.5` tam `pytest tests/ -q` doğrulaması; `tests/test_doc_sync.py` ve `tests/test_v345_audit_fixes.py` dahil).
 
 ---
 
@@ -12,9 +12,9 @@
 
 İlkesel AST, metadata ve SCA iyileştirmeleri sonunda **hiçbir zafiyetli depo veya TP vakasında duyarlılık kaybı yaşanmadan** yanlış pozitifler büyük ölçüde giderilmiş, **sıfır SSRF FP**, **sıfır `MCP03-CROSS-TOOL-SHADOWING` FP** ve **sıfır yaşam döngüsü dışı `MCP04-UNPINNED-RUNNER` FP** seviyesine inilmiştir. Aynı zamanda `appsecco_lab` (`94,8 → 98,1`) ve `master_mcp` (`64,4 → 72,0`, **4/8 TP**) duyarlılık kazanımları elde edilmiştir.
 
-### 1.1. 207 Vakalık Kanonik Benchmark (`5082ea3` → `v3.3.4` → `v3.4.0`)
+### 1.1. 207 Vakalık Kanonik Benchmark (`5082ea3` → `v3.3.4` → `v3.4.2` / `v3.4.5`)
 
-| Metrik | Başlangıç (`5082ea3`) | `v3.3.4` | **`v3.4.0` (Kanonik)** | Toplam Değişim |
+| Metrik | Başlangıç (`5082ea3`) | `v3.3.4` | **`v3.4.2` (Kanonik)** | Toplam Değişim |
 | :--- | ---: | ---: | ---: | ---: |
 | TP / FP / TN / FN | `36 / 75 / 82 / 14` | `38 / 44 / 113 / 12` | **`40 / 14 / 143 / 10`** | TP +4, FP -61, TN +61, FN -4 |
 | Kesinlik (Precision) | %32,4 | %46,3 | **%74,1** (`%74,07`) | **+41,6 puan** |
@@ -26,20 +26,20 @@
 - **Sıfır TP→FN gerilemesi:** Tüm 7 zafiyetli laboratuvarda **7/7 (%100,0)** tespit korundu.
 - **Sıfır SSRF FP / sıfır shadowing FP:** `official_servers` (`0,0 safe`), `awslabs_mcp` (`7,9 safe`, **0/60 FP**), `neo4j_mcp` (`7,9 safe`, **0/4 FP**), `cloudflare_mcp` (`0,0 safe`), `e2b_mcp` (`0,0 safe`), `paypal_agent_toolkit` (`0,0 safe`), `playwright_mcp` (`0,0 safe`), `twilio_mcp` (`0,0 safe`).
 
-### 1.2. 61 Depo Değerlendirme Özeti (`mcp_61_v34.json`)
+### 1.2. 61 Depo Değerlendirme Özeti (`docs/benchmarks/v3.4.2-repo61.json` & `v3.4.2-summary.json`)
 
-| Grup / Karar | Başlangıç (`5082ea3`) | `v3.3.4` | **`v3.4.0`** |
-| :--- | ---: | ---: | ---: |
-| Zararsız `safe` (47 içinde) | 4 | 14 | **31** |
-| Zararsız `caution` | 8 | 8 | **6** |
-| Zararsız `high_risk` | 26 | 23 | **9** |
-| Zararsız `critical_risk` | 9 | 2 | **1** |
-| Zararsız FP (`!= safe`) | 43/47 (%91,5) | 33/47 (%70,2) | **16/47 (%34,0)** |
-| Zafiyetli tespit (7 laboratuvar) | 7/7 (%100,0) | 7/7 (%100,0) | **7/7 (%100,0)** |
-| Boş `.git` klasörü (`unknown`) | 7 (`insufficient_evidence`) | 7 | **7** |
-| Toplam tarama süresi (61 depo) | 178,39 sn | 94,88 sn | **97,01 sn** |
+| Grup / Karar | Başlangıç (`5082ea3`) | `v3.3.4` | `v3.4.0` (Ham `repo61`) | **`v3.4.2` (Kanonik)** |
+| :--- | ---: | ---: | ---: | ---: |
+| Zararsız `safe` (47 içinde) | 4 | 14 | 31 | **33** |
+| Zararsız `caution` | 8 | 8 | 6 | **4** |
+| Zararsız `high_risk` | 26 | 23 | 9 | **9** |
+| Zararsız `critical_risk` | 9 | 2 | 1 | **1** |
+| Zararsız FP (`!= safe`) | 43/47 (%91,5) | 33/47 (%70,2) | 16/47 (%34,0) | **14/47 (%29,8 `[%17,3, %44,9]`)** |
+| Zafiyetli tespit (7 laboratuvar) | 7/7 (%100,0) | 7/7 (%100,0) | 7/7 (%100,0) | **7/7 (%100,0)** |
+| Boş `.git` klasörü (`unknown`) | 7 (`insufficient_evidence`) | 7 | 7 | **7** |
+| Toplam tarama süresi (61 depo) | 178,39 sn | 94,88 sn | 97,01 sn | **— (ham kayıt: 97,01 sn)** |
 
-*(Not: 61 depo evalinde 47 zararsız repo içinde `safe` olmayan 16 repo bulunur; 207 vakalık kanonik benchmark'ta ise `context7` (2), `servers_archived` (14) vb. vaka bazlı hesaplandığı için tam **14 FP** çıkmıştır.)*
+*(Not: `docs/benchmarks/v3.4.2-repo61.json` içindeki ham `results[]` dizisi `2026-12-23` `v3.4.0` taramasını (`safe=31/47`, `fp=16/47`) değiştirmeden korur; kanonik `v3.4.2` (`docs/benchmarks/v3.4.2-summary.json`, `2026-12-24`) `context7` ve `servers_archived` yanlış pozitiflerini gidererek **`safe=33/47`**, **`fp=14/47 (%29,8) [%17,3, %44,9]`** değerini üretmiştir.)*
 
 ---
 

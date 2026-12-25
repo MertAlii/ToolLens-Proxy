@@ -1,6 +1,6 @@
-# ToolLens v3.4.0 — 5–10 Dakikalık Sunum ve Jüri Savunma Rehberi
+# ToolLens v3.4.5 — 5–10 Dakikalık Sunum ve Jüri Savunma Rehberi
 
-Bu rehber, **Sivas Cumhuriyet Üniversitesi / Şarkışla Uygulamalı Bilimler Yüksekokulu** Bitirme Projesi final savunması için **23 Aralık 2026 (`v3.4.0`)** kanonik ölçümleriyle hazırlanmıştır. Hem **canlı demo akışı**, hem **14 jüri sorusu**, hem de **kod içi "Bu Kodu Anlat" savunma kartı** tek yerde toplanmıştır.
+Bu rehber, **Sivas Cumhuriyet Üniversitesi / Şarkışla Uygulamalı Bilimler Yüksekokulu** Bitirme Projesi final savunması için **`v3.4.5`** (kanonik benchmark tabanı `24 Aralık 2026 / v3.4.2`) ölçümleriyle hazırlanmıştır. Hem **canlı demo akışı**, hem **14 jüri sorusu**, hem de **kod içi "Bu Kodu Anlat" savunma kartı** tek yerde toplanmıştır.
 
 > **Altın kural:** Hiçbir yerde "%100 kusursuz" iddiası kurmayın. Gerçek veri kümesindeki güçlü tarafları **ve** kalan 14 FP / 10 FN sınırını açıkça sahiplenmek jüri nezdinde en yüksek akademik güveni verir.
 
@@ -10,7 +10,7 @@ Bu rehber, **Sivas Cumhuriyet Üniversitesi / Şarkışla Uygulamalı Bilimler Y
 
 ### 0:00 – 1:00 · Problem ve Vizyon (Sözlü giriş)
 - **Ne söylenir:** "Yapay zekâ asistanları artık MCP (Model Context Protocol) üzerinden dosya sistemine, terminale ve ağa erişiyor. Ancak bir aracın açıklaması ile gerçek kodu her zaman örtüşmüyor — bu Akerlof'un *bilgi asimetrisi* problemidir. Ayrıca 'rug-pull' denilen saldırıda araç ilk gün temiz görünüp ertesi gün tanımını değiştirebiliyor."
-- **Tek cümlelik özet:** "ToolLens `v3.4.0`, tek bir yerel masaüstü ve CLI uygulamasında **statik kod analizi + canlı protokol incelemesi + çalışma zamanı MITM proxy koruması** birleştirir; tüm veriler `127.0.0.1` üzerinde kalır."
+- **Tek cümlelik özet:** "ToolLens `v3.4.5`, tek bir yerel masaüstü ve CLI uygulamasında **statik kod analizi + canlı protokol incelemesi + çalışma zamanı MITM proxy koruması** birleştirir; tüm veriler `127.0.0.1` üzerinde kalır."
 
 ### 1:00 – 2:30 · Genel Bakış & Mini-IDE (`Genel bakış` sekmesi)
 - **Ne yapılır:** Önceden taranmış bir proje veya yerel klasör açılır, risk skoru (Noisy-OR) ve bulgu kartlarından biri genişletilip **Mini-IDE salt okunur kod gezgini** gösterilir.
@@ -20,7 +20,7 @@ Bu rehber, **Sivas Cumhuriyet Üniversitesi / Şarkışla Uygulamalı Bilimler Y
 - **Ne yapılır:**
   1. Politika çubuğunu (`Zorla / enforce`) ve gerçek trafik telemetrisini gösterin.
   2. **`Canlı Test`** düğmesine basın.
-- **Vurgu:** "Bu izole test gerçek bir saldırı zincirini taklit eder: araç sözleşmesi değiştiğinde **TOFU SHA-256** kilidi **`-32099`** ile *rug-pull*'ı engeller; gizli enjeksiyon ve DLP/PII sızıntısı **`-32098`** ile bloklanır. Denetim gecikmesi ortanca **0,1848 ms** (`p95 = 1,038 ms`, saniyede **2.854,7 çerçeve**) olduğu için geliştiriciyi yavaşlatmaz."
+  - **Vurgu:** "Bu izole test gerçek bir saldırı zincirini taklit eder: araç sözleşmesi değiştiğinde **TOFU SHA-256** kilidi **`-32099`** ile *rug-pull*'ı engeller; gizli enjeksiyon ve DLP/PII sızıntısı **`-32098`** ile bloklanır. Süreç içi denetim gecikmesi ortanca **0,1724 ms** (`p95 = 0,9236 ms`, `p99 = 1,3181 ms`, saniyede **3.381,4 çerçeve**; taşıma/disk G/Ç hariç) olduğu için geliştiriciyi yavaşlatmaz."
 
 ### 4:15 – 5:15 · Eklentiler, Skills & Hooks (`Eklentiler & Skills` sekmesi)
 - **Ne yapılır:** Bilgisayardaki yerel AI ajan skill, hook ve eklenti listesini açın; bir öğeyi genişletip "Neden riskli? / Ne yapmalıyım?" açıklamasını gösterin.
@@ -34,12 +34,12 @@ Bu rehber, **Sivas Cumhuriyet Üniversitesi / Şarkışla Uygulamalı Bilimler Y
 - **Ne yapılır:** **54 gerçek GitHub deposu / 207 MCP vakası**, 40 vakalık kontrollü Skill kümesi, 207 vakalık 4 aşamalı ablasyon ve gecikme tablosunu gösterin.
 - **Vurgu:**
   - "Aynı 207 vakalık gerçek üretim kümesinde başlangıçta (`5082ea3`) FPR **%47,8**, Kesinlik **%32,4**, F1 **%44,7** idi. `v3.3.4` sürümünde FPR **%28,0**, Kesinlik **%46,3**, F1 **%57,6** oldu."
-  - "**Sıfır marka beyaz listesi** ile yaptığımız **`v3.4.0`** iyileştirmesiyle **TP=40, FP=14, TN=143, FN=10** sonucuna ulaştık: **Kesinlik %74,1**, **Duyarlılık %80,0**, **F1 %76,9**, **FPR %8,9**, **Doğruluk %88,4**. `official_servers` ve `awslabs_mcp` artık **0 FP**; zafiyetli 7 laboratuvarın **7/7'si (%100,0)** yakalanıyor."
+  - "**Sıfır marka beyaz listesi** ile yaptığımız kanonik **`v3.4.2`** ölçümüyle **TP=40, FP=14, TN=143, FN=10** sonucuna ulaştık: **Kesinlik %74,1**, **Duyarlılık %80,0**, **F1 %76,9**, **vaka bazlı FPR %8,9**, **Doğruluk %88,4** (depo bazlı zararsız FPR `14/47 = %29,8 [%17,3, %44,9]`). `official_servers` ve `awslabs_mcp` artık **0 FP**; zafiyetli 7 laboratuvarın **7/7'si (%100,0)** yakalanıyor."
   - "Kalan 14 yanlış pozitifin hepsi savunulabilir gerçek yetenekler (`dbhub_mcp` SSH anahtarı, `blender_mcp` `exec`, `mcp.json` sabitlenmemiş `npx`/`uvx`); kalan 10 yanlış negatif ise çalışma zamanı/çok dilli sınırlarımızdır."
 
 ### 7:30 – 8:00 · Kapanış & Canlı Site / Rapor
 - **Kısaca gösterin:** Çift dilli (`TR/EN`) tanıtım ve dokümantasyon sitesi (`https://mertalii.github.io/ToolLens-Proxy/`) ve final bitirme raporu.
-- **Kapanış cümlesi:** "Özetle ToolLens `v3.4.0`, teorik bir tarayıcı prototipinden uçtan uca masaüstü uygulaması, CLI, çalışma zamanı koruması ve `check_doc_sync.py` ile kilitlenmiş tekrarlanabilir ampirik değerlendirmesi olan yerel bir güvenlik platformuna evrildi."
+- **Kapanış cümlesi:** "Özetle ToolLens `v3.4.5`, teorik bir tarayıcı prototipinden uçtan uca masaüstü uygulaması, CLI, çalışma zamanı koruması ve `check_doc_sync.py` ile kilitlenmiş tekrarlanabilir ampirik değerlendirmesi olan yerel bir güvenlik platformuna evrildi."
 
 ### 60 Saniyelik B Planı (İnternet / Docker / AI CLI Yoksa)
 - **İnternet kesikse:** GitHub URL taramak yerine önceden taranmış yerel projeyi ve `calculator-mcp` klasörünü açın. `Canlı Test` (`-32099`/`-32098`), `Terminal` (`doctor`, `proxy status`), `Eklentiler & Skills` önbelleği ve `Benchmark` tamamen çevrimdışı çalışır.
@@ -51,7 +51,7 @@ Bu rehber, **Sivas Cumhuriyet Üniversitesi / Şarkışla Uygulamalı Bilimler Y
 ## 2. Ek Jüri Hocası İçin 14 Muhtemel Soru ve Net Cevaplar
 
 **1. "Gerçek 207 vakada Kesinlik (Precision) %74,1 ve FPR %8,9 — kalan 14 FP neden var?"**
-> Bu **sıfır marka beyaz listesi** ile kürasyonsuz 54 gerçek üretim deposu üzerinde dürüst bir ölçümdür. FPR'ı başlangıçtaki **%47,8**'den önce **%28,0**'e (`v3.3.4`), ardından **`%8,9`**'a (`v3.4.0`) indirdik; **SSRF FP sayısı 0** ve **`awslabs_mcp` 0/60 FP**. Kalan 14 yanlış pozitifin hepsi gerçek yüksek ayrıcalıklı yetenekler veya hijyen uyarılarıdır: 5 sabitlenmemiş `mcp.json` çalıştırıcısı (`npx`/`uvx`), `~/.aws/credentials` / `~/.ssh/id_*` okumaları (`aws_mcp_single`, `dbhub_mcp`), dinamik kabuk/`exec` çağrıları (`blender_mcp`, `devtools_mcp`, `serena_mcp`, `sentry_mcp`, `figma_mcp`, `stripe_agent_toolkit`), kimlik bilgili CORS `*` (`idosal_git_mcp`) ve çıplak `process.env` aktarımı (`markdownify_mcp`).
+> Bu **sıfır marka beyaz listesi** ile kürasyonsuz 54 gerçek üretim deposu üzerinde dürüst bir ölçümdür. Vaka bazlı FPR'ı başlangıçtaki **%47,8**'den önce **%28,0**'e (`v3.3.4`), ardından **`%8,9`**'a (`v3.4.2`) indirdik (depo bazlı zararsız FPR `14/47 = %29,8 [%17,3, %44,9]`); **SSRF FP sayısı 0** ve **`awslabs_mcp` 0/60 FP**. Kalan 14 yanlış pozitifin hepsi gerçek yüksek ayrıcalıklı yetenekler veya hijyen uyarılarıdır: 5 sabitlenmemiş `mcp.json` çalıştırıcısı (`npx`/`uvx`), `~/.aws/credentials` / `~/.ssh/id_*` okumaları (`aws_mcp_single`, `dbhub_mcp`), dinamik kabuk/`exec` çağrıları (`blender_mcp`, `devtools_mcp`, `serena_mcp`, `sentry_mcp`, `figma_mcp`, `stripe_agent_toolkit`), kimlik bilgili CORS `*` (`idosal_git_mcp`) ve çıplak `process.env` aktarımı (`markdownify_mcp`).
 
 **2. "Skill benchmark'ında %100 çıkmış; ezber (overfitting) yok mu?"**
 > Haklı bir soru — 40 vakalık etiketli skill kümesi (20 temiz, 20 zararlı) **kontrollü birim/regresyon testi** niteliğindedir, "vahşi doğa" başarısı değildir. Genelleme iddiamızı bu sete değil, 54 gerçek GitHub deposundaki **207 MCP vakasına** ve 207 vakalık ablasyon çalışmasına dayandırıyoruz.
@@ -69,7 +69,7 @@ Bu rehber, **Sivas Cumhuriyet Üniversitesi / Şarkışla Uygulamalı Bilimler Y
 > Özellikle Go (`N=13`) ve JS (`N=9`) gibi küçük alt kümelerde tek başına "%100" yazmak yanıltıcı olur. Clopper–Pearson, binom dağılımına dayalı kesin (*exact*) güven aralığı vererek örneklem küçüklüğünden doğan belirsizliği şeffaf biçimde gösterir.
 
 **7. "Çalışma zamanı proxy araya girdiğinde latency kullanıcıyı yavaşlatıyor mu?"**
-> 400 JSON-RPC çerçevelik mikro-benchmark'ta genel ortanca (**p50**) gecikme **0,1848 ms**, p95 **1,038 ms**, p99 **1,331 ms** ve akış **2.854,7 çerçeve/sn** ölçüldü. Temiz `tools/call` çağrısı p50 **0,121 ms**, TOFU rug-pull kontrolü p50 **1,027 ms**'dir. LLM yanıt sürelerinin saniyeler mertebesinde olduğu düşünülürse proxy yükü ihmal edilebilir düzeydedir.
+> 400 JSON-RPC çerçevelik süreç içi mikro-benchmark'ta (`_NoOpStore`, taşıma ve disk G/Ç hariç) genel ortanca (**p50**) gecikme **0,1724 ms**, p95 **0,9236 ms**, p99 **1,3181 ms** ve akış **3.381,4 çerçeve/sn** ölçüldü. Temiz `tools/call` çağrısı p50 **0,1079 ms**, TOFU rug-pull kontrolü p50 **0,8885 ms**'dir. LLM yanıt sürelerinin saniyeler mertebesinde olduğu düşünülürse proxy yükü ihmal edilebilir düzeydedir.
 
 **8. "AI Copilot halüsinasyon yaparsa bir zararlı sunucu 'güvenli' işaretlenebilir mi?"**
 > Hayır. **Deterministik güvenlik çekirdeği** (Tree-sitter AST, OWASP kuralları, YARA, TOFU, DLP) AI'dan bağımsız çalışır ve engelleme kararlarını (`-32099`, `-32098`) tek başına uygular. AI Copilot yalnızca kanıtı sade dille açıklar; her bulguda ham kod kanıtı görünür ve son karar kullanıcıdadır.
@@ -150,18 +150,18 @@ Jüri herhangi bir dosyayı açıp *"Burası ne yapıyor, nasıl çalışıyor?"
 
 ---
 
-## 4. Vize (Bitirme-I) → Final (`v3.4.0`) Evrim Tablosu
+## 4. Vize (Bitirme-I) → Final (`v3.4.5`) Evrim Tablosu
 
-| Alan | Vize / Ara Dönem (`Bitirme Projesi - I`, 02.11.2026) | Final (`v3.4.0`, 23 Aralık 2026) |
+| Alan | Vize / Ara Dönem (`Bitirme Projesi - I`, 02.11.2026) | Final (`v3.4.5`, Aralık 2026) |
 | :--- | :--- | :--- |
 | **Mimari & Dağıtım** | Tarayıcı tabanlı React + FastAPI prototipi; masaüstü paket yok | 3 katmanlı **Tauri v2** masaüstü (`.exe`/Inno Setup + gömülü sidecar) + CLI/TUI + Web + çift dilli GitHub Pages sitesi |
 | **Çalışma Zamanı Koruması** | **Yok** (yalnızca tarama) | **MITM Guard Proxy**: TOFU SHA-256 rug-pull (`-32099`), injection/DLP (`-32098`), `sampling`/`elicitation`, Trifecta, HITL, watchdog |
 | **İstemci Entegrasyonu** | **Yok** | **7 AI istemcisinde** atomik ve yedekli otomatik sarmalama (`wrap`/`unwrap`) + `toollens mcp` 1-tık kurulumu |
 | **Dil & AST Kapsamı** | Ağırlıklı Python (Semgrep / MCP-Sentinel) | **Python, TypeScript, JavaScript, Go** (Tree-sitter AST) + OWASP MCP + YARA + OSV.dev SCA |
 | **Skorlama Modeli** | Toplamsal | **Noisy-OR** olasılıksal model + `insufficient_evidence` koruması |
-| **Ampirik Değerlendirme** | 1 canlı HTTP örneği + 1 Docker demosu | **54 repo / 207 MCP vakası** (`P %74,1 · R %80,0 · F1 %76,9 · FPR %8,9 · Acc %88,4`) + **40 skill** + **207 ablasyon** + **400 çerçeve gecikme (`p50 0,1848 ms`)** |
-| **Doğrulama & Tutarlılık** | Sınırlı birim test | **183+ pytest** + `scripts/check_doc_sync.py` + `tests/test_doc_sync.py` otomatik belge kilidi |
-| **Web Tanıtım Sitesi** | Yok | 17 bölümlü, `TR/EN` çift dilli canlı GitHub Pages sitesi (`v3.4.0`) |
+| **Ampirik Değerlendirme** | 1 canlı HTTP örneği + 1 Docker demosu | **54 repo / 207 MCP vakası** (`P %74,1 · R %80,0 · F1 %76,9 · FPR %8,9 · Acc %88,4`) + **40 skill** + **207 ablasyon** + **400 çerçeve gecikme (`p50 0,1724 ms`, `3.381,4 FPS`)** |
+| **Doğrulama & Tutarlılık** | Sınırlı birim test | **216 pytest** + `scripts/check_doc_sync.py` + `tests/test_doc_sync.py` otomatik belge kilidi |
+| **Web Tanıtım Sitesi** | Yok | 17 bölümlü, `TR/EN` çift dilli canlı GitHub Pages sitesi (`v3.4.5`) |
 
 ---
 

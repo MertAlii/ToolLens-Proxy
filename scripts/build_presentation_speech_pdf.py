@@ -8,12 +8,13 @@ Q&A pocket card for the final page.
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import html
 import re
 import shutil
-import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -25,13 +26,10 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import build_thesis_pdf as thesis  # noqa: E402
 
 OUT_DOCS_PDF = REPO_ROOT / "docs" / "ToolLens-5dk-Sunum-Konusmasi.pdf"
-OUT_DOWNLOADS_PDF = Path(r"C:\Users\merta\Downloads\ToolLens-5dk-Sunum-Konusmasi.pdf")
-SETTINGS_SHOT = Path(
-    r"C:\Users\merta\.gemini\antigravity\brain\c8e680f5-da61-410a-86aa-aff1be1f0639\scratch\toollens_freefall_qa_v2\08_settings.png"
-)
-SPEECH_SCRATCH = Path(
-    r"C:\Users\merta\.gemini\antigravity\brain\c8e680f5-da61-410a-86aa-aff1be1f0639\scratch\speech_pdf"
-)
+DEFAULT_SHOTS_DIR = REPO_ROOT / "docs" / "assets" / "thesis-shots"
+DEFAULT_BUILD_DIR = Path(tempfile.gettempdir()) / "toollens_speech_pdf"
+SPEECH_VERSION = thesis.THESIS_VERSION
+CANONICAL_BENCH_VERSION = thesis.CANONICAL_BENCH_VERSION
 
 # Spoken Turkish script blocks (timed for ~145–155 words/min = ~4:45–5:00 calm speech).
 SECTIONS: list[dict[str, Any]] = [
@@ -79,7 +77,7 @@ SECTIONS: list[dict[str, Any]] = [
         "speech": [
             "Sunumun asıl kalbi Canlı Koruma ekranı. Yedi farklı yapay zekâ istemcisindeki MCP yapılandırmasını yedek alarak tek tıkla ToolLens proxy'sinin arkasına alabiliyoruz. Politika modları da burada: denetle, zorla, sıkı ve insan onayı isteyen HITL modu.",
             "Şimdi Canlı Test'e basıyorum. Bu izole test gerçek bir saldırı zincirini taklit ediyor. Önce araç sözleşmesi değiştiğinde TOFU SHA-256 kilidi -32099 koduyla rug-pull'ı durduruyor. Ardından gizli prompt enjeksiyonu ve DLP yani gizli veri sızıntısı -32098 ile engelleniyor. Proxy ayrıca sampling ve elicitation çağrılarını izliyor, birden fazla sunucunun aynı oturumda veri kaçırmaya çalıştığı Trifecta zincirini yakalıyor.",
-            "Hız tarafında 400 JSON-RPC çerçevesinde ortanca gecikme 0,1848 milisaniye, yani saniyede yaklaşık 2855 çerçeve. Arka uç beklenmedik şekilde kapanırsa masaüstü watchdog'u onu aynı port ve token ile iki saniyede bir kontrol edip yeniden başlatıyor.",
+            "Hız tarafında 400 JSON-RPC çerçevesinde süreç içi ortanca gecikme 0,1724 milisaniye, yani saniyede yaklaşık 3.381 çerçeve. Arka uç beklenmedik şekilde kapanırsa masaüstü watchdog'u onu aynı port ve token ile iki saniyede bir kontrol edip yeniden başlatıyor.",
         ],
     },
     {
@@ -111,7 +109,7 @@ SECTIONS: list[dict[str, Any]] = [
         "title": "Ampirik Benchmark ve AI Copilot",
         "cue": "Önce Benchmark tablolarına, sonra sağdaki Copilot çekmecesine işaret et.",
         "speech": [
-            "İddialarımızı gerçek verilerle ölçtük. 54 gerçek GitHub deposundaki 207 MCP vakasında başlangıçta yanlış pozitif oranı yüzde 47,8, kesinlik yüzde 32,4'tü. Sıfır marka beyaz listesiyle yaptığımız v3.4.0 iyileştirmesinde duyarlılık yüzde 80'e, kesinlik yüzde 74,1'e, F1 yüzde 76,9'a, doğruluk yüzde 88,4'e çıktı; yanlış pozitif oranı yüzde 8,9'a indi. 40 vakalık kontrollü skill testimiz ise birim regresyon suite'i olarak çalışıyor.",
+            "İddialarımızı gerçek verilerle ölçtük. 54 gerçek GitHub deposundaki 207 MCP vakasında başlangıçta yanlış pozitif oranı yüzde 47,8, kesinlik yüzde 32,4'tü. Sıfır marka beyaz listesiyle yaptığımız kanonik v3.4.2 ölçümünde duyarlılık yüzde 80'e, kesinlik yüzde 74,1'e, F1 yüzde 76,9'a, doğruluk yüzde 88,4'e çıktı; vaka bazlı yanlış pozitif oranı yüzde 8,9'a indi. 40 vakalık kontrollü skill testimiz ise birim regresyon suite'i olarak çalışıyor.",
             "Kalan 14 yanlış pozitifin hepsi gerçek yetenek veya hijyen uyarıları: ssh/aws anahtar yolları, exec kullanımı ve sabitlenmemiş npx/uvx çalıştırıcıları. Kalan 10 yanlış negatif ise çalışma zamanı ve çok dilli sınırlarımızdır. Ayrıca 207 vakalık ablasyonda çok dilli AST eklemek F1'i yüzde 41,8'den yüzde 80'e taşıdı.",
             "Sağdaki Copilot çekmecesi tam burada işe yarıyor: nonce sınırıyla korunmuş bağlamda ham kanıtı sade dille açıklıyor ve özel görsel bloklar üretiyor. Ama engelleme kararını asla yapay zekâya bırakmıyoruz; son karar her zaman deterministik motorda ve kullanıcıda.",
         ],
@@ -124,7 +122,7 @@ SECTIONS: list[dict[str, Any]] = [
         "cue": "Ayarlar penceresini kısaca hatırlat ve son cümleyle jüriye dön.",
         "speech": [
             "Ayarlar ekranından tema, dil, otomatik güncelleme, Docker ve koruma politikaları tek yerden yönetiliyor. Ayrıca projenin Türkçe ve İngilizce tanıtım sitesini GitHub Pages üzerinde yayınladık.",
-            "Özetle 183'ten fazla otomatik testin tamamı geçti; tüm ölçümler ve belge senkronu otomatik betiklerle doğrulanıyor. Ara dönemdeki tarayıcı prototipinden, bugün tahtada çalışan, canlı saldırı engelleyen yerel bir MCP güvenlik aracına ulaştık. Dinlediğiniz için teşekkür ederim, sorularınızı alabilirim.",
+            f"Özetle {thesis.PYTEST_PASS_COUNT} otomatik testin tamamı geçti; tüm ölçümler ve belge senkronu otomatik betiklerle doğrulanıyor. Ara dönemdeki tarayıcı prototipinden, bugün tahtada çalışan, canlı saldırı engelleyen yerel bir MCP güvenlik aracına ulaştık. Dinlediğiniz için teşekkür ederim, sorularınızı alabilirim.",
         ],
     },
 ]
@@ -675,8 +673,8 @@ def _build_html(
     <div class="hero-meta">
       <span><strong>Sunan:</strong> Mert Ali Alkan (2023481034)</span>
       <span><strong>Danışman:</strong> Adem Karakaş</span>
-      <span><strong>Sürüm:</strong> ToolLens v3.4.0</span>
-      <span><strong>Tarih:</strong> 23 Aralık 2026</span>
+      <span><strong>Sürüm:</strong> ToolLens {SPEECH_VERSION}</span>
+      <span><strong>Tarih:</strong> 25 Aralık 2026</span>
     </div>
   </div>
 
@@ -690,11 +688,11 @@ def _build_html(
       <div class="sl">Konuşma metni (~{est_m}:{est_s:02d} okuma)</div>
     </div>
     <div class="stat-tile">
-      <div class="sv">183+</div>
+      <div class="sv">{thesis.PYTEST_PASS_COUNT}</div>
       <div class="sl">Geçen otomatik test</div>
     </div>
     <div class="stat-tile">
-      <div class="sv">0,185 ms</div>
+      <div class="sv">0,1724 ms</div>
       <div class="sl">Ortanca proxy gecikmesi (p50)</div>
     </div>
   </div>
@@ -748,7 +746,7 @@ def _build_html(
   </div>
 
   <div class="page-foot">
-    <span>ToolLens v3.4.0 · 5 Dakikalık Tahta Sunum Konuşması</span>
+    <span>ToolLens {SPEECH_VERSION} · 5 Dakikalık Tahta Sunum Konuşması</span>
     <span>Sayfa 1 / 7</span>
   </div>
 </div>
@@ -823,11 +821,11 @@ def _build_html(
       <span>Enjeksiyon ve DLP bloğu</span>
     </div>
     <div class="metric-box accent-blue">
-      <strong>0,1848 ms</strong>
+      <strong>0,1724 ms</strong>
       <span>Ortanca gecikme (p50)</span>
     </div>
     <div class="metric-box accent-green">
-      <strong>2.854,7 / sn</strong>
+      <strong>3.381,4 / sn</strong>
       <span>Ölçülen çerçeve akışı</span>
     </div>
   </div>
@@ -949,13 +947,13 @@ def _build_html(
     </ul>
   </div>
 
-  <h3 class="subhead">Vize (02.11.2026) → Final (v3.4.0) Tek Bakışta Fark</h3>
+  <h3 class="subhead">Vize (02.11.2026) → Final ({SPEECH_VERSION}) Tek Bakışta Fark</h3>
   <table class="evo-tbl">
     <thead>
       <tr>
         <th style="width: 130px;">Boyut</th>
         <th>Ara Dönem (Bitirme-I)</th>
-        <th>Final (v3.4.0)</th>
+        <th>Final ({SPEECH_VERSION})</th>
       </tr>
     </thead>
     <tbody>
@@ -987,7 +985,7 @@ def _build_html(
       <tr>
         <td><strong>Doğrulama</strong></td>
         <td>Sınırlı birim test</td>
-        <td><strong>183+ pytest</strong>, <code>check_doc_sync.py</code> otomatik kilit, 0 hata <code>vite build</code>, 12 sf Final PDF</td>
+        <td><strong>{thesis.PYTEST_PASS_COUNT} pytest</strong>, <code>check_doc_sync.py</code> otomatik kilit, 0 hata <code>vite build</code>, 19 sf Final PDF</td>
       </tr>
     </tbody>
   </table>
@@ -1000,7 +998,7 @@ def _build_html(
   </div>
 
   <div class="page-foot">
-    <span>ToolLens v3.4.0 · Mert Ali Alkan (2023481034) · Başarılar!</span>
+    <span>ToolLens {SPEECH_VERSION} · Mert Ali Alkan (2023481034) · Başarılar!</span>
     <span>Sayfa 7 / 7</span>
   </div>
 </div>
@@ -1029,10 +1027,13 @@ def _verify_text(pdf_path: Path) -> int:
     return len(reader.pages)
 
 
-def build_speech_pdf() -> None:
-    SPEECH_SCRATCH.mkdir(parents=True, exist_ok=True)
-    logos_dir = SPEECH_SCRATCH / "logos"
-    shots_dir = thesis.DEFAULT_SCRATCH / "shots"
+def build_speech_pdf(
+    *,
+    shots_dir: Path = DEFAULT_SHOTS_DIR,
+    build_dir: Path = DEFAULT_BUILD_DIR,
+    out_copy: Path | None = None,
+) -> None:
+    build_dir.mkdir(parents=True, exist_ok=True)
 
     scu_path, subyo_path = thesis.load_official_hd_logos()
     scu_uri = thesis._file_to_data_uri(scu_path)
@@ -1054,7 +1055,8 @@ def build_speech_pdf() -> None:
             raise FileNotFoundError(f"Missing screenshot {k}: {p}")
     shot_uris = {k: thesis._file_to_data_uri(p) for k, p in shot_map.items()}
 
-    settings_uri = thesis._file_to_data_uri(SETTINGS_SHOT) if SETTINGS_SHOT.is_file() else None
+    settings_shot = shots_dir / "08_settings.png"
+    settings_uri = thesis._file_to_data_uri(settings_shot) if settings_shot.is_file() else None
 
     html_doc, total_words = _build_html(
         scu_uri=scu_uri,
@@ -1063,25 +1065,51 @@ def build_speech_pdf() -> None:
         shot_uris=shot_uris,
         settings_uri=settings_uri,
     )
-    out_html = SPEECH_SCRATCH / "speech.html"
+    out_html = build_dir / "speech.html"
     out_html.write_text(html_doc, encoding="utf-8")
 
     OUT_DOCS_PDF.parent.mkdir(parents=True, exist_ok=True)
     thesis._render_pdf(out_html, OUT_DOCS_PDF)
     page_count = _verify_text(OUT_DOCS_PDF)
 
-    shutil.copy2(OUT_DOCS_PDF, OUT_DOWNLOADS_PDF)
     h_docs = hashlib.sha256(OUT_DOCS_PDF.read_bytes()).hexdigest()
-    h_dl = hashlib.sha256(OUT_DOWNLOADS_PDF.read_bytes()).hexdigest()
-    assert h_docs == h_dl, "SHA256 mismatch between docs and Downloads copies!"
+    if out_copy is not None:
+        out_copy.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(OUT_DOCS_PDF, out_copy)
+        h_cp = hashlib.sha256(out_copy.read_bytes()).hexdigest()
+        assert h_docs == h_cp, "SHA256 mismatch between docs and --out-copy!"
+        print(f"COPY: {out_copy} ({out_copy.stat().st_size:,} bytes)")
 
     est_sec = round((total_words / 150.0) * 60)
     print(f"OK: {page_count} pages | {total_words} spoken words (~{est_sec // 60}:{est_sec % 60:02d} @ 150 wpm)")
     print(f"HTML: {out_html}")
     print(f"DOCS: {OUT_DOCS_PDF} ({OUT_DOCS_PDF.stat().st_size:,} bytes)")
-    print(f"DL:   {OUT_DOWNLOADS_PDF} ({OUT_DOWNLOADS_PDF.stat().st_size:,} bytes)")
     print(f"SHA256: {h_docs}")
 
 
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Build ToolLens 5-minute presentation speech PDF.")
+    parser.add_argument(
+        "--shots-dir",
+        type=Path,
+        default=DEFAULT_SHOTS_DIR,
+        help="Directory containing AMOLED PNG screenshots (defaults to docs/assets/thesis-shots/).",
+    )
+    parser.add_argument(
+        "--build-dir",
+        type=Path,
+        default=DEFAULT_BUILD_DIR,
+        help="Directory for intermediate HTML build files (defaults to system temp dir).",
+    )
+    parser.add_argument(
+        "--out-copy",
+        type=Path,
+        default=None,
+        help="Optional extra path to copy the generated PDF to (with SHA-256 verification).",
+    )
+    args = parser.parse_args()
+    build_speech_pdf(shots_dir=args.shots_dir, build_dir=args.build_dir, out_copy=args.out_copy)
+
+
 if __name__ == "__main__":
-    build_speech_pdf()
+    main()
