@@ -19,6 +19,7 @@ export function GuardPanels({
   events,
   testResult,
   onClearSynthetic,
+  onClearHistory,
   trifecta,
   shadowing,
   onDiff,
@@ -33,6 +34,7 @@ export function GuardPanels({
   events: ProxyEvent[];
   testResult?: LiveTestResponse | null;
   onClearSynthetic?: () => void;
+  onClearHistory?: () => void;
   trifecta: Finding[];
   shadowing: Finding[];
   onDiff: (clientId: string) => Promise<string>;
@@ -90,7 +92,12 @@ export function GuardPanels({
   return (
     <>
       {activeTab === "stream" && (
-        <GuardEventFeed events={events} testResult={testResult} onClearSynthetic={onClearSynthetic} />
+        <GuardEventFeed
+          events={events}
+          testResult={testResult}
+          onClearSynthetic={onClearSynthetic}
+          onClearHistory={onClearHistory}
+        />
       )}
 
       {activeTab === "mcp_server" && <McpServerInstallCard />}

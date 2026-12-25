@@ -305,6 +305,7 @@ export const EN: Record<I18nKey, string> = {
   "overview.protect": "Protect",
   "guard.syntheticBadge": "Simulation / Test",
   "guard.clearSynthetic": "Clear test events",
+  "guard.clearHistory": "Clear history",
   "report.savedTo": "Saved to:",
   "report.showSchema": "Show parameter schema",
   "report.hideSchema": "Hide schema",

@@ -25,6 +25,7 @@ from toollens.core.config import get_toollens_dir, read_text_utf8_sig
 from toollens.core.scoring import compute_risk_score
 
 _CACHE_LOCK = Lock()
+_CACHE_GENERATION: int = 0
 _JSON_NAMES = frozenset({"plugin.json", "settings.json", "hooks.json", "mcp.json", ".mcp.json", "config.toml"})
 _SEV_ORDER = {"critical": 4, "high": 3, "medium": 2, "low": 1, "info": 0}
 _VALID_VERDICTS = frozenset({"safe", "caution", "high_risk", "critical_risk"})
@@ -33,6 +34,36 @@ _VALID_VERDICTS = frozenset({"safe", "caution", "high_risk", "critical_risk"})
 def get_skill_cache_path() -> Path:
     """Return ~/.toollens/skill_cache.json."""
     return get_toollens_dir() / "skill_cache.json"
+
+
+def get_cache_generation() -> int:
+    """Return the current monotonic skill cache generation counter."""
+    with _CACHE_LOCK:
+        return _CACHE_GENERATION
+
+
+def save_cache_if_current(cache: dict[str, Any], expected_gen: int) -> bool:
+    """Persist skill cache only if generation still matches expected_gen."""
+    with _CACHE_LOCK:
+        if expected_gen != _CACHE_GENERATION:
+            return False
+        _save_cache(cache)
+        return True
+
+
+def reset_skill_cache() -> bool:
+    """Bump cache generation to invalidate in-flight scans and unlink skill_cache.json."""
+    global _CACHE_GENERATION
+    with _CACHE_LOCK:
+        _CACHE_GENERATION += 1
+        path = get_skill_cache_path()
+        if not path.exists():
+            return False
+        try:
+            path.unlink()
+            return True
+        except OSError:
+            return False
 
 
 def classify_client(raw_path: str) -> str:
@@ -326,10 +357,12 @@ def get_cached_skills_only(*, workspace: Path | None = None) -> dict[str, Any]:
 
 def scan_changed_skills_if_needed(*, workspace: Path | None = None) -> int:
     """Scan only newly added or modified skill/plugin files when auto_scan_skills is enabled."""
-    roots = discover_skill_and_plugin_roots(workspace=workspace)
-    files = _enumerate_files(roots)
     with _CACHE_LOCK:
         cache = _load_cache()
+    if not cache:
+        return 0
+    roots = discover_skill_and_plugin_roots(workspace=workspace)
+    files = _enumerate_files(roots)
     needs_scan = False
     for f in files:
         entry = cache.get(str(f))
@@ -354,6 +387,7 @@ def run_cached_discovery(
     refresh: bool = False,
 ) -> dict[str, Any]:
     """Scan skills/plugins/hooks/rules, reusing cached verdicts for unchanged (mtime_ns, size) files."""
+    gen = get_cache_generation()
     roots = [Path(p).expanduser() for p in paths] if paths else discover_skill_and_plugin_roots(workspace=workspace)
     files = _enumerate_files(roots)
     now_iso = datetime.now(timezone.utc).isoformat()
@@ -392,7 +426,7 @@ def run_cached_discovery(
             for k in stale:
                 del cache[k]
                 dirty = True
-        if dirty:
+        if dirty and gen == _CACHE_GENERATION:
             _save_cache(cache)
 
     return _pack_response(

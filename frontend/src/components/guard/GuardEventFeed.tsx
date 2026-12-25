@@ -52,10 +52,12 @@ export function GuardEventFeed({
   events,
   testResult,
   onClearSynthetic,
+  onClearHistory,
 }: {
   events: ProxyEvent[];
   testResult?: LiveTestResponse | null;
   onClearSynthetic?: () => void;
+  onClearHistory?: () => void;
 }) {
   const { resolvedLang, openAiWithContext, t } = useApp();
   const [filter, setFilter] = useState<"all" | "blocked" | "allowed">("all");
@@ -107,6 +109,16 @@ export function GuardEventFeed({
                 label={t("guard.clearSynthetic")}
                 onClick={onClearSynthetic}
                 data-testid="guard-clear-synthetic-btn"
+              />
+            )}
+            {events.length > 0 && onClearHistory && (
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={<Trash2 className="w-3.5 h-3.5" />}
+                label={t("guard.clearHistory")}
+                onClick={onClearHistory}
+                data-testid="guard-clear-history-btn"
               />
             )}
             <Text type="supporting" color="secondary" hasTabularNumbers>

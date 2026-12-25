@@ -311,6 +311,7 @@ export const TR = {
   "overview.protect": "Koru",
   "guard.syntheticBadge": "Simülasyon / Test",
   "guard.clearSynthetic": "Test kayıtlarını temizle",
+  "guard.clearHistory": "Geçmişi temizle",
   "report.savedTo": "Kaydedildi:",
   "report.showSchema": "Parametre şemasını göster",
   "report.hideSchema": "Şemayı gizle",

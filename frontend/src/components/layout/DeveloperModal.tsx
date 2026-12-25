@@ -22,7 +22,14 @@ export function DeveloperModal({
     setReducedMotion,
     settings,
   } = useApp();
-  const { sendTestNotification } = useDataCache();
+  const {
+    sendTestNotification,
+    setGuardEvents,
+    setGuardPins,
+    setSkillsData,
+    setScans,
+    setProjects,
+  } = useDataCache();
   const tr = resolvedLang === "tr";
 
   const [notifBusy, setNotifBusy] = useState(false);
@@ -110,6 +117,11 @@ export function DeveloperModal({
       } catch {
         // ignore storage errors
       }
+      setGuardEvents([]);
+      setGuardPins([]);
+      setSkillsData(null);
+      setScans([]);
+      setProjects([]);
       setUiScale(1);
       setReducedMotion("system");
       window.location.href = "/";

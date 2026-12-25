@@ -19,7 +19,7 @@ import {
 
 export function OnboardingScreen() {
   const { settings, settingsLoaded, updateSettings, setShowSplash, resolvedLang, resolvedReducedMotion, t } = useApp();
-  const { aiProviders, refreshAiProviders, refreshGuard, refreshProjects } = useDataCache();
+  const { aiProviders, refreshAiProviders, refreshGuard, refreshProjects, loadCachedSkills } = useDataCache();
   const [step, setStep] = useState(0);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
@@ -148,6 +148,9 @@ export function OnboardingScreen() {
       };
       // Verify backend persistence explicitly so errors surface instead of silently dropping users back into setup.
       const persisted = await api.updateSettings(payload);
+      if (!settings.onboarding_completed) {
+        await api.clearGuardEvents(true).catch(() => {});
+      }
       await updateSettings(
         { ...persisted, onboarding_completed: true, terms_accepted: true },
         { skipRemote: true },
@@ -157,7 +160,7 @@ export function OnboardingScreen() {
       } catch {
         // ignore storage errors
       }
-      await Promise.allSettled([refreshGuard(), refreshProjects()]);
+      await Promise.allSettled([refreshGuard(), refreshProjects(), loadCachedSkills()]);
       setShowSplash(false);
     } catch {
       setSaveError(t("onboard.saveError"));

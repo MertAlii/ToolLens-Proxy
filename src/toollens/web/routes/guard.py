@@ -13,7 +13,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from toollens.core.config import ProxyPolicy
+from toollens.core.config import ProxyPolicy, get_pins_path
 from toollens.core.store import ToolLensStore
 from toollens.proxy.client_config import (
     SUPPORTED_CLIENTS,
@@ -514,6 +514,28 @@ async def decide_hitl_approval(approval_id: str, req: HitlDecisionRequest) -> di
     if not ok:
         raise HTTPException(status_code=404, detail=f"Pending approval not found: {approval_id}")
     return {"approval_id": approval_id, "decision": req.decision, "ok": True}
+
+
+@router.delete("/events")
+async def clear_all_guard_events(
+    request: Request,
+    include_pins: bool = False,
+) -> dict[str, Any]:
+    """Delete all proxy events, clear published IDs, and optionally clear pins.json."""
+    with ToolLensStore() as store:
+        deleted = store.delete_all_proxy_events()
+    request.app.state.web.clear_published_ids()
+    if include_pins:
+        pins_path = get_pins_path()
+        if pins_path.exists():
+            try:
+                pins_path.unlink()
+            except OSError:
+                try:
+                    pins_path.write_text("{}\n", encoding="utf-8")
+                except OSError:
+                    pass
+    return {"deleted": deleted, "pins_cleared": include_pins}
 
 
 @router.delete("/events/synthetic")

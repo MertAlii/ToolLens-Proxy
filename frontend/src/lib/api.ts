@@ -249,6 +249,11 @@ export const api = {
   runLiveTest: () => requestJson<LiveTestResponse>("/api/guard/live-test", { method: "POST" }),
   clearSyntheticGuardEvents: () =>
     requestJson<{ deleted: number }>("/api/guard/events/synthetic", { method: "DELETE" }),
+  clearGuardEvents: (includePins = false) =>
+    requestJson<{ deleted: number; pins_cleared?: boolean }>(
+      `/api/guard/events${includePins ? "?include_pins=true" : ""}`,
+      { method: "DELETE" },
+    ),
   getPendingHitlApprovals: async (): Promise<HitlApproval[]> => {
     const res = await requestJson<{ approvals?: HitlApproval[] }>("/api/guard/hitl/pending");
     return res.approvals ?? [];

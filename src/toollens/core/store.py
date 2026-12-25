@@ -254,6 +254,12 @@ class ToolLensStore:
         self._conn.commit()
         return int(cur.rowcount)
 
+    def delete_all_proxy_events(self) -> int:
+        """Delete all proxy events and return the number of rows removed."""
+        cur = self._conn.execute("DELETE FROM proxy_events")
+        self._conn.commit()
+        return int(cur.rowcount if cur.rowcount is not None and cur.rowcount >= 0 else 0)
+
     def get_max_proxy_event_rowid(self) -> int:
         """Return the highest SQLite rowid currently present in proxy_events (0 if empty)."""
         row = self._conn.execute("SELECT COALESCE(MAX(rowid), 0) FROM proxy_events").fetchone()

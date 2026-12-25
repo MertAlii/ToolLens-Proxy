@@ -249,3 +249,14 @@ class WebAppState:
         """Return True if event_id was already published to the in-process broker."""
         with self._pub_lock:
             return event_id in self._published_ids
+
+    def clear_published_ids(self) -> None:
+        """Clear deduplication history of published proxy event IDs."""
+        with self._pub_lock:
+            self._published_ids.clear()
+
+    def reset_runtime_state(self) -> None:
+        """Clear in-memory published event IDs, pending approvals, and notifications."""
+        self.clear_published_ids()
+        self.pending_approvals.clear()
+        self.notifications.clear()

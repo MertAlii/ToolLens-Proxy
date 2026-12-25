@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft } from "lucide-react";
-import { Banner, Button, Card, StatusDot, Text } from "@astryxdesign/core";
+import { ArrowLeft, ShieldCheck } from "lucide-react";
+import { Banner, Button, Card, EmptyState, StatusDot, Text } from "@astryxdesign/core";
 import { api, streamScan } from "../lib/api";
 import { ScanStreamServerError } from "../lib/scanStream";
 import { useApp } from "../lib/theme";
@@ -14,6 +14,8 @@ import { ScanProgressPanel } from "../components/scan/ScanProgressPanel";
 import { ReportView } from "../components/scan/ReportView";
 import { OverviewLists } from "../components/scan/OverviewLists";
 import { ProjectDetailView } from "../components/scan/ProjectDetailView";
+import { SkillsProgressCard } from "../components/skills/SkillsProgressCard";
+import { MacSquircleIcon } from "../components/ui/Primitives";
 
 const STARTER_TARGETS = [
   { label: "server-memory", cmd: "npx -y @modelcontextprotocol/server-memory" },
@@ -22,7 +24,7 @@ const STARTER_TARGETS = [
 ];
 
 export function ScanPage() {
-  const { resolvedLang, openAiWithContext, settings, settingsLoaded, docker, dockerChecking, refreshDocker, t } = useApp();
+  const { resolvedLang, openAiWithContext, settings, docker, dockerChecking, refreshDocker, t } = useApp();
   const {
     scans,
     setScans,
@@ -35,6 +37,12 @@ export function ScanPage() {
     guardServers,
     refreshGuard,
     skillsData,
+    skillsBusy,
+    skillsProgress,
+    refreshSkills,
+    cancelSkillsScan,
+    aiProviders,
+    refreshAiProviders,
     guardStatus,
   } = useDataCache();
 
@@ -49,7 +57,6 @@ export function ScanPage() {
   const [openedProject, setOpenedProject] = useState<ProjectItem | null>(null);
   const [highlightLocal, setHighlightLocal] = useState(false);
   const touchedOptsRef = useRef({ honeypot: false, research: false });
-  const initialScanTriggeredRef = useRef(false);
   const tr = resolvedLang === "tr";
 
   useEffect(() => {
@@ -149,44 +156,13 @@ export function ScanPage() {
     }
   };
 
-  useEffect(() => {
-    if (!settingsLoaded || !settings.onboarding_completed || initialScanTriggeredRef.current) return;
-    try {
-      if (window.localStorage.getItem("toollens.initial_pc_scan_done")) return;
-    } catch {
-      return;
-    }
-    let active = true;
-    void api
-      .listScans()
-      .then((existing) => {
-        if (!active || initialScanTriggeredRef.current) return;
-        if (existing.length > 0) {
-          try {
-            window.localStorage.setItem("toollens.initial_pc_scan_done", "1");
-          } catch {
-            // ignore storage errors
-          }
-          return;
-        }
-        initialScanTriggeredRef.current = true;
-        try {
-          window.localStorage.setItem("toollens.initial_pc_scan_done", "1");
-        } catch {
-          // ignore storage errors
-        }
-        void executeScan("__local_pc__");
-      })
-      .catch(() => {
-        // leave flag unset so user can retry manually
-      });
-    return () => {
-      active = false;
-    };
-  }, [settingsLoaded, settings.onboarding_completed]);
-
   const handleScanMyPc = async () => {
     void refreshGuard();
+    if (!skillsBusy) {
+      const providers = aiProviders.length > 0 ? aiProviders : await refreshAiProviders();
+      const hasAi = providers.some((p) => p.available);
+      void refreshSkills(false, hasAi ? "flagged" : "off");
+    }
     await executeScan("__local_pc__");
   };
 
@@ -341,6 +317,35 @@ export function ScanPage() {
         />
       )}
 
+      {skillsBusy && (
+        <SkillsProgressCard
+          progress={skillsProgress}
+          onCancel={() => void cancelSkillsScan()}
+        />
+      )}
+
+      {!report && !scanning && !openedProject && scans.length === 0 && !skillsBusy && !skillsData?.scanned && (
+        <Card padding={6} className="min-w-0" data-testid="overview-first-scan-cta">
+          <EmptyState
+            icon={<MacSquircleIcon icon={ShieldCheck} tone="blue" size={44} />}
+            title={tr ? "Henüz tarama yapılmadı" : "No scans have run yet"}
+            description={
+              tr
+                ? "ToolLens ilk açılışta otomatik tarama yapmaz. Bilgisayarınızdaki tüm yerel MCP sunucularını, eklentileri ve skill'leri tek tıkla inceleyin."
+                : "ToolLens does not run automatic scans on launch. Inspect all local MCP servers, plugins, and skills on your PC with a single click."
+            }
+            actions={
+              <Button
+                variant="primary"
+                icon={<ShieldCheck className="w-4 h-4" />}
+                label={tr ? "Bilgisayarı Tara (MCP + Eklentiler & Skills)" : "Scan My PC (MCPs + Plugins & Skills)"}
+                onClick={() => void handleScanMyPc()}
+              />
+            }
+          />
+        </Card>
+      )}
+
       {openedProject ? (
         <ProjectDetailView
           project={projects.find((p) => p.id === openedProject.id) ?? openedProject}
@@ -394,10 +399,23 @@ export function ScanPage() {
               <div className="px-4 py-4 flex flex-col justify-center gap-1 min-w-0 border-t lg:border-t-0 lg:border-l border-[var(--border)]">
                 <Text type="supporting" color="secondary" className="truncate">{tr ? "Eklentiler & Skills" : "Plugins & Skills"}</Text>
                 <div className="tl-readout-num text-[22px] font-semibold leading-tight" style={{ color: "var(--ink-strong)" }}>
-                  <CountUp to={skillItems.length} />
+                  {skillsBusy ? (
+                    <span>{skillsProgress?.current ?? skillItems.length}</span>
+                  ) : (
+                    <CountUp to={skillItems.length} />
+                  )}
                 </div>
-                <Text type="supporting" color={skillsData?.scanned === false ? "secondary" : "inherit"} className="truncate" style={skillsData?.scanned === false ? undefined : { color: "var(--safe)" }}>
-                  {skillsData?.scanned === false ? (tr ? "Henüz taranmadı" : "Not scanned yet") : `${safeSkillsCount} ${t("verdict.safe").toLowerCase()}`}
+                <Text
+                  type="supporting"
+                  color={skillsBusy || !skillsData?.scanned ? "secondary" : "inherit"}
+                  className="truncate"
+                  style={skillsBusy || !skillsData?.scanned ? undefined : { color: "var(--safe)" }}
+                >
+                  {skillsBusy
+                    ? (tr ? "Taranıyor..." : "Scanning...")
+                    : !skillsData?.scanned
+                      ? (tr ? "Henüz taranmadı" : "Not scanned yet")
+                      : `${safeSkillsCount} ${t("verdict.safe").toLowerCase()}`}
                 </Text>
               </div>
               <div className="px-4 py-4 flex flex-col justify-center gap-1 min-w-0 border-t lg:border-t-0 border-l border-[var(--border)]">

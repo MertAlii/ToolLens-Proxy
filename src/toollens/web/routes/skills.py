@@ -31,11 +31,12 @@ from toollens.web.routes._skills_cache import (
     _format_item,
     _load_cache,
     _pack_response,
-    _save_cache,
     _scan_one,
     enumerate_skill_files,
+    get_cache_generation,
     get_cached_skills_only,
     run_cached_discovery,
+    save_cache_if_current,
 )
 
 router = APIRouter(prefix="/api/skills", tags=["skills"])
@@ -162,6 +163,7 @@ def _count_safe_risky(items: list[dict[str, Any]]) -> tuple[int, int]:
 async def discover_skills_stream(req: SkillDiscoverStreamRequest, request: Request) -> StreamingResponse:
     """Stream live static discovery + optional AI semantic review progress over SSE."""
     ws = Path(req.workspace) if req.workspace else None
+    gen = get_cache_generation()
 
     async def _gen() -> AsyncIterator[str]:
         now_iso = datetime.now(timezone.utc).isoformat()
@@ -270,8 +272,7 @@ async def discover_skills_stream(req: SkillDiscoverStreamRequest, request: Reque
                     del cache[k]
                     dirty = True
             if dirty:
-                with _CACHE_LOCK:
-                    _save_cache(cache)
+                save_cache_if_current(cache, gen)
                 dirty = False
 
             if req.ai_mode != "off" and provider_tuple is None:
@@ -444,8 +445,7 @@ async def discover_skills_stream(req: SkillDiscoverStreamRequest, request: Reque
                                 ai_dirty = True
                                 yield _sse_frame("item", {"item": updated_fmt})
                             if ai_dirty:
-                                with _CACHE_LOCK:
-                                    _save_cache(cache)
+                                save_cache_if_current(cache, gen)
                                 ai_dirty = False
                             if await request.is_disconnected():
                                 return
@@ -479,8 +479,7 @@ async def discover_skills_stream(req: SkillDiscoverStreamRequest, request: Reque
                         await asyncio.gather(*tasks, return_exceptions=True)
         finally:
             if dirty or ai_dirty:
-                with _CACHE_LOCK:
-                    _save_cache(cache)
+                save_cache_if_current(cache, gen)
 
         final_items = [items_by_key[k] for k in items_order]
         payload = _pack_response(

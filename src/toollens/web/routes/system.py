@@ -33,6 +33,7 @@ from toollens.core.subprocess_util import no_window_kwargs
 from toollens.core.updater import apply_windows_update, check_for_update
 from toollens.proxy.notify import send_os_notification_async
 from toollens.proxy.pins import PinStore
+from toollens.web.routes._skills_cache import reset_skill_cache
 from toollens.web.state import (
     WebSettingsPatch,
     get_log_buffer,
@@ -809,11 +810,14 @@ async def factory_reset(request: Request, req: FactoryResetRequest) -> dict[str,
     with ToolLensStore() as store:
         deleted_rows = store.reset_all()
 
-    request.app.state.web.notifications.clear()
+    skill_cache_cleared = reset_skill_cache()
+    request.app.state.web.reset_runtime_state()
 
     base_dir = get_toollens_dir()
-    cleared_files: list[str] = []
+    cleared_files: list[str] = ["skill_cache.json"] if skill_cache_cleared else []
     for fname in _RESET_FILES:
+        if fname == "skill_cache.json" and skill_cache_cleared:
+            continue
         fpath = base_dir / fname
         if not fpath.exists():
             continue

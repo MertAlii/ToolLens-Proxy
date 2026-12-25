@@ -149,6 +149,20 @@ export function GuardPage() {
     }
   };
 
+  const handleClearHistory = async () => {
+    setError(null);
+    try {
+      await api.clearGuardEvents(false);
+      setGuardEvents([]);
+      setTestResult(null);
+      setSelectedDate(null);
+      void refreshGuard();
+      void loadTelemetry(windowRange, null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const handleRevokePin = async (serverName: string) => {
     await api.deletePin(serverName);
     setGuardPins((prev) => prev.filter((p) => p.server_name !== serverName));
@@ -480,6 +494,7 @@ export function GuardPage() {
         events={filteredStreamEvents}
         testResult={testResult}
         onClearSynthetic={handleClearSynthetic}
+        onClearHistory={handleClearHistory}
         trifecta={trifecta}
         shadowing={shadowing}
         onDiff={async (id) => (await api.guardClientDiff(id)).diff}

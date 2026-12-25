@@ -153,6 +153,10 @@ export function DataCacheProvider({ children }: { children: React.ReactNode }) {
             const merged = [...prev, ...stRes.value.recent_events!.filter((e) => !seen.has(e.event_id))];
             return merged.slice(0, 100);
           });
+        } else {
+          setGuardEvents((prev) =>
+            prev.filter((e) => Boolean(e.metadata?.synthetic) || e.server_name === "live-test-server"),
+          );
         }
       }
       if (clRes.status === "fulfilled") {
