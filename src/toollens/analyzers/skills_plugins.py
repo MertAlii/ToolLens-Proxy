@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
+from toollens.analyzers.ai_hygiene import is_defensive_prohibition_line
 from toollens.analyzers.archive import is_zip_path, safe_extract_zip
 from toollens.analyzers.metadata import inspect_text
 from toollens.analyzers.static_ast import DEFAULT_EXCLUDED_DIRS, analyze_file
@@ -147,20 +148,48 @@ def _enrich_metadata(meta: dict[str, Any], rule_id: str, kind: ArtifactKind, des
     return {**meta, "artifact_kind": kind, "plain_reason_en": plain_en, "plain_reason_tr": plain_tr}
 
 
+_PROHIBITION_EXEMPT_RULES = frozenset(
+    {
+        "MCP04-UNPINNED-RUNNER",
+        "MCP05-REMOTE-SHELL-PIPE",
+        "MCP05-ENCODED-POWERSHELL",
+        "MCP-LP-OVERPRIVILEGE",
+    }
+)
+_DOC_SUFFIXES = frozenset({".md", ".mdx", ".txt", ".rst"})
+
+
 def _scan_command_or_text(
     text: str, *, skill_path: str, section: str, plugin_root: Path | None = None,
     home_dir: Path | None = None, yara_rules: LoadedYaraRules | None = None,
 ) -> list[SkillFinding]:
     expanded = expand_plugin_vars(text, plugin_root=plugin_root, home_dir=home_dir)
-    out = [_to_skill_finding(f, skill_path, section) for f in inspect_text(expanded, location=skill_path)]
+    lines = expanded.splitlines()
     kind = classify_artifact_kind(skill_path, section)
+    is_doc = Path(skill_path).suffix.lower() in _DOC_SUFFIXES and kind in ("skill", "rule")
+
+    def _is_suppressed_doc_prohibition(rule_id: str, line_no: int | None) -> bool:
+        if not is_doc or rule_id not in _PROHIBITION_EXEMPT_RULES or not line_no:
+            return False
+        if 1 <= line_no <= len(lines):
+            return is_defensive_prohibition_line(lines[line_no - 1])
+        return False
+
+    out = [
+        _to_skill_finding(f, skill_path, section)
+        for f in inspect_text(expanded, location=skill_path)
+        if not _is_suppressed_doc_prohibition(f.rule_id, f.line)
+    ]
     for rid, owasp, sev, rx, t_en, t_tr, d_en, d_tr, r_en, r_tr in _SKILL_EXTRA_RULES:
         for m in rx.finditer(expanded):
+            line_no = expanded.count("\n", 0, m.start()) + 1
+            if _is_suppressed_doc_prohibition(rid, line_no):
+                continue
             out.append(SkillFinding(
                 rule_id=rid, owasp_mcp=owasp, skill_path=skill_path, section=section,
                 title=t_en, title_tr=t_tr, description=d_en, description_tr=d_tr,
                 remediation=r_en, remediation_tr=r_tr, severity=sev, evidence_tier=EvidenceTier.SIGNATURE,
-                line=expanded.count("\n", 0, m.start()) + 1, evidence=m.group(0)[:80],
+                line=line_no, evidence=m.group(0)[:80],
                 metadata=_enrich_metadata({}, rid, kind, d_en, d_tr),
             ))
     if yara_rules is not None:
