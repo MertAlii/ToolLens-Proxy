@@ -15,6 +15,7 @@ from toollens.web.state import WebSettings, WebSettingsPatch, load_web_settings,
 
 
 def test_build_cli_invocation_agy_effort_and_model() -> None:
+    # Suffixed models encode effort in the model ID; omitting --effort avoids agy conflict errors.
     args, use_stdin = _build_cli_invocation(
         "agy",
         "Summarize findings",
@@ -24,14 +25,14 @@ def test_build_cli_invocation_agy_effort_and_model() -> None:
         is_batch=False,
     )
     assert use_stdin is False
-    assert "--effort" in args and args[args.index("--effort") + 1] == "low"
+    assert "--effort" not in args
     assert "--model" in args and args[args.index("--model") + 1] == "gemini-4-hydrogen-low"
 
     # BatBadBut safety: .cmd/.bat shims pass prompt strictly via stdin, never in argv.
     batch_args, batch_stdin = _build_cli_invocation(
         "agy",
         "SECRET & calc.exe",
-        model="gemini-4-hydrogen-low",
+        model="gemini-4-hydrogen",
         effort="high",
         is_batch=True,
     )

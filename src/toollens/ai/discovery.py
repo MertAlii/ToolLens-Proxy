@@ -43,7 +43,7 @@ _API_LABELS = {
 }
 
 DEFAULT_MODELS: dict[str, str] = {
-    "agy": "gemini-4-hydrogen-low",
+    "agy": "gemini-4-neon-high",
     "claude": "claude-sonnet-5-5",
     "codex": "",
     "gemini": "gemini-4-hydrogen",

@@ -131,3 +131,18 @@ def test_dual_use_contextual_risk_calibrates_to_caution_and_threat_escalates(mon
     assert triaged_2p.metadata["ai_triage_passes"] == 2
     assert triaged_2p.verdict in (Verdict.HIGH_RISK, Verdict.CRITICAL_RISK)
     assert triaged_2p.findings[0].metadata["ai_triage"]["classification"] == "true_positive"
+
+
+def test_agy_effort_suffix_omits_conflicting_effort_flag() -> None:
+    from toollens.ai.discovery import DEFAULT_MODELS
+    from toollens.ai.providers import _build_cli_invocation
+
+    assert DEFAULT_MODELS["agy"] == "gemini-4-neon-high"
+    args_neon, stdin_neon = _build_cli_invocation("agy", "hi", model="gemini-4-neon-high", effort="low")
+    assert stdin_neon is False
+    assert "--effort" not in args_neon
+    assert "--model" in args_neon and args_neon[args_neon.index("--model") + 1] == "gemini-4-neon-high"
+
+    args_default, _ = _build_cli_invocation("agy", "hi")
+    assert "--effort" in args_default and args_default[args_default.index("--effort") + 1] == "low"
+

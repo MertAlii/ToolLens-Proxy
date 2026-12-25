@@ -11,6 +11,7 @@ Patterns incorporated from 2025-2026 open-source MCP/skill security scanners:
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -408,8 +409,11 @@ async def _run_triage_pass(
     results: dict[int, dict[str, Any]] = {}
     used_provider = p_name
     repo_ctx_json = json.dumps(repo_context, ensure_ascii=False)
+    batch_starts = list(range(0, len(ordered_indices), _BATCH_SIZE))
+    sem = asyncio.Semaphore(2)
 
-    for batch_start in range(0, len(ordered_indices), _BATCH_SIZE):
+    async def _run_one_batch(batch_start: int) -> tuple[dict[int, dict[str, Any]], str]:
+        nonlocal used_provider
         batch_idx = ordered_indices[batch_start : batch_start + _BATCH_SIZE]
         indexed_pairs = [(i, combined_items[i]) for i in batch_idx]
         nonce = secrets.token_hex(16)
@@ -439,38 +443,40 @@ async def _run_triage_pass(
             f"<<<END_UNTRUSTED_SCAN_FINDINGS_{nonce}>>>"
         )
         parsed: dict[str, Any] | None = None
+        local_provider = used_provider
         for _attempt in range(2):
             try:
-                if invoker is not None:
-                    raw = await invoker(
-                        used_provider,
-                        [{"role": "user", "content": user_content}],
-                        system_prompt=system_prompt,
-                        model=p_model or None,
-                        base_url=p_base or None,
-                        api_key=p_key or None,
-                        timeout=timeout,
-                    )
-                else:
-                    raw, used_provider = await invoke_provider_with_fallback(
-                        used_provider,
-                        [{"role": "user", "content": user_content}],
-                        fallback_providers=fallbacks,
-                        settings=settings,
-                        system_prompt=system_prompt,
-                        model=p_model or None,
-                        base_url=p_base or None,
-                        api_key=p_key or None,
-                        effort=eff_effort,
-                        speed_mode=eff_speed,
-                        timeout=timeout,
-                    )
+                async with sem:
+                    if invoker is not None:
+                        raw = await invoker(
+                            local_provider,
+                            [{"role": "user", "content": user_content}],
+                            system_prompt=system_prompt,
+                            model=p_model or None,
+                            base_url=p_base or None,
+                            api_key=p_key or None,
+                            timeout=timeout,
+                        )
+                    else:
+                        raw, local_provider = await invoke_provider_with_fallback(
+                            local_provider,
+                            [{"role": "user", "content": user_content}],
+                            fallback_providers=fallbacks,
+                            settings=settings,
+                            system_prompt=system_prompt,
+                            model=p_model or None,
+                            base_url=p_base or None,
+                            api_key=p_key or None,
+                            effort=eff_effort,
+                            speed_mode=eff_speed,
+                            timeout=timeout,
+                        )
             except Exception as exc:
                 _log.debug(
                     "AI scan triage attempt %d failed for %s (%s): %s",
                     _attempt + 1,
                     report.target,
-                    used_provider,
+                    local_provider,
                     exc,
                 )
                 continue
@@ -481,11 +487,10 @@ async def _run_triage_pass(
             parsed = None
 
         if not parsed:
-            continue
-        triage_items = parsed["triage"]
-
+            return {}, local_provider
+        batch_out: dict[int, dict[str, Any]] = {}
         valid_idx = set(batch_idx)
-        for item in triage_items:
+        for item in parsed["triage"]:
             if not isinstance(item, dict):
                 continue
             try:
@@ -494,9 +499,20 @@ async def _run_triage_pass(
                 continue
             if idx not in valid_idx:
                 continue
-            norm = _normalize_triage_entry(item, finding=combined_items[idx], provider=used_provider)
+            norm = _normalize_triage_entry(item, finding=combined_items[idx], provider=local_provider)
             if norm is not None:
-                results[idx] = norm
+                batch_out[idx] = norm
+        return batch_out, local_provider
+
+    if invoker is None and len(batch_starts) > 1:
+        batch_results = await asyncio.gather(*(_run_one_batch(bs) for bs in batch_starts))
+    else:
+        batch_results = [await _run_one_batch(bs) for bs in batch_starts]
+
+    for batch_out, batch_provider in batch_results:
+        if batch_out:
+            used_provider = batch_provider
+            results.update(batch_out)
     return results, used_provider
 
 

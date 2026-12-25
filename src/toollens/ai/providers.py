@@ -7,8 +7,11 @@ import json
 import os
 import re
 import shutil
+import subprocess
+import threading
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Literal
 
 import httpx
@@ -221,6 +224,49 @@ async def _drain_stream(stream: asyncio.StreamReader | None, sink: list[bytes]) 
 
 
 _AGY_MAX_PROMPT_CHARS = 24000
+_AGY_EFFORT_SUFFIX_RE = re.compile(r"-(?:none|low|medium|high|xhigh|max)$", re.IGNORECASE)
+_AGY_WARM_LOCK = threading.Lock()
+_AGY_SERVER_WARMED = False
+
+
+def _ensure_agy_server_warm(exe: str, proc_env: Mapping[str, str]) -> None:
+    """Start the shared local `agy server` once per process so `agy -p` attaches warmly."""
+    global _AGY_SERVER_WARMED
+    if _AGY_SERVER_WARMED:
+        return
+    try:
+        if not Path(exe).is_file():
+            return
+    except OSError:
+        return
+    with _AGY_WARM_LOCK:
+        if _AGY_SERVER_WARMED:
+            return
+        try:
+            st = subprocess.run(
+                [exe, "server", "status"],
+                capture_output=True,
+                text=True,
+                timeout=2.0,
+                check=False,
+                env=dict(proc_env),
+                **no_window_kwargs(),
+            )
+            out_low = f"{st.stdout or ''}\n{st.stderr or ''}".lower()
+            if "active" not in out_low or "inactive" in out_low:
+                subprocess.run(
+                    [exe, "server", "start"],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=8.0,
+                    check=False,
+                    env=dict(proc_env),
+                    **no_window_kwargs(),
+                )
+        except Exception:
+            pass
+        _AGY_SERVER_WARMED = True
 
 
 def _truncate_agy_prompt(prompt: str, max_chars: int = _AGY_MAX_PROMPT_CHARS) -> str:
@@ -260,7 +306,10 @@ def _build_cli_invocation(
     eff_effort = _resolve_effective_effort(effort, speed_mode)
     eff_model = (model or "").strip()
     if cli_name == "agy":
-        args = ["--disable-slash-commands", "--effort", eff_effort, "--output-format", output_format]
+        args = ["--disable-slash-commands"]
+        if not _AGY_EFFORT_SUFFIX_RE.search(eff_model):
+            args.extend(["--effort", eff_effort])
+        args.extend(["--output-format", output_format])
         if eff_model:
             args.extend(["--model", eff_model])
         if is_batch:
@@ -318,6 +367,8 @@ async def run_cli_provider(
     )
 
     proc_env = {**os.environ, "PATH": get_effective_path(), "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
+    if cli_name == "agy":
+        await asyncio.to_thread(_ensure_agy_server_warm, exe, proc_env)
     try:
         proc = await asyncio.create_subprocess_exec(
             *cmd_prefix, *args,
@@ -700,6 +751,7 @@ async def stream_provider_tokens(
             output_format="stream-json", is_batch=is_batch,
         )
         proc_env = {**os.environ, "PATH": get_effective_path(), "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
+        await asyncio.to_thread(_ensure_agy_server_warm, exe, proc_env)
         try:
             proc = await asyncio.create_subprocess_exec(
                 *cmd_prefix, *args,
