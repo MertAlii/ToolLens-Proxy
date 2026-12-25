@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import sys
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -300,7 +301,16 @@ async def probe_stdio_mcp(
     timeout: float = 15.0, max_pages: int = 50, probe_canaries: bool = False,
 ) -> ProbeResult:
     """Probe an MCP server over stdio with 16 MiB StreamReader, PYTHONUTF8=1, and stderr drain."""
+    from toollens.ai.discovery import get_effective_path
+
     proc_env = {**os.environ, **(env or {}), "PYTHONUTF8": "1"}
+    if env is None or "PATH" not in env:
+        proc_env["PATH"] = get_effective_path()
+    if getattr(sys, "frozen", False):
+        explicit = env or {}
+        for var in ("PYTHONHOME", "PYTHONPATH", "_MEIPASS2"):
+            if var not in explicit:
+                proc_env.pop(var, None)
     proc = await asyncio.create_subprocess_exec(
         command, *args, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE, **no_window_kwargs(), env=proc_env, limit=_STDIO_STREAM_LIMIT,
@@ -326,7 +336,10 @@ async def probe_stdio_mcp(
                 raise asyncio.TimeoutError(f"MCP stdio server timed out waiting for {method}")
             msg = await asyncio.wait_for(_read_stdio_message(proc.stdout), timeout=remaining)
             if msg is None:
-                raise EOFError(f"MCP stdio server closed stdout waiting for {method}")
+                await asyncio.sleep(0.15)
+                tail = " | ".join(ln.strip() for ln in stderr_lines if ln.strip())[-300:]
+                suffix = f" (stderr: {tail})" if tail else ""
+                raise EOFError(f"MCP stdio server closed stdout waiting for {method}{suffix}")
             if msg.get("id") == req_id:
                 return msg
 

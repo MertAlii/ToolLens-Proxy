@@ -356,10 +356,21 @@ async def scan_target(
 
     elif spec.target_type == "stdio_cmd":
         assert spec.command is not None
+        stdio_cmd = spec.command
+        stdio_args: tuple[str, ...] = spec.args
+        from toollens.proxy._config_io import is_already_wrapped
+
+        if is_already_wrapped(stdio_cmd, stdio_args) and "--" in stdio_args:
+            sep_idx = stdio_args.index("--")
+            inner = stdio_args[sep_idx + 1 :]
+            if inner:
+                stdio_cmd = inner[0]
+                stdio_args = tuple(inner[1:])
+                meta["unwrapped_proxy_target"] = True
         if not honeypot:
             probe = await probe_stdio_mcp(
-                spec.command,
-                spec.args,
+                stdio_cmd,
+                stdio_args,
                 timeout=timeout,
                 probe_canaries=probe_canaries,
             )
@@ -376,9 +387,19 @@ async def scan_target(
 
     if honeypot:
         if spec.target_type == "stdio_cmd" and spec.command is not None:
+            hp_cmd = spec.command
+            hp_args: tuple[str, ...] = spec.args
+            from toollens.proxy._config_io import is_already_wrapped
+
+            if is_already_wrapped(hp_cmd, hp_args) and "--" in hp_args:
+                sep_idx = hp_args.index("--")
+                inner = hp_args[sep_idx + 1 :]
+                if inner:
+                    hp_cmd = inner[0]
+                    hp_args = tuple(inner[1:])
             hp_res = await run_honeypot_scan(
-                spec.command,
-                spec.args,
+                hp_cmd,
+                hp_args,
                 timeout=honeypot_timeout,
                 image=honeypot_image,
             )

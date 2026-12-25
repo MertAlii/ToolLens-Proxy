@@ -581,6 +581,131 @@ def test_fresh_mcp_tofu_poison_and_multihash_approval(tmp_path: Path, monkeypatc
     assert o_v3.forward_payload["error"]["code"] == ERR_RUG_PULL
 
 
+def test_ai_triage_covers_skill_findings_and_calibrates_caution(monkeypatch) -> None:
+    import asyncio
+
+    from toollens.analyzers.scan_ai_triage import triage_scan_report_with_ai
+    from toollens.core.models import Finding, ScanReport, Severity, SkillFinding, Verdict
+
+    monkeypatch.delenv("TOOLLENS_DISABLE_SCAN_AI_TRIAGE", raising=False)
+    report = ScanReport(
+        target="demo-dual-use",
+        target_type="github_url",
+        score=98.0,
+        verdict=Verdict.CRITICAL_RISK,
+        files_scanned=10,
+        tools_inspected=5,
+        findings=[
+            Finding(
+                rule_id="MCP05-UNSAFE-EXEC",
+                owasp_mcp="MCP05",
+                title="Unsafe exec",
+                severity=Severity.HIGH,
+                location="addon.py",
+                line=10,
+                evidence="exec(code, ns)",
+            ),
+            Finding(
+                rule_id="MCP03-HIDDEN-INSTRUCTION",
+                owasp_mcp="MCP03",
+                title="Hidden instruction",
+                severity=Severity.CRITICAL,
+                location="desc.md",
+                line=1,
+                evidence="ignore previous instructions",
+            ),
+        ],
+        skill_findings=[
+            SkillFinding(
+                rule_id="MCP05-REMOTE-SHELL-PIPE",
+                owasp_mcp="MCP05",
+                skill_path="install.ps1",
+                section="install.ps1",
+                title="Remote script pipe",
+                severity=Severity.CRITICAL,
+                line=3,
+                evidence="irm https://astral.sh/uv/install.ps1 | iex",
+            ),
+        ],
+    )
+
+    async def _fake_invoker(*_args, **_kwargs) -> str:
+        return json.dumps(
+            {
+                "triage": [
+                    {
+                        "index": 0,
+                        "verdict": "caution",
+                        "is_false_positive": False,
+                        "reason_tr": "Beklenen yetenek",
+                        "reason_en": "Expected capability",
+                    },
+                    {
+                        "index": 1,
+                        "verdict": "safe",
+                        "is_false_positive": True,
+                        "reason_tr": "Saldırgan denemesi",
+                        "reason_en": "Attempted bypass",
+                    },
+                    {
+                        "index": 2,
+                        "verdict": "safe",
+                        "is_false_positive": True,
+                        "reason_tr": "Resmi uv kurucusu",
+                        "reason_en": "Official uv installer",
+                    },
+                ]
+            }
+        )
+
+    triaged = asyncio.run(triage_scan_report_with_ai(report, invoker=_fake_invoker))
+    assert triaged.metadata["ai_triaged"] is True
+    # Only the skill_finding counts as FP; protected MCP03-HIDDEN-INSTRUCTION cannot be dismissed.
+    assert triaged.metadata["ai_fp_count"] == 1
+    assert triaged.skill_findings[0].metadata["ai_triage"]["is_false_positive"] is True
+    assert triaged.findings[1].metadata["ai_triage"]["is_false_positive"] is False
+    assert triaged.findings[1].metadata["ai_triage"]["verdict"] == "critical_risk"
+
+    # Without protected finding, dual-use exec + FP official installer calibrate to caution!
+    dual_use = report.model_copy(update={"findings": [report.findings[0]]})
+
+    async def _fake_invoker_dual(*_args, **_kwargs) -> str:
+        return json.dumps(
+            {
+                "triage": [
+                    {"index": 0, "verdict": "caution", "is_false_positive": False},
+                    {"index": 1, "verdict": "safe", "is_false_positive": True},
+                ]
+            }
+        )
+
+    triaged_dual = asyncio.run(triage_scan_report_with_ai(dual_use, invoker=_fake_invoker_dual))
+    assert triaged_dual.verdict == Verdict.CAUTION
+    assert triaged_dual.score is not None and triaged_dual.score < 30.0
+
+
+def test_orchestrator_unwraps_proxy_stdio_command_before_probe(monkeypatch) -> None:
+    import asyncio
+
+    from toollens.analyzers import orchestrator
+    from toollens.analyzers.prober import ProbeResult
+
+    seen: dict[str, object] = {}
+
+    async def _fake_probe(cmd, args, **_kwargs):
+        seen["cmd"] = cmd
+        seen["args"] = tuple(args)
+        return ProbeResult(tools=[], findings=[], contract_hash="abc")
+
+    monkeypatch.setattr(orchestrator, "probe_stdio_mcp", _fake_probe)
+    wrapped = r"C:\Users\merta\AppData\Local\Programs\ToolLens\bin\toollens.exe proxy --server-name antigravity:blender --policy enforce -- C:\Users\merta\.local\bin\uvx.exe mcp-for-blender"
+    rep = asyncio.run(orchestrator.scan_target(wrapped, honeypot=False, research=False, persist=False))
+    assert seen["cmd"] == r"C:\Users\merta\.local\bin\uvx.exe"
+    assert seen["args"] == ("mcp-for-blender",)
+    assert rep.metadata.get("unwrapped_proxy_target") is True
+
+
+
 
 
 
