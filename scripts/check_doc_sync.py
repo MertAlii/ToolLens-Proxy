@@ -1,9 +1,9 @@
 """Automated version & benchmark metric synchronization guard for ToolLens.
 
 Verifies that all release manifests and canonical documentation files report the
-exact same version string and (when ``~/.toollens/benchmarks/latest_result.json``
-exists and ``--skip-live`` is not passed) match the canonical 207-case benchmark
-metrics.
+exact same version string and (when ``--skip-live`` is not passed) match the
+canonical 207-case benchmark metrics from the committed snapshot in
+``docs/benchmarks/`` (or an explicit ``--latest-result`` JSON path).
 
 Exit code 0 iff all checks pass.
 """
@@ -179,7 +179,7 @@ def check_metrics_against_live(
 def run_checks(
     *,
     root: Path = REPO_ROOT,
-    latest_result_path: Path = DEFAULT_LATEST_RESULT,
+    latest_result_path: Path | None = None,
     skip_live: bool = False,
 ) -> tuple[bool, list[str], str]:
     errors: list[str] = []
@@ -190,14 +190,23 @@ def run_checks(
     live_status = "skipped"
     if not skip_live:
         snap = _resolve_repo_benchmark_summary(root, version)
-        if latest_result_path.is_file():
-            errors.extend(check_metrics_against_live(latest_result_path, root))
-            live_status = f"checked ({latest_result_path})"
+        if latest_result_path is not None:
+            if latest_result_path.is_file():
+                errors.extend(check_metrics_against_live(latest_result_path, root))
+                live_status = f"checked ({latest_result_path})"
+            elif snap is not None:
+                errors.extend(check_metrics_against_live(snap, root))
+                live_status = f"checked snapshot ({snap})"
+            else:
+                live_status = f"missing ({latest_result_path}) — skipped"
         elif snap is not None:
             errors.extend(check_metrics_against_live(snap, root))
             live_status = f"checked snapshot ({snap})"
+        elif DEFAULT_LATEST_RESULT.is_file():
+            errors.extend(check_metrics_against_live(DEFAULT_LATEST_RESULT, root))
+            live_status = f"checked ({DEFAULT_LATEST_RESULT})"
         else:
-            live_status = f"missing ({latest_result_path}) — skipped"
+            live_status = f"missing ({DEFAULT_LATEST_RESULT}) — skipped"
 
     summary = (
         f"version={version or 'MISMATCH'} | docs={len(CANONICAL_DOCS)} | "
@@ -211,13 +220,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--latest-result",
         type=Path,
-        default=DEFAULT_LATEST_RESULT,
-        help="Path to latest_result.json",
+        default=None,
+        help=(
+            "Optional path to a live latest_result.json. When omitted, prefers "
+            "the committed canonical snapshot in docs/benchmarks/."
+        ),
     )
     parser.add_argument(
         "--skip-live",
         action="store_true",
-        help="Skip comparing docs against latest_result.json",
+        help="Skip comparing docs against benchmark snapshot metrics",
     )
     args = parser.parse_args(argv)
 

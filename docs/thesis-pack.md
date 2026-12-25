@@ -166,15 +166,19 @@ AI triyajı toplam **`333`** statik yanlış alarmı eler; `7/7` zafiyetli labor
 
 ---
 
-## 7. Akademik Sunum Slayt Akışı (10 Slayt)
+## 7. Akademik Sunum Slayt Akışı (11 Ana + 1 Yedek Slayt · 5:00 dk)
 
-1. **Kapak:** Proje başlığı (`v3.5.1`), öğrenci/danışman bilgisi, Sivas Cumhuriyet Üniversitesi.
-2. **Motivasyon:** MCP ve AI Agent Skill ekosisteminin büyümesi ve klasik SAST araçlarının göremediği saldırı yüzeyleri.
-3. **Tehdit Modeli:** OWASP MCP Top 10:2025, Rug-Pull, Lethal Trifecta ve SkillSpector saldırı örnekleri.
-4. **Sistem Mimarisi:** 4 katmanlı savunma diyagramı ve `Static == Live == Proxy` kanonik boru hattı.
-5. **Statik Analiz & YARA:** Tree-sitter çok dilli AST, isteğe bağlı `--osv` OSV.dev CVE taraması, zip-slip güvenli `.zip` analizi ve özel YAML/YARA kuralları.
-6. **Epistemik Noisy-OR Skorlama:** Tekrarlayan bulgularda geometrik sönümleme ve `insufficient_evidence` dürüstlük koruması.
-7. **Çalışma Zamanı MITM Proxy:** Kilitli TOFU pin (`-32099`, `tools/list` + `initialize.instructions`), çoklu özet (`approved_hashes`) pin onayı, enjeksiyon/Gizli Anahtar DLP maskeleme (`-32098`), canlı *Lethal Trifecta* ve HITL onay akışı.
-8. **207 Vakalık Kanonik Değerlendirme (`v3.4.2`):** `5082ea3` → `v3.3.4` → `v3.4.2` evrimi (`FPR %47,8 → %28,0 → %8,9`, `F1 %44,7 → %57,6 → %76,9`), 4 aşamalı ablasyon (`full_static_sca avg=404,34 ms`), gecikme (`p50 = 0,1724 ms`, `3.381,4 FPS`) ve ön kayıtlı `v3.4.2` held-out (`16` değerlendirilen / `1` NTFS `clone_failed`).
-9. **Uygulama & DevSecOps Entegrasyonu:** Masaüstü uygulama, `toollens mcp` sunucu modu, GitHub Actions SARIF kapısı ve `SHA256SUMS.txt` dağıtımı.
-10. **Sonuç ve Gelecek Çalışmalar:** Özet katkılar, dürüst sınırlar ve çok dilli/inter-procedural genişletme planı.
+Bu akış, `docs/ToolLens-Bitirme-Sunumu.pptx` (12 slayt), `docs/ToolLens-5dk-Sunum-Konusmasi.pdf` ve `docs/Sunum-ve-Juri-Savunma-Rehberi.md` ile birebir eşlidir (`docs/benchmarks/v3.5.1-live-snapshot.json` dondurulmuş canlı veritabanı sayıları: `81` proje, `77` tarama, `543` olay / `509` allow + `16` TOFU pin = `525` izin / `18` engel / `18` sunucu; **`246/246`** geçen otomatik test):
+
+1. **Slayt 1 — Kapak ve Kısa Özet (`0:00–0:30`):** SCÜ / Şarkışla UBYO logoları, 15 kelimelik proje başlığı (`v3.5.1`), MCP/skill bilgi asimetrisi ve rug-pull problemi, yerel masaüstü + CLI çözüm özeti.
+2. **Slayt 2 — Açık Kaynak Yaklaşımlar ve Farkımız (`0:30–1:05`):** Açık kaynaklı statik tarayıcı yaklaşımlarının tarafsız karşılaştırması; ToolLens'in statik AST + 20 OWASP/YARA + canlı MITM proxy + hibrit AI triyaj + salt okunur Mini-IDE birleşimi.
+3. **Slayt 3 — Üç Katmanlı Yerel Mimari · `Şekil A` (`1:05–1:25`):** Sunum (Tauri v2 / React + CLI), Servis (FastAPI + SQLite WAL + `X-ToolLens-Token`) ve Güvenlik Motorları katmanları.
+4. **Slayt 4 — Ortak Normalizasyon ve Tarama Boru Hattı · `Şekil B` (`1:25–1:45`):** `Static == Live == Proxy` Unicode/BiDi temizleme → SHA-256 sözleşme özeti → 4 dilli Tree-sitter AST / OWASP / YARA / OSV.dev SCA / Docker honeypot → Noisy-OR (`99,9`) → Hibrit AI Triyaj.
+5. **Slayt 5 — Genel Bakış · `Şekil 1` (`1:45–2:05`):** `81` taranmış proje (`30` güvenli, `15` dikkat, `14` yüksek, `22` kritik) ve `865` yerel skill/eklenti özeti.
+6. **Slayt 6 — Mini-IDE Örnek MCP Raporu · `Şekil 2` (`2:05–2:35`):** Açık kaynaklı `appsecco/vulnerable-mcp-servers-lab` (`99,4 critical_risk`, `17` araç, `25` dosya, `9` bulgu), Mini-IDE satır `209` `MCP02-PATH-TRAVERSAL` kanıtı ve hibrit triyaj farkı (`mcp-for-blender 98,6 → 21,5 caution`, `awslabs/mcp 91,9 → 0,0 safe`).
+7. **Slayt 7 — Canlı Koruma ve Engellenen Olaylar · `Şekil 3` (`2:35–3:20`):** `543` gerçek olay (`525` izin [`509` allow + `16` TOFU pin], `18` engel, `18` sunucu), `shadowing-squat-mcp` (`-32098`, `MCP06-PROMPT-INJECTION`), `rugpull-calc-mcp` / `dyn-mcp` (`-32099`, `MCP03-RUG-PULL`), çoklu-hash `Onayla & Sabitle` ve `p50 = 0,1724 ms` gecikme.
+8. **Slayt 8 — Eklentiler & Skills · `Şekil 4` (`3:20–3:55`):** `865` yerel öğe (`813` güvenli, `3` dikkat, `49` kritik), `with_server.py` (`53,02 high_risk`), Mini-IDE satır `69` `MCP05-UNSAFE-EXEC` ve `~` ile maskeli yerel yollar.
+9. **Slayt 9 — Benchmark: Statik + Hibrit AI Triyaj · `Şekil 5` (`3:55–4:15`):** `207` vakalık kanonik statik ölçüm (`v3.4.2`: Kesinlik `%74,1`, Duyarlılık `%80,0`, F1 `%76,9`, vaka FPR `%8,9`, Doğruluk `%88,4`; yerel yeniden koşum `%9,6` dürüst notu) ve `74` MCP Hibrit AI Triage kartı (`%40,4 → %8,5`, `333` FP elendi, `27/27 %100` recall, `4` kalan zararsız FP).
+10. **Slayt 10 — Uygulama İçi Terminal ve AI Copilot · `Şekil 6 & 7` (`4:15–4:35`):** İzinli komutlarla `toollens doctor` (`v3.5.1`), Braille nokta-matris CLI ve deterministik güvenlik çekirdeğinden ayrıştırılmış AI Copilot açıklama çekmecesi.
+11. **Slayt 11 — Ayarlar, Tanıtım Sitesi ve Kapanış · `Şekil 8` (`4:35–5:00`):** Ayarlar penceresi (`v3.5.1`), çift dilli GitHub Pages tanıtım sitesi, **`246/246` geçen otomatik test**, vizeden finale evrim ve kapanış.
+12. **Slayt 12 (Yedek) — Jüri S&C Cep Kartı ve Çevrimdışı B Planı:** Dürüst sınırlar (10 FN, 4 hibrit zararsız FP, uzak HTTP/SSE kara kutu sınırı), kısa S&C maddeleri ve 30 saniyelik çevrimdışı demo B planı.

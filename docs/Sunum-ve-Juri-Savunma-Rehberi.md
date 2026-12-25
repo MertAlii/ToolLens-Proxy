@@ -1,50 +1,70 @@
-# ToolLens v3.5.1 — 5–10 Dakikalık Sunum ve Jüri Savunma Rehberi
+# ToolLens v3.5.1 — 5 Dakikalık Sunum (11+1 Slayt) ve Jüri Savunma Rehberi
 
-Bu rehber, **Sivas Cumhuriyet Üniversitesi / Şarkışla Uygulamalı Bilimler Yüksekokulu** Bitirme Projesi final savunması için **`v3.5.1`** (kanonik benchmark tabanı `24 Aralık 2026 / v3.4.2`) ölçümleriyle hazırlanmıştır. Hem **canlı demo akışı**, hem **16 jüri sorusu**, hem de **kod içi "Bu Kodu Anlat" savunma kartı** tek yerde toplanmıştır.
+Bu rehber, **Sivas Cumhuriyet Üniversitesi / Şarkışla Uygulamalı Bilimler Yüksekokulu** Bitirme Projesi final savunması için **`v3.5.1`** (kanonik benchmark tabanı `24 Aralık 2026 / v3.4.2`; dondurulmuş canlı veritabanı anlık görüntüsü `docs/benchmarks/v3.5.1-live-snapshot.json`; **`246/246` geçen otomatik test**) ölçümleriyle hazırlanmıştır. **Ana 5 dakikalık 11+1 slayt akışı**, **İsteğe Bağlı Uzun Alternatif (7–8 dk)**, **16 jüri sorusu** ve **kod içi "Bu Kodu Anlat" savunma kartı** tek yerde toplanmıştır.
 
-> **Altın kural:** Hiçbir yerde "%100 kusursuz" iddiası kurmayın. Gerçek veri kümesindeki güçlü tarafları **ve** kalan 14 FP / 10 FN sınırını açıkça sahiplenmek jüri nezdinde en yüksek akademik güveni verir.
+> **Altın kural:** Hiçbir yerde "%100 kusursuz" iddiası kurmayın. Gerçek veri kümesindeki güçlü tarafları **ve** kalan 14 FP / 10 FN sınırını (artı yerel yeniden koşumdaki %9,6 vaka FPR ve Hibrit AI kartındaki 4 zararsız FP'yi) açıkça sahiplenmek jüri nezdinde en yüksek akademik güveni verir.
 
 ---
 
-## 1. Dakika-Dakika Canlı Demo Akışı (Hedef: 7–8 Dakika)
+## 1. Ana Sunum Akışı: 5:00 Dakika · 11 Ana + 1 Yedek Slayt
+
+Bu akış, `docs/ToolLens-Bitirme-Sunumu.pptx` (12 slayt) ve `docs/ToolLens-5dk-Sunum-Konusmasi.pdf` ile birebir eşlidir. Üç canlı örnek uygulamada önceden taranmış hâlde hazırdır.
+
+| Zaman | Slayt | Bölüm ve Şekil | Ekranda Gösterilecek Hazır Kanıt |
+| :--- | :--- | :--- | :--- |
+| **0:00 – 0:30** | **Slayt 1** | Kapak ve Kısa Özet | Problem (MCP/skill bilgi asimetrisi, rug-pull) ve tek yerel masaüstü + CLI çözüm (`v3.5.1`, `246/246` test). |
+| **0:30 – 1:05** | **Slayt 2** | Açık Kaynak Yaklaşımlar ve Farkımız | Tarafsız özet: statik tarama, protokol yoklama, canlı MITM proxy, hibrit AI triyaj ve salt okunur Mini-IDE birleşimi. |
+| **1:05 – 1:45** | **Slayt 3 & 4** | Mimari (`Şekil A`) & Boru Hattı (`Şekil B`) | 3 katmanlı yerel mimari (Tauri+React+CLI / FastAPI+SQLite+`X-ToolLens-Token` / motorlar) ve ortak normalizasyon + Noisy-OR (`99,9`). |
+| **1:45 – 2:35** | **Slayt 5 & 6** | Genel Bakış (`Şekil 1`) & Örnek MCP (`Şekil 2`) | `81` proje → **`appsecco/vulnerable-mcp-servers-lab`** (`99,4 critical_risk`, `17` araç, `25` dosya, `9` bulgu) → Mini-IDE **satır `209`** (`MCP02-PATH-TRAVERSAL`, `open(full_path, 'r')`). Ek: `mcp-for-blender` (`98,6 → 21,5 caution`) ve `awslabs/mcp` (`91,9 → 0,0 safe`). |
+| **2:35 – 3:20** | **Slayt 7** | Canlı Koruma (`Şekil 3`) | Dondurulmuş canlı DB: **`543` olay** (`509` allow + `16` TOFU pin = **`525` izin**, **`18` engel**, **`18` sunucu**). `Engellendi` filtresinde `shadowing-squat-mcp` (`-32098`, `MCP06-PROMPT-INJECTION`) ve `rugpull-calc-mcp` / `dyn-mcp` (`-32099`, `MCP03-RUG-PULL`). Ortanca gecikme **`p50 = 0,1724 ms`**. |
+| **3:20 – 3:55** | **Slayt 8** | Eklentiler & Skills (`Şekil 4`) | `865` yerel öğe (`813` güvenli, `3` dikkat, `49` kritik) → `with_server.py` (`53,02 high_risk`) → «Neden riskli? / Ne yapmalıyım?» → Mini-IDE **satır `69`** (`MCP05-UNSAFE-EXEC`, `shell=True`). Tüm yerel yollar `~` ile maskelidir. |
+| **3:55 – 4:35** | **Slayt 9 & 10** | Benchmark (`Şekil 5`), Terminal (`Şekil 6`) & Copilot (`Şekil 7`) | Kanonik `207` vaka (`%74,1` kesinlik, `%80,0` duyarlılık, `%8,9` FPR; yerel yeniden koşum `%9,6` dürüst notu) + Hibrit AI Triage (`74` MCP, `%40,4 → %8,5`, `333` FP elendi, `27/27 %100` recall, `4` kalan zararsız FP) + `toollens doctor` (`v3.5.1`) + Copilot deterministik sınırı. |
+| **4:35 – 5:00** | **Slayt 11** | Ayarlar (`Şekil 8`), Tanıtım Sitesi & Kapanış | Ayarlar penceresi (`v3.5.1`), GitHub Pages tanıtım sitesi, **`246/246` geçen otomatik test**, vizeden finale kısa özet. |
+| **S&C** | **Slayt 12 (Yedek)** | Jüri S&C Cep Kartı & B Planı | 6 kısa dürüst yanıt + 30 saniyelik çevrimdışı B planı. |
+
+---
+
+## 1.1 İsteğe Bağlı Uzun Alternatif (7–8 dk — Genişletilmiş Canlı Demo)
+
+Jüri daha uzun bir canlı uygulama yürüyüşü isterse aşağıdaki **İsteğe Bağlı Uzun Alternatif (7–8 dk)** akışı kullanılabilir:
 
 ### 0:00 – 1:00 · Problem ve Vizyon (Sözlü giriş)
 - **Ne söylenir:** "Yapay zekâ asistanları artık MCP (Model Context Protocol) üzerinden dosya sistemine, terminale ve ağa erişiyor. Ancak bir aracın açıklaması ile gerçek kodu her zaman örtüşmüyor — bu Akerlof'un *bilgi asimetrisi* problemidir. Ayrıca 'rug-pull' denilen saldırıda araç ilk gün temiz görünüp ertesi gün tanımını değiştirebiliyor."
 - **Tek cümlelik özet:** "ToolLens `v3.5.1`, tek bir yerel masaüstü ve CLI uygulamasında **statik kod analizi + canlı protokol incelemesi + çalışma zamanı MITM proxy koruması** birleştirir; tüm veriler `127.0.0.1` üzerinde kalır."
 
 ### 1:00 – 2:30 · Genel Bakış & Mini-IDE (`Genel bakış` sekmesi)
-- **Ne yapılır:** Önceden taranmış bir proje veya yerel klasör açılır, risk skoru (Noisy-OR) ve bulgu kartlarından biri genişletilip **Mini-IDE salt okunur kod gezgini** gösterilir.
+- **Ne yapılır:** Önceden taranmış **`appsecco/vulnerable-mcp-servers-lab`** projesi (`99,4 critical_risk`, `17` araç, `25` dosya, `9` bulgu) açılır; risk skoru (Noisy-OR) ve bulgu kartlarından `MCP02-PATH-TRAVERSAL` genişletilip **Mini-IDE salt okunur kod gezgininde satır `209`** (`open(full_path, 'r')`) gösterilir.
 - **Vurgu:** "Önceki ara dönem (vize) sürümümüzde skor toplamsaldı; şimdi olasılıksal **Noisy-OR** modeli kullanıyoruz. Mini-IDE `.env`, `*.pem`, `*.key` ve symlink kaçışlarını engeller; her bulgu ham satır kanıtı ve OWASP MCP koduyla gelir."
 
 ### 2:30 – 4:15 · En Etkileyici An: Canlı Proxy Koruması (`Canlı koruma` sekmesi)
 - **Ne yapılır:**
-  1. Politika çubuğunu (`Zorla / enforce`) ve gerçek trafik telemetrisini gösterin.
-  2. **`Canlı Test`** düğmesine basın.
+  1. Politika çubuğunu (`Zorla / enforce`) ve gerçek trafik telemetrisini gösterin (**`543` olay / `509` allow + `16` TOFU pin = `525` izin / `18` engel / `18` sunucu**).
+  2. `Engellendi` filtresinde `shadowing-squat-mcp` (`-32098`, `MCP06-PROMPT-INJECTION`) ve `rugpull-calc-mcp` / `dyn-mcp` (`-32099`, `MCP03-RUG-PULL`) kayıtlarını gösterin; isterseniz **`Canlı Test`** düğmesine basın.
   - **Vurgu:** "Bu izole test gerçek bir saldırı zincirini taklit eder: araç sözleşmesi değiştiğinde **TOFU SHA-256** kilidi **`-32099`** ile *rug-pull*'ı engeller; gizli enjeksiyon ve DLP/PII sızıntısı **`-32098`** ile bloklanır. Süreç içi denetim gecikmesi ortanca **0,1724 ms** (`p95 = 0,9236 ms`, `p99 = 1,3181 ms`, saniyede **3.381,4 çerçeve**; taşıma/disk G/Ç hariç) olduğu için geliştiriciyi yavaşlatmaz."
   - **Çoklu özet pin onayı (`v3.4.8`):** "Meşru bir sunucu yükseltmesi `MCP03-RUG-PULL` ile engellendiğinde `Onayla & Sabitle` düğmesi yeni sözleşme özetini `approved_hashes` listesine ekler; onaysız her sapma `-32099` ile engellenmeye devam eder."
 
 ### 4:15 – 5:15 · Eklentiler, Skills & Hooks (`Eklentiler & Skills` sekmesi)
-- **Ne yapılır:** Bilgisayardaki yerel AI ajan skill, hook ve eklenti listesini açın; bir öğeyi genişletip "Neden riskli? / Ne yapmalıyım?" açıklamasını gösterin.
+- **Ne yapılır:** Bilgisayardaki yerel AI ajan skill, hook ve eklenti listesini (`865` öğe: `813` güvenli, `3` dikkat, `49` kritik) açın; `with_server.py` (`53,02 high_risk`) öğesini genişletip "Neden riskli? / Ne yapmalıyım?" açıklamasını ve Mini-IDE **satır `69`** (`MCP05-UNSAFE-EXEC`) kanıtını gösterin.
 - **Vurgu:** "Güvenlik riski sadece MCP sunucularında değil; ajanın okuduğu `SKILL.md`, `hooks.json` ve eklenti betiklerinde de bulunur. ToolLens değişmeyen dosyaları önbellekten okur, yalnızca yeni veya değişenleri tarar."
 
 ### 5:15 – 6:15 · Uygulama İçi Terminal & CLI TUI (`Terminal` sekmesi + isteğe bağlı OS terminali)
-- **Ne yapılır:** Uygulama içi `Terminal` sekmesinde **`doctor`** ve **`proxy status`** hızlı yongasına tıklayın (`$ toollens doctor`, `$ toollens proxy status`). İsteğe bağlı olarak gerçek terminalde `toollens` yazıp nokta-matris (2×4 Braille) açılış ekranını 5 saniye gösterin.
+- **Ne yapılır:** Uygulama içi `Terminal` sekmesinde **`doctor`** ve **`proxy status`** hızlı yongasına tıklayın (`$ toollens doctor`, `ToolLens Doctor (v3.5.1)`, `$ toollens proxy status`). İsteğe bağlı olarak gerçek terminalde `toollens` yazıp nokta-matris (2×4 Braille) açılış ekranını 5 saniye gösterin.
 - **Vurgu:** "Arka uç `sys.frozen` paketli sidecar olarak Python kurulu olmayan Windows makinelerde bile tek başına çalışır. Web terminali yalnızca izinli alt komutları kabul eder; rastgele kabuk komutu çalıştırmaz."
 
 ### 6:15 – 7:30 · Ampirik Benchmark & Dürüst Değerlendirme (`Benchmark` sekmesi)
 - **Ne yapılır:** **54 gerçek GitHub deposu / 207 MCP vakası**, 40 vakalık kontrollü Skill kümesi, 207 vakalık 4 aşamalı ablasyon ve gecikme tablosunu gösterin.
 - **Vurgu:**
   - "Aynı 207 vakalık gerçek üretim kümesinde başlangıçta (`5082ea3`) FPR **%47,8**, Kesinlik **%32,4**, F1 **%44,7** idi. `v3.3.4` sürümünde FPR **%28,0**, Kesinlik **%46,3**, F1 **%57,6** oldu."
-  - "**Sıfır marka beyaz listesi** ile yaptığımız kanonik **`v3.4.2`** ölçümüyle **TP=40, FP=14, TN=143, FN=10** sonucuna ulaştık: **Kesinlik %74,1**, **Duyarlılık %80,0**, **F1 %76,9**, **vaka bazlı FPR %8,9**, **Doğruluk %88,4** (depo bazlı zararsız FPR `14/47 = %29,8 [%17,3, %44,9]`). `official_servers` ve `awslabs_mcp` artık **0 FP**; zafiyetli 7 laboratuvarın **7/7'si (%100,0)** yakalanıyor."
+  - "**Sıfır marka beyaz listesi** ile yaptığımız kanonik **`v3.4.2`** ölçümüyle **TP=40, FP=14, TN=143, FN=10** sonucuna ulaştık: **Kesinlik %74,1**, **Duyarlılık %80,0**, **F1 %76,9**, **vaka bazlı FPR %8,9**, **Doğruluk %88,4** (depo bazlı zararsız FPR `14/47 = %29,8 [%17,3, %44,9]`; yerel yeniden koşumda vaka FPR `%9,6` çıktı). `official_servers` ve `awslabs_mcp` artık **0 FP**; zafiyetli 7 laboratuvarın **7/7'si (%100,0)** yakalanıyor."
   - "Kalan 14 yanlış pozitifin hepsi savunulabilir gerçek yetenekler (`dbhub_mcp` SSH anahtarı, `blender_mcp` `exec`, `mcp.json` sabitlenmemiş `npx`/`uvx`); kalan 10 yanlış negatif ise çalışma zamanı/çok dilli sınırlarımızdır."
   - **Hibrit AI Triage kartı (`v3.5.1`):** "`Benchmark` sekmesindeki **Hibrit AI Triage** kartında `AI Triage Dahil` anahtarıyla aynı 74 MCP koşusunu statik ve statik + AI olarak karşılaştırıyoruz: zararsız depo FPR **%40,4 → %8,5**, **333 yanlış alarm elendi**, duyarlılık **%100,0 (27/27)**. Kalan 4 zararsız depoyu (`cyanheads/git-mcp-server`, `cyanheads/obsidian-mcp-server`, `idosal/git-mcp`, `sammcj/mcp-devtools`) saklamıyoruz. Bu ölçüm `verdict in {high_risk, critical_risk}` eşiğini kullanır; kanonik 207 vakalık statik ölçüm (`score >= 10.0`) ayrıdır."
 
 ### 7:30 – 8:00 · Kapanış & Canlı Site / Rapor
-- **Kısaca gösterin:** Çift dilli (`TR/EN`) tanıtım ve dokümantasyon sitesi (`https://mertalii.github.io/ToolLens-Proxy/`) ve final bitirme raporu.
-- **Kapanış cümlesi:** "Özetle ToolLens `v3.5.1`, teorik bir tarayıcı prototipinden uçtan uca masaüstü uygulaması, CLI, çalışma zamanı koruması ve `check_doc_sync.py` ile kilitlenmiş tekrarlanabilir ampirik değerlendirmesi olan yerel bir güvenlik platformuna evrildi."
+- **Kısaca gösterin:** Ayarlar penceresi (`v3.5.1`), çift dilli (`TR/EN`) tanıtım ve dokümantasyon sitesi (`https://mertalii.github.io/ToolLens-Proxy/`) ve final bitirme raporu.
+- **Kapanış cümlesi:** "Özetle ToolLens `v3.5.1`, teorik bir tarayıcı prototipinden uçtan uca masaüstü uygulaması, CLI, çalışma zamanı koruması, **`246/246` geçen otomatik testi** ve `check_doc_sync.py` ile kilitlenmiş tekrarlanabilir ampirik değerlendirmesi olan yerel bir güvenlik platformuna evrildi."
 
 ### 60 Saniyelik B Planı (İnternet / Docker / AI CLI Yoksa)
-- **İnternet kesikse:** GitHub URL taramak yerine önceden taranmış yerel projeyi ve `calculator-mcp` klasörünü açın. `Canlı Test` (`-32099`/`-32098`), `Terminal` (`doctor`, `proxy status`), `Eklentiler & Skills` önbelleği ve `Benchmark` tamamen çevrimdışı çalışır.
+- **İnternet kesikse:** GitHub URL taramak yerine önceden taranmış `appsecco/vulnerable-mcp-servers-lab` raporunu açın. Canlı Koruma (`543` olay / `18` engel), `Canlı Test` (`-32099`/`-32098`), `Terminal` (`doctor`, `proxy status`), `Eklentiler & Skills` önbelleği (`865` öğe) ve `Benchmark` tamamen çevrimdışı çalışır.
 - **Docker kapalıysa:** Üst çubukta `Docker Yok` göstergesi normaldir; statik AST + sözleşme analizi + MITM proxy koruması Docker olmadan çalışır. Honeypot adımının "ölçülmedi" olarak işaretlendiğini söyleyin.
 - **AI CLI yanıt vermezse:** "Copilot opsiyonel bir açıklama katmanıdır; deterministik güvenlik çekirdeği AI olmadan da karar verir" diyerek bulgudaki ham kanıt + OWASP kuralı + `SARIF` çıktısını gösterin.
 
@@ -168,7 +188,7 @@ Jüri herhangi bir dosyayı açıp *"Burası ne yapıyor, nasıl çalışıyor?"
 | **Dil & AST Kapsamı** | Ağırlıklı Python (Semgrep / MCP-Sentinel) | **Python, TypeScript, JavaScript, Go** (Tree-sitter AST) + OWASP MCP + YARA + OSV.dev SCA |
 | **Skorlama Modeli** | Toplamsal | **Noisy-OR** olasılıksal model + `insufficient_evidence` koruması |
 | **Ampirik Değerlendirme** | 1 canlı HTTP örneği + 1 Docker demosu | **54 repo / 207 MCP vakası** (`P %74,1 · R %80,0 · F1 %76,9 · FPR %8,9 · Acc %88,4`) + **40 skill** + **207 ablasyon** + **400 çerçeve gecikme (`p50 0,1724 ms`, `3.381,4 FPS`)** |
-| **Doğrulama & Tutarlılık** | Sınırlı birim test | **246 pytest** + `scripts/check_doc_sync.py` + `tests/test_doc_sync.py` otomatik belge kilidi |
+| **Doğrulama & Tutarlılık** | Sınırlı birim test | **246/246 geçen pytest** + `scripts/check_doc_sync.py` + `tests/test_doc_sync.py` otomatik belge kilidi |
 | **Web Tanıtım Sitesi** | Yok | 17 bölümlü, `TR/EN` çift dilli canlı GitHub Pages sitesi (`v3.5.1`) |
 
 ---
