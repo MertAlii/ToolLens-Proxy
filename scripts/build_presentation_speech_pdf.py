@@ -41,8 +41,8 @@ SPEECH_VERSION = "v3.5.1"
 SPEECH_TEST_COUNT = 246
 TOTAL_PAGES = 8
 WORDS_PER_MIN = 150.0
-MIN_SPOKEN_WORDS = 680
-MAX_SPOKEN_WORDS = 730
+MIN_SPOKEN_WORDS = 470
+MAX_SPOKEN_WORDS = 600
 
 BANNED_TERMS = (
     "Apple",
@@ -266,39 +266,39 @@ def _build_sections(snap: dict[str, Any]) -> list[dict[str, Any]]:
             "note_id": "01_cover",
             "slide_header": "Slayt 1 · Kapak",
             "time": "0:00 – 0:15",
-            "cue": "Slayt 1 (Kapak) açık dursun, jüriye bak. Uygulama arka planda koyu AMOLED temada hazır beklesin.",
+            "cue": "Slayt 1 (Kapak) açık dursun, jüriye bak. Uygulama arka planda hazır beklesin.",
             "speech": [
-                "Merhaba hocam, hoş geldiniz. Bugün size bitirme projem ToolLens'i anlatacağım. Yapay zekâ asistanlarına bilgisayarımızdaki araçları güvenli biçimde nasıl bağlarız, bu soruya odaklandım. Beş dakikada önce MCP kavramını ve risklerini, ardından ToolLens'in ekranlarını ve gerçek ölçümlerini göstereceğim.",
+                "Merhaba hocam, hoş geldiniz. Bitirme projem ToolLens, yapay zekâ asistanlarına bağladığımız MCP araçlarını ve eklentileri güvenli hâle getiren yerel bir uygulama. Beş dakikada problemi, çalışma mantığını ve çalışan ekranları kısaca göstereceğim.",
             ],
         },
         {
             "id": "s2",
             "note_id": "02_mcp_nedir",
             "slide_header": "Slayt 2 · MCP Nedir?",
-            "time": "0:15 – 0:45",
-            "cue": "Slayt 2'deki üç kavram kartını (MCP, Sunucu, Araç) sırayla göstererek günlük Türkçe ile açıkla.",
+            "time": "0:15 – 0:40",
+            "cue": "Slayt 2'deki üç kavram kartını (MCP, Sunucu, Araç) doğrudan protokol mantığıyla anlat.",
             "speech": [
-                "Kısaca MCP'den başlayayım. MCP, bir yapay zekâ asistanının bilgisayarımızdaki araçlara, dosyalara ve servislere bağlandığı ortak standarttır. Eskiden her uygulama için ayrı bir eklenti yazılırdı; MCP bunu tek bir priz gibi standart hale getirdi. Buradaki sunucu, asistanın konuştuğu ve işi arka planda yapan küçük yerel ya da uzak programdır. Araç ise bu sunucunun asistana sunduğu tek bir eylemdir; örneğin dosya okuma, komut çalıştırma ya da veritabanı sorgulama gibi.",
+                "Kısaca MCP'den başlayayım. MCP, yani Model Context Protocol, yapay zekâ asistanlarının bilgisayardaki dosyalara, veritabanlarına, GitHub'a ve dış servislere tek bir standart protokol üzerinden bağlanmasını sağlar. İstemci isteği JSON-RPC ile iletir, sunucu arka planda işi yapar ve sonucu geri döndürür. Araç ise dosya okuma, komut çalıştırma veya sorgu atma gibi asistana açılan tek bir yetenektir.",
             ],
         },
         {
             "id": "s3",
             "note_id": "03_mcp_riskler",
             "slide_header": "Slayt 3 · MCP Neden Riskli?",
-            "time": "0:45 – 1:15",
-            "cue": "Slayt 3'teki dört risk kutusunu say; son cümlede izin ve engel kararını vurgula.",
+            "time": "0:40 – 1:10",
+            "cue": "Slayt 3'teki dört risk kutusunu hızlıca say; net izin/engel ihtiyacını vurgula.",
             "speech": [
-                "Bu bağlantı kolaylığı dört somut güvenlik riski getiriyor. Birincisi araç zehirlenmesi: aracın görünen açıklaması masum dururken arka plandaki kod zararlı işlem yapabilir. İkincisi rug-pull, yani sonradan değişim: ilk gün temiz olan sunucu ertesi gün tanımını sessizce değiştirebilir. Üçüncüsü gizli talimat, teknik adıyla prompt enjeksiyonu: dönen yanıtın içine gizlenen metin asistanı yönlendirebilir. Dördüncüsü yetki ve veri sızıntısı: gereksiz dosya veya gizli anahtar erişimi dışarı sızabilir. Bu yüzden her çağrıda net bir izin ya da engel kararı gerekiyor.",
+                "Sorun şu: kullanıcı çoğu zaman bu araçların arka planda ne yaptığını görmüyor ve dört risk doğuyor. Birincisi araç zehirlenmesi: açıklaması masum görünen araç zararlı kod çalıştırabilir. İkincisi sonradan değişim, yani rug-pull: onay alınan aracın tanımı sessizce değişebilir. Üçüncüsü gizli talimat enjeksiyonu: dönen yanıt asistanı yönlendirebilir. Dördüncüsü ise yetki ve şifre sızıntısıdır.",
             ],
         },
         {
             "id": "s4",
             "note_id": "04_toollens_cozum",
-            "slide_header": "Slayt 4 · ToolLens: Tek Uygulama, Üç Katman",
-            "time": "1:15 – 1:45",
-            "cue": "Slayt 4'teki üç katman sütununu soldan sağa göster: Önce Tara, Canlı İzle, İncele.",
+            "slide_header": "Slayt 4 · ToolLens Nasıl Çalışır?",
+            "time": "1:10 – 1:45",
+            "cue": "Slayt 4'teki üç adımı soldan sağa göster: Önce Tara + Hibrit AI, Canlı Koruma, Mini-IDE.",
             "speech": [
-                "ToolLens bu riskleri doğrudan kendi bilgisayarınızda kapatıyor; veriyi dışarı göndermeyen tek bir yerel masaüstü uygulaması ve komut satırı aracı. Çalışma mantığı üç katmana ayrılıyor. İlk katman Önce Tara: sunucuyu kurmadan kaynak kodunu dört dilde Tree-sitter AST, yirmi OWASP ve YARA kuralı ile Hibrit AI triyajından geçiriyor. İkinci katman Canlı İzle: asistanla sunucu arasına yerel bir proxy girip her mesajı anlık denetliyor. Üçüncü katman İncele: salt okunur Mini-IDE ve Copilot ile bulguyu satırında gösteriyor.",
+                "ToolLens bu sorunları yerel bir masaüstü ve komut satırı uygulamasında üç adımda çözer. İlk adımda kurulumdan önce kaynak kodu statik kurallarla tarıyoruz; sonrasında çift kullanımlı araçlarda yanlış alarm var mı diye Hibrit AI modeli gelip tekrar kontrol ediyor. İkinci adımda Canlı Koruma vekili araya girip çalışma zamanında tehlikeli çağrıları durduruyor. Üçüncü adımda ise riskli kodu salt okunur Mini-IDE içinde doğrudan satırında gösteriyor. Son karar her zaman deterministik kurallarda kalır.",
             ],
         },
         {
@@ -306,9 +306,9 @@ def _build_sections(snap: dict[str, Any]) -> list[dict[str, Any]]:
             "note_id": "05_overview",
             "slide_header": "Slayt 5 · Genel Bakış",
             "time": "1:45 – 2:10",
-            "cue": f"Slayt 5 (01_overview_amoled.png): {snap['projects_total']} proje, 865 yerel öğe, 3/5 yerel korunan MCP kartını işaret et.",
+            "cue": f"Slayt 5 (01_overview_amoled.png): {snap['projects_total']} proje, 865 yerel öğe, korunan MCP kartını işaret et.",
             "speech": [
-                f"Uygulamayı açtığımızda ilk ekran Genel Bakış. Burada önceden taranmış {snap['projects_total']} proje ve bilgisayardaki 865 yerel öğe tek tabloda duruyor. Üst kartta bilgisayardaki beş yerel MCP sunucusundan üçünün aktif koruma altında olduğunu görüyoruz. Yeni bir hedef eklemek istediğimizde yerel klasör, GitHub adresi ya da doğrudan çalışan stdio ve HTTP sunucuları aynı pencereden taranabiliyor.",
+                f"İlk ekran Genel Bakış. Önceden taranmış {snap['projects_total']} proje, bilgisayardaki 865 yerel eklenti ve korunan yerel MCP sunucuları tek ekranda toplanıyor. Yerel klasör, GitHub adresi ya da doğrudan çalışan bir sunucu aynı çubuktan taranabiliyor.",
             ],
         },
         {
@@ -318,7 +318,7 @@ def _build_sections(snap: dict[str, Any]) -> list[dict[str, Any]]:
             "time": "2:10 – 2:40",
             "cue": f"Slayt 6 (02_mini_ide_amoled.png): {lab['name']} ({snap['lab_score_tr']} critical_risk) → satır {snap['lab_line']} MCP02-PATH-TRAVERSAL.",
             "speech": [
-                f"Bir rapora tıkladığımızda salt okunur Mini-IDE açılıyor. Ekrandaki örnek açık kaynaklı {lab['name']} deposu. Puanı {snap['lab_score_tr']}, kararı {lab['verdict']}. {lab['files_scanned']} dosya ve {lab['tools_inspected']} araç taranmış, {lab['findings_count']} bulgu çıkmış. Dosya sistemi sunucusunda satır {snap['lab_line']}'daki open(full_path, 'r') çağrısında yol doğrulaması yok; MCP02-PATH-TRAVERSAL uyarısı doğrudan o satırda açılıyor. Hibrit AI triyajının etkisini gerçek bir projede de gördük: mcp-for-blender skoru 98,6'dan 21,5 caution seviyesine indi, 19 yanlış alarm elendi.",
+                f"Rapora tıklayınca salt okunur Mini-IDE açılıyor. Örneğimiz {lab['name']} deposu: puanı {snap['lab_score_tr']}, {lab['findings_count']} bulgu var ve doğrudan {snap['lab_line']}. satırdaki yol doğrulamasız dosya okuma çağrısını gösteriyor. Hibrit AI kontrolünün faydasını da gerçek bir projede gördük: mcp-for-blender puanı 98,6'dan 21,5'e indi, 19 yanlış alarm elendi.",
             ],
         },
         {
@@ -326,9 +326,9 @@ def _build_sections(snap: dict[str, Any]) -> list[dict[str, Any]]:
             "note_id": "07_guard",
             "slide_header": "Slayt 7 · Canlı Koruma",
             "time": "2:40 – 3:15",
-            "cue": f"Slayt 7 (03_guard_amoled.png): {snap['proxy_total']} olay, {snap['allowed_plus_pin']} izin, {snap['block']} engel → shadowing-squat-mcp (-32098) ve rugpull-calc-mcp / dyn-mcp (-32099).",
+            "cue": f"Slayt 7 (03_guard_amoled.png): {snap['proxy_total']} olay, {snap['allowed_plus_pin']} izin, {snap['block']} engel (tüm engeller enforce modunda; sonradan izleme moduna alındı).",
             "speech": [
-                f"Kurulum öncesi tarama ilk günkü riski bulur; sunucu sonradan değişirse Canlı Koruma devreye girer. Yedi farklı asistan istemcisi tek tıkla proxy arkasına alınıyor. Veritabanında {snap['proxy_servers']} sunucudan {snap['proxy_total']} gerçek olay kayıtlı: {snap['allow']} izinli çağrı ve {snap['pin_tofu']} TOFU sözleşme sabitlemesiyle toplam {snap['allowed_plus_pin']} izin, {snap['block']} engel var. Engellendi filtresinde shadowing-squat-mcp yanıtındaki prompt enjeksiyonu -32098 koduyla durduruldu. rugpull-calc-mcp ve dyn-mcp sunucularında ise sözleşme özeti değiştiği anda TOFU kilidi -32099 koduyla rug-pull saldırısını kesti. Ortanca proxy gecikmesi p50 olarak 0,1724 milisaniye; sohbette hissedilmiyor.",
+                f"Sunucu sonradan değişirse Canlı Koruma devreye giriyor. Yedi asistan istemcisi tek tıkla koruma altına alınıyor. {snap['proxy_servers']} sunucudan {snap['proxy_total']} gerçek olay kayıtlı: {snap['allowed_plus_pin']} izin, {snap['block']} engel var. Bu engellemelerin hepsi enforce modunda gerçek zamanlı yapıldı; en son sadece izlemek için izleme moduna aldım. Sözleşme değişimlerini -32099, gizli talimat enjeksiyonlarını -32098 koduyla kesiyor. Ortanca gecikme 0,17 milisaniye; kullanımda hissedilmiyor.",
             ],
         },
         {
@@ -336,19 +336,19 @@ def _build_sections(snap: dict[str, Any]) -> list[dict[str, Any]]:
             "note_id": "08_skills",
             "slide_header": "Slayt 8 · Eklentiler ve Skills",
             "time": "3:15 – 3:40",
-            "cue": "Slayt 8 (04b_skill_ide_amoled.png): 865 yerel öğe, with_server.py (53,02 high_risk) → satır 69 MCP05-UNSAFE-EXEC (shell=True).",
+            "cue": "Slayt 8 (04b_skill_ide_amoled.png): 865 yerel öğe, with_server.py (53,02 high_risk) → satır 69 MCP05-UNSAFE-EXEC.",
             "speech": [
-                "Asistanların okuduğu skill dosyaları, hook'lar ve eklenti betikleri de bilgisayarda doğrudan komut çalıştırabiliyor. Eklentiler ve Skills ekranında bu bilgisayardaki 865 yerel öğe listeleniyor, kişisel klasör yolları gizlilik için maskeleniyor. Örnek olarak with_server.py dosyasını açtığımızda puan 53,02, karar high_risk. Raporda teknik olmayan birinin de okuyabileceği Neden riskli ve Ne yapmalıyım kartı var. Mini-IDE doğrudan satır 69'a gidip shell=True parametresiyle çalışan subprocess.Popen çağrısını MCP05-UNSAFE-EXEC olarak gösteriyor.",
+                "Asistanların kullandığı SKILL.md, hook ve betikler de komut çalıştırabiliyor. Bu ekran bilgisayardaki 865 yerel öğeyi gizlilik için maskeli yollarla tarıyor. Örnek with_server.py dosyasında puan 53,02 yüksek risk; Mini-IDE doğrudan 69. satırdaki shell=True çağrısını işaretliyor.",
             ],
         },
         {
             "id": "s9",
             "note_id": "09_benchmark",
-            "slide_header": "Slayt 9 · Benchmark",
+            "slide_header": "Slayt 9 · Benchmark ve Hibrit AI",
             "time": "3:40 – 4:10",
-            "cue": "Slayt 9 (06_benchmark_amoled.png): 207 vaka kanonik statik (%74,1 / %80,0 / %8,9; yerel %9,6) + 74 MCP Hibrit AI (%40,4 → %8,5, 333 FP, 27/27).",
+            "cue": "Slayt 9 (06_benchmark_amoled.png): 207 vaka statik (%74,1 / %80,0 / %8,9) + 74 MCP Hibrit AI (%40,4 → %8,5, 333 FP, 27/27).",
             "speech": [
-                "Sayısal sonuçları Benchmark ekranında topladık. 54 gerçek GitHub deposundaki 207 vakalık kanonik statik ölçümde kesinlik yüzde 74,1, duyarlılık yüzde 80,0 ve vaka bazlı yanlış pozitif oranı yüzde 8,9. Yerel yeniden koşumda bu oran yüzde 9,6 çıktı; onu da açıkça not düşüyorum. Hibrit AI triyajı eklediğimiz 74 MCP deposunda zararsız depo yanlış pozitif oranı yüzde 40,4'ten yüzde 8,5'e indi. 333 yanlış alarm filtrelendi, 27 gerçek zafiyetin 27'si, yani yüzde 100'ü korundu.",
+                "54 gerçek GitHub deposundaki 207 vakalık statik testte yüzde 74,1 kesinlik, yüzde 80,0 duyarlılık ve yüzde 8,9 yanlış pozitif oranı elde ettik; yerel tekrarda yüzde 9,6 çıktı. İlk statik taramadan sonra AI modelinin yanlış alarmları elediği 74 MCP deneyinde ise depo yanlış alarm oranı yüzde 40,4'ten yüzde 8,5'e düştü. 333 yanlış alarm elendi, 27 gerçek zafiyet korundu.",
             ],
         },
         {
@@ -356,9 +356,9 @@ def _build_sections(snap: dict[str, Any]) -> list[dict[str, Any]]:
             "note_id": "10_terminal_copilot",
             "slide_header": "Slayt 10 · Terminal ve Copilot",
             "time": "4:10 – 4:35",
-            "cue": f"Slayt 10 (05_terminal_amoled.png + 07_copilot_widget_amoled.png): toollens doctor {SPEECH_VERSION}, Braille CLI, Copilot deterministik sınır.",
+            "cue": f"Slayt 10 (05_terminal_amoled.png + 07_copilot_widget_amoled.png): toollens doctor {SPEECH_VERSION}, CLI, Copilot.",
             "speech": [
-                f"Uygulama içi Terminal sekmesinde rastgele kabuk komutu kapalı; burada izinli alt komutlar çalışıyor. Ekranda toollens doctor {SPEECH_VERSION} çıktısı kurulumun ve veritabanının sağlıklı olduğunu doğruluyor. Gerçek terminalde toollens yazdığınızda Braille nokta-matris açılış ekranlı CLI açılıyor. Sağdaki Copilot çekmecesi ise karmaşık bulguları sade Türkçe ile özetleyip çözüm öneriyor; engelleme ve son karar her zaman deterministik motorda kalıyor.",
+                f"Uygulama içi terminalde izinli komutlarla, örneğin toollens doctor {SPEECH_VERSION} ile sistem sağlığı ve tarama yapılabiliyor; ayrıca CLI sürümü de var. Copilot paneli bulguları sade Türkçe özetliyor. Engelleme kararını ise her zaman kural motoru veriyor.",
             ],
         },
         {
@@ -366,9 +366,9 @@ def _build_sections(snap: dict[str, Any]) -> list[dict[str, Any]]:
             "note_id": "11_closing",
             "slide_header": "Slayt 11 · Sonuç ve Teşekkür",
             "time": "4:35 – 5:00",
-            "cue": f"Slayt 11 (Sonuç ve Teşekkür): {SPEECH_TEST_COUNT}/{SPEECH_TEST_COUNT} test, {SPEECH_VERSION}, depo ve site adresleri; jüriye dön. (Soru gelirse Slayt 12'ye geç.)",
+            "cue": f"Slayt 11 (Sonuç ve Teşekkür): {SPEECH_TEST_COUNT}/{SPEECH_TEST_COUNT} test, {SPEECH_VERSION}, GitHub ve site bağlantısı.",
             "speech": [
-                f"ToolLens {SPEECH_VERSION}, vizedeki tarayıcı prototipinden yerelde çalışan ve canlı saldırı durduran bir masaüstü ve CLI uygulamasına dönüştü. Kod tabanındaki {SPEECH_TEST_COUNT} otomatik testin {SPEECH_TEST_COUNT}'sı da geçiyor. Kaynak kod GitHub deposunda, çift dilli tanıtım sitesi de GitHub Pages üzerinde yayında. Zamanınız ve dikkatiniz için teşekkür ederim, sorularınız varsa memnuniyetle cevaplarım.",
+                f"Özetle ToolLens {SPEECH_VERSION}, vizedeki tarayıcı prototipinden çalışan bir masaüstü ve CLI güvenlik uygulamasına ulaştı. {SPEECH_TEST_COUNT} otomatik testin tamamı geçiyor; kaynak kod GitHub'da ve tanıtım sitesi yayında. Dinlediğiniz için teşekkür ederim, sorularınızı alabilirim.",
             ],
         },
     ]
