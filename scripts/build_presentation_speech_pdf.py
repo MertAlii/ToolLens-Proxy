@@ -678,7 +678,7 @@ def _build_html(
     </p>
     <div class="hero-meta">
       <span><strong>Sunan:</strong> Mert Ali Alkan (2023481034)</span>
-      <span><strong>Danışman:</strong> Adem Karakaş</span>
+      <span><strong>Danışman:</strong> Prof. Dr. Adem Karakaş</span>
       <span><strong>Sürüm:</strong> ToolLens {SPEECH_VERSION}</span>
       <span><strong>Tarih:</strong> 25 Aralık 2026</span>
     </div>

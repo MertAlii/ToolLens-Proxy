@@ -124,8 +124,6 @@ BANNED_TERMS = (
     "strictly monotonic",
     "kesin monoton",
     "https://doi.org/",
-    "Wang, Gao, et al.",
-    "Wang, Du, et al.",
     "72,0 tavan",
     "72.0 cap",
     "flat cap",
@@ -222,7 +220,7 @@ APA_REFERENCES: list[tuple[str, str, str]] = [
         "OWASP Foundation",
         r"OWASP\s+Foundation,\s*2025",
         'OWASP Foundation. (2025). <em>OWASP Model Context Protocol (MCP) Top 10</em>. '
-        'Erişim adresi: https://owasp.org/www-project-mcp-top-10/',
+        'Erişim adresi: https://owasp.org/projects/mcp-top-10',
     ),
     (
         "Radosevich",
@@ -256,15 +254,15 @@ APA_REFERENCES: list[tuple[str, str, str]] = [
     ),
     (
         "Wang2025a",
-        r"Wang\s+et\s+al\.,?\s*\(?2025a",
-        'Wang, Z., Du, H., Gao, Y., Liu, S., Guo, K., Liu, Y., ... Feng, Z. (2025a). MindGuard: Tracking, detecting, '
-        'and attributing MCP tool poisoning attack via decision dependence graph. <em>arXiv preprint</em> arXiv:2508.20412. '
+        r"Wang,\s*Du,\s*et\s+al\.,?\s*\(?2025",
+        'Wang, Z., Du, H., Gao, Y., Liu, S., Guo, K., Liu, Y., ... Feng, Z. (2025). MindGuard: Decision inspection '
+        'for detecting and attributing metadata poisoning in LLM agents. <em>arXiv preprint</em> arXiv:2508.20412. '
         'Erişim adresi: https://arxiv.org/abs/2508.20412',
     ),
     (
         "Wang2025b",
-        r"Wang\s+et\s+al\.,?\s*\(?2025b",
-        'Wang, Z., Gao, Y., Wang, Y., Liu, S., Sun, H., Cheng, H., ... Li, X. (2025b). MCPTox: A benchmark for tool '
+        r"Wang,\s*Gao,\s*et\s+al\.,?\s*\(?2025",
+        'Wang, Z., Gao, Y., Wang, Y., Liu, S., Sun, H., Cheng, H., ... Li, X. (2025). MCPTox: A benchmark for tool '
         'poisoning attack on real-world MCP servers. <em>arXiv preprint</em> arXiv:2508.14925. '
         'Erişim adresi: https://arxiv.org/abs/2508.14925',
     ),
@@ -505,69 +503,136 @@ def load_real_metrics(mcp61_json_path: Path = MCP61_REPO_JSON_PATH) -> dict[str,
 # ---------------------------------------------------------------------------
 
 def _svg_architecture(repo_inv: dict[str, int]) -> str:
-    """Şekil 1 — Modern slate/teal layered system architecture & shared invariant."""
+    """Şekil 1 — Soft-modern tactile layered system architecture & shared invariant."""
     return f"""
-    <svg viewBox="0 0 600 208" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ToolLens katmanlı sistem mimarisi">
+    <svg viewBox="0 0 600 226" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ToolLens katmanlı sistem mimarisi">
       <defs>
-        <marker id="garr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+        <filter id="cardShadow" x="-4%" y="-8%" width="108%" height="124%">
+          <feDropShadow dx="0" dy="1.2" stdDeviation="1.6" flood-color="#0f172a" flood-opacity="0.06"/>
+        </filter>
+        <linearGradient id="proxyHeroGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#ecfdf5"/>
+          <stop offset="100%" stop-color="#f0fdfa"/>
+        </linearGradient>
+        <linearGradient id="invariantGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#0f172a"/>
+          <stop offset="55%" stop-color="#134e4a"/>
+          <stop offset="100%" stop-color="#0f766e"/>
+        </linearGradient>
+        <marker id="garr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="4.8" markerHeight="4.8" orient="auto-start-reverse">
+          <path d="M 0 1.2 L 9.5 5 L 0 8.8 z" fill="#64748b"/>
+        </marker>
+        <marker id="garrTeal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="4.8" markerHeight="4.8" orient="auto">
+          <path d="M 0 1.2 L 9.5 5 L 0 8.8 z" fill="#0f766e"/>
         </marker>
       </defs>
-      <rect x="0.5" y="0.5" width="599" height="207" rx="5" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.9"/>
 
-      <rect x="10" y="10" width="580" height="44" rx="4" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.75"/>
-      <text x="18" y="22" font-family="Segoe UI, sans-serif" font-size="7.6" font-weight="700" fill="#0f766e">1. SUNUM KATMANI (YEREL ARAYÜZ VE KOMUT SATIRI)</text>
-      <rect x="18" y="27" width="176" height="21" rx="3" fill="#ffffff" stroke="#94a3b8" stroke-width="0.65"/>
-      <text x="106" y="40" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.9" fill="#0f172a">Masaüstü Kabuğu (Tauri v2 / WebView2)</text>
-      <rect x="204" y="27" width="192" height="21" rx="3" fill="#ffffff" stroke="#94a3b8" stroke-width="0.65"/>
-      <text x="300" y="40" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.9" fill="#0f172a">Web Arayüzü ({repo_inv['frontend_pages']} Sayfa, Salt Okunur Mini-IDE)</text>
-      <rect x="406" y="27" width="176" height="21" rx="3" fill="#ffffff" stroke="#94a3b8" stroke-width="0.65"/>
-      <text x="494" y="40" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.9" fill="#0f172a">CLI / Etkileşimli TUI &amp; SARIF 2.1.0</text>
+      <!-- Outer elevated canvas -->
+      <rect x="0.75" y="0.75" width="598.5" height="224.5" rx="12" fill="#fdfdfd" stroke="#e2e8f0" stroke-width="1"/>
 
-      <line x1="150" y1="54" x2="150" y2="68" stroke="#475569" stroke-width="0.9" marker-end="url(#garr)" marker-start="url(#garr)"/>
-      <line x1="300" y1="54" x2="300" y2="68" stroke="#475569" stroke-width="0.9" marker-end="url(#garr)" marker-start="url(#garr)"/>
-      <line x1="475" y1="54" x2="475" y2="68" stroke="#475569" stroke-width="0.9" marker-end="url(#garr)" marker-start="url(#garr)"/>
-      <text x="308" y="64" font-family="Segoe UI, sans-serif" font-size="7.2" font-style="italic" fill="#475569">127.0.0.1 REST / SSE · X-ToolLens-Token</text>
+      <!-- LAYER 1: Presentation (Soft Sky) -->
+      <rect x="11" y="10" width="578" height="49" rx="9" fill="#f4f8ff" stroke="#dbeafe" stroke-width="0.9"/>
+      <circle cx="25" cy="21" r="6" fill="#2563eb"/>
+      <text x="25" y="23.5" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.8" font-weight="700" fill="#ffffff">1</text>
+      <text x="36" y="23.5" font-family="Segoe UI, sans-serif" font-size="7.1" font-weight="700" letter-spacing="0.4" fill="#1d4ed8">SUNUM KATMANI · YEREL ARAYÜZ VE KOMUT SATIRI</text>
 
-      <rect x="10" y="70" width="580" height="44" rx="4" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="0.75"/>
-      <text x="18" y="82" font-family="Segoe UI, sans-serif" font-size="7.6" font-weight="700" fill="#0f766e">2. UYGULAMA SERVİSİ VE KALICILIK KATMANI ({repo_inv['py_modules']} PYTHON MODÜLÜ)</text>
-      <rect x="18" y="87" width="186" height="21" rx="3" fill="#ffffff" stroke="#94a3b8" stroke-width="0.65"/>
-      <text x="111" y="100" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.9" fill="#0f172a">FastAPI Yerel Sunucu ({repo_inv['web_routes']} Yönlendirici)</text>
-      <rect x="214" y="87" width="176" height="21" rx="3" fill="#ffffff" stroke="#94a3b8" stroke-width="0.65"/>
-      <text x="302" y="100" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.9" fill="#0f172a">SQLite WAL (Projeler, Olaylar, Pin)</text>
-      <rect x="400" y="87" width="182" height="21" rx="3" fill="#ffffff" stroke="#94a3b8" stroke-width="0.65"/>
-      <text x="491" y="100" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.9" fill="#0f172a">Kanonik Norm. &amp; Noisy-OR (99,9)</text>
+      <g filter="url(#cardShadow)">
+        <rect x="19" y="29.5" width="180" height="23.5" rx="6" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.7"/>
+        <circle cx="29" cy="41.2" r="2.3" fill="#2563eb"/>
+        <text x="36" y="39.8" font-family="Segoe UI, sans-serif" font-size="7.4" font-weight="700" fill="#0f172a">Masaüstü Uygulama</text>
+        <text x="36" y="48.8" font-family="Segoe UI, sans-serif" font-size="6.5" fill="#64748b">Tauri v2 · WebView2</text>
 
-      <line x1="74" y1="114" x2="74" y2="128" stroke="#475569" stroke-width="0.9" marker-end="url(#garr)"/>
-      <line x1="187" y1="114" x2="187" y2="128" stroke="#475569" stroke-width="0.9" marker-end="url(#garr)"/>
-      <line x1="300" y1="114" x2="300" y2="128" stroke="#475569" stroke-width="0.9" marker-end="url(#garr)"/>
-      <line x1="413" y1="114" x2="413" y2="128" stroke="#475569" stroke-width="0.9" marker-end="url(#garr)"/>
-      <line x1="526" y1="114" x2="526" y2="128" stroke="#475569" stroke-width="0.9" marker-end="url(#garr)"/>
+        <rect x="210" y="29.5" width="180" height="23.5" rx="6" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.7"/>
+        <circle cx="220" cy="41.2" r="2.3" fill="#2563eb"/>
+        <text x="227" y="39.8" font-family="Segoe UI, sans-serif" font-size="7.4" font-weight="700" fill="#0f172a">Web Arayüzü</text>
+        <text x="227" y="48.8" font-family="Segoe UI, sans-serif" font-size="6.5" fill="#64748b">{repo_inv['frontend_pages']} Sayfa · Salt Okunur Mini-IDE</text>
 
-      <rect x="10" y="130" width="580" height="46" rx="4" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.75"/>
-      <text x="18" y="142" font-family="Segoe UI, sans-serif" font-size="7.6" font-weight="700" fill="#0f766e">3. ANALİZ, İZOLASYON, HİBRİT TRİYAJ VE ÇALIŞMA ZAMANI KORUMA MOTORLARI</text>
-      <rect x="18" y="147" width="106" height="24" rx="3" fill="#ffffff" stroke="#94a3b8" stroke-width="0.65"/>
-      <text x="71" y="157" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.5" font-weight="700" fill="#0f172a">Tree-sitter AST</text>
-      <text x="71" y="167" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.8" fill="#475569">Py · TS · JS · Go + YARA</text>
+        <rect x="401" y="29.5" width="180" height="23.5" rx="6" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.7"/>
+        <circle cx="411" cy="41.2" r="2.3" fill="#2563eb"/>
+        <text x="418" y="39.8" font-family="Segoe UI, sans-serif" font-size="7.4" font-weight="700" fill="#0f172a">CLI / TUI &amp; Çıktı</text>
+        <text x="418" y="48.8" font-family="Segoe UI, sans-serif" font-size="6.5" fill="#64748b">Etkileşimli · SARIF 2.1.0</text>
+      </g>
 
-      <rect x="132" y="147" width="106" height="24" rx="3" fill="#ffffff" stroke="#94a3b8" stroke-width="0.65"/>
-      <text x="185" y="157" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.5" font-weight="700" fill="#0f172a">OWASP &amp; OSV.dev</text>
-      <text x="185" y="167" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.8" fill="#475569">{repo_inv['owasp_yaml_rules']} YAML Kuralı + SCA</text>
+      <!-- Connectors Layer 1 <-> Layer 2 with centered pill -->
+      <line x1="109" y1="59.5" x2="109" y2="75.5" stroke="#94a3b8" stroke-width="1" marker-start="url(#garr)" marker-end="url(#garr)"/>
+      <line x1="300" y1="59.5" x2="300" y2="75.5" stroke="#94a3b8" stroke-width="1" marker-start="url(#garr)" marker-end="url(#garr)"/>
+      <line x1="491" y1="59.5" x2="491" y2="75.5" stroke="#94a3b8" stroke-width="1" marker-start="url(#garr)" marker-end="url(#garr)"/>
+      <g filter="url(#cardShadow)">
+        <rect x="208" y="61" width="184" height="13" rx="6.5" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.75"/>
+      </g>
+      <circle cx="218" cy="67.5" r="2" fill="#0f766e"/>
+      <text x="303" y="69.8" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.5" font-weight="600" fill="#334155">127.0.0.1 REST / SSE · X-ToolLens-Token</text>
 
-      <rect x="246" y="147" width="108" height="24" rx="3" fill="#ffffff" stroke="#94a3b8" stroke-width="0.65"/>
-      <text x="300" y="157" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.0" font-weight="700" fill="#0f172a">Canlı Yoklama &amp; İzole</text>
-      <text x="300" y="167" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.6" fill="#475569">stdio · HTTP/SSE · Konteyner</text>
+      <!-- LAYER 2: Service & Persistence (Soft Teal) -->
+      <rect x="11" y="76.5" width="578" height="49" rx="9" fill="#f2fbf9" stroke="#ccf0e8" stroke-width="0.9"/>
+      <circle cx="25" cy="87.5" r="6" fill="#0f766e"/>
+      <text x="25" y="90" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.8" font-weight="700" fill="#ffffff">2</text>
+      <text x="36" y="90" font-family="Segoe UI, sans-serif" font-size="7.1" font-weight="700" letter-spacing="0.4" fill="#0f766e">UYGULAMA SERVİSİ VE KALICILIK · {repo_inv['py_modules']} PYTHON MODÜLÜ</text>
 
-      <rect x="362" y="147" width="108" height="24" rx="3" fill="#f0fdfa" stroke="#0f766e" stroke-width="1.05"/>
-      <text x="416" y="157" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.5" font-weight="700" fill="#0f766e">MITM Guard Proxy</text>
-      <text x="416" y="167" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.8" fill="#115e59">TOFU · DLP · HITL · Trifecta</text>
+      <g filter="url(#cardShadow)">
+        <rect x="19" y="96" width="180" height="23.5" rx="6" fill="#ffffff" stroke="#cce7e1" stroke-width="0.7"/>
+        <circle cx="29" cy="107.7" r="2.3" fill="#0f766e"/>
+        <text x="36" y="106.3" font-family="Segoe UI, sans-serif" font-size="7.4" font-weight="700" fill="#0f172a">FastAPI Yerel Sunucu</text>
+        <text x="36" y="115.3" font-family="Segoe UI, sans-serif" font-size="6.5" fill="#64748b">{repo_inv['web_routes']} Yönlendirici · {repo_inv['py_modules']} Modül</text>
 
-      <rect x="478" y="147" width="104" height="24" rx="3" fill="#ffffff" stroke="#64748b" stroke-width="0.75" stroke-dasharray="3,2"/>
-      <text x="530" y="157" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.5" font-weight="700" fill="#0f172a">Hibrit AI Triyaj</text>
-      <text x="530" y="167" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.8" fill="#475569">İsteğe Bağlı · Nonce Çiti</text>
+        <rect x="210" y="96" width="180" height="23.5" rx="6" fill="#ffffff" stroke="#cce7e1" stroke-width="0.7"/>
+        <circle cx="220" cy="107.7" r="2.3" fill="#0f766e"/>
+        <text x="227" y="106.3" font-family="Segoe UI, sans-serif" font-size="7.4" font-weight="700" fill="#0f172a">SQLite WAL Deposu</text>
+        <text x="227" y="115.3" font-family="Segoe UI, sans-serif" font-size="6.5" fill="#64748b">Projeler · Olaylar · Pin</text>
 
-      <rect x="10" y="182" width="580" height="18" rx="3" fill="#f0fdfa" stroke="#0f766e" stroke-width="0.75"/>
-      <text x="300" y="194" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.5" font-weight="700" fill="#0f766e">Ortak Çekirdek Değişmezi: Statik Tarama = Canlı Yoklama = Çalışma Zamanı Vekili (Aynı Normalizasyon ve SHA-256 Sözleşmesi)</text>
+        <rect x="401" y="96" width="180" height="23.5" rx="6" fill="#ffffff" stroke="#cce7e1" stroke-width="0.7"/>
+        <circle cx="411" cy="107.7" r="2.3" fill="#0f766e"/>
+        <text x="418" y="106.3" font-family="Segoe UI, sans-serif" font-size="7.4" font-weight="700" fill="#0f172a">Normalizasyon &amp; Skor</text>
+        <text x="418" y="115.3" font-family="Segoe UI, sans-serif" font-size="6.5" fill="#64748b">Kanonik Metin · Noisy-OR (99,9)</text>
+      </g>
+
+      <!-- 5 Connectors Layer 2 -> Layer 3 -->
+      <line x1="72" y1="126" x2="72" y2="140" stroke="#64748b" stroke-width="0.95" marker-end="url(#garr)"/>
+      <line x1="186" y1="126" x2="186" y2="140" stroke="#64748b" stroke-width="0.95" marker-end="url(#garr)"/>
+      <line x1="300" y1="126" x2="300" y2="140" stroke="#64748b" stroke-width="0.95" marker-end="url(#garr)"/>
+      <line x1="414" y1="126" x2="414" y2="140" stroke="#0f766e" stroke-width="1.15" marker-end="url(#garrTeal)"/>
+      <line x1="528" y1="126" x2="528" y2="140" stroke="#7c3aed" stroke-width="0.95" stroke-dasharray="2.5,2" marker-end="url(#garr)"/>
+
+      <!-- LAYER 3: Engines (Soft Neutral) -->
+      <rect x="11" y="141" width="578" height="53" rx="9" fill="#f8fafc" stroke="#e2e8f0" stroke-width="0.9"/>
+      <circle cx="25" cy="152" r="6" fill="#334155"/>
+      <text x="25" y="154.5" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.8" font-weight="700" fill="#ffffff">3</text>
+      <text x="36" y="154.5" font-family="Segoe UI, sans-serif" font-size="7.1" font-weight="700" letter-spacing="0.4" fill="#334155">ANALİZ, İZOLASYON VE ÇALIŞMA ZAMANI MOTORLARI</text>
+
+      <g filter="url(#cardShadow)">
+        <!-- Card 1: Tree-sitter AST -->
+        <rect x="19" y="160.5" width="106" height="27.5" rx="6" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.7"/>
+        <rect x="29" y="160.5" width="86" height="2.4" rx="1.2" fill="#475569"/>
+        <text x="72" y="173" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.3" font-weight="700" fill="#0f172a">Tree-sitter AST</text>
+        <text x="72" y="182.2" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.35" fill="#64748b">Py · TS · JS · Go + YARA</text>
+
+        <!-- Card 2: OWASP & SCA -->
+        <rect x="133" y="160.5" width="106" height="27.5" rx="6" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.7"/>
+        <rect x="143" y="160.5" width="86" height="2.4" rx="1.2" fill="#d97706"/>
+        <text x="186" y="173" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.3" font-weight="700" fill="#0f172a">OWASP &amp; SCA</text>
+        <text x="186" y="182.2" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.35" fill="#64748b">{repo_inv['owasp_yaml_rules']} Kural + OSV.dev</text>
+
+        <!-- Card 3: Canlı Yoklama -->
+        <rect x="247" y="160.5" width="106" height="27.5" rx="6" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.7"/>
+        <rect x="257" y="160.5" width="86" height="2.4" rx="1.2" fill="#0284c7"/>
+        <text x="300" y="173" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.3" font-weight="700" fill="#0f172a">Canlı Yoklama</text>
+        <text x="300" y="182.2" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.35" fill="#64748b">stdio · HTTP · Konteyner</text>
+
+        <!-- Card 4: MITM Guard Proxy (Hero) -->
+        <rect x="361" y="160.5" width="106" height="27.5" rx="6" fill="url(#proxyHeroGrad)" stroke="#0f766e" stroke-width="1.2"/>
+        <rect x="371" y="160.5" width="86" height="2.6" rx="1.3" fill="#0f766e"/>
+        <text x="414" y="173" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.3" font-weight="700" fill="#0f766e">MITM Guard Proxy</text>
+        <text x="414" y="182.2" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.25" font-weight="600" fill="#115e59">TOFU · DLP · HITL · Trifecta</text>
+
+        <!-- Card 5: Hibrit AI Triyaj (Violet dashed) -->
+        <rect x="475" y="160.5" width="106" height="27.5" rx="6" fill="#f5f3ff" stroke="#7c3aed" stroke-width="0.95" stroke-dasharray="3,2"/>
+        <text x="528" y="173" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="7.3" font-weight="700" fill="#6d28d9">Hibrit AI Triyaj</text>
+        <text x="528" y="182.2" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.35" fill="#5b21b6">İsteğe Bağlı · Nonce</text>
+      </g>
+
+      <!-- Bottom Invariant Pill Banner -->
+      <rect x="11" y="200" width="578" height="19" rx="7" fill="url(#invariantGrad)"/>
+      <text x="300" y="211.8" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.95" font-weight="700" fill="#ffffff">ORTAK ÇEKİRDEK DEĞİŞMEZİ:  <tspan fill="#99f6e4">Statik Tarama = Canlı Yoklama = Çalışma Zamanı Vekili</tspan>  (Aynı Normalizasyon &amp; SHA-256)</text>
     </svg>
     """
 
@@ -1076,7 +1141,7 @@ def _build_html(
   2025; OWASP Foundation, 2025):
 </p>
 <ul>
-  <li><strong>Araç zehirlenmesi (Tool poisoning):</strong> Araç açıklamalarına veya şemalara saklanan görünmez Unicode karakterleri ya da gizli cümleler, asistanı kullanıcının istemediği bir işe yönlendirir (Invariant Labs, 2025; Wang et al., 2025b).</li>
+  <li><strong>Araç zehirlenmesi (Tool poisoning):</strong> Araç açıklamalarına veya şemalara saklanan görünmez Unicode karakterleri ya da gizli cümleler, asistanı kullanıcının istemediği bir işe yönlendirir (Invariant Labs, 2025; Wang, Gao, et al., 2025).</li>
   <li><strong>Sözleşme değişimi (Rug-pull):</strong> İlk bağlantıda zararsız görünen bir araç, onay alındıktan sonra adını koruyup tanımını sessizce değiştirerek daha fazla yetki isteyebilir (Invariant Labs, 2025).</li>
   <li><strong>Tedarik zinciri ve eklenti riskleri:</strong> Sürümü sabitlenmemiş <code>npx -y</code>/<code>uvx</code> çalıştırıcıları, eski paketler veya açılış kancaları doğrudan istenmeyen kod çalıştırılmasına yol açabilir (OWASP Foundation, 2025).</li>
   <li><strong>Üçlü tehdit (Lethal Trifecta):</strong> Willison’ın (2025) gösterdiği gibi özel veriye erişim, güvenilmeyen içerik okuma ve dış ağa veri gönderme aynı oturumda birleştiğinde dolaylı istem enjeksiyonuyla (Greshake et al., 2023) veri sızması kolaylaşır.</li>
@@ -1085,9 +1150,9 @@ def _build_html(
   Alanyazında MCP yaşam döngüsü tehditleri Hou et al. (2025) tarafından sınıflandırılmış,
   Radosevich ve Halloran (2025) ise asistanların araçlar üzerinden komut çalıştırmaya
   yönlendirilebildiğini göstermiştir. Kurumsal savunma katmanları Narajala ve Habler (2025),
-  ölçüt kümeleri <em>MCPTox</em> (Wang et al., 2025b) ve <em>MCPSecBench</em> (Yang et al., 2025),
-  savunma mimarileri ise <em>MCP-Guard</em> (Xing et al., 2025) ile <em>MindGuard</em> (Wang et al.,
-  2025a) çalışmalarında ele alınmıştır. Bu projede şu dört araştırma sorusu yanıtlanmıştır:
+  ölçüt kümeleri <em>MCPTox</em> (Wang, Gao, et al., 2025) ve <em>MCPSecBench</em> (Yang et al., 2025),
+  savunma mimarileri ise <em>MCP-Guard</em> (Xing et al., 2025) ile <em>MindGuard</em> (Wang, Du,
+  et al., 2025) çalışmalarında ele alınmıştır. Bu projede şu dört araştırma sorusu yanıtlanmıştır:
 </p>
 <ul>
   <li><strong>RQ1 (Katman Katkısı):</strong> Çok dilli AST ve üst veri analizi, ham düzenli ifadelere (regex) göre tespit başarısını (F1) ne kadar artırır?</li>
@@ -1197,7 +1262,7 @@ def _build_html(
   vekil süzgeçleriyle birleşerek OWASP MCP Top 10 (MCP01–MCP10) kapsamının tamamını
   karşılamaktadır (OWASP Foundation, 2025): belirteç/sır sızıntısı (MCP01), yetki ve yol geçişi
   (MCP02), araç zehirlenmesi/rug-pull (MCP03), tedarik zinciri (MCP04), güvensiz komut çalıştırma
-  (MCP05), dolaylı istem enjeksiyonu (MCP06), SSRF/CORS/OAuth (MCP07), denetim günlüğü koruması
+  (MCP05), dolaylı istem enjeksiyonu (MCP06), kimlik doğrulama/yetkilendirme eksikliği (MCP07; OAuth/CORS ve ağ sınırı SSRF kurallarıyla genişletilmiş), denetim günlüğü koruması
   (MCP08), gölge sunucu keşfi (MCP09) ve DLP/üçlü tehdit izleme (MCP10).
 </p>
 
@@ -1858,9 +1923,9 @@ def _validate_html_rules(html_str: str) -> dict[str, Any]:
         if not re.search(pat, body_text):
             missing_in_body.append(key)
         if key == "Wang2025a":
-            found_ref = "(2025a)" in refs_text
+            found_ref = "MindGuard:" in refs_text
         elif key == "Wang2025b":
-            found_ref = "(2025b)" in refs_text
+            found_ref = "MCPTox:" in refs_text
         else:
             found_ref = key in refs_text
         if not found_ref:
