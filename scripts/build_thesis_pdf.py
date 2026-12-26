@@ -194,9 +194,9 @@ APA_REFERENCES: list[tuple[str, str, str]] = [
     ),
     (
         "Model Context Protocol",
-        r"Model\s+Context\s+Protocol,\s*2025",
-        'Model Context Protocol. (2025). <em>Specification and documentation (2025-03-26)</em>. '
-        'Erişim adresi: https://modelcontextprotocol.io/',
+        r"Model\s+Context\s+Protocol,\s*2026",
+        'Model Context Protocol. (2026). <em>Specification and documentation (2026-07-28)</em>. '
+        'Erişim adresi: https://modelcontextprotocol.io/specification/2026-07-28',
     ),
     (
         "Narajala",
@@ -678,7 +678,7 @@ def _svg_progression(metrics: dict[str, Any]) -> str:
     tp, fp, tn, fn = m207["tp"], m207["fp"], m207["tn"], m207["fn"]
 
     return f"""
-    <svg viewBox="0 0 600 172" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="207 vaka gelişim ve karmaşıklık matrisi">
+    <svg viewBox="0 0 600 172" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="207 vaka gelişim ve karışıklık matrisi">
       <rect x="0.5" y="0.5" width="599" height="171" rx="5" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.9"/>
       <text x="{px0 + pw / 2:.1f}" y="14" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="8.0" font-weight="700" fill="#0f172a">(a) 207 Vaka Gelişimi: Baz v3.3.0 → v3.3.4 → {CANONICAL_BENCH_VERSION} (%)</text>
       <rect x="{px0}" y="{py0}" width="{pw}" height="{ph}" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.7"/>
@@ -691,7 +691,7 @@ def _svg_progression(metrics: dict[str, Any]) -> str:
       <rect x="{px0 + 174}" y="157.8" width="8" height="6.5" rx="1" fill="#0f766e" stroke="#115e59" stroke-width="0.4"/>
       <text x="{px0 + 185}" y="163.3" font-family="Segoe UI, sans-serif" font-size="6.8" font-weight="600" fill="#0f172a">{CANONICAL_BENCH_VERSION} (Kanonik)</text>
 
-      <text x="{mx0 + cw:.1f}" y="14" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="8.0" font-weight="700" fill="#0f172a">(b) {CANONICAL_BENCH_VERSION} Karmaşıklık Matrisi (N={m207['total']})</text>
+      <text x="{mx0 + cw:.1f}" y="14" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="8.0" font-weight="700" fill="#0f172a">(b) {CANONICAL_BENCH_VERSION} Karışıklık Matrisi (N={m207['total']})</text>
       <text x="{mx0 + cw / 2:.1f}" y="30" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.9" font-weight="700" fill="#334155">Tahmin: Riskli</text>
       <text x="{mx0 + cw * 1.5 + 4:.1f}" y="30" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="6.9" font-weight="700" fill="#334155">Tahmin: Güvenli</text>
       <text x="{mx0 - 5}" y="{my0 + ch / 2 + 2:.1f}" text-anchor="end" font-family="Segoe UI, sans-serif" font-size="6.8" font-weight="700" fill="#334155">Zafiyetli</text>
@@ -753,7 +753,7 @@ FIGURES_LIST: list[tuple[str, str]] = [
     ("fig-3", "Şekil 3. Salt okunur Mini-IDE ekranı (appsecco/vulnerable-mcp-servers-lab, satır 209)."),
     ("fig-4", "Şekil 4. Canlı Koruma Vekili ekranı (543 olay, 509 allow, 18 block, 16 TOFU pin, 18 sunucu)."),
     ("fig-5", "Şekil 5. Eklentiler/Skills tarayıcısı ekranı (865 öğe, with_server.py satır 69)."),
-    ("fig-6", f"Şekil 6. 207 vaka üç aşamalı statik gelişim (a) ve {CANONICAL_BENCH_VERSION} karmaşıklık matrisi (b)."),
+    ("fig-6", f"Şekil 6. 207 vaka üç aşamalı statik gelişim (a) ve {CANONICAL_BENCH_VERSION} karışıklık matrisi (b)."),
     ("fig-7", f"Şekil 7. Hibrit AI Triyaj değerlendirme kartı ({HYBRID_BENCH_VERSION}, N=74 MCP, 333 FP elendi)."),
 ]
 
@@ -1089,7 +1089,7 @@ def _build_html(
       kümesinde %74,1 kesinlik, %80,0 duyarlılık, %76,9 F1 skoru ve %8,9 yanlış pozitif oranı elde
       edilmiştir. 74 MCP hedefinde yürütülen eşleştirilmiş hibrit triyaj deneyinde zararsız depo
       yanlış pozitif oranı %40,4 düzeyinden %8,5 düzeyine indirilmiş, 333 yanlış alarm elenmiş ve
-      27/27 (%100,0) duyarlılık korunmuştur. Çalışma zamanı vekilinin ortanca denetim gecikmesi
+      27/27 (%100,0; depo düzeyi) duyarlılık korunmuştur. Çalışma zamanı vekilinin ortanca denetim gecikmesi
       0,1724 ms olarak ölçülmüştür.
     </p>
   </div>
@@ -1128,7 +1128,7 @@ def _build_html(
 <p>
   Model Bağlam Protokolü (MCP), yapay zekâ asistanlarının (LLM) bilgisayardaki dosyalara,
   veritabanlarına ve dış servislere tek bir standart üzerinden bağlanmasını sağlayan açık bir
-  protokoldür (Model Context Protocol, 2025). Kullanıcı bir MCP sunucusu ya da ajan eklentisi
+  protokoldür (Model Context Protocol, 2026). Kullanıcı bir MCP sunucusu ya da ajan eklentisi
   (<code>SKILL.md</code>, kanca ve kural dosyaları) kurduğunda çoğu zaman yalnızca kısa bir açıklama
   ile çalıştırma komutu görür. Aracın hangi şifreleri okuduğu, hangi adreslere veri gönderdiği
   veya modele gizli bir talimat ekleyip eklemediği açık değildir. Bu bilgi dengesizliği,
@@ -1292,6 +1292,7 @@ B. SHA-256 Sözleşme Kilidi ve Çoklu-Hash Onayı (core/hashing.py, proxy/pins.
   <code>v3.4.8</code> ile eklenen çoklu-hash onayı (<code>approved_hashes</code>), meşru bir
   güncelleme geldiğinde kullanıcının farkı inceleyip yeni özeti onaylamasına izin verir. Böylece
   sürüm yenilemeleri gereksiz yere saldırı gibi engellenmez, izinsiz değişimler ise durdurulur.
+  ToolLens, MCP belirtiminin 2025–2026 sürümlerindeki JSON-RPC stdio ve HTTP taşımalarını hedefler.
 </p>
 
 <h2 id="sec-3-3">3.3 Doygunluğa Kadar Monoton Noisy-OR Risk Modeli</h2>
@@ -1315,7 +1316,8 @@ B. SHA-256 Sözleşme Kilidi ve Çoklu-Hash Onayı (core/hashing.py, proxy/pins.
   <code>SIGNATURE=0,70</code> ve <code>HEURISTIC=0,45</code> değerlerini alır. Aynı <code>r</code>
   kuralı altındaki tekrarlar kural sönümleme çarpanı <code>d(r)</code> (<code>CRITICAL=0,60</code>,
   <code>HIGH=0,45</code>, <code>MEDIUM=0,20</code>, <code>MCP04=0,15</code>, <code>LOW=0,15</code>)
-  ile ölçeklenerek bileşik risk olasılığı <code>p</code> (Denklem 2) hesaplanır:
+  ile ölçeklenerek bileşik risk olasılığı <code>p</code> (Denklem 2) hesaplanır. Burada
+  <code>k = 0, 1, 2, ...</code> aynı kuralın azalan şiddet sırasındaki tekrar indeksidir:
 </p>
 <div class="eq-box">
   <span class="eq-expr">w<sub>eff</sub>(r, k) = max(w<sub>r,k</sub> · d(r)<sup>k</sup>, 10<sup>−6</sup>), &nbsp;&nbsp; p = clip(1 − ∏<sub>r</sub> ∏<sub>k</sub> (1 − w<sub>eff</sub>(r, k)), 10<sup>−4</sup>, 0,9999)</span>
@@ -1334,6 +1336,10 @@ B. SHA-256 Sözleşme Kilidi ve Çoklu-Hash Onayı (core/hashing.py, proxy/pins.
   </span>
   <span class="eq-num">(3)</span>
 </div>
+<p>
+  Her şiddet bandı kendi tavanına yaklaşır: <code>LOW</code> 28,0; <code>MED</code> 44,5;
+  <code>HIGH</code> ve sezgisel <code>CRITICAL</code> 74,0; doğrulanmış <code>CRITICAL</code> 99,9.
+</p>
 
 
 <h2 id="sec-3-4">3.4 Hibrit AI Triyaj, Prompt Hijyeni ve Çalışma Zamanı Proxy</h2>
@@ -1512,7 +1518,7 @@ B. SHA-256 Sözleşme Kilidi ve Çoklu-Hash Onayı (core/hashing.py, proxy/pins.
 
 <figure class="svg-fig" id="fig-6">
   {_svg_progression(metrics)}
-  <figcaption><strong>Şekil 6.</strong> 207 vaka üç aşamalı statik gelişim (a) ve {CANONICAL_BENCH_VERSION} karmaşıklık matrisi (b).</figcaption>
+  <figcaption><strong>Şekil 6.</strong> 207 vaka üç aşamalı statik gelişim (a) ve {CANONICAL_BENCH_VERSION} karışıklık matrisi (b).</figcaption>
 </figure>
 
 <p>
@@ -1520,7 +1526,8 @@ B. SHA-256 Sözleşme Kilidi ve Çoklu-Hash Onayı (core/hashing.py, proxy/pins.
   <code>docs/benchmarks/v3.5.0-hybrid-ai-summary.json</code> üzerinde toplam
   <strong>N={hyb['total_mcps']}</strong> MCP hedefiyle ({hyb['benign_repos']} zararsız depo,
   {hyb['vulnerable_labs']} zafiyetli laboratuvar, {hyb['malicious_samples']} kötücül yerel örnek)
-  aynı koşuya ait eşleştirilmiş Hibrit AI Triyaj deneyi yürütülmüştür (Tablo 3, Şekil 7). Hibrit
+  aynı koşuya ait eşleştirilmiş Hibrit AI Triyaj deneyi yürütülmüştür (Tablo 3, Şekil 7). Deney
+  <code>agy</code> sağlayıcısı ve <code>gemini-4-neon-high</code> modeliyle koşulmuştur. Hibrit
   triyaj katmanı toplam <strong>{hyb['fp_filtered_labeled']}</strong> statik yanlış pozitifi
   filtreleyerek zararsız depo FPR oranını <strong>{_pct_tr(hyb_st['fpr'])}</strong> düzeyinden
   <strong>{_pct_tr(hyb_ai['fpr'])}</strong> düzeyine indirmiş; <strong>27/27 (%100,0)</strong>
@@ -1761,7 +1768,7 @@ B. SHA-256 Sözleşme Kilidi ve Çoklu-Hash Onayı (core/hashing.py, proxy/pins.
   tarayıcısı, canlı MITM proxy ve isteğe bağlı Hibrit AI triyajını bir araya getiren yerel öncelikli
   bir güvenlik platformuna dönüşmüştür. 207 vakalık statik ölçümde %74,1 kesinlik, %80,0 duyarlılık
   ve %8,9 vaka FPR; 74 MCP’lik Hibrit AI deneyinde ise zararsız depo FPR’si %40,4’ten %8,5’e
-  düşürülmüş ve 27/27 (%100,0) duyarlılık korunmuştur. Bundan sonraki en önemli adım yeni özellik
+  düşürülmüş ve 27/27 (%100,0; depo düzeyi) duyarlılık korunmuştur. Bundan sonraki en önemli adım yeni özellik
   eklemek yerine aracı gerçek geliştirici ekipleriyle denemek, dosyalar arası veri akışı analizini
   güçlendirmek ve İngilizce dışı araç zehirlenmesi örneklerini genişletmektir.
 </p>
